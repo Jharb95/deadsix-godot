@@ -32,6 +32,7 @@ var _ambience: AudioStreamPlayer
 
 
 func _ready() -> void:
+	FX.reset()
 	map = (load(MAP) as PackedScene).instantiate()
 	add_child(map)
 	for m in map.get_node("ZombieSpawns").get_children():

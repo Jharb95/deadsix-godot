@@ -239,14 +239,21 @@ static func _decal(parent: Node, pos: Vector3, normal: Vector3, tex: Texture2D, 
 	var up := normal.normalized()
 	var side := up.cross(Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
 	d.global_basis = Basis(side, up, side.cross(up)).rotated(up, randf() * TAU)
+	# forget splats that are already gone (e.g. the map they were on was unloaded)
+	_decals = _decals.filter(func(o): return is_instance_valid(o))
 	_decals.append(d)
 	while _decals.size() > MAX_DECALS:
-		var old: Node = _decals.pop_front()
+		var old: Variant = _decals.pop_front()
 		if is_instance_valid(old):
-			old.queue_free()
+			(old as Node).queue_free()
 	var tw := d.create_tween()
 	tw.tween_interval(life)
 	tw.tween_property(d, "modulate:a", 0.0, 2.0)
 	tw.tween_callback(func():
 		_decals.erase(d)
 		d.queue_free())
+
+
+## Called when a new game starts: the old map's bullet holes and blood are gone.
+static func reset() -> void:
+	_decals.clear()
