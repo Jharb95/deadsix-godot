@@ -348,6 +348,19 @@ func _make_gun(id: String) -> Dictionary:
 		var mount_z: float = (scope_p.z if scope_p != null else aabb.get_center().z * 0.5) + offset.z
 		var mount_y: float = maxf(top, aabb.end.y + offset.y - 0.01)
 		sight_y = _add_red_dot(root, Vector3(0, mount_y, mount_z))
+	# hands: right on the grip, left on the front of the gun
+	var front: Variant = _bone_pos(model, skel, "Pump")
+	if front == null:
+		front = _bone_pos(model, skel, "Attach_Rail.Bottom")
+	var grip_pt := Vector3(0, -0.07, 0.03)
+	var left_pt: Vector3
+	if pistol:
+		left_pt = grip_pt + Vector3(-0.022, -0.02, 0.012)
+	elif front != null:
+		left_pt = (front as Vector3) + offset + Vector3(0, -0.02, 0)
+	else:
+		left_pt = Vector3(0, aabb.position.y + offset.y + 0.01, grip_pt.z - aabb.size.z * 0.45)
+	_add_hands(root, grip_pt, left_pt, pistol)
 	var muzzle := Node3D.new()
 	muzzle.name = "Muzzle"
 	muzzle.position = (muzzle_p + offset) if muzzle_p != null else Vector3(0, -0.02, aabb.position.z + offset.z)
@@ -365,6 +378,90 @@ func _make_gun(id: String) -> Dictionary:
 	root.visible = false
 	return {"id": id, "mag": s["mag"], "reserve": s["reserve"], "node": root, "muzzle": muzzle, "flash": flash,
 		"sight_y": sight_y, "pistol": pistol, "length": length}
+
+
+static var _glove_mat: StandardMaterial3D
+static var _sleeve_mat: StandardMaterial3D
+static var _cuff_mat: StandardMaterial3D
+
+
+func _hand_materials() -> void:
+	if _glove_mat:
+		return
+	_glove_mat = StandardMaterial3D.new()
+	_glove_mat.albedo_color = Color(0.11, 0.1, 0.09)
+	_glove_mat.roughness = 0.85
+	_sleeve_mat = StandardMaterial3D.new()
+	_sleeve_mat.albedo_color = Color(0.27, 0.29, 0.21)
+	_sleeve_mat.roughness = 0.95
+	_cuff_mat = StandardMaterial3D.new()
+	_cuff_mat.albedo_color = Color(0.2, 0.21, 0.16)
+	_cuff_mat.roughness = 0.95
+
+
+## Gloved hands and sleeves. They're part of the gun, so they follow every
+## animation (recoil, reload, sprint) for free.
+func _add_hands(root: Node3D, grip: Vector3, left: Vector3, pistol: bool) -> void:
+	_hand_materials()
+	var hands := Node3D.new()
+	hands.name = "Hands"
+	root.add_child(hands)
+	# right hand wrapped around the pistol grip (tilted back like a real grip)
+	var r_fist := _box(hands, grip + Vector3(0.006, 0.0, 0.004), Vector3(0.052, 0.085, 0.07), _glove_mat, Vector3(-16, 0, 0))
+	_box(r_fist, Vector3(-0.03, 0.035, -0.022), Vector3(0.022, 0.022, 0.05), _glove_mat, Vector3(0, 0, 0))   # thumb
+	var r_wrist := grip + Vector3(0.018, -0.05, 0.045)
+	var r_elbow := grip + Vector3(0.16, -0.27, 0.42)
+	_limb(hands, r_wrist, r_elbow, 0.036, 0.048, _sleeve_mat)
+	_limb(hands, r_wrist, r_wrist.lerp(r_elbow, 0.12), 0.041, 0.041, _cuff_mat)
+	# left hand
+	if pistol:
+		_box(hands, left, Vector3(0.05, 0.075, 0.07), _glove_mat, Vector3(-16, 0, -10))
+		var l_wrist := left + Vector3(-0.03, -0.045, 0.04)
+		var l_elbow := left + Vector3(-0.2, -0.25, 0.38)
+		_limb(hands, l_wrist, l_elbow, 0.036, 0.048, _sleeve_mat)
+		_limb(hands, l_wrist, l_wrist.lerp(l_elbow, 0.12), 0.041, 0.041, _cuff_mat)
+	else:
+		# palm under the handguard, fingers up the far side, thumb along the near side
+		_box(hands, left, Vector3(0.06, 0.045, 0.095), _glove_mat, Vector3(0, 0, -12))
+		_box(hands, left + Vector3(0.026, 0.028, -0.005), Vector3(0.018, 0.04, 0.085), _glove_mat, Vector3(0, 0, -5))
+		_box(hands, left + Vector3(-0.026, 0.022, 0.01), Vector3(0.017, 0.03, 0.06), _glove_mat, Vector3(0, 0, 8))
+		var l_wrist := left + Vector3(-0.02, -0.035, 0.05)
+		var l_elbow := left + Vector3(-0.24, -0.2, 0.36)
+		_limb(hands, l_wrist, l_elbow, 0.036, 0.048, _sleeve_mat)
+		_limb(hands, l_wrist, l_wrist.lerp(l_elbow, 0.12), 0.041, 0.041, _cuff_mat)
+
+
+func _box(parent: Node3D, at: Vector3, size: Vector3, mat: Material, rot_deg: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = at
+	mi.rotation_degrees = rot_deg
+	mi.layers = 2
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## A tapered cylinder from a to b (forearms).
+func _limb(parent: Node3D, a: Vector3, b: Vector3, r_a: float, r_b: float, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.height = a.distance_to(b)
+	cm.bottom_radius = r_a
+	cm.top_radius = r_b
+	cm.radial_segments = 10
+	cm.rings = 1
+	mi.mesh = cm
+	mi.material_override = mat
+	mi.layers = 2
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var y := (b - a).normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.dot(Vector3.FORWARD)) < 0.95 else Vector3.RIGHT).normalized()
+	mi.transform = Transform3D(Basis(x, y, x.cross(y)), (a + b) * 0.5)
+	parent.add_child(mi)
 
 
 ## Builds a small red dot sight sitting on the gun at `at` (the top of the rail).
@@ -484,6 +581,11 @@ func _build_knife() -> void:
 	k.rotation_degrees = Vector3(0, 180, 0)     # blade points away from the camera
 	k.position = Vector3(0, 0, 0.04)
 	knife_node.add_child(k)
+	_hand_materials()
+	var fist := _box(knife_node, Vector3(0, -0.005, 0.07), Vector3(0.05, 0.06, 0.09), _glove_mat, Vector3.ZERO)
+	_box(fist, Vector3(-0.026, 0.02, -0.02), Vector3(0.02, 0.02, 0.045), _glove_mat, Vector3.ZERO)
+	_limb(knife_node, Vector3(0.01, -0.01, 0.11), Vector3(0.09, -0.1, 0.45), 0.036, 0.048, _sleeve_mat)
+	_limb(knife_node, Vector3(0.01, -0.01, 0.11), Vector3(0.02, -0.02, 0.15), 0.041, 0.041, _cuff_mat)
 	_set_view_layer(k)
 	knife_node.visible = false
 
