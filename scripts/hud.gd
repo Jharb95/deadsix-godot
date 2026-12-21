@@ -83,21 +83,17 @@ void fragment() {
 
 	# points (bottom left)
 	_points_box = Control.new()
-	_points_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_points_box.position = Vector2(40, -150)
 	root.add_child(_points_box)
+	UI.place(_points_box, 0.0, 1.0, 40, -150, 300, 60)
 	_points_label = _label(_points_box, "500", _oswald_bold, 46, Color(1.0, 0.86, 0.35))
 	_points_label.add_theme_constant_override("outline_size", 8)
 	_points_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 
 	# ammo (bottom right)
 	var ammo := VBoxContainer.new()
-	ammo.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	ammo.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	ammo.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	ammo.position = Vector2(-60, -60)
 	ammo.alignment = BoxContainer.ALIGNMENT_END
 	root.add_child(ammo)
+	UI.place(ammo, 1.0, 1.0, -460, -180, 400, 120)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
 	ammo.add_child(row)
@@ -106,44 +102,36 @@ void fragment() {
 	_ammo_res.size_flags_vertical = Control.SIZE_SHRINK_END
 	_gun_name = _label(ammo, "", null, 22, Color(1, 1, 1, 0.75))
 	_gun_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_gun_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for l in [_ammo_mag, _ammo_res, _gun_name]:
 		l.add_theme_constant_override("outline_size", 6)
 		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 
 	_prompt = _label(root, "", null, 26, Color.WHITE)
-	_prompt.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt.position = Vector2(-400, -230)
-	_prompt.size = Vector2(800, 40)
+	UI.place(_prompt, 0.5, 1.0, -400, -230, 800, 40)
 	_prompt.add_theme_constant_override("outline_size", 7)
 	_prompt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 
 	_hint = _label(root, "RELOAD", _oswald_bold, 26, Color(1, 0.85, 0.4))
-	_hint.set_anchors_preset(Control.PRESET_CENTER)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.position = Vector2(-150, 50)
-	_hint.size = Vector2(300, 40)
+	UI.place(_hint, 0.5, 0.5, -150, 50, 300, 40)
 	_hint.add_theme_constant_override("outline_size", 6)
 	_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 
 	_center = _label(root, "", _marker, 84, RED)
-	_center.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_center.position = Vector2(-600, 150)
-	_center.size = Vector2(1200, 120)
+	UI.place(_center, 0.5, 0.0, -600, 150, 1200, 120)
 	_center.add_theme_constant_override("outline_size", 10)
 	_center.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_sub = _label(root, "", null, 26, CHALK)
-	_sub.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_sub.position = Vector2(-600, 270)
-	_sub.size = Vector2(1200, 40)
+	UI.place(_sub, 0.5, 0.0, -600, 270, 1200, 40)
 	_sub.add_theme_constant_override("outline_size", 6)
 	_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 
 	_fps = _label(root, "", null, 18, Color(1, 1, 1, 0.6))
-	_fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_fps.position = Vector2(-120, 10)
+	UI.place(_fps, 1.0, 0.0, -140, 10, 120, 30)
 
 
 func setup(p: Player, g: Node) -> void:

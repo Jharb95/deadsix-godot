@@ -65,10 +65,9 @@ func _build_ui() -> void:
 	_ui.add_child(shade)
 
 	_menu = VBoxContainer.new()
-	_menu.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	_menu.position = Vector2(110, -250)
 	_menu.add_theme_constant_override("separation", 10)
 	_ui.add_child(_menu)
+	UI.place(_menu, 0.0, 0.5, 110, -250)
 	var title := HBoxContainer.new()
 	title.add_theme_constant_override("separation", 18)
 	_menu.add_child(title)
@@ -94,19 +93,16 @@ func _build_ui() -> void:
 
 	var help := Label.new()
 	help.text = "WASD move  ·  Mouse aim  ·  Left click shoot  ·  Right click aim  ·  R reload  ·  V knife  ·  E buy  ·  Shift sprint  ·  C crouch  ·  Esc pause"
-	help.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	help.position.y = -50
-	help.position.x = 110
 	help.add_theme_font_size_override("font_size", 18)
 	help.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
 	_ui.add_child(help)
+	UI.place(help, 0.0, 1.0, 110, -50, 1400, 30)
 	var ver := Label.new()
 	ver.text = "early build"
-	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	ver.position = Vector2(-160, -40)
 	ver.add_theme_font_size_override("font_size", 16)
 	ver.add_theme_color_override("font_color", Color(1, 1, 1, 0.35))
 	_ui.add_child(ver)
+	UI.place(ver, 1.0, 1.0, -160, -40, 140, 24)
 
 
 func _button(text: String, fn: Callable) -> Button:
@@ -125,9 +121,8 @@ func _button(text: String, fn: Callable) -> Button:
 func _open_settings() -> void:
 	_menu.visible = false
 	_settings = SettingsPanel.new()
-	_settings.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	_settings.position = Vector2(110, -330)
 	_ui.add_child(_settings)
+	UI.place(_settings, 0.0, 0.5, 110, -330)
 	_settings.closed.connect(func():
 		_settings.queue_free()
 		_menu.visible = true)

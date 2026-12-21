@@ -113,8 +113,29 @@ func _mat(kind: String) -> Material:
 	return m
 
 
+## A raised block (sidewalk) whose edges are a gentle ramp, so people and zombies
+## walk up the curb instead of getting stuck on it. The ramp is invisible; the curb
+## still looks like a normal curb.
+func _curb_block(center: Vector3, size: float) -> void:
+	var body := StaticBody3D.new()
+	body.name = "Block_col"
+	_add(geo, body)
+	body.position = center
+	var h := size / 2.0
+	var r := h + 0.45          # how far out the ramp starts
+	var pts := PackedVector3Array()
+	for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		pts.append(Vector3(c.x * r, 0.0, c.y * r))
+		pts.append(Vector3(c.x * h, SY, c.y * h))
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = pts
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	_add(body, cs)
+
+
 ## A solid box you can see and bump into.
-func box(cx: float, cy: float, cz: float, sx: float, sy: float, sz: float, kind: String, nm := "Box") -> void:
+func box(cx: float, cy: float, cz: float, sx: float, sy: float, sz: float, kind: String, nm := "Box", solid := true) -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = nm
 	var bm := BoxMesh.new()
@@ -123,7 +144,8 @@ func box(cx: float, cy: float, cz: float, sx: float, sy: float, sz: float, kind:
 	mi.material_override = _mat(kind)
 	_add(geo, mi)
 	mi.position = Vector3(cx, cy, cz)
-	_collider(Transform3D(Basis(), Vector3(cx, cy, cz)), Vector3(sx, sy, sz), nm + "_col")
+	if solid:
+		_collider(Transform3D(Basis(), Vector3(cx, cy, cz)), Vector3(sx, sy, sz), nm + "_col")
 
 
 ## A one-room shop with doorways on the sides listed in `doors` ("n","s","e","w")
@@ -135,7 +157,7 @@ func shop(cx: float, cz: float, w: float, d: float, h: float, doors: Array) -> v
 	var z0 := cz - d / 2.0
 	var z1 := cz + d / 2.0
 	# floor + roof
-	box(cx, y0 + 0.03, cz, w, 0.06, d, "marble", "ShopFloor")
+	box(cx, y0 + 0.008, cz, w - 0.1, 0.02, d - 0.1, "marble", "ShopFloor", false)   # flush, nothing to trip on
 	box(cx, y0 + h + 0.15, cz, w + 0.2, 0.3, d + 0.2, "concrete", "ShopRoof")
 	# sides: [name, fixed coord, from, to, along x?]
 	var sides := [["n", z0 + WALL / 2.0, x0, x1, true], ["s", z1 - WALL / 2.0, x0, x1, true],
@@ -285,7 +307,7 @@ func _build() -> void:
 	_add(geo, tiles)
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			_collider(Transform3D(Basis(), Vector3(sx * 25.5, SY / 2.0, sz * 25.5)), Vector3(39, SY, 39), "Block_col")
+			_curb_block(Vector3(sx * 25.5, 0, sz * 25.5), 39.0)
 			for i in 9:
 				for j in 9:
 					var x := 10.5 + i * 3.0

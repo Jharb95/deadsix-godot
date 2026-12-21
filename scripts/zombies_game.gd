@@ -220,10 +220,9 @@ func _build_pause_menu() -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause.add_child(dim)
 	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	box.position = Vector2(110, -160)
 	box.add_theme_constant_override("separation", 8)
 	_pause.add_child(box)
+	UI.place(box, 0.0, 0.5, 110, -160)
 	var t := Label.new()
 	t.text = "PAUSED"
 	t.add_theme_font_override("font", load("res://assets/fonts/Oswald-Bold.woff2"))
@@ -251,9 +250,8 @@ func _button(box: Node, text: String, fn: Callable) -> Button:
 
 func _open_settings() -> void:
 	_settings = SettingsPanel.new()
-	_settings.set_anchors_preset(Control.PRESET_CENTER)
 	_pause.add_child(_settings)
-	_settings.position = Vector2(-310, -330)
+	UI.place(_settings, 0.5, 0.5, -310, -330)
 	_settings.closed.connect(_close_settings)
 
 
@@ -287,12 +285,10 @@ func _on_player_died() -> void:
 	_over.add_child(dim)
 	dim.create_tween().tween_property(dim, "color:a", 0.75, 1.2)
 	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.position = Vector2(-300, -220)
-	box.custom_minimum_size = Vector2(600, 0)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 10)
 	_over.add_child(box)
+	UI.place(box, 0.5, 0.5, -400, -220, 800, 0)
 	var t := Label.new()
 	t.text = "GAME OVER"
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

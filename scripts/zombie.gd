@@ -81,40 +81,12 @@ func _ready() -> void:
 	for m in _model.find_children("*", "GeometryInstance3D", true, false):
 		(m as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
-	# hitboxes: body capsule + head sphere that follows the head bone
-	var body := _make_hitbox("body")
-	var bcap := CapsuleShape3D.new()
-	bcap.radius = 0.34
-	bcap.height = 1.45
-	(body.get_child(0) as CollisionShape3D).shape = bcap
-	body.position.y = 0.78
-	add_child(body)
+	# hitboxes: one shape per body part, stuck to the bones so they follow every animation
 	var skel := _model.find_child("Skeleton3D", true, false) as Skeleton3D
-	var headbox := _make_hitbox("head")
-	var sph := SphereShape3D.new()
-	(headbox.get_child(0) as CollisionShape3D).shape = sph
-	# the head runs from the head bone up to the top of the model
-	var top_y := aabb.end.y * s
-	var b := skel.find_bone("Head") if skel else -1
-	if b >= 0:
-		var to_root := global_transform.affine_inverse() * skel.global_transform
-		var bone_xf := to_root * skel.get_bone_global_rest(b)
-		var bone_y := bone_xf.origin.y
-		var r := maxf(0.17, (top_y - bone_y) * 0.55)
-		var center := Vector3(bone_xf.origin.x, (bone_y + top_y) * 0.5, bone_xf.origin.z)
-		var att := BoneAttachment3D.new()
-		att.bone_name = "Head"
-		skel.add_child(att)
-		att.add_child(headbox)
-		headbox.transform = bone_xf.affine_inverse() * Transform3D(Basis(), center)
-		sph.radius = r / s
-		# body hitbox reaches up to the neck
-		bcap.height = maxf(1.0, bone_y + 0.05)
-		body.position.y = bcap.height * 0.5
-	else:
-		sph.radius = 0.25
-		headbox.position.y = top_y - 0.25
-		add_child(headbox)
+	if skel:
+		_build_hitboxes(skel)
+	if _hitboxes.is_empty():
+		_fallback_hitboxes(aabb.end.y * s)
 
 	_agent = NavigationAgent3D.new()
 	_agent.path_desired_distance = 0.6
@@ -136,6 +108,148 @@ func _ready() -> void:
 	_play("Idle")
 	Sfx.play_at("dirt_rise", global_position, -2.0, randf_range(0.85, 1.1))
 	FX.dirt(get_parent(), global_position)
+
+
+# Which bone's shape each bone's vertices count toward (fingers belong to the forearm, etc.)
+const PART_OF := {
+	"Head": "Head", "Tongue1": "Head", "Tongue2": "Head", "Tongue3": "Head", "Tongue4": "Head", "Tongue5": "Head",
+	"Eyelid.L": "Head", "Eyelid.R": "Head", "TopMouth": "Head", "BottomMouth": "Head",
+	"Neck": "Torso", "Torso": "Torso", "Abdomen": "Abdomen", "Hips": "Hips", "Body": "Hips", "Root": "Hips",
+	"Shoulder.L": "UpperArm.L", "UpperArm.L": "UpperArm.L", "LowerArm.L": "LowerArm.L",
+	"Shoulder.R": "UpperArm.R", "UpperArm.R": "UpperArm.R", "LowerArm.R": "LowerArm.R",
+	"UpperLeg.L": "UpperLeg.L", "LowerLeg.L": "LowerLeg.L", "Foot.L": "LowerLeg.L",
+	"UpperLeg.R": "UpperLeg.R", "LowerLeg.R": "LowerLeg.R", "Foot.R": "LowerLeg.R",
+}
+static var _shape_cache := {}   # model path -> [{bone, xform, radius, height, part}]
+
+
+## Measures the model once (per zombie type) and fits a capsule around each body part.
+func _build_hitboxes(skel: Skeleton3D) -> void:
+	var path: String = TYPES[kind]["model"]
+	if not _shape_cache.has(path):
+		_shape_cache[path] = _measure(skel)
+	for d in _shape_cache[path]:
+		var b := skel.find_bone(d.bone)
+		if b < 0:
+			continue
+		var att := BoneAttachment3D.new()
+		att.bone_name = d.bone
+		skel.add_child(att)
+		var area := _make_hitbox(d.part)
+		var cap := CapsuleShape3D.new()
+		cap.radius = d.radius
+		cap.height = maxf(d.height, d.radius * 2.0 + 0.01)
+		(area.get_child(0) as CollisionShape3D).shape = cap
+		area.transform = d.xform
+		att.add_child(area)
+
+
+func _measure(skel: Skeleton3D) -> Array:
+	var groups := {}   # part bone -> PackedVector3Array (skeleton space, bind pose)
+	for m in _model.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.mesh == null or mi.skin == null:
+			continue
+		var skin := mi.skin
+		for si in mi.mesh.get_surface_count():
+			var arr := mi.mesh.surface_get_arrays(si)
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+			if bones.is_empty():
+				continue
+			var per := bones.size() / verts.size()
+			for vi in verts.size():
+				var best := 0
+				for k in per:
+					if weights[vi * per + k] > weights[vi * per + best]:
+						best = k
+				var bind := bones[vi * per + best]
+				var bname: String = skin.get_bind_name(bind)
+				if bname == "":
+					bname = skel.get_bone_name(skin.get_bind_bone(bind))
+				var part: String = PART_OF.get(bname, "")
+				if part == "" and (bname.begins_with("Pinky") or bname.begins_with("Middle") or bname.begins_with("Index") or bname.begins_with("Thumb")):
+					part = "LowerArm" + bname.substr(bname.length() - 2)   # fingers go with the forearm
+				if part == "":
+					continue
+				var bi := skel.find_bone(bname)
+				var p: Vector3 = skel.get_bone_global_rest(bi) * (skin.get_bind_pose(bind) * verts[vi])
+				if not groups.has(part):
+					groups[part] = PackedVector3Array()
+				groups[part].append(p)
+	var out := []
+	for part in groups:
+		var pts: PackedVector3Array = groups[part]
+		if pts.size() < 12:
+			continue
+		var bi := skel.find_bone(part)
+		var rest := skel.get_bone_global_rest(bi)
+		# capsule axis: from this bone towards its child (or, for the head, straight up)
+		var axis := Vector3.UP
+		var child := _first_child(skel, bi)
+		if part != "Head" and child >= 0:
+			axis = (skel.get_bone_global_rest(child).origin - rest.origin).normalized()
+		var c := Vector3.ZERO
+		for q in pts:
+			c += q
+		c /= pts.size()
+		var ts := PackedFloat32Array()
+		var rs := PackedFloat32Array()
+		for q in pts:
+			var t := (q - c).dot(axis)
+			ts.append(t)
+			rs.append(((q - c) - axis * t).length())
+		ts.sort()
+		rs.sort()
+		var r: float = rs[int(rs.size() * (0.93 if part == "Head" else 0.8))]
+		var t0: float = ts[int(ts.size() * 0.03)]
+		var t1: float = ts[int(ts.size() * 0.97)]
+		var a := c + axis * (t0 + r * 0.6)
+		var b := c + axis * (t1 - r * 0.6)
+		if (b - a).dot(axis) < 0.0:
+			a = c
+			b = c
+		var mid := (a + b) * 0.5
+		var length := (b - a).length() + r * 2.0
+		var basis := _basis_with_y(axis)
+		var world := Transform3D(basis, mid)                 # skeleton space
+		var local := rest.affine_inverse() * world            # in the bone's own space
+		var hb_part := "head" if part == "Head" else ("body" if part in ["Torso", "Abdomen", "Hips"] else "limb")
+		out.append({"bone": part, "xform": local, "radius": r * 1.05, "height": length * 1.02, "part": hb_part})
+	return out
+
+
+func _first_child(skel: Skeleton3D, bi: int) -> int:
+	var kids := skel.get_bone_children(bi)
+	for k in kids:
+		var n := skel.get_bone_name(k)
+		if not n.begins_with("Pinky") and not n.begins_with("Thumb") and not n.begins_with("Index") and not n.begins_with("Pole") and not n.begins_with("Tongue") and not n.begins_with("Eyelid"):
+			return k
+	return kids[0] if kids.size() > 0 else -1
+
+
+func _basis_with_y(y: Vector3) -> Basis:
+	var x := y.cross(Vector3.FORWARD if absf(y.dot(Vector3.FORWARD)) < 0.95 else Vector3.RIGHT).normalized()
+	var z := x.cross(y).normalized()
+	return Basis(x, y, z)
+
+
+## Simple shapes if a model has no skeleton.
+func _fallback_hitboxes(top_y: float) -> void:
+	var body := _make_hitbox("body")
+	var bcap := CapsuleShape3D.new()
+	bcap.radius = 0.36
+	bcap.height = top_y - 0.35
+	(body.get_child(0) as CollisionShape3D).shape = bcap
+	body.position.y = bcap.height * 0.5
+	add_child(body)
+	var head := _make_hitbox("head")
+	var sph := SphereShape3D.new()
+	sph.radius = 0.25
+	(head.get_child(0) as CollisionShape3D).shape = sph
+	head.position.y = top_y - 0.25
+	add_child(head)
 
 
 func _make_hitbox(part: String) -> Area3D:

@@ -55,7 +55,18 @@ static func _simple_mat(color: Color, additive := false) -> StandardMaterial3D:
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.vertex_color_use_as_albedo = true
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_texture = _soft_dot()
 	return m
+
+
+static var _dot: Texture2D
+static func _soft_dot() -> Texture2D:
+	if _dot == null:
+		_dot = _radial(32, func(u: float, v: float) -> Color:
+			var r := sqrt(u * u + v * v)
+			var a := clampf(1.0 - r, 0, 1)
+			return Color(1, 1, 1, a * a))
+	return _dot
 
 
 static func _hole() -> Texture2D:

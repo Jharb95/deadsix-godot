@@ -32,8 +32,10 @@ const REGEN_DELAY := 2.6
 const REGEN_RATE := 45.0
 
 # where the gun sits (camera space) at the hip and while aiming
-const HIP_POS := Vector3(0.15, -0.165, -0.33)
-const ADS_Z := -0.24
+const HIP_POS := Vector3(0.115, -0.125, -0.27)
+const HIP_POS_PISTOL := Vector3(0.1, -0.105, -0.3)
+const ADS_Z := -0.37
+const ADS_Z_PISTOL := -0.4
 const VIEW_FOV := 58.0
 
 @onready var collision: CollisionShape3D = $Collision
@@ -211,7 +213,7 @@ func _update_camera(delta: float) -> void:
 	head.rotation.y = recoil_offset.x
 	head.rotation.z = lerpf(head.rotation.z, (0.5 if not alive else 0.0), delta * 3.0)
 	camera.fov = lerpf(Settings.fov, _cur_ads_fov(), ads)
-	view_camera.fov = lerpf(VIEW_FOV, VIEW_FOV - 10.0, ads)
+	view_camera.fov = VIEW_FOV
 	view_camera.global_transform = camera.global_transform
 
 
@@ -387,8 +389,9 @@ func _build_knife() -> void:
 	knife_node = Node3D.new()
 	gun_holder.add_child(knife_node)
 	var k: Node3D = load("res://assets/melee/Knife.gltf").instantiate()
-	k.scale = Vector3.ONE * 0.5
-	k.rotation_degrees = Vector3(0, 90, -70)
+	k.scale = Vector3.ONE * 0.38
+	k.rotation_degrees = Vector3(0, 180, 0)     # blade points away from the camera
+	k.position = Vector3(0, 0, 0.04)
 	knife_node.add_child(k)
 	_set_view_layer(k)
 	knife_node.visible = false
@@ -595,8 +598,9 @@ func knife() -> void:
 		if d < best_d:
 			best_d = d
 			best = z
+	get_tree().create_timer(0.2).timeout.connect(func(): recoil_offset += Vector2(0.025, -0.012))
 	if best:
-		get_tree().create_timer(0.08).timeout.connect(func():
+		get_tree().create_timer(0.2).timeout.connect(func():
 			if is_instance_valid(best) and best.alive:
 				var killed: bool = best.take_hit(WeaponData.KNIFE["dmg"], false, best.global_position + Vector3.UP * 1.2, -camera.global_basis.z, self, true)
 				Sfx.play("knife_hit", -2.0)
@@ -618,8 +622,8 @@ func _update_viewmodel(delta: float) -> void:
 
 	var flat := Vector2(velocity.x, velocity.z).length()
 	var bob := clampf(flat / WALK_SPEED, 0, 1.5) * (1.0 - ads * 0.9) * (1.0 if is_on_floor() else 0.2)
-	var hip := HIP_POS
-	var aim := Vector3(0, -g.sight_y, ADS_Z - (0.03 if g.pistol else 0.0))
+	var hip: Vector3 = HIP_POS_PISTOL if g.pistol else HIP_POS
+	var aim := Vector3(0, -g.sight_y, ADS_Z_PISTOL if g.pistol else ADS_Z)
 	var pos := hip.lerp(aim, _ease(ads))
 	pos += Vector3(sin(bob_time) * 0.012, -absf(cos(bob_time)) * 0.01, 0) * bob
 	pos += Vector3(-sway.x, sway.y, 0) * (1.0 - ads * 0.8)
@@ -649,17 +653,41 @@ func _update_viewmodel(delta: float) -> void:
 	# dead: gun drops away
 	if not alive:
 		pos.y -= 0.5
-	# knife: gun ducks out of the way, knife slashes across
+	# knife: gun drops out of the way, knife winds up on the right and slashes down-left
 	var kt := knife_t
 	knife_node.visible = kt < 1.0
 	if kt < 1.0:
-		var k2 := sin(kt * PI)
-		pos += Vector3(0.12, -0.2, 0.1) * k2
-		knife_node.position = Vector3(lerpf(0.35, -0.15, _ease(kt)), lerpf(-0.12, -0.2, kt), -0.35 - k2 * 0.15)
-		knife_node.rotation = Vector3(0.2, -0.6 + kt * 1.2, -0.5 + kt * 0.9)
+		var away := clampf(minf(kt / 0.12, (1.0 - kt) / 0.3), 0, 1)
+		pos += Vector3(0.06, -0.28, 0.05) * _ease(away)
+		rot += Vector3(-0.5, 0.2, 0.3) * _ease(away)
+		var pose := _knife_pose(kt)
+		knife_node.position = pose[0]
+		knife_node.rotation_degrees = pose[1]
 
 	g.node.position = g.node.position.lerp(pos, clampf(delta * 22.0, 0, 1))
 	g.node.rotation = g.node.rotation.lerp(rot, clampf(delta * 18.0, 0, 1))
+
+
+## Knife swing keyframes: [time, position, rotation in degrees]
+const KNIFE_KEYS := [
+	[0.0, Vector3(0.28, -0.34, -0.30), Vector3(-25, 30, -10)],
+	[0.16, Vector3(0.19, -0.03, -0.34), Vector3(14, 34, -24)],     # wound up on the right, tip forward
+	[0.24, Vector3(0.17, -0.01, -0.35), Vector3(17, 37, -27)],     # tiny pause before the slash
+	[0.42, Vector3(-0.13, -0.10, -0.40), Vector3(-8, 72, -42)],    # slashed across to the left
+	[0.6, Vector3(-0.12, -0.17, -0.38), Vector3(-22, 72, -46)],
+	[1.0, Vector3(0.0, -0.45, -0.32), Vector3(-50, 40, -30)],      # dropped away
+]
+
+
+func _knife_pose(t: float) -> Array:
+	for i in KNIFE_KEYS.size() - 1:
+		var a: Array = KNIFE_KEYS[i]
+		var b: Array = KNIFE_KEYS[i + 1]
+		if t <= b[0]:
+			var k := _ease(clampf((t - a[0]) / (b[0] - a[0]), 0, 1))
+			return [(a[1] as Vector3).lerp(b[1], k), (a[2] as Vector3).lerp(b[2], k)]
+	var last: Array = KNIFE_KEYS[KNIFE_KEYS.size() - 1]
+	return [last[1], last[2]]
 
 
 func _ease(t: float) -> float:
