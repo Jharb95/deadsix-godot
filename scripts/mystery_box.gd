@@ -141,6 +141,7 @@ func _build_effects() -> void:
 	_beam.material_override = bm
 	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_beam.position.y = 15.0
+	_beam.layers = 4      # not in the minimap photo
 	_root.add_child(_beam)
 	# glow that pours out when the lid opens
 	_glow = MeshInstance3D.new()
@@ -156,6 +157,7 @@ func _build_effects() -> void:
 	_glow.material_override = gm
 	_glow.rotation_degrees.x = -90
 	_glow.position.y = SEAM * SCALE + 0.01
+	_glow.layers = 4
 	_root.add_child(_glow)
 	_show = Node3D.new()
 	_show.position = Vector3(0, SEAM * SCALE, 0)

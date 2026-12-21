@@ -131,7 +131,7 @@ void fragment() {
 	_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 
 	_fps = _label(root, "", null, 18, Color(1, 1, 1, 0.6))
-	UI.place(_fps, 1.0, 0.0, -140, 10, 120, 30)
+	UI.place(_fps, 1.0, 0.0, -140, 262, 120, 30)
 
 
 func setup(p: Player, g: Node) -> void:
@@ -141,6 +141,11 @@ func setup(p: Player, g: Node) -> void:
 	player.damaged.connect(_on_damaged)
 	player.points_changed.connect(_on_points)
 	_points_label.text = str(player.points)
+
+
+func add_minimap(m: Minimap) -> void:
+	get_child(0).add_child(m)
+	UI.place(m, 1.0, 0.0, -Minimap.SIZE - 24, 20, Minimap.SIZE, Minimap.SIZE)
 
 
 func _label(parent: Node, text: String, font: Font, size: int, color: Color) -> Label:

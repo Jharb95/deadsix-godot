@@ -27,6 +27,9 @@ func _go() -> void:
 	geo = NavigationRegion3D.new()
 	geo.name = "Level"
 	_add(level_root, geo)
+	# what the minimap photographs: the middle of the map and how wide (meters)
+	level_root.set_meta("minimap_center", Vector3.ZERO)
+	level_root.set_meta("minimap_size", 84.0)
 	_environment()
 	_build()
 	_markers()

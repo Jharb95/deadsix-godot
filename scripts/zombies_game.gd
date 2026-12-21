@@ -61,6 +61,7 @@ func _ready() -> void:
 	debug = DebugMenu.new()
 	debug.game = self
 	add_child(debug)
+	_make_minimap()
 
 	_build_pause_menu()
 	var listener := PauseListener.new()
@@ -164,6 +165,16 @@ func respawn_zombie(z: Zombie) -> void:
 	var s := _pick_spawn()
 	z.global_position = s.global_position
 	z.velocity = Vector3.ZERO
+
+
+func _make_minimap() -> void:
+	var center: Vector3 = map.get_meta("minimap_center", Vector3.ZERO)
+	var size: float = map.get_meta("minimap_size", 84.0)
+	var tex: Texture2D = await Minimap.snapshot(self, center, size)
+	player.camera.make_current()
+	var mm := Minimap.new()
+	mm.setup(self, player, tex, center, size)
+	hud.add_minimap(mm)
 
 
 # ---------------------------------------------------------------- mystery box
