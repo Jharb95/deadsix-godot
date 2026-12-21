@@ -46,6 +46,7 @@ const VIEW_FOV := 58.0
 @onready var muzzle_light: OmniLight3D = $ViewModelLayer/Container/Viewport/ViewCamera/MuzzleLight
 
 var game: Node = null          # the game mode (zombies.gd) — handles points, interactables
+var net_id := 1                # which player this is online (1 = host / single player)
 var alive := true
 var health := MAX_HEALTH
 var since_hurt := 99.0
@@ -53,6 +54,11 @@ var points := 500
 var kills := 0
 var headshots := 0
 var input_enabled := true
+
+# debug menu switches
+var god := false
+var infinite_ammo := false
+var noclip := false
 
 var pitch := 0.0
 var crouch := 0.0               # 0 standing .. 1 crouched
@@ -135,6 +141,10 @@ func _process(delta: float) -> void:
 
 
 func _move(delta: float) -> void:
+	if noclip:
+		_fly(delta)
+		return
+	collision.disabled = false
 	var want := Vector2.ZERO
 	var crouch_held := false
 	var jump := false
@@ -193,6 +203,20 @@ func _move(delta: float) -> void:
 			Sfx.play("step%d" % randi_range(1, 4), -14.0 + (4.0 if sprinting else 0.0) - crouch * 6.0, randf_range(0.9, 1.1))
 
 
+## Debug fly mode: go where you look, through walls. Space up, C down, Shift faster.
+func _fly(delta: float) -> void:
+	collision.disabled = true
+	var want := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if input_enabled else Vector2.ZERO
+	var dir := camera.global_basis * Vector3(want.x, 0, want.y)
+	if input_enabled and Input.is_action_pressed("jump"):
+		dir += Vector3.UP
+	if input_enabled and Input.is_action_pressed("crouch"):
+		dir += Vector3.DOWN
+	var spd := 24.0 if Input.is_action_pressed("sprint") else 10.0
+	velocity = velocity.lerp(dir.limit_length(1.0) * spd, clampf(delta * 10.0, 0, 1))
+	global_position += velocity * delta
+
+
 func _ceiling_blocked() -> bool:
 	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5, global_position + Vector3.UP * (STAND_HEIGHT + 0.1), 1)
 	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
@@ -225,7 +249,7 @@ func _update_health(delta: float) -> void:
 
 
 func take_damage(amount: float, from_pos: Vector3) -> void:
-	if not alive:
+	if not alive or god:
 		return
 	health -= amount
 	since_hurt = 0.0
@@ -538,7 +562,8 @@ func start_reload() -> void:
 
 func _fire(g: Dictionary, s: Dictionary) -> void:
 	fire_cd = 60.0 / float(s["rpm"])
-	g.mag -= 1
+	if not infinite_ammo:
+		g.mag -= 1
 	flash_t = 0.05
 	muzzle_light.global_position = g.muzzle.global_position
 	Sfx.play("shot_" + s["sound"], -2.0, randf_range(0.94, 1.06))
@@ -766,13 +791,16 @@ func _find_interactable() -> void:
 	interact_target = null
 	if not alive:
 		return
-	var best_d := 2.2
+	var best_d := 2.3
 	for n in get_tree().get_nodes_in_group("interactable"):
-		var to: Vector3 = (n as Node3D).global_position - camera.global_position
+		var at: Vector3 = n.interact_point() if n.has_method("interact_point") else (n as Node3D).global_position
+		var to: Vector3 = at - camera.global_position
 		var d := to.length()
 		if d > best_d:
 			continue
 		if to.normalized().dot(-camera.global_basis.z) < 0.35:
+			continue
+		if n.has_method("prompt_text") and n.prompt_text(self) == "":
 			continue
 		best_d = d
 		interact_target = n

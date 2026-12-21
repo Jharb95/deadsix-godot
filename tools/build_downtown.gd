@@ -428,6 +428,18 @@ func _markers() -> void:
 		var z: float = pts[i][1]
 		m.position = Vector3(x, SY if (absf(x) > 6.0 and absf(z) > 6.0) else 0.0, z)
 
+	# where the Mystery Box can be: one in each shop, against a side wall
+	var boxes := Node3D.new()
+	boxes.name = "BoxSpots"
+	_add(level_root, boxes)
+	var bl := [[26.25, -21.5, -PI / 2], [-25.75, -21.0, PI / 2], [-26.25, 21.5, PI / 2], [25.75, 21.0, -PI / 2]]
+	for i in bl.size():
+		var m := Marker3D.new()
+		m.name = "Box%d" % (i + 1)
+		_add(boxes, m)
+		m.position = Vector3(bl[i][0], SY + 0.02, bl[i][1])
+		m.rotation.y = bl[i][2]
+
 	# wall-buys: [gun, price, x, z, facing angle]
 	var buys := Node3D.new()
 	buys.name = "WallBuys"

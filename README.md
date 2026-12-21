@@ -44,7 +44,7 @@ Downtown map**. More modes, the Mystery Box and playing with friends come next.
 - You start with a pistol and **500 points**.
 - Shooting a zombie: **+10**. Killing one: **+60**. Headshot kill: **+100**. Knife kill: **+130**.
 - Chalk outlines on the walls are guns for sale. Walk up and press **E**.
-  If you already have that gun, E buys a full refill of ammo for half the price.
+  If you already have that gun, E buys a full refill of ammo for 500 points.
 - You can carry 2 guns. Buying a third replaces the one in your hands.
 - Zombies get tougher every round, and from round 3 some of them run.
 - Get hit and the screen goes red. Get out of there and your health comes back.

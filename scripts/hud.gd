@@ -221,6 +221,7 @@ func _tally(n: int) -> String:
 
 func show_message(text: String, sub := "", secs := 3.0) -> void:
 	_center.text = text
+	_center.add_theme_font_size_override("font_size", 84 if text.length() <= 16 else 56)
 	_sub.text = sub
 	_center_t = secs
 

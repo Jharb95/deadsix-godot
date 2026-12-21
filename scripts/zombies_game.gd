@@ -25,6 +25,10 @@ var game_over := false
 var spawns: Array[Marker3D] = []
 var time_alive := 0.0
 
+var box: MysteryBox
+var debug: DebugMenu
+var debug_free_box := false
+
 var _pause: Control
 var _settings: SettingsPanel
 var _over: Control
@@ -52,6 +56,11 @@ func _ready() -> void:
 	hud = HUD.new()
 	add_child(hud)
 	hud.setup(player, self)
+
+	_setup_box()
+	debug = DebugMenu.new()
+	debug.game = self
+	add_child(debug)
 
 	_build_pause_menu()
 	var listener := PauseListener.new()
@@ -157,6 +166,69 @@ func respawn_zombie(z: Zombie) -> void:
 	z.velocity = Vector3.ZERO
 
 
+# ---------------------------------------------------------------- mystery box
+func _setup_box() -> void:
+	var holder := map.get_node_or_null("BoxSpots")
+	if holder == null or holder.get_child_count() == 0:
+		return
+	box = MysteryBox.new()
+	box.game = self
+	for s in holder.get_children():
+		box.spots.append(s)
+	add_child(box)
+	box.place(0)
+
+
+func on_box_teddy(by: int, paid: int) -> void:
+	if by == player.net_id and paid > 0:
+		player.add_points(paid)
+	hud.show_message("BYE BYE", "The box is moving somewhere else", 2.5)
+
+
+# ---------------------------------------------------------------- debug menu
+func is_admin() -> bool:
+	return true
+
+
+func debug_set_round(n: int) -> void:
+	debug_kill_all()
+	to_spawn = 0
+	in_round = false
+	round_num = maxi(n - 1, 0)
+	between = 0.5
+
+
+func debug_kill_all() -> void:
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if z.alive:
+			z.take_hit(1e9, false, z.global_position + Vector3.UP, Vector3.FORWARD, player)
+	to_spawn = 0
+
+
+func debug_spawn(kind: String) -> void:
+	var z := Zombie.new()
+	z.setup(kind, maxi(round_num, 1), player, self)
+	add_child(z)
+	z.global_position = player.global_position - player.global_basis.z * 6.0
+	alive_count += 1
+
+
+func debug_goto_box() -> void:
+	if box:
+		player.global_position = box.global_position + box.global_basis.z * 1.6 + Vector3.UP * 0.2
+		player.rotation.y = box.global_rotation.y
+
+
+func debug_move_box() -> void:
+	if box and box.spots.size() > 1:
+		box.place((box.spot + 1) % box.spots.size())
+
+
+func debug_goto_start() -> void:
+	var start := map.get_node("PlayerStart") as Marker3D
+	player.global_position = start.global_position
+
+
 # ---------------------------------------------------------------- points
 func on_zombie_hit(p: Player, _z: Node, head: bool, killed: bool, melee: bool, first: bool) -> void:
 	if killed:
@@ -166,7 +238,7 @@ func on_zombie_hit(p: Player, _z: Node, head: bool, killed: bool, melee: bool, f
 
 
 func on_zombie_died(_z: Node) -> void:
-	alive_count -= 1
+	alive_count = maxi(alive_count - 1, 0)
 
 
 # ---------------------------------------------------------------- pause / game over

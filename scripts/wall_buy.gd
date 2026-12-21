@@ -2,7 +2,7 @@
 class_name WallBuy
 extends Node3D
 ## A gun drawn in chalk on a wall. Walk up and press E to buy it.
-## If you already own it, E buys a refill of ammo for half the price.
+## If you already own it, E buys a full refill of ammo for 500 points.
 
 @export var weapon_id := "m4":
 	set(v):
@@ -132,16 +132,20 @@ static func _chalk_texture() -> Texture2D:
 
 
 # ---------------------------------------------------------------- buying
+## What a refill of ammo costs when you already own this gun.
+const AMMO_COST := 500
+
+
 func prompt_text(player: Node) -> String:
 	var stats := WeaponData.get_stats(weapon_id)
 	if player.has_weapon(weapon_id):
-		return "Hold [E] for %s ammo [%d]" % [stats["name"], cost / 2]
+		return "Hold [E] for %s ammo [%d]" % [stats["name"], AMMO_COST]
 	return "Hold [E] to buy %s [%d]" % [stats["name"], cost]
 
 
 func interact(player: Node) -> void:
 	var owned: bool = player.has_weapon(weapon_id)
-	var price := cost / 2 if owned else cost
+	var price := AMMO_COST if owned else cost
 	if not player.spend(price):
 		Sfx.play("deny", -4.0)
 		return
