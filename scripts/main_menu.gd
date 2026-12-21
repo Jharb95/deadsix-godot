@@ -79,14 +79,14 @@ func _build_ui() -> void:
 		l.add_theme_color_override("font_color", part[1])
 		title.add_child(l)
 	var sub := Label.new()
-	sub.text = "ZOMBIES  ·  DOWNTOWN"
+	sub.text = "ZOMBIES"
 	sub.add_theme_font_size_override("font_size", 24)
 	sub.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
 	_menu.add_child(sub)
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 30
 	_menu.add_child(gap)
-	var play := _button("Play Zombies", func(): get_tree().change_scene_to_file("res://scenes/zombies.tscn"))
+	var play := _button("Play Zombies", _open_maps)
 	_button("Settings", _open_settings)
 	_button("Quit", func(): get_tree().quit())
 	play.grab_focus()
@@ -118,6 +118,60 @@ func _button(text: String, fn: Callable) -> Button:
 	return b
 
 
+var _maps: PanelContainer
+
+
+## Map picker: one card per map. Click one to start.
+func _open_maps() -> void:
+	_menu.visible = false
+	_maps = PanelContainer.new()
+	_ui.add_child(_maps)
+	UI.place(_maps, 0.0, 0.5, 110, -260)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	_maps.add_child(box)
+	var t := Label.new()
+	t.text = "PICK A MAP"
+	t.add_theme_font_override("font", load("res://assets/fonts/Oswald-Bold.woff2"))
+	t.add_theme_font_size_override("font_size", 40)
+	box.add_child(t)
+	var first: Button = null
+	for id in Maps.LIST:
+		var m: Dictionary = Maps.LIST[id]
+		var b := Button.new()
+		b.text = m["name"] + ("   ✓ last played" if id == Settings.map_id else "")
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(560, 0)
+		b.pressed.connect(func():
+			Sfx.ui_click()
+			Settings.map_id = id
+			Settings.save_settings()
+			get_tree().change_scene_to_file("res://scenes/zombies.tscn"))
+		b.mouse_entered.connect(func(): Sfx.play("ui_hover", -10.0))
+		box.add_child(b)
+		var d := Label.new()
+		d.text = m["desc"]
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD
+		d.custom_minimum_size = Vector2(560, 0)
+		d.add_theme_font_size_override("font_size", 18)
+		d.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+		box.add_child(d)
+		if id == Settings.map_id or first == null:
+			first = b
+	var back := Button.new()
+	back.text = "Back"
+	back.pressed.connect(_close_maps)
+	box.add_child(back)
+	first.grab_focus()
+
+
+func _close_maps() -> void:
+	if _maps:
+		_maps.queue_free()
+		_maps = null
+	_menu.visible = true
+
+
 func _open_settings() -> void:
 	_menu.visible = false
 	_settings = SettingsPanel.new()
@@ -131,3 +185,5 @@ func _open_settings() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and _settings and is_instance_valid(_settings):
 		_settings.closed.emit()
+	elif event.is_action_pressed("pause") and _maps:
+		_close_maps()

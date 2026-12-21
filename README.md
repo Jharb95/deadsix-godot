@@ -3,8 +3,8 @@
 An old-school zombies shooter: survive round after round in a ruined downtown,
 earn points, buy guns off the walls. Built with [Godot 4.8](https://godotengine.org).
 
-This is the Godot version of the browser game. Right now it has **Zombies on the
-Downtown map**. More modes, the Mystery Box and playing with friends come next.
+This is the Godot version of the browser game. Right now it has **Zombies** on two
+maps, **Downtown** and **Lab Zeta**, with wall-buys, the Mystery Box and a minimap.
 
 ---
 
@@ -39,6 +39,7 @@ Downtown map**. More modes, the Mystery Box and playing with friends come next.
 | C or Ctrl | Crouch |
 | 1 / 2, scroll wheel, Q | Switch guns |
 | Esc | Pause menu (settings are in there) |
+| Ctrl + Alt + Shift + D, then ` | Unlock / open the debug menu |
 
 ### How Zombies works
 - You start with a pistol and **500 points**.
@@ -48,6 +49,9 @@ Downtown map**. More modes, the Mystery Box and playing with friends come next.
 - You can carry 2 guns. Buying a third replaces the one in your hands.
 - Zombies get tougher every round, and from round 3 some of them run.
 - Get hit and the screen goes red. Get out of there and your health comes back.
+- **Mystery Box** (the blue light, and the blue ? on the minimap): 950 points for a
+  random gun. If the teddy bear comes out, you get your points back and the box
+  moves somewhere else.
 
 ---
 
@@ -64,7 +68,7 @@ Where things live:
 | Folder | What's in it |
 |---|---|
 | `scenes/` | The main menu, the game, the player, the wall-buy |
-| `maps/downtown.tscn` | The map. Double-click it to fly around it in the editor |
+| `maps/` | The maps (`downtown.tscn`, `lab_zeta.tscn`). Double-click one to fly around it |
 | `scripts/` | All the code (GDScript, Godot's language, a lot like Python) |
 | `assets/` | Models, textures, sounds, fonts |
 | `tools/` | Helper scripts used to build the map and test the game |

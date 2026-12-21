@@ -35,6 +35,9 @@ var _progress_t := 0.0
 var _progress_pos := Vector3.ZERO
 var _anim_now := ""
 var _ground_y := 0.0
+var _vault := 0.0              # > 0 while climbing through a window
+var _vault_from := Vector3.ZERO
+var _vault_to := Vector3.ZERO
 
 
 func setup(p_kind: String, round_num: int, p_target: Node3D, p_game: Node) -> void:
@@ -98,6 +101,7 @@ func _ready() -> void:
 	_agent.max_neighbors = 6
 	_agent.max_speed = 6.0
 	_agent.velocity_computed.connect(_on_velocity)
+	_agent.link_reached.connect(_on_link)
 	add_child(_agent)
 
 	_groan = randf_range(1.0, 6.0)
@@ -308,6 +312,9 @@ func _physics_process(delta: float) -> void:
 			_progress_pos = global_position
 		return
 
+	if _vault > 0.0:
+		_do_vault(delta)
+		return
 	_attack_cd -= delta
 	_stagger = maxf(0.0, _stagger - delta)
 	_groan -= delta
@@ -382,8 +389,39 @@ func _physics_process(delta: float) -> void:
 		_progress_pos = global_position
 
 
+## The path goes through a window (a navigation link): climb over the sill.
+func _on_link(details: Dictionary) -> void:
+	if not alive or _vault > 0.0:
+		return
+	_vault_from = global_position
+	_vault_to = details.get("link_exit_position", global_position)
+	_vault_to.y = global_position.y
+	_vault = 1.0
+	collision_mask = 0
+	_anim_now = ""
+	_play("Crawl" if _anim and _anim.has_animation("Crawl") else "Walk", 0.15, 1.3)
+	Sfx.play_at("zombie_groan%d" % randi_range(1, 5), global_position + Vector3.UP * 1.4, -3.0, randf_range(0.9, 1.1))
+
+
+func _do_vault(delta: float) -> void:
+	_vault = maxf(0.0, _vault - delta / 1.15)
+	var k := 1.0 - _vault
+	var p := _vault_from.lerp(_vault_to, k)
+	p.y += sin(k * PI) * 1.15            # up over the sill and down the other side
+	global_position = p
+	var dir := _vault_to - _vault_from
+	dir.y = 0
+	if dir.length() > 0.1:
+		_face(dir, 0.3)
+	velocity = Vector3.ZERO
+	if _vault <= 0.0:
+		collision_mask = 1 | 2
+		_anim_now = ""
+		_repath = 0.0
+
+
 func _on_velocity(v: Vector3) -> void:
-	if not alive or rising > 0.0 or _attack_t >= 0.0:
+	if not alive or rising > 0.0 or _attack_t >= 0.0 or _vault > 0.0:
 		return
 	velocity.x = v.x
 	velocity.z = v.z

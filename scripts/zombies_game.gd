@@ -2,7 +2,6 @@ extends Node3D
 ## Zombies mode: loads the map, spawns you, runs the rounds, pays out points,
 ## and handles pause and game over.
 
-const MAP := "res://maps/downtown.tscn"
 const MAX_ALIVE := 24
 const INTERMISSION := 9.0
 
@@ -37,7 +36,7 @@ var _ambience: AudioStreamPlayer
 
 func _ready() -> void:
 	FX.reset()
-	map = (load(MAP) as PackedScene).instantiate()
+	map = (load(Maps.scene(Settings.map_id)) as PackedScene).instantiate()
 	add_child(map)
 	for m in map.get_node("ZombieSpawns").get_children():
 		spawns.append(m)
