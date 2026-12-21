@@ -22,6 +22,16 @@ var rising := 0.0              # 1 = still under ground, 0 = up
 var target: Node3D = null
 var game: Node = null
 
+# online
+var zid := 0
+var puppet := false            # a copy on a non-host computer: the host moves it
+var last_hitter := 1           # who hit it last (gets the kill points)
+var last_head := false
+var last_melee := false
+var _net_pos := Vector3.ZERO
+var _net_yaw := 0.0
+var _net_anim := 0
+
 var _model: Node3D
 var _anim: AnimationPlayer
 var _agent: NavigationAgent3D
@@ -89,7 +99,8 @@ func _ready() -> void:
 	if skel:
 		_build_hitboxes(skel)
 	if _hitboxes.is_empty():
-		_fallback_hitboxes(aabb.end.y * s)
+		var top := aabb.end.y * s
+		_fallback_hitboxes(top if top > 1.0 else float(t["height"]))
 
 	_agent = NavigationAgent3D.new()
 	_agent.path_desired_distance = 0.6
@@ -157,6 +168,8 @@ func _measure(skel: Skeleton3D) -> Array:
 		var skin := mi.skin
 		for si in mi.mesh.get_surface_count():
 			var arr := mi.mesh.surface_get_arrays(si)
+			if arr.is_empty():
+				continue
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
 			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
@@ -298,6 +311,9 @@ func _play(anim_name: String, blend := 0.2, spd := 1.0) -> void:
 
 # ---------------------------------------------------------------- update
 func _physics_process(delta: float) -> void:
+	if puppet and alive and rising <= 0.0:
+		_puppet_step(delta)
+		return
 	if not alive:
 		velocity.x = 0
 		velocity.z = 0
@@ -448,11 +464,74 @@ func _clear_line() -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
+# ---------------------------------------------------------------- online
+const ANIMS := ["Idle", "Walk", "Run", "Punch", "HitReact", "Crawl", "Run_Attack"]
+
+
+## Host: which animation to show on everyone else's copy.
+func net_anim() -> int:
+	if _vault > 0.0:
+		return 5
+	if _attack_t >= 0.0:
+		return 6 if runs else 3
+	if _stagger > 0.0:
+		return 4
+	if Vector2(velocity.x, velocity.z).length() < 0.2:
+		return 0
+	return 2 if runs else 1
+
+
+## Copy: the latest position the host sent.
+func net_target(pos: Vector3, yaw: float, anim: int) -> void:
+	_net_pos = pos
+	_net_yaw = yaw
+	_net_anim = anim
+
+
+func _puppet_step(delta: float) -> void:
+	if _net_pos == Vector3.ZERO:
+		return
+	global_position = global_position.lerp(_net_pos, clampf(delta * 12.0, 0, 1))
+	rotation.y = lerp_angle(rotation.y, _net_yaw, clampf(delta * 12.0, 0, 1))
+	var a: String = ANIMS[clampi(_net_anim, 0, ANIMS.size() - 1)]
+	var spd := 1.0
+	if a == "Walk":
+		spd = speed / 1.05
+	elif a == "Run":
+		spd = speed / 3.4
+	elif a == "Punch" or a == "Run_Attack":
+		spd = 1.2
+	if _anim and not _anim.has_animation(a):
+		a = "Walk"
+	_play(a, 0.2, spd)
+	_groan -= delta
+	if _groan <= 0.0:
+		_groan = randf_range(3.0, 8.0)
+		Sfx.play_at("zombie_groan%d" % randi_range(1, 5), global_position + Vector3.UP * 1.6, -4.0, randf_range(0.85, 1.15))
+
+
+## Copy: the host says this zombie died.
+func net_die() -> void:
+	if alive:
+		_die(Vector3.ZERO)
+
+
 # ---------------------------------------------------------------- damage
 ## Returns true if this hit killed the zombie.
 func take_hit(dmg: float, headshot: bool, pos: Vector3, dir: Vector3, _from: Node, melee := false) -> bool:
 	if not alive:
 		return false
+	if puppet:
+		# not ours to kill: show the hit, tell the host
+		FX.blood(get_parent(), pos, dir, headshot or melee)
+		Sfx.play_at("zombie_hit", pos, -6.0, randf_range(0.9, 1.15))
+		if game:
+			game.client_hit(zid, dmg, headshot, melee, pos, dir)
+		return false
+	if _from is Player:
+		last_hitter = (_from as Player).net_id
+	last_head = headshot
+	last_melee = melee
 	hp -= dmg
 	FX.blood(get_parent(), pos, dir, headshot or melee)
 	if hp <= 0.0:

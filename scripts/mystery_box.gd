@@ -93,6 +93,8 @@ static func _split_at_y(mesh: Mesh, y: float) -> Array:
 	var above := ArrayMesh.new()
 	for si in mesh.get_surface_count():
 		var arr := mesh.surface_get_arrays(si)
+		if arr.is_empty():
+			continue
 		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
 		if idx.is_empty():
@@ -262,6 +264,16 @@ func _roll(player: Node) -> String:
 
 func roll_for(player: Node) -> String:
 	return _roll(player)
+
+
+## Same, given the list of guns the buyer already has (used online by the host).
+func roll_owned(owned: Array) -> String:
+	if uses >= TEDDY_AFTER and spots.size() > 1 and _rng.randf() < TEDDY_CHANCE:
+		return "teddy"
+	var pool := POOL.filter(func(id): return not owned.has(id))
+	if pool.is_empty():
+		pool = POOL
+	return pool[_rng.randi() % pool.size()]
 
 
 ## Everyone runs this (online it comes from the host).

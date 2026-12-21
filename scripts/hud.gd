@@ -24,6 +24,7 @@ var _center: Label
 var _sub: Label
 var _hint: Label
 var _fps: Label
+var _team: VBoxContainer
 
 var _hit_t := 0.0
 var _hit_head := false
@@ -85,6 +86,10 @@ void fragment() {
 	_points_box = Control.new()
 	root.add_child(_points_box)
 	UI.place(_points_box, 0.0, 1.0, 40, -150, 300, 60)
+	_team = VBoxContainer.new()
+	root.add_child(_team)
+	UI.place(_team, 0.0, 1.0, 40, -330, 360, 170)
+	_team.alignment = BoxContainer.ALIGNMENT_END
 	_points_label = _label(_points_box, "500", _oswald_bold, 46, Color(1.0, 0.86, 0.35))
 	_points_label.add_theme_constant_override("outline_size", 8)
 	_points_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
@@ -281,6 +286,20 @@ func _process(delta: float) -> void:
 	_center.modulate.a = ca
 	_sub.modulate.a = ca
 
+	# teammates (online): name and points, like the old games
+	if game and game.has_method("teammates"):
+		var mates: Array = game.teammates()
+		while _team.get_child_count() < mates.size():
+			var l := _label(_team, "", _oswald_bold, 26, Color(0.55, 0.85, 1.0))
+			l.add_theme_constant_override("outline_size", 6)
+			l.add_theme_color_override("font_color", Color(0.55, 0.85, 1.0))
+			l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+		while _team.get_child_count() > mates.size():
+			_team.get_child(_team.get_child_count() - 1).free()
+		for i in mates.size():
+			var m: RemotePlayer = mates[i]
+			var l: Label = _team.get_child(i)
+			l.text = "%s   %d%s" % [m.player_name, m.points, "   DOWN" if m.downed else ""]
 	_fps.visible = Settings.show_fps
 	if _fps.visible:
 		_fps.text = "%d FPS" % Engine.get_frames_per_second()

@@ -34,6 +34,16 @@ func _ready() -> void:
 			ap.play(s[4])
 			ap.seek(randf() * 2.0)
 	_build_ui()
+	# came back here because the host left, etc.
+	if Settings.has_meta("menu_message"):
+		var msg: String = Settings.get_meta("menu_message")
+		Settings.remove_meta("menu_message")
+		var l := Label.new()
+		l.text = msg
+		l.add_theme_font_size_override("font_size", 22)
+		l.add_theme_color_override("font_color", Color(1, 0.5, 0.4))
+		_ui.add_child(l)
+		UI.place(l, 0.0, 0.0, 110, 60, 900, 40)
 	var amb := Sfx.play("ambience_wind", -18.0)
 	if amb:
 		(amb.stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -87,6 +97,7 @@ func _build_ui() -> void:
 	gap.custom_minimum_size.y = 30
 	_menu.add_child(gap)
 	var play := _button("Play Zombies", _open_maps)
+	_button("Play Online", _open_online)
 	_button("Settings", _open_settings)
 	_button("Quit", func(): get_tree().quit())
 	play.grab_focus()
@@ -119,6 +130,18 @@ func _button(text: String, fn: Callable) -> Button:
 
 
 var _maps: PanelContainer
+var _online: OnlinePanel
+
+
+func _open_online() -> void:
+	_menu.visible = false
+	_online = OnlinePanel.new()
+	_ui.add_child(_online)
+	UI.place(_online, 0.0, 0.5, 110, -300)
+	_online.closed.connect(func():
+		_online.queue_free()
+		_online = null
+		_menu.visible = true)
 
 
 ## Map picker: one card per map. Click one to start.

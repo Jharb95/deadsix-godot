@@ -18,6 +18,7 @@ var show_fps := false
 var quality := 2                   # 0 low, 1 medium, 2 high
 var dev_unlocked := false          # debug menu unlocked (Ctrl+Alt+Shift+D)
 var map_id := "downtown"           # last map picked
+var player_name := ""              # your name in online games
 
 # Key bindings. Each action -> list of keys / mouse buttons.
 const ACTIONS := {
@@ -69,6 +70,7 @@ func load_settings() -> void:
 	sfx_volume = cfg.get_value("audio", "sfx", sfx_volume)
 	dev_unlocked = cfg.get_value("dev", "unlocked", dev_unlocked)
 	map_id = cfg.get_value("game", "map", map_id)
+	player_name = cfg.get_value("game", "name", player_name)
 
 
 func save_settings() -> void:
@@ -85,6 +87,7 @@ func save_settings() -> void:
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("dev", "unlocked", dev_unlocked)
 	cfg.set_value("game", "map", map_id)
+	cfg.set_value("game", "name", player_name)
 	cfg.save(PATH)
 
 

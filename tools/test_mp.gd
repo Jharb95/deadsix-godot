@@ -1,0 +1,170 @@
+extends Node
+## Dev tool: two copies of the game playing together on one computer.
+##   godot --path . res://tools/test_mp.tscn -- host <out_dir>
+##   godot --path . res://tools/test_mp.tscn -- join <out_dir>
+
+class Driver extends Node:
+	var role := "host"
+	var out := "/tmp"
+	func note(s: String) -> void:
+		print("TEST[%s] %s" % [role, s])
+	func wait(sec: float) -> void:
+		await get_tree().create_timer(sec).timeout
+	func game() -> Node:
+		var g := get_tree().current_scene
+		return g if g and g.has_method("teammates") else null
+	func shot(n: String) -> void:
+		await get_tree().process_frame
+		var img := get_viewport().get_texture().get_image()
+		if img and not img.is_empty():
+			img.save_png("%s/%s_%s.png" % [out, role, n])
+	func aim(p: Player, target: Vector3) -> void:
+		var d := target - p.camera.global_position
+		p.rotation.y = atan2(-d.x, -d.z)
+		p.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+		p.recoil_offset = Vector2.ZERO
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		Settings.player_name = "Host" if role == "host" else "Joiner"
+		Settings.quality = 0
+		Net.left.connect(func(m): note("left: " + m))
+		Net.failed.connect(func(m): note("failed: " + m))
+		if role == "host":
+			_host.call_deferred()
+		else:
+			_join.call_deferred()
+
+	func _host() -> void:
+		Net.host()
+		note("hosting, local code " + Net.local_code + " -> decodes to " + str(Net.decode(Net.local_code)))
+		for i in 120:
+			if Net.players.size() >= 2:
+				break
+			await wait(0.5)
+		note("players in lobby: " + str(Net.players.values().map(func(x): return x.name)))
+		Net.start_game("downtown")
+		for i in 160:
+			if game() and game().started:
+				break
+			await wait(0.5)
+		var g := game()
+		note("game started=%s, remotes=%d" % [g.started, g.remotes.size()])
+		g.player.god = true
+		g.set_paused(false)
+		var r: RemotePlayer = g.remotes.values()[0]
+		r.tree_exiting.connect(func(): note("REMOTE PLAYER REMOVED, peers=%s online=%s scene=%s" % [str(Net.players.keys()), Net.online, get_tree().current_scene.name]))
+		for k in 5:
+			await wait(2.0)
+			note("fps " + str(Engine.get_frames_per_second()) + " t=%d host zombies dict %d, group %d, alive_count %d, joiner at %s" % [k, g.zombies.size(), get_tree().get_nodes_in_group("zombies").size(), g.alive_count, r.global_position.snapped(Vector3.ONE * 0.1)])
+		note("joiner seen at %s, gun %s, points %d" % [r.global_position.snapped(Vector3.ONE * 0.1), r.gun_id, r.points])
+		note("round %d, zombies alive %d" % [g.round_num, g.alive_count])
+		aim(g.player, r.global_position + Vector3.UP * 1.2)
+		await wait(0.3)
+		await shot("sees_joiner")
+		await wait(14.0)
+		note("joiner points now %d (shooting zombies), round %d, zombies alive %d" % [r.points, g.round_num, g.alive_count])
+		# knock the joiner down, then revive them
+		g.hurt_remote(r.peer_id, 500.0, r.global_position)
+		await wait(1.5)
+		note("joiner downed=%s alive=%s" % [r.downed, r.alive])
+		g.player.global_position = r.global_position + Vector3(1.2, 0.1, 0)
+		aim(g.player, r.global_position + Vector3.UP * 0.4)
+		await wait(0.4)
+		await shot("revive_prompt")
+		g.start_revive(r.peer_id)
+		Input.action_press("interact")
+		await wait(3.2)
+		Input.action_release("interact")
+		await wait(1.0)
+		note("after revive: joiner downed=%s alive=%s" % [r.downed, r.alive])
+		Net.leave()
+		await wait(4.0)
+		get_tree().quit()
+
+	func _join() -> void:
+		await wait(3.0)
+		Net.join("127.0.0.1")
+		for i in 60:
+			if Net.players.size() >= 2:
+				break
+			await wait(0.5)
+		note("in lobby with: " + str(Net.players.values().map(func(x): return x.name)))
+		for i in 160:
+			if game() and game().started:
+				break
+			await wait(0.5)
+		var g := game()
+		note("game started=%s, remotes=%d" % [g.started, g.remotes.size()])
+		g.player.god = false
+		var fired := [0]
+		var hits := [0]
+		g.player.fired.connect(func(_s): fired[0] += 1)
+		g.player.hit_confirmed.connect(func(_a = null, _b = null): hits[0] += 1)
+		var shots := 0
+		var t0 := Time.get_ticks_msec()
+		var lastlog := 0
+		while Time.get_ticks_msec() - t0 < 24000:
+			var best: Zombie = null
+			var bd := 1e9
+			for z in get_tree().get_nodes_in_group("zombies"):
+				if z.alive and z.rising <= 0.0:
+					var d: float = z.global_position.distance_to(g.player.global_position)
+					if d < bd:
+						bd = d
+						best = z
+			if g._pause.visible:
+				g.set_paused(false)      # headless runs count as "window lost focus"
+			if best and g.player.alive:
+				aim(g.player, best.global_position + Vector3.UP * 1.0)
+				if shots % 20 == 0:
+					var cam: Camera3D = g.player.camera
+					var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position - cam.global_basis.z * 60.0, 1 | 8)
+					q.collide_with_areas = true
+					q.exclude = [g.player.get_rid()]
+					var hit: Dictionary = g.player.get_world_3d().direct_space_state.intersect_ray(q)
+					note("ray -> %s (zombie at %s d=%.1f, hitboxes %d, input %s)" % [str(hit.get("collider")), best.global_position.snapped(Vector3.ONE*0.1), bd, best._hitboxes.size(), g.player.input_enabled])
+				Input.action_press("fire")
+				shots += 1
+			await wait(0.15)
+			Input.action_release("fire")
+			await wait(0.05)
+			if g.player.current_gun().mag == 0:
+				g.player.refill_ammo(g.player.current_gun().id)
+			if Time.get_ticks_msec() - lastlog > 2500:
+				lastlog = Time.get_ticks_msec()
+				var rising := 0
+				for z in get_tree().get_nodes_in_group("zombies"):
+					if z.rising > 0.0:
+						rising += 1
+				note("fps %d, copies %d, group %d (rising %d), my pos %s alive %s" % [Engine.get_frames_per_second(), g.zombies.size(), get_tree().get_nodes_in_group("zombies").size(), rising, g.player.global_position.snapped(Vector3.ONE * 0.1), g.player.alive])
+		note("player fired signal %d, hit_confirmed %d" % [fired[0], hits[0]])
+		note("fired %d times, mag now %d, points %d, kills %d, zombie copies seen %d" % [shots, g.player.current_gun().mag, g.player.points, g.player.kills, g.zombies.size()])
+		await shot("view")
+		var was_down := false
+		for i in 60:
+			if g.player.downed:
+				was_down = true
+				break
+			await wait(0.25)
+		note("downed=%s health=%.0f" % [was_down, g.player.health])
+		for i in 40:
+			if not g.player.downed:
+				break
+			await wait(0.25)
+		note("revived=%s health=%.0f" % [g.player.alive, g.player.health])
+		for i in 40:
+			if not Net.online:
+				break
+			await wait(0.25)
+		await wait(1.0)
+		note("online=%s, scene now %s" % [Net.online, get_tree().current_scene.name if get_tree().current_scene else "?"])
+		get_tree().quit()
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	var d := Driver.new()
+	d.role = args[0]
+	d.out = args[1] if args.size() > 1 else "/tmp"
+	get_tree().root.add_child.call_deferred(d)

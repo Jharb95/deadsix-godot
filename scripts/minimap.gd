@@ -49,6 +49,8 @@ static func snapshot(parent: Node, center: Vector3, meters: float, px := 1024) -
 		await parent.get_tree().process_frame
 	var img := vp.get_texture().get_image()
 	vp.queue_free()
+	if img == null or img.is_empty():
+		img = Image.create(8, 8, false, Image.FORMAT_RGB8)   # no graphics (dedicated / test runs)
 	# darken + slightly desaturate so the markers stand out
 	img.adjust_bcs(0.85, 1.15, 0.6)
 	return ImageTexture.create_from_image(img)

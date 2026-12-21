@@ -1,9 +1,17 @@
 extends Node3D
 ## Zombies mode: loads the map, spawns you, runs the rounds, pays out points,
 ## and handles pause and game over.
+##
+## Online (up to 4 players): the host's computer runs the zombies, the rounds and
+## the Mystery Box and sends them to everyone. Each player moves and aims on their
+## own computer and sends where they are ~20 times a second. Points and guns are
+## your own. When you go down a teammate can revive you (hold E); if nobody does
+## in 30 seconds you're out until the next round. Everyone down = game over.
 
 const MAX_ALIVE := 24
 const INTERMISSION := 9.0
+const BLEED_OUT := 30.0
+const REVIVE_TIME := 2.5
 
 ## Points (same economy as the browser version)
 const PTS_HIT := 10
@@ -28,6 +36,22 @@ var box: MysteryBox
 var debug: DebugMenu
 var debug_free_box := false
 
+# online
+var online := false
+var is_host := true
+var started := false        # online: everyone has loaded and the host said go
+var remotes := {}           # peer id -> RemotePlayer
+var zombies := {}           # zombie id -> Zombie
+var _next_zid := 1
+var _send_t := 0.0
+var _snap_t := 0.0
+var _target_t := 0.0
+var _wait_t := 0.0
+var _bleed := 0.0           # seconds left before a downed player is out for the round
+var _out := false           # bled out: watching until the next round
+var _revive_target := 0
+var _revive_t := 0.0
+
 var _pause: Control
 var _settings: SettingsPanel
 var _over: Control
@@ -36,6 +60,8 @@ var _ambience: AudioStreamPlayer
 
 func _ready() -> void:
 	FX.reset()
+	online = Net.online
+	is_host = Net.is_host()
 	map = (load(Maps.scene(Settings.map_id)) as PackedScene).instantiate()
 	add_child(map)
 	for m in map.get_node("ZombieSpawns").get_children():
@@ -45,12 +71,13 @@ func _ready() -> void:
 
 	player = (load("res://scenes/player.tscn") as PackedScene).instantiate()
 	player.game = self
+	player.net_id = Net.my_id()
 	add_child(player)
-	var start := map.get_node("PlayerStart") as Marker3D
-	player.global_position = start.global_position
-	player.rotation.y = start.rotation.y
+	player.global_position = _start_spot(player.net_id)
+	player.rotation.y = (map.get_node("PlayerStart") as Marker3D).rotation.y
 	player.give_weapon("jericho")
 	player.died.connect(_on_player_died)
+	player.fired.connect(_on_player_fired)
 
 	hud = HUD.new()
 	add_child(hud)
@@ -72,6 +99,11 @@ func _ready() -> void:
 		(_ambience.stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
 		(_ambience.stream as AudioStreamWAV).loop_end = (_ambience.stream as AudioStreamWAV).data.size() / 2
 	get_tree().paused = false
+	if online:
+		hud.show_message("WAITING FOR PLAYERS", "", 30.0)
+		Net.report_loaded()
+	else:
+		started = true
 
 
 func _exit_tree() -> void:
@@ -80,52 +112,142 @@ func _exit_tree() -> void:
 	Engine.time_scale = 1.0
 
 
-# ---------------------------------------------------------------- rounds
+## Where each player starts: side by side at the map's start marker.
+func _start_spot(id: int) -> Vector3:
+	var start := map.get_node("PlayerStart") as Marker3D
+	var ids := Net.players.keys() if online else [1]
+	ids.sort()
+	var i := maxi(ids.find(id), 0)
+	var side := start.global_basis.x
+	return start.global_position + side * (float(i) - (ids.size() - 1) * 0.5) * 1.6
+
+
+# ---------------------------------------------------------------- update
 func _process(delta: float) -> void:
-	if game_over:
+	if online:
+		_net_process(delta)
+	if not started or game_over:
 		return
 	time_alive += delta
+	_update_down(delta)
+	_update_revive(delta)
+	if not is_host:
+		return
+	_target_t -= delta
+	if _target_t <= 0.0:
+		_target_t = 0.5
+		_retarget()
+	if online and _everyone_down():
+		_game_over.rpc(round_num)
+		return
 	if not in_round:
 		between -= delta
 		if between <= 0.0:
-			_start_round(round_num + 1)
+			_begin_round(round_num + 1)
 		return
 	spawn_t -= delta
 	if to_spawn > 0 and alive_count < MAX_ALIVE and spawn_t <= 0.0:
 		spawn_t = maxf(0.35, 2.0 - round_num * 0.12)
 		_spawn_zombie()
 	if to_spawn <= 0 and alive_count <= 0:
-		_end_round()
+		_finish_round()
 
 
+func teammates() -> Array:
+	return remotes.values()
+
+
+## Everyone who can be chased: you (if up) and the other players who are up.
+func _targets() -> Array:
+	var t := []
+	if player.alive:
+		t.append(player)
+	for r in remotes.values():
+		if r.alive:
+			t.append(r)
+	return t
+
+
+func _retarget() -> void:
+	var t := _targets()
+	if t.is_empty():
+		return
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if z.puppet:
+			continue
+		var best: Node3D = null
+		var bd := INF
+		for p in t:
+			var d: float = (p as Node3D).global_position.distance_squared_to(z.global_position)
+			if d < bd:
+				bd = d
+				best = p
+		z.target = best
+
+
+func _everyone_down() -> bool:
+	if player.alive:
+		return false
+	for r in remotes.values():
+		if r.alive:
+			return false
+	return true
+
+
+# ---------------------------------------------------------------- rounds
 func _zombie_count(n: int) -> int:
-	if n <= 5:
-		return [6, 8, 13, 18, 24][n - 1]
-	return int(24 + (n - 5) * 3.5)
+	var base: int = [6, 8, 13, 18, 24][n - 1] if n <= 5 else int(24 + (n - 5) * 3.5)
+	# more players, more zombies (like the old games)
+	var players := 1 + remotes.size()
+	return int(base * (1.0 + 0.5 * (players - 1)))
 
 
-func _start_round(n: int) -> void:
-	round_num = n
-	in_round = true
+func _begin_round(n: int) -> void:
+	if online:
+		_round_started.rpc(n)
+	else:
+		_round_started(n)
 	to_spawn = _zombie_count(n)
 	spawn_t = 1.0
+
+
+@rpc("authority", "call_local", "reliable")
+func _round_started(n: int) -> void:
+	round_num = n
+	in_round = true
 	hud.show_round(n, n == 1)
 	Sfx.play("round_start", -2.0)
+	# out of the last round? back in
+	if _out:
+		_out = false
+		player.global_position = _start_spot(player.net_id)
+		player.revive(Player.MAX_HEALTH)
+		hud.show_message("YOU'RE BACK", "", 2.0)
 
 
-func _end_round() -> void:
-	in_round = false
+func _finish_round() -> void:
+	if online:
+		_round_finished.rpc(round_num)
+	else:
+		_round_finished(round_num)
 	between = INTERMISSION
+
+
+@rpc("authority", "call_local", "reliable")
+func _round_finished(n: int) -> void:
+	in_round = false
 	Sfx.play("round_end", -4.0)
-	hud.show_message("ROUND %d SURVIVED" % round_num, "Next round in %d seconds" % int(INTERMISSION), 3.0)
+	hud.show_message("ROUND %d SURVIVED" % n, "Next round in %d seconds" % int(INTERMISSION), 3.0)
 
 
 func _pick_spawn() -> Marker3D:
-	# somewhere 10-40 m from the player, preferring spots out of sight
+	# somewhere 10-40 m from a player, preferring spots out of sight
+	var t := _targets()
+	var near: Node3D = t[randi() % t.size()] if not t.is_empty() else player
 	var best: Marker3D = null
 	var best_score := -INF
 	for s in spawns:
-		var d := s.global_position.distance_to(player.global_position)
+		var d := s.global_position.distance_to(near.global_position)
 		if d < 10.0:
 			continue
 		var score := -absf(d - 24.0) + randf() * 14.0
@@ -149,15 +271,43 @@ func _spawn_zombie() -> void:
 		kind = "brute"
 	elif round_num >= 3 and r < 0.35:
 		kind = "runner"
-	var z := Zombie.new()
-	z.setup(kind, round_num, player, self)
 	var s := _pick_spawn()
 	var off := Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
-	add_child(z)
-	z.global_position = s.global_position + off
-	z.rotation.y = randf() * TAU
+	_make_zombie(kind, s.global_position + off, randf() * TAU)
 	to_spawn -= 1
+
+
+## Host only: creates a zombie and tells everyone else to create its copy.
+func _make_zombie(kind: String, pos: Vector3, yaw: float) -> Zombie:
+	var z := Zombie.new()
+	z.setup(kind, maxi(round_num, 1), player, self)
+	z.zid = _next_zid
+	_next_zid += 1
+	zombies[z.zid] = z
+	add_child(z)
+	z.global_position = pos
+	z.rotation.y = yaw
 	alive_count += 1
+	if online:
+		_zombie_spawned.rpc(z.zid, kind, pos, yaw, z.max_hp, z.speed, z.runs)
+	return z
+
+
+@rpc("authority", "reliable")
+func _zombie_spawned(zid: int, kind: String, pos: Vector3, yaw: float, hp: float, spd: float, runs: bool) -> void:
+	var z := Zombie.new()
+	z.setup(kind, maxi(round_num, 1), null, self)
+	z.puppet = true
+	z.zid = zid
+	z.max_hp = hp
+	z.hp = hp
+	z.speed = spd
+	z.runs = runs
+	zombies[zid] = z
+	add_child(z)
+	z.global_position = pos
+	z.rotation.y = yaw
+	z.net_target(pos, yaw, 0)
 
 
 func respawn_zombie(z: Zombie) -> void:
@@ -176,6 +326,166 @@ func _make_minimap() -> void:
 	hud.add_minimap(mm)
 
 
+# ---------------------------------------------------------------- online plumbing
+func _net_process(delta: float) -> void:
+	if not started:
+		_wait_t += delta
+		if is_host and (Net.all_loaded() or _wait_t > 25.0):
+			_begin.rpc(Net.players)
+		return
+	# send where I am ~20x a second
+	_send_t -= delta
+	if _send_t <= 0.0:
+		_send_t = 0.05
+		var g := player.current_gun()
+		_pstate.rpc(player.global_position, player.global_rotation.y, Vector2(player.velocity.x, player.velocity.z).length(),
+			player.crouch, g.id if not g.is_empty() else "", player.alive, player.downed, player.points)
+	# host: send where every zombie is ~15x a second
+	if is_host:
+		_snap_t -= delta
+		if _snap_t <= 0.0 and not zombies.is_empty():
+			_snap_t = 0.066
+			var data := PackedFloat32Array()
+			for zid in zombies:
+				var z: Zombie = zombies[zid]
+				if not is_instance_valid(z) or not z.alive:
+					continue
+				data.append_array([zid, z.global_position.x, z.global_position.y, z.global_position.z, z.rotation.y, z.net_anim()])
+			if not data.is_empty():
+				_zsnap.rpc(data)
+
+
+@rpc("authority", "call_local", "reliable")
+func _begin(list: Dictionary) -> void:
+	if started:
+		return
+	started = true
+	Net.players = list
+	hud.show_message("", "", 0.0)
+	for id in list:
+		if id == player.net_id:
+			continue
+		var r := RemotePlayer.new()
+		r.peer_id = id
+		r.player_name = list[id]["name"]
+		r.game = self
+		r.add_to_group("interactable")
+		add_child(r)
+		r.global_position = _start_spot(id)
+		remotes[id] = r
+	player.global_position = _start_spot(player.net_id)
+
+
+@rpc("any_peer", "unreliable_ordered")
+func _pstate(pos: Vector3, yaw: float, speed: float, crouch: float, gun: String, is_alive: bool, is_downed: bool, pts: int) -> void:
+	var r: RemotePlayer = remotes.get(multiplayer.get_remote_sender_id())
+	if r:
+		r.apply_state(pos, yaw, speed, crouch, gun, is_alive, is_downed, pts)
+
+
+func _on_player_fired(sound: String) -> void:
+	if online and started:
+		_pshot.rpc(sound)
+
+
+@rpc("any_peer", "unreliable")
+func _pshot(sound: String) -> void:
+	var r: RemotePlayer = remotes.get(multiplayer.get_remote_sender_id())
+	if r:
+		r.shot_fx(sound)
+
+
+@rpc("authority", "unreliable_ordered")
+func _zsnap(data: PackedFloat32Array) -> void:
+	for i in range(0, data.size(), 6):
+		var z: Zombie = zombies.get(int(data[i]))
+		if z and is_instance_valid(z):
+			z.net_target(Vector3(data[i + 1], data[i + 2], data[i + 3]), data[i + 4], int(data[i + 5]))
+
+
+## A player who isn't the host shot a zombie: the host applies it.
+func client_hit(zid: int, dmg: float, head: bool, melee: bool, pos: Vector3, dir: Vector3) -> void:
+	_c_hit.rpc_id(1, zid, dmg, head, melee, pos, dir)
+
+
+@rpc("any_peer", "reliable")
+func _c_hit(zid: int, dmg: float, head: bool, melee: bool, pos: Vector3, dir: Vector3) -> void:
+	if not is_host:
+		return
+	var z: Zombie = zombies.get(zid)
+	if z and is_instance_valid(z) and z.alive:
+		z.last_hitter = multiplayer.get_remote_sender_id()
+		z.take_hit(dmg, head, pos, dir, null, melee)
+
+
+func hurt_remote(peer: int, amount: float, from_pos: Vector3) -> void:
+	_hurt.rpc_id(peer, amount, from_pos)
+
+
+@rpc("authority", "reliable")
+func _hurt(amount: float, from_pos: Vector3) -> void:
+	player.take_damage(amount, from_pos)
+
+
+func on_peer_left(id: int) -> void:
+	var r: RemotePlayer = remotes.get(id)
+	if r:
+		hud.show_message(r.player_name.to_upper() + " LEFT", "", 2.5)
+		r.queue_free()
+		remotes.erase(id)
+
+
+# ---------------------------------------------------------------- going down & reviving
+func _on_player_died() -> void:
+	if not online:
+		_show_game_over(round_num)
+		return
+	player.downed = true
+	_bleed = BLEED_OUT
+	Sfx.play("game_over", -6.0, 1.4)
+
+
+func _update_down(delta: float) -> void:
+	if not player.downed:
+		return
+	_bleed -= delta
+	if _bleed <= 0.0:
+		player.downed = false
+		_out = true
+		hud.show_message("YOU BLED OUT", "You'll be back next round", 3.0)
+	else:
+		hud.show_message("YOU'RE DOWN", "A teammate can revive you · %d" % ceili(_bleed), 0.3)
+
+
+func start_revive(peer: int) -> void:
+	_revive_target = peer
+	_revive_t = 0.0
+
+
+func _update_revive(delta: float) -> void:
+	if _revive_target == 0:
+		return
+	var r: RemotePlayer = remotes.get(_revive_target)
+	var holding := Input.is_action_pressed("interact") and player.alive
+	if r == null or not r.downed or not holding or r.global_position.distance_to(player.global_position) > 2.8:
+		_revive_target = 0
+		return
+	_revive_t += delta
+	hud.show_message("REVIVING", "%s  %d%%" % [r.player_name, int(_revive_t / REVIVE_TIME * 100.0)], 0.2)
+	if _revive_t >= REVIVE_TIME:
+		_revived.rpc_id(_revive_target)
+		hud.show_message("REVIVED " + r.player_name.to_upper(), "", 1.5)
+		_revive_target = 0
+
+
+@rpc("any_peer", "reliable")
+func _revived() -> void:
+	if player.downed:
+		player.downed = false
+		player.revive(50.0)
+		hud.show_message("REVIVED", "", 1.5)
+
+
 # ---------------------------------------------------------------- mystery box
 func _setup_box() -> void:
 	var holder := map.get_node_or_null("BoxSpots")
@@ -189,15 +499,76 @@ func _setup_box() -> void:
 	box.place(0)
 
 
+func _owned_ids() -> Array:
+	return player.guns.map(func(g): return g.id)
+
+
+## Someone paid for the box. The host decides what comes out.
+func box_request(by: int, paid: int) -> void:
+	if not online:
+		box.start_spin(by, box.roll_owned(_owned_ids()), paid)
+	elif is_host:
+		_box_spin.rpc(by, box.roll_owned(_owned_ids()), paid)
+	else:
+		_box_req.rpc_id(1, paid, _owned_ids())
+
+
+@rpc("any_peer", "reliable")
+func _box_req(paid: int, owned: Array) -> void:
+	if is_host and box.state == "idle":
+		_box_spin.rpc(multiplayer.get_remote_sender_id(), box.roll_owned(owned), paid)
+
+
+@rpc("authority", "call_local", "reliable")
+func _box_spin(by: int, result: String, paid: int) -> void:
+	box.start_spin(by, result, paid)
+
+
+func box_take(by: int) -> void:
+	if online:
+		_box_take.rpc_id(1, by)
+	else:
+		box.take(player)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _box_take(by: int) -> void:
+	if is_host:
+		_box_taken.rpc(by)
+
+
+@rpc("authority", "call_local", "reliable")
+func _box_taken(by: int) -> void:
+	if by == player.net_id:
+		box.take(player)
+	else:
+		box.taken_by_other()
+
+
+func box_relocate() -> void:
+	if not is_host:
+		return
+	var nxt := (box.spot + 1 + randi() % maxi(box.spots.size() - 1, 1)) % box.spots.size()
+	if online:
+		_box_moved.rpc(nxt)
+	else:
+		_box_moved(nxt)
+
+
+@rpc("authority", "call_local", "reliable")
+func _box_moved(i: int) -> void:
+	box.relocated(i)
+
+
 func on_box_teddy(by: int, paid: int) -> void:
 	if by == player.net_id and paid > 0:
 		player.add_points(paid)
 	hud.show_message("BYE BYE", "The box is moving somewhere else", 2.5)
 
 
-# ---------------------------------------------------------------- debug menu
+# ---------------------------------------------------------------- debug menu (host only online)
 func is_admin() -> bool:
-	return true
+	return is_host
 
 
 func debug_set_round(n: int) -> void:
@@ -210,17 +581,13 @@ func debug_set_round(n: int) -> void:
 
 func debug_kill_all() -> void:
 	for z in get_tree().get_nodes_in_group("zombies"):
-		if z.alive:
+		if z.alive and not z.puppet:
 			z.take_hit(1e9, false, z.global_position + Vector3.UP, Vector3.FORWARD, player)
 	to_spawn = 0
 
 
 func debug_spawn(kind: String) -> void:
-	var z := Zombie.new()
-	z.setup(kind, maxi(round_num, 1), player, self)
-	add_child(z)
-	z.global_position = player.global_position - player.global_basis.z * 6.0
-	alive_count += 1
+	_make_zombie(kind, player.global_position - player.global_basis.z * 6.0, player.rotation.y + PI)
 
 
 func debug_goto_box() -> void:
@@ -231,24 +598,48 @@ func debug_goto_box() -> void:
 
 func debug_move_box() -> void:
 	if box and box.spots.size() > 1:
-		box.place((box.spot + 1) % box.spots.size())
+		var nxt := (box.spot + 1) % box.spots.size()
+		if online:
+			_box_moved.rpc(nxt)
+		else:
+			box.place(nxt)
 
 
 func debug_goto_start() -> void:
-	var start := map.get_node("PlayerStart") as Marker3D
-	player.global_position = start.global_position
+	player.global_position = _start_spot(player.net_id)
 
 
 # ---------------------------------------------------------------- points
-func on_zombie_hit(p: Player, _z: Node, head: bool, killed: bool, melee: bool, first: bool) -> void:
+func on_zombie_hit(p: Player, z: Node, head: bool, killed: bool, melee: bool, first: bool) -> void:
 	if killed:
 		p.add_points(PTS_MELEE if melee else (PTS_HEADSHOT if head else PTS_KILL))
 	elif first:
 		p.add_points(PTS_HIT)
 
 
-func on_zombie_died(_z: Node) -> void:
+## Runs on the host when one of its zombies dies; tells everyone.
+func on_zombie_died(z: Node) -> void:
+	if z.puppet:
+		return
 	alive_count = maxi(alive_count - 1, 0)
+	zombies.erase(z.zid)
+	if online:
+		_zombie_died.rpc(z.zid, z.last_hitter, z.last_head, z.last_melee)
+
+
+@rpc("authority", "reliable")
+func _zombie_died(zid: int, killer: int, head: bool, melee: bool) -> void:
+	var z: Zombie = zombies.get(zid)
+	zombies.erase(zid)
+	if z and is_instance_valid(z):
+		z.net_die()
+	# my kill: I get the kill points
+	if killer == player.net_id:
+		player.add_points(PTS_MELEE if melee else (PTS_HEADSHOT if head else PTS_KILL))
+		player.kills += 1
+		if head:
+			player.headshots += 1
+		player.hit_confirmed.emit(head, true)
 
 
 # ---------------------------------------------------------------- pause / game over
@@ -264,21 +655,23 @@ func _pause_input(event: InputEvent) -> void:
 		if _settings:
 			_close_settings()
 		else:
-			set_paused(not get_tree().paused)
+			set_paused(not _pause.visible)
 		get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.pressed and not get_tree().paused and not game_over:
+	elif event is InputEventMouseButton and event.pressed and not _pause.visible and not game_over and not debug._panel.visible:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _notification(what: int) -> void:
-	# alt-tab away: pause the game
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not game_over and is_inside_tree() and not get_tree().paused:
+	# alt-tab away: pause the game (online the game keeps going, so just show the menu)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not game_over and is_inside_tree() and _pause and not _pause.visible:
 		set_paused(true)
 
 
 func set_paused(p: bool) -> void:
-	get_tree().paused = p
+	if not online:
+		get_tree().paused = p
 	_pause.visible = p
+	player.input_enabled = not p
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if p else Input.MOUSE_MODE_CAPTURED
 	if p:
 		(_pause.find_child("Resume", true, false) as Button).grab_focus()
@@ -302,22 +695,30 @@ func _build_pause_menu() -> void:
 	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause.add_child(dim)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	_pause.add_child(box)
-	UI.place(box, 0.0, 0.5, 110, -160)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	_pause.add_child(vbox)
+	UI.place(vbox, 0.0, 0.5, 110, -160)
 	var t := Label.new()
-	t.text = "PAUSED"
+	t.text = "PAUSED" if not online else "MENU"
 	t.add_theme_font_override("font", load("res://assets/fonts/Oswald-Bold.woff2"))
 	t.add_theme_font_size_override("font_size", 64)
-	box.add_child(t)
-	_button(box, "Resume", func(): set_paused(false))
-	_button(box, "Settings", _open_settings)
-	_button(box, "Quit to menu", _to_menu)
-	_button(box, "Quit game", func(): get_tree().quit())
+	vbox.add_child(t)
+	if online:
+		var note := Label.new()
+		note.text = "The game keeps going while this is open."
+		note.add_theme_font_size_override("font_size", 18)
+		note.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+		vbox.add_child(note)
+	_button(vbox, "Resume", func(): set_paused(false))
+	_button(vbox, "Settings", _open_settings)
+	_button(vbox, "Leave game" if online else "Quit to menu", _to_menu)
+	_button(vbox, "Quit game", func():
+		Net.leave()
+		get_tree().quit())
 
 
-func _button(box: Node, text: String, fn: Callable) -> Button:
+func _button(parent: Node, text: String, fn: Callable) -> Button:
 	var b := Button.new()
 	b.name = text.replace(" ", "")
 	b.text = text
@@ -327,7 +728,7 @@ func _button(box: Node, text: String, fn: Callable) -> Button:
 		Sfx.ui_click()
 		fn.call())
 	b.mouse_entered.connect(func(): Sfx.play("ui_hover", -10.0))
-	box.add_child(b)
+	parent.add_child(b)
 	return b
 
 
@@ -346,18 +747,27 @@ func _close_settings() -> void:
 
 
 func _to_menu() -> void:
+	Net.leave()
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 
-func _on_player_died() -> void:
+@rpc("authority", "call_local", "reliable")
+func _game_over(rounds: int) -> void:
+	_show_game_over(rounds)
+
+
+func _show_game_over(rounds: int) -> void:
+	if game_over:
+		return
 	game_over = true
 	Engine.time_scale = 0.35
 	Sfx.play("game_over", 0.0)
 	await get_tree().create_timer(2.2 * 0.35).timeout
 	Engine.time_scale = 1.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	player.input_enabled = false
 	var layer := _menu_layer()
 	_over = Control.new()
 	_over.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -367,29 +777,37 @@ func _on_player_died() -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_over.add_child(dim)
 	dim.create_tween().tween_property(dim, "color:a", 0.75, 1.2)
-	var box := VBoxContainer.new()
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 10)
-	_over.add_child(box)
-	UI.place(box, 0.5, 0.5, -400, -220, 800, 0)
+	var vbox := VBoxContainer.new()
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_theme_constant_override("separation", 10)
+	_over.add_child(vbox)
+	UI.place(vbox, 0.5, 0.5, -400, -220, 800, 0)
 	var t := Label.new()
 	t.text = "GAME OVER"
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.add_theme_font_override("font", load("res://assets/fonts/PermanentMarker.woff2"))
 	t.add_theme_font_size_override("font_size", 96)
 	t.add_theme_color_override("font_color", HUD.RED)
-	box.add_child(t)
+	vbox.add_child(t)
 	var s := Label.new()
 	var mins := int(time_alive) / 60
-	s.text = "You survived %d round%s\n\nKills  %d      Headshots  %d      Points  %d      Time  %d:%02d" % [
-		round_num, "" if round_num == 1 else "s", player.kills, player.headshots, player.points, mins, int(time_alive) % 60]
+	s.text = "%s survived %d round%s\n\nKills  %d      Headshots  %d      Points  %d      Time  %d:%02d" % [
+		"You" if not online else "Your squad", rounds, "" if rounds == 1 else "s", player.kills, player.headshots, player.points, mins, int(time_alive) % 60]
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	s.add_theme_font_size_override("font_size", 26)
-	box.add_child(s)
+	vbox.add_child(s)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 16)
-	box.add_child(row)
-	var again := _button(row, "Play again", func(): get_tree().reload_current_scene())
-	_button(row, "Main menu", _to_menu)
-	again.grab_focus()
+	vbox.add_child(row)
+	var again: Button
+	if not online:
+		again = _button(row, "Play again", func(): get_tree().reload_current_scene())
+	elif is_host:
+		again = _button(row, "Play again (everyone)", func(): Net.start_game(Settings.map_id))
+	else:
+		var w := Label.new()
+		w.text = "Waiting for the host…"
+		row.add_child(w)
+	var menu_btn := _button(row, "Main menu", _to_menu)
+	(again if again else menu_btn).grab_focus()

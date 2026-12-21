@@ -11,6 +11,7 @@ signal damaged(amount: float, from_pos: Vector3)
 signal hit_confirmed(headshot: bool, killed: bool)
 signal weapons_changed
 signal points_changed(total: int, delta: int)
+signal fired(sound: String)
 
 # ---------------------------------------------------------------- movement
 const WALK_SPEED := 4.6
@@ -48,6 +49,7 @@ const VIEW_FOV := 58.0
 var game: Node = null          # the game mode (zombies.gd) — handles points, interactables
 var net_id := 1                # which player this is online (1 = host / single player)
 var alive := true
+var downed := false            # online: down but can still be revived
 var health := MAX_HEALTH
 var since_hurt := 99.0
 var points := 500
@@ -261,6 +263,15 @@ func take_damage(amount: float, from_pos: Vector3) -> void:
 		alive = false
 		reloading = false
 		died.emit()
+
+
+## Back on your feet (revived by a teammate, or a new round after bleeding out).
+func revive(hp: float) -> void:
+	alive = true
+	downed = false
+	health = hp
+	since_hurt = 0.0
+	velocity = Vector3.ZERO
 
 
 # ================================================================= guns
@@ -669,6 +680,7 @@ func _fire(g: Dictionary, s: Dictionary) -> void:
 	flash_t = 0.05
 	muzzle_light.global_position = g.muzzle.global_position
 	Sfx.play("shot_" + s["sound"], -2.0, randf_range(0.94, 1.06))
+	fired.emit(s["sound"])
 	if s.get("pump", false):
 		pump_t = 0.0
 		get_tree().create_timer(0.32).timeout.connect(func(): Sfx.play("pump", -5.0))

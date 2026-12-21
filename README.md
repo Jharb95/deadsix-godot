@@ -4,7 +4,8 @@ An old-school zombies shooter: survive round after round in a ruined downtown,
 earn points, buy guns off the walls. Built with [Godot 4.8](https://godotengine.org).
 
 This is the Godot version of the browser game. Right now it has **Zombies** on two
-maps, **Downtown** and **Lab Zeta**, with wall-buys, the Mystery Box and a minimap.
+maps, **Downtown** and **Lab Zeta**, with wall-buys, the Mystery Box, a minimap,
+and **online co-op for up to 4 players**.
 
 ---
 
@@ -33,7 +34,7 @@ maps, **Downtown** and **Lab Zeta**, with wall-buys, the Mystery Box and a minim
 | Right click | Aim down sights |
 | R | Reload |
 | V or F | Knife |
-| E | Buy a gun off the wall (or its ammo) |
+| E | Buy a gun off the wall (or its ammo), use the Mystery Box, hold to revive a teammate |
 | Shift | Sprint |
 | Space | Jump |
 | C or Ctrl | Crouch |
@@ -52,6 +53,31 @@ maps, **Downtown** and **Lab Zeta**, with wall-buys, the Mystery Box and a minim
 - **Mystery Box** (the blue light, and the blue ? on the minimap): 950 points for a
   random gun. If the teddy bear comes out, you get your points back and the box
   moves somewhere else.
+
+### Playing with friends (online co-op)
+
+One person **hosts** and everyone else **joins** with a code. Up to 4 players.
+
+1. Everyone plays the same version of the game (same download / same update).
+2. The host clicks **Play Online**, types a name, picks a map and clicks **Host a game**.
+   A join code shows up, something like `3Z7QK-02QZQ`. Click **Copy code** and send it
+   to your friends (Discord, text, whatever).
+3. Friends click **Play Online**, paste the code and click **Join**.
+4. When everyone is in the lobby, the host clicks **Start game**.
+
+How it works in the game:
+- The host runs the zombies, rounds and the Mystery Box. Everyone earns their own points.
+- More players = more zombies each round.
+- If a zombie downs you, you have 30 seconds. A teammate walks up and **holds E**
+  to revive you. If everyone goes down, it's game over.
+- If the host quits, the game ends for everyone.
+
+**If friends can't join:** the game tries to open the port on the host's router by
+itself (the lobby tells you if it worked). If it didn't, the host needs to forward
+**UDP port 24567** to their PC in the router settings, or everyone can use a free
+"virtual LAN" app like **Tailscale** or **ZeroTier** and join with the host's address
+from that app (you can type an IP address instead of a code).
+Friends on the same Wi-Fi can use the **local code** the lobby shows.
 
 ---
 
