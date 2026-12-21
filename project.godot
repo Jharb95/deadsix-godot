@@ -1,0 +1,56 @@
+; DEAD SIX — Godot project settings.
+; Most of these are also editable in the editor: Project > Project Settings.
+
+config_version=5
+
+[application]
+
+config/name="DEAD SIX"
+config/description="Old-school zombies shooter."
+run/main_scene="res://scenes/main_menu.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+config/icon="res://icon.svg"
+
+[autoload]
+
+Settings="*res://scripts/autoload/settings.gd"
+Sfx="*res://scripts/autoload/sfx.gd"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[gui]
+
+theme/custom="res://ui/theme.tres"
+
+[layer_names]
+
+3d_physics/layer_1="world"
+3d_physics/layer_2="player"
+3d_physics/layer_3="zombies"
+3d_physics/layer_4="hitboxes"
+3d_physics/layer_5="interact"
+3d_render/layer_1="world"
+3d_render/layer_2="viewmodel"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=60
+common/physics_jitter_fix=0.0
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/screen_space_aa=1
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+environment/defaults/default_clear_color=Color(0.05, 0.06, 0.08, 1)
+
+[navigation]
+
+3d/default_cell_height=0.05

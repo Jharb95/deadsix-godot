@@ -1,0 +1,92 @@
+# DEAD SIX (Godot)
+
+An old-school zombies shooter: survive round after round in a ruined downtown,
+earn points, buy guns off the walls. Built with [Godot 4.8](https://godotengine.org).
+
+This is the Godot version of the browser game. Right now it has **Zombies on the
+Downtown map**. More modes, the Mystery Box and playing with friends come next.
+
+---
+
+## Play it from the project (no coding needed)
+
+1. **Get Godot.** Go to <https://godotengine.org/download/windows/> and download
+   **Godot Engine 4.8** (the normal one, *not* ".NET"). It's a zip. Unzip it
+   anywhere, for example `Documents\Godot`. There's nothing to install; just
+   double-click `Godot_v4.8-stable_win64.exe`.
+2. **Get this project.** On the GitHub page click the green **Code** button, then
+   **Download ZIP**, and unzip it. (If you use GitHub Desktop, clone it instead,
+   so you can pull new updates with one click.)
+3. **Open it in Godot.** In the Project Manager click **Import**, pick the
+   `project.godot` file inside the folder, then **Import & Edit**.
+   The first time it opens, Godot spends a minute or two preparing the models
+   and textures. That only happens once.
+4. **Play.** Press **F5**, or the ▶ button at the top right.
+
+### Controls
+
+| Key | Does |
+|---|---|
+| W A S D | Move |
+| Mouse | Look |
+| Left click | Shoot |
+| Right click | Aim down sights |
+| R | Reload |
+| V or F | Knife |
+| E | Buy a gun off the wall (or its ammo) |
+| Shift | Sprint |
+| Space | Jump |
+| C or Ctrl | Crouch |
+| 1 / 2, scroll wheel, Q | Switch guns |
+| Esc | Pause menu (settings are in there) |
+
+### How Zombies works
+- You start with a pistol and **500 points**.
+- Shooting a zombie: **+10**. Killing one: **+60**. Headshot kill: **+100**. Knife kill: **+130**.
+- Chalk outlines on the walls are guns for sale. Walk up and press **E**.
+  If you already have that gun, E buys a full refill of ammo for half the price.
+- You can carry 2 guns. Buying a third replaces the one in your hands.
+- Zombies get tougher every round, and from round 3 some of them run.
+- Get hit and the screen goes red. Get out of there and your health comes back.
+
+---
+
+## A quick tour of Godot (for this project)
+
+When the editor opens you'll see:
+- **FileSystem** (bottom left): every file in the project.
+- **Scene** (top left): what's inside the scene you have open.
+- **Inspector** (right): the settings of whatever you clicked on.
+- **The big middle area**: the 3D view of the open scene.
+
+Where things live:
+
+| Folder | What's in it |
+|---|---|
+| `scenes/` | The main menu, the game, the player, the wall-buy |
+| `maps/downtown.tscn` | The map. Double-click it to fly around it in the editor |
+| `scripts/` | All the code (GDScript, Godot's language, a lot like Python) |
+| `assets/` | Models, textures, sounds, fonts |
+| `tools/` | Helper scripts used to build the map and test the game |
+
+### Easy things to change
+- **Gun stats** (damage, fire rate, magazine size…): open `scripts/weapon_data.gd`.
+- **Zombie health, speed, damage**: top of `scripts/zombie.gd`.
+- **Points, how many zombies per round**: top of `scripts/zombies_game.gd`.
+- **Move a wall-buy**: open `maps/downtown.tscn`, expand **WallBuys** in the
+  Scene panel, click one and drag the arrows. In the Inspector you can change
+  which gun it sells (**Weapon Id**) and the **Cost**.
+
+Press **F5** after any change to try it.
+
+### Flying around in the 3D view
+Hold the **right mouse button** and use **W A S D** to fly, like a game. The
+mouse wheel zooms. Press **F** to jump to whatever you have selected.
+
+---
+
+## Credits
+- Map pieces, zombies and props: [Quaternius](https://quaternius.com) (CC0)
+- Guns: "CC0 Flat Guns" West and East packs by Pichuliru (CC0)
+- Fonts: Oswald (SIL Open Font License), Permanent Marker (Apache 2.0)
+- Sound effects: made for this game (`tools/make_sounds.py`)

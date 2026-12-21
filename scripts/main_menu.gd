@@ -1,0 +1,138 @@
+extends Node3D
+## Main menu. The Downtown map sits behind it with a slow camera drift.
+
+var _cam: Camera3D
+var _t := 0.0
+var _ui: Control
+var _menu: VBoxContainer
+var _settings: SettingsPanel
+
+
+func _ready() -> void:
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var map: Node3D = (load("res://maps/downtown.tscn") as PackedScene).instantiate()
+	add_child(map)
+	var env := map.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	Settings.apply_quality(env.environment if env else null, map.get_node_or_null("Sun"))
+	_cam = Camera3D.new()
+	_cam.fov = 62
+	add_child(_cam)
+	_cam.make_current()
+	# a few of the dead standing around in the street
+	var spots := [[3.5, -9.0, 0.4, "Zombie_Basic", "Idle"], [-2.0, -12.0, -0.3, "Zombie_Chubby", "Idle_Attack"],
+		[6.0, -14.5, 0.9, "Zombie_Arm", "Idle"], [-5.5, -7.5, -0.9, "Zombie_Basic", "Wave"]]
+	for s in spots:
+		var z: Node3D = (load("res://assets/zombies/%s.gltf" % s[3]) as PackedScene).instantiate()
+		add_child(z)
+		z.position = Vector3(s[0], 0, s[1])
+		z.rotation.y = s[2]
+		z.scale = Vector3.ONE * 1.36
+		var ap := z.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if ap and ap.has_animation(s[4]):
+			ap.get_animation(s[4]).loop_mode = Animation.LOOP_LINEAR
+			ap.play(s[4])
+			ap.seek(randf() * 2.0)
+	_build_ui()
+	var amb := Sfx.play("ambience_wind", -18.0)
+	if amb:
+		(amb.stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+		(amb.stream as AudioStreamWAV).loop_end = (amb.stream as AudioStreamWAV).data.size() / 2
+		tree_exiting.connect(amb.stop)
+
+
+func _process(delta: float) -> void:
+	_t += delta * 0.05
+	_cam.position = Vector3(sin(_t) * 2.5 + 1.0, 1.75 + sin(_t * 1.7) * 0.15, 4.0 + cos(_t) * 1.2)
+	_cam.look_at(Vector3(1.0, 1.5, -12.0))
+
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	_ui = Control.new()
+	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(_ui)
+	# darken the left side so the text reads
+	var shade := ColorRect.new()
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = "shader_type canvas_item;\nvoid fragment(){ COLOR = vec4(0.0,0.0,0.0, mix(0.82, 0.0, smoothstep(0.0, 0.65, UV.x)) + 0.15*smoothstep(0.6,1.0,UV.y)); }"
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	shade.material = m
+	_ui.add_child(shade)
+
+	_menu = VBoxContainer.new()
+	_menu.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_menu.position = Vector2(110, -250)
+	_menu.add_theme_constant_override("separation", 10)
+	_ui.add_child(_menu)
+	var title := HBoxContainer.new()
+	title.add_theme_constant_override("separation", 18)
+	_menu.add_child(title)
+	for part in [["DEAD", Color(0.92, 0.93, 0.95)], ["SIX", Color(0.78, 0.16, 0.12)]]:
+		var l := Label.new()
+		l.text = part[0]
+		l.add_theme_font_override("font", load("res://assets/fonts/Oswald-Bold.woff2"))
+		l.add_theme_font_size_override("font_size", 120)
+		l.add_theme_color_override("font_color", part[1])
+		title.add_child(l)
+	var sub := Label.new()
+	sub.text = "ZOMBIES  ·  DOWNTOWN"
+	sub.add_theme_font_size_override("font_size", 24)
+	sub.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	_menu.add_child(sub)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 30
+	_menu.add_child(gap)
+	var play := _button("Play Zombies", func(): get_tree().change_scene_to_file("res://scenes/zombies.tscn"))
+	_button("Settings", _open_settings)
+	_button("Quit", func(): get_tree().quit())
+	play.grab_focus()
+
+	var help := Label.new()
+	help.text = "WASD move  ·  Mouse aim  ·  Left click shoot  ·  Right click aim  ·  R reload  ·  V knife  ·  E buy  ·  Shift sprint  ·  C crouch  ·  Esc pause"
+	help.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	help.position.y = -50
+	help.position.x = 110
+	help.add_theme_font_size_override("font_size", 18)
+	help.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
+	_ui.add_child(help)
+	var ver := Label.new()
+	ver.text = "early build"
+	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	ver.position = Vector2(-160, -40)
+	ver.add_theme_font_size_override("font_size", 16)
+	ver.add_theme_color_override("font_color", Color(1, 1, 1, 0.35))
+	_ui.add_child(ver)
+
+
+func _button(text: String, fn: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(360, 0)
+	b.pressed.connect(func():
+		Sfx.ui_click()
+		fn.call())
+	b.mouse_entered.connect(func(): Sfx.play("ui_hover", -10.0))
+	_menu.add_child(b)
+	return b
+
+
+func _open_settings() -> void:
+	_menu.visible = false
+	_settings = SettingsPanel.new()
+	_settings.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_settings.position = Vector2(110, -330)
+	_ui.add_child(_settings)
+	_settings.closed.connect(func():
+		_settings.queue_free()
+		_menu.visible = true)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause") and _settings and is_instance_valid(_settings):
+		_settings.closed.emit()

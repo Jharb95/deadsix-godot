@@ -1,0 +1,6 @@
+# Godot makes these itself; never commit them
+.godot/
+*.translation
+export_presets.cfg
+builds/
+/android/

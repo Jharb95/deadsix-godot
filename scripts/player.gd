@@ -1,0 +1,700 @@
+class_name Player
+extends CharacterBody3D
+## First-person player: movement, mouse look, guns, knife, health.
+##
+## The gun you see is drawn by a second camera (ViewCamera) that only sees
+## render layer 2. That keeps the gun from poking through walls and lets it use
+## its own field of view, the way Call of Duty does it.
+
+signal died
+signal damaged(amount: float, from_pos: Vector3)
+signal hit_confirmed(headshot: bool, killed: bool)
+signal weapons_changed
+signal points_changed(total: int, delta: int)
+
+# ---------------------------------------------------------------- movement
+const WALK_SPEED := 4.6
+const SPRINT_SPEED := 7.0
+const CROUCH_SPEED := 2.5
+const ADS_SPEED_MUL := 0.62
+const GROUND_ACCEL := 11.0
+const AIR_ACCEL := 2.5
+const JUMP_VELOCITY := 4.7
+const GRAVITY := 14.0
+const STAND_HEIGHT := 1.8
+const CROUCH_HEIGHT := 1.15
+const EYE_STAND := 1.62
+const EYE_CROUCH := 1.02
+
+# ---------------------------------------------------------------- health
+const MAX_HEALTH := 100.0
+const REGEN_DELAY := 2.6
+const REGEN_RATE := 45.0
+
+# where the gun sits (camera space) at the hip and while aiming
+const HIP_POS := Vector3(0.15, -0.165, -0.33)
+const ADS_Z := -0.24
+const VIEW_FOV := 58.0
+
+@onready var collision: CollisionShape3D = $Collision
+@onready var head: Node3D = $Head
+@onready var camera: Camera3D = $Head/Camera
+@onready var view_camera: Camera3D = $ViewModelLayer/Container/Viewport/ViewCamera
+@onready var gun_holder: Node3D = $ViewModelLayer/Container/Viewport/ViewCamera/GunHolder
+@onready var muzzle_light: OmniLight3D = $ViewModelLayer/Container/Viewport/ViewCamera/MuzzleLight
+
+var game: Node = null          # the game mode (zombies.gd) — handles points, interactables
+var alive := true
+var health := MAX_HEALTH
+var since_hurt := 99.0
+var points := 500
+var kills := 0
+var headshots := 0
+var input_enabled := true
+
+var pitch := 0.0
+var crouch := 0.0               # 0 standing .. 1 crouched
+var sprinting := false
+var was_on_floor := true
+var air_time := 0.0
+var step_dist := 0.0
+var bob_time := 0.0
+var land_dip := 0.0
+
+# guns: [{id, mag, reserve, node, grip_offset, sight_y, muzzle(Node3D)}]
+var guns: Array[Dictionary] = []
+var current := 0
+var fire_cd := 0.0
+var trigger_down := false
+var trigger_was_down := false
+var reloading := false
+var reload_t := 0.0
+var reload_sfx := 0
+var raise_t := 1.0              # 0..1 gun coming up after a swap
+var ads := 0.0
+var spread_bloom := 0.0
+var recoil_offset := Vector2.ZERO
+var gun_kick := 0.0
+var gun_roll := 0.0
+var sway := Vector2.ZERO
+var knife_cd := 0.0
+var knife_t := 1.0
+var knife_node: Node3D = null
+var pump_t := 1.0
+var flash_t := 0.0
+var interact_target: Node = null
+
+
+func _ready() -> void:
+	camera.fov = Settings.fov
+	view_camera.fov = VIEW_FOV
+	Settings.changed.connect(func(): camera.fov = lerpf(Settings.fov, _cur_ads_fov(), ads))
+	_build_knife()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+# ================================================================= input
+func _unhandled_input(event: InputEvent) -> void:
+	if not alive or not input_enabled:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var sens: float = Settings.mouse_sensitivity * lerpf(1.0, Settings.ads_sensitivity * (_cur_ads_fov() / Settings.fov), ads)
+		rotate_y(deg_to_rad(-event.relative.x * sens))
+		var dy: float = event.relative.y * sens * (-1.0 if Settings.invert_y else 1.0)
+		pitch = clampf(pitch - deg_to_rad(dy), deg_to_rad(-88), deg_to_rad(88))
+	elif event.is_action_pressed("weapon_1"):
+		switch_to(0)
+	elif event.is_action_pressed("weapon_2"):
+		switch_to(1)
+	elif event.is_action_pressed("next_weapon"):
+		switch_to((current + 1) % maxi(guns.size(), 1))
+	elif event.is_action_pressed("prev_weapon"):
+		switch_to((current - 1 + guns.size()) % maxi(guns.size(), 1))
+	elif event.is_action_pressed("reload"):
+		start_reload()
+	elif event.is_action_pressed("melee"):
+		knife()
+	elif event.is_action_pressed("interact"):
+		if interact_target and is_instance_valid(interact_target):
+			interact_target.interact(self)
+
+
+# ================================================================= update
+func _physics_process(delta: float) -> void:
+	_move(delta)
+
+
+func _process(delta: float) -> void:
+	_update_health(delta)
+	_update_weapon(delta)
+	_update_camera(delta)
+	_update_viewmodel(delta)
+	_find_interactable()
+
+
+func _move(delta: float) -> void:
+	var want := Vector2.ZERO
+	var crouch_held := false
+	var jump := false
+	if alive and input_enabled:
+		want = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		crouch_held = Input.is_action_pressed("crouch")
+		jump = Input.is_action_just_pressed("jump")
+		sprinting = Input.is_action_pressed("sprint") and want.y < -0.3 and crouch < 0.5 and ads < 0.3 and not trigger_down and is_on_floor()
+	else:
+		sprinting = false
+
+	# crouch: shrink the capsule, but only stand back up if there's room
+	var target_crouch := 1.0 if crouch_held else 0.0
+	if target_crouch < crouch and _ceiling_blocked():
+		target_crouch = crouch
+	crouch = move_toward(crouch, target_crouch, delta * 7.0)
+	var h := lerpf(STAND_HEIGHT, CROUCH_HEIGHT, crouch)
+	(collision.shape as CapsuleShape3D).height = h
+	collision.position.y = h * 0.5
+
+	var speed := WALK_SPEED
+	if sprinting:
+		speed = SPRINT_SPEED
+	speed = lerpf(speed, CROUCH_SPEED, crouch)
+	speed *= lerpf(1.0, ADS_SPEED_MUL, ads)
+	if not guns.is_empty():
+		speed *= WeaponData.get_stats(guns[current].id)["speed"]
+	if not alive:
+		speed = 0.0
+
+	var dir := (global_basis * Vector3(want.x, 0, want.y)).normalized()
+	var target_vel := dir * speed * want.length()
+	var accel := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
+	velocity.x = lerpf(velocity.x, target_vel.x, clampf(accel * delta, 0, 1))
+	velocity.z = lerpf(velocity.z, target_vel.z, clampf(accel * delta, 0, 1))
+
+	if is_on_floor():
+		if air_time > 0.35:
+			land_dip = clampf(air_time * 0.12, 0.03, 0.12)
+			Sfx.play("land", -6.0)
+		air_time = 0.0
+		if jump and crouch < 0.5:
+			velocity.y = JUMP_VELOCITY
+	else:
+		air_time += delta
+		velocity.y -= GRAVITY * delta
+	move_and_slide()
+
+	# footsteps
+	var flat := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and flat > 1.0:
+		step_dist += flat * delta
+		var stride := 2.6 if sprinting else 2.1
+		if step_dist > stride:
+			step_dist = 0.0
+			Sfx.play("step%d" % randi_range(1, 4), -14.0 + (4.0 if sprinting else 0.0) - crouch * 6.0, randf_range(0.9, 1.1))
+
+
+func _ceiling_blocked() -> bool:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5, global_position + Vector3.UP * (STAND_HEIGHT + 0.1), 1)
+	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+func _update_camera(delta: float) -> void:
+	recoil_offset = recoil_offset.lerp(Vector2.ZERO, clampf(delta * (5.0 if fire_cd <= 0.0 else 1.5), 0, 1))
+	land_dip = move_toward(land_dip, 0.0, delta * 0.4)
+	var flat := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and flat > 0.5:
+		bob_time += delta * flat * (1.45 if sprinting else 1.75)
+	var bob_amt := 0.018 * clampf(flat / WALK_SPEED, 0, 1.4) * (1.0 - ads * 0.85)
+	var eye := lerpf(EYE_STAND, EYE_CROUCH, crouch) - land_dip + sin(bob_time * 2.0) * bob_amt
+	if not alive:
+		eye = 0.35
+	head.position.y = lerpf(head.position.y, eye, clampf(delta * 14.0, 0, 1))
+	head.rotation.x = pitch + recoil_offset.y
+	head.rotation.y = recoil_offset.x
+	head.rotation.z = lerpf(head.rotation.z, (0.5 if not alive else 0.0), delta * 3.0)
+	camera.fov = lerpf(Settings.fov, _cur_ads_fov(), ads)
+	view_camera.fov = lerpf(VIEW_FOV, VIEW_FOV - 10.0, ads)
+	view_camera.global_transform = camera.global_transform
+
+
+# ================================================================= health
+func _update_health(delta: float) -> void:
+	since_hurt += delta
+	if alive and since_hurt > REGEN_DELAY and health < MAX_HEALTH:
+		health = minf(MAX_HEALTH, health + REGEN_RATE * delta)
+
+
+func take_damage(amount: float, from_pos: Vector3) -> void:
+	if not alive:
+		return
+	health -= amount
+	since_hurt = 0.0
+	damaged.emit(amount, from_pos)
+	Sfx.play("player_hurt", -3.0, randf_range(0.9, 1.1))
+	recoil_offset += Vector2(randf_range(-0.04, 0.04), 0.05)
+	if health <= 0.0:
+		health = 0.0
+		alive = false
+		reloading = false
+		died.emit()
+
+
+# ================================================================= guns
+func give_weapon(id: String) -> void:
+	for i in guns.size():
+		if guns[i].id == id:
+			var s := WeaponData.get_stats(id)
+			guns[i].mag = s["mag"]
+			guns[i].reserve = s["reserve"]
+			switch_to(i)
+			weapons_changed.emit()
+			return
+	var g := _make_gun(id)
+	if guns.size() < 2:
+		guns.append(g)
+		_show_gun(guns.size() - 1)
+	else:
+		guns[current].node.queue_free()
+		guns[current] = g
+		_show_gun(current)
+	weapons_changed.emit()
+
+
+func has_weapon(id: String) -> bool:
+	for g in guns:
+		if g.id == id:
+			return true
+	return false
+
+
+func refill_ammo(id: String) -> void:
+	for g in guns:
+		if g.id == id:
+			var s := WeaponData.get_stats(id)
+			g.mag = s["mag"]
+			g.reserve = s["reserve"]
+	weapons_changed.emit()
+
+
+func current_gun() -> Dictionary:
+	return guns[current] if not guns.is_empty() else {}
+
+
+func switch_to(i: int) -> void:
+	if i < 0 or i >= guns.size() or i == current or knife_t < 1.0:
+		return
+	_show_gun(i)
+
+
+func _show_gun(i: int) -> void:
+	current = i
+	for j in guns.size():
+		guns[j].node.visible = j == i
+	reloading = false
+	raise_t = 0.0
+	fire_cd = maxf(fire_cd, 0.25)
+	weapons_changed.emit()
+
+
+func _make_gun(id: String) -> Dictionary:
+	var s := WeaponData.get_stats(id)
+	var root := Node3D.new()
+	root.name = id
+	gun_holder.add_child(root)
+	var model: Node3D = load(WeaponData.model_path(id)).instantiate()
+	root.add_child(model)
+	_set_view_layer(model)
+	# find the trigger / muzzle / sight in the model so every gun is held the same way
+	var skel := _find_skeleton(model)
+	var trigger: Variant = _bone_pos(model, skel, "Trigger")
+	var muzzle_p: Variant = _bone_pos(model, skel, "Attach_Muzzle")
+	var scope_p: Variant = _bone_pos(model, skel, "Attach_Scope")
+	var aabb := _model_aabb(model)
+	var grip := Vector3(0, aabb.position.y * 0.4, aabb.end.z * 0.3)
+	if trigger != null:
+		grip = Vector3(0, trigger.y - 0.035, trigger.z + 0.045)
+	var offset := Vector3(0, -0.07, 0.03) - grip
+	model.position = offset
+	var length := aabb.size.z
+	var pistol := length < 0.3
+	var top: float = (scope_p.y if scope_p != null else aabb.end.y) + offset.y
+	var sight_y := top + (0.012 if pistol else 0.022)
+	var muzzle := Node3D.new()
+	muzzle.name = "Muzzle"
+	muzzle.position = (muzzle_p + offset) if muzzle_p != null else Vector3(0, -0.02, aabb.position.z + offset.z)
+	root.add_child(muzzle)
+	# muzzle flash sprite (only shown for a frame or two after each shot)
+	var flash := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.16, 0.16)
+	flash.mesh = quad
+	flash.material_override = FX.flash_material()
+	flash.layers = 2
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flash.visible = false
+	muzzle.add_child(flash)
+	root.visible = false
+	return {"id": id, "mag": s["mag"], "reserve": s["reserve"], "node": root, "muzzle": muzzle, "flash": flash,
+		"sight_y": sight_y, "pistol": pistol, "length": length}
+
+
+func _find_skeleton(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
+		return n
+	for c in n.get_children():
+		var s := _find_skeleton(c)
+		if s:
+			return s
+	return null
+
+
+## Position of a named part of the gun model (a bone or a node), in the model's space.
+func _bone_pos(model: Node3D, skel: Skeleton3D, bone_name: String) -> Variant:
+	if skel:
+		var b := skel.find_bone(bone_name)
+		if b >= 0:
+			var to_model := model.global_transform.affine_inverse() * skel.global_transform
+			return to_model * skel.get_bone_global_rest(b).origin
+	var n := model.find_child(bone_name, true, false)
+	if n is Node3D:
+		return model.global_transform.affine_inverse() * (n as Node3D).global_position
+	return null
+
+
+func _model_aabb(model: Node3D) -> AABB:
+	var box := AABB()
+	var first := true
+	for m in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		var t := model.global_transform.affine_inverse() * mi.global_transform
+		var b := t * mi.get_aabb()
+		if first:
+			box = b
+			first = false
+		else:
+			box = box.merge(b)
+	return box
+
+
+func _set_view_layer(n: Node) -> void:
+	if n is VisualInstance3D:
+		(n as VisualInstance3D).layers = 2
+	if n is GeometryInstance3D:
+		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in n.get_children():
+		_set_view_layer(c)
+
+
+func _build_knife() -> void:
+	knife_node = Node3D.new()
+	gun_holder.add_child(knife_node)
+	var k: Node3D = load("res://assets/melee/Knife.gltf").instantiate()
+	k.scale = Vector3.ONE * 0.5
+	k.rotation_degrees = Vector3(0, 90, -70)
+	knife_node.add_child(k)
+	_set_view_layer(k)
+	knife_node.visible = false
+
+
+func _cur_ads_fov() -> float:
+	if guns.is_empty():
+		return Settings.fov
+	return minf(Settings.fov, WeaponData.get_stats(guns[current].id)["ads_fov"] * Settings.fov / 80.0)
+
+
+func _update_weapon(delta: float) -> void:
+	fire_cd -= delta
+	knife_cd -= delta
+	flash_t -= delta
+	raise_t = minf(1.0, raise_t + delta * 3.2)
+	knife_t = minf(1.0, knife_t + delta / WeaponData.KNIFE["cooldown"])
+	pump_t = minf(1.0, pump_t + delta * 1.6)
+	spread_bloom = move_toward(spread_bloom, 0.0, delta * 0.12)
+	muzzle_light.light_energy = 2.5 if flash_t > 0.0 else 0.0
+	if guns.is_empty():
+		return
+	var g := guns[current]
+	var s := WeaponData.get_stats(g.id)
+	g.flash.visible = flash_t > 0.0
+	if flash_t > 0.0:
+		g.flash.rotation.z = randf() * TAU
+
+	var aim_held := alive and input_enabled and Input.is_action_pressed("aim") and not sprinting and knife_t >= 1.0
+	ads = move_toward(ads, 1.0 if aim_held and not reloading else 0.0, delta * 6.5)
+	trigger_was_down = trigger_down
+	trigger_down = alive and input_enabled and Input.is_action_pressed("fire")
+	if trigger_down and not trigger_was_down:
+		sprinting = false
+
+	if reloading:
+		reload_t += delta / float(s["reload"])
+		if reload_sfx == 0 and reload_t > 0.25:
+			reload_sfx = 1
+			Sfx.play("reload_out", -4.0)
+		if reload_sfx == 1 and reload_t > 0.7:
+			reload_sfx = 2
+			Sfx.play("reload_in", -4.0)
+		if reload_t >= 1.0:
+			var need: int = s["mag"] - g.mag
+			var take: int = mini(need, g.reserve)
+			g.mag += take
+			g.reserve -= take
+			reloading = false
+			weapons_changed.emit()
+		return
+
+	var can_shoot := fire_cd <= 0.0 and raise_t > 0.6 and knife_t >= 1.0 and not sprinting
+	var wants: bool = trigger_down and (s["auto"] or not trigger_was_down)
+	if wants and can_shoot:
+		if g.mag <= 0:
+			if not trigger_was_down:
+				Sfx.play("dry_fire", -6.0)
+			if g.reserve > 0:
+				start_reload()
+			return
+		_fire(g, s)
+
+
+func start_reload() -> void:
+	if guns.is_empty() or reloading or knife_t < 1.0:
+		return
+	var g := guns[current]
+	var s := WeaponData.get_stats(g.id)
+	if g.mag >= s["mag"] or g.reserve <= 0:
+		return
+	reloading = true
+	reload_t = 0.0
+	reload_sfx = 0
+	sprinting = false
+
+
+func _fire(g: Dictionary, s: Dictionary) -> void:
+	fire_cd = 60.0 / float(s["rpm"])
+	g.mag -= 1
+	flash_t = 0.05
+	muzzle_light.global_position = g.muzzle.global_position
+	Sfx.play("shot_" + s["sound"], -2.0, randf_range(0.94, 1.06))
+	if s.get("pump", false):
+		pump_t = 0.0
+		get_tree().create_timer(0.32).timeout.connect(func(): Sfx.play("pump", -5.0))
+	elif s["cls"] == "Sniper":
+		get_tree().create_timer(0.35).timeout.connect(func(): Sfx.play("reload_bolt", -7.0))
+
+	# spread: wider when moving or jumping, tighter crouched or aiming
+	var moving := clampf(Vector2(velocity.x, velocity.z).length() / WALK_SPEED, 0, 1)
+	var spread: float = lerpf(float(s["spread"]) * (1.0 + moving * 0.7 + (0.0 if is_on_floor() else 1.2)), float(s["ads_spread"]), ads)
+	spread *= lerpf(1.0, 0.8, crouch)
+	spread += spread_bloom * (1.0 - ads * 0.7)
+	spread_bloom = minf(spread_bloom + float(s["recoil"]) * 0.5, 0.06)
+
+	var origin := camera.global_position
+	var forward := -camera.global_basis.z
+	var pellets: int = s.get("pellets", 1)
+	var hit_any := false
+	var head_any := false
+	var killed_any := false
+	var paid := {}  # one +10 per zombie per shot, even for shotguns
+	for p in pellets:
+		var dir := _spread_dir(forward, spread)
+		var res := _trace(origin, dir, int(s.get("pierce", 1)), float(s["dmg"]), float(s["head"]), paid)
+		hit_any = hit_any or res.hit
+		head_any = head_any or res.head
+		killed_any = killed_any or res.killed
+		if p == 0 or pellets <= 4 or p % 3 == 0:
+			FX.tracer(_fx_parent(), g.muzzle.global_position, res.end)
+	if hit_any:
+		hit_confirmed.emit(head_any, killed_any)
+
+	# recoil: most of it recovers, a bit stays (pull down to control it)
+	var r: float = float(s["recoil"]) * lerpf(1.0, 0.55, ads) * lerpf(1.0, 0.8, crouch)
+	recoil_offset += Vector2(randf_range(-r, r) * 0.35, r * 0.75)
+	pitch = clampf(pitch + r * 0.3, deg_to_rad(-88), deg_to_rad(88))
+	gun_kick = minf(gun_kick + 0.6 + r * 10.0, 1.6)
+	gun_roll = randf_range(-1, 1)
+	weapons_changed.emit()
+
+
+func _spread_dir(forward: Vector3, spread: float) -> Vector3:
+	if spread <= 0.0:
+		return forward
+	var right := forward.cross(Vector3.UP).normalized()
+	if right.length() < 0.1:
+		right = Vector3.RIGHT
+	var up := right.cross(forward).normalized()
+	var a := randf() * TAU
+	var m := sqrt(randf()) * spread
+	return (forward + right * cos(a) * m + up * sin(a) * m).normalized()
+
+
+## Fires one bullet. Goes through up to `pierce` zombies. Returns what it hit.
+func _trace(origin: Vector3, dir: Vector3, pierce: int, dmg: float, head_mul: float, paid: Dictionary) -> Dictionary:
+	var space := get_world_3d().direct_space_state
+	var from := origin
+	var to := origin + dir * 250.0
+	var exclude: Array[RID] = [get_rid()]
+	var out := {"hit": false, "head": false, "killed": false, "end": to}
+	for i in 8:
+		var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 8, exclude)
+		q.collide_with_areas = true
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return out
+		out.end = hit.position
+		var col: Object = hit.collider
+		if col.has_meta("zombie"):
+			var z: Node = col.get_meta("zombie")
+			if not is_instance_valid(z) or not z.alive:
+				exclude.append(hit.rid)
+				from = hit.position + dir * 0.02
+				continue
+			var head: bool = col.get_meta("part", "body") == "head"
+			var killed: bool = z.take_hit(dmg * (head_mul if head else 1.0), head, hit.position, dir, self)
+			out.hit = true
+			out.head = out.head or head
+			out.killed = out.killed or killed
+			var first := not paid.has(z.get_instance_id())
+			paid[z.get_instance_id()] = true
+			if game and (first or killed):
+				game.on_zombie_hit(self, z, head, killed, false, first)
+			if killed:
+				kills += 1
+				if head:
+					headshots += 1
+			for rid in z.hitbox_rids():
+				exclude.append(rid)
+			pierce -= 1
+			if pierce <= 0:
+				return out
+			from = hit.position + dir * 0.02
+			continue
+		# hit the world: sparks + bullet hole
+		FX.impact(_fx_parent(), hit.position, hit.normal)
+		return out
+	return out
+
+
+func knife() -> void:
+	if knife_cd > 0.0 or not alive or not input_enabled:
+		return
+	knife_cd = WeaponData.KNIFE["cooldown"]
+	knife_t = 0.0
+	reloading = false
+	sprinting = false
+	Sfx.play("knife_swing", -4.0, randf_range(0.95, 1.1))
+	# hit the closest zombie in front of us
+	var best: Node = null
+	var best_d := 99.0
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if not z.alive:
+			continue
+		var to: Vector3 = z.global_position + Vector3.UP * 1.0 - camera.global_position
+		var d := to.length()
+		if d > WeaponData.KNIFE["range"] + 0.4:
+			continue
+		var facing := to.normalized().dot(-camera.global_basis.z)
+		if facing < 0.55:
+			continue
+		if d < best_d:
+			best_d = d
+			best = z
+	if best:
+		get_tree().create_timer(0.08).timeout.connect(func():
+			if is_instance_valid(best) and best.alive:
+				var killed: bool = best.take_hit(WeaponData.KNIFE["dmg"], false, best.global_position + Vector3.UP * 1.2, -camera.global_basis.z, self, true)
+				Sfx.play("knife_hit", -2.0)
+				if killed:
+					kills += 1
+				if game:
+					game.on_zombie_hit(self, best, false, killed, true, true)
+				hit_confirmed.emit(false, killed))
+
+
+# ================================================================= viewmodel animation
+func _update_viewmodel(delta: float) -> void:
+	if guns.is_empty():
+		return
+	var g := guns[current]
+	gun_kick = move_toward(gun_kick, 0.0, delta * 7.0)
+	var mouse := Input.get_last_mouse_velocity() * 0.00002 if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Vector2.ZERO
+	sway = sway.lerp(mouse.limit_length(0.05), clampf(delta * 8.0, 0, 1))
+
+	var flat := Vector2(velocity.x, velocity.z).length()
+	var bob := clampf(flat / WALK_SPEED, 0, 1.5) * (1.0 - ads * 0.9) * (1.0 if is_on_floor() else 0.2)
+	var hip := HIP_POS
+	var aim := Vector3(0, -g.sight_y, ADS_Z - (0.03 if g.pistol else 0.0))
+	var pos := hip.lerp(aim, _ease(ads))
+	pos += Vector3(sin(bob_time) * 0.012, -absf(cos(bob_time)) * 0.01, 0) * bob
+	pos += Vector3(-sway.x, sway.y, 0) * (1.0 - ads * 0.8)
+	pos.z += gun_kick * 0.035 * (1.0 - ads * 0.4)
+	pos.y -= land_dip * 0.3
+	var rot := Vector3(gun_kick * 0.06, sway.x * 2.0, sway.x * 3.0 + gun_roll * gun_kick * 0.02)
+
+	# sprint: gun swings down and across
+	var spr := 1.0 if sprinting else 0.0
+	g.node.set_meta("spr", lerpf(g.node.get_meta("spr", 0.0), spr, clampf(delta * 9.0, 0, 1)))
+	var sp: float = g.node.get_meta("spr")
+	pos += Vector3(-0.04, -0.04, 0.02) * sp
+	rot += Vector3(-0.25, 0.55, 0.25) * sp
+
+	# reload: dip, tilt, mag out / in
+	if reloading:
+		var k := sin(clampf(reload_t, 0, 1) * PI)
+		pos += Vector3(-0.02, -0.07, 0.03) * k
+		rot += Vector3(0.35, 0.15, -0.6) * k
+	# raise after a swap
+	var up := 1.0 - _ease(raise_t)
+	pos.y -= up * 0.25
+	rot.x -= up * 0.6
+	# pump action
+	if pump_t < 1.0:
+		pos.z += sin(pump_t * PI) * 0.04
+	# dead: gun drops away
+	if not alive:
+		pos.y -= 0.5
+	# knife: gun ducks out of the way, knife slashes across
+	var kt := knife_t
+	knife_node.visible = kt < 1.0
+	if kt < 1.0:
+		var k2 := sin(kt * PI)
+		pos += Vector3(0.12, -0.2, 0.1) * k2
+		knife_node.position = Vector3(lerpf(0.35, -0.15, _ease(kt)), lerpf(-0.12, -0.2, kt), -0.35 - k2 * 0.15)
+		knife_node.rotation = Vector3(0.2, -0.6 + kt * 1.2, -0.5 + kt * 0.9)
+
+	g.node.position = g.node.position.lerp(pos, clampf(delta * 22.0, 0, 1))
+	g.node.rotation = g.node.rotation.lerp(rot, clampf(delta * 18.0, 0, 1))
+
+
+func _ease(t: float) -> float:
+	return t * t * (3.0 - 2.0 * t)
+
+
+# ================================================================= interact
+func _find_interactable() -> void:
+	interact_target = null
+	if not alive:
+		return
+	var best_d := 2.2
+	for n in get_tree().get_nodes_in_group("interactable"):
+		var to: Vector3 = (n as Node3D).global_position - camera.global_position
+		var d := to.length()
+		if d > best_d:
+			continue
+		if to.normalized().dot(-camera.global_basis.z) < 0.35:
+			continue
+		best_d = d
+		interact_target = n
+
+
+func add_points(n: int) -> void:
+	points += n
+	points_changed.emit(points, n)
+
+
+func spend(n: int) -> bool:
+	if points < n:
+		return false
+	points -= n
+	points_changed.emit(points, -n)
+	return true
+
+
+func _fx_parent() -> Node:
+	return game if game else get_tree().current_scene

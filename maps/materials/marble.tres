@@ -1,0 +1,14 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/downtown/T_MarbleFloor_BaseColor.png" id="1_rku4d"]
+[ext_resource type="Texture2D" path="res://assets/downtown/T_MarbleFloor_Normal.png" id="2_flghk"]
+[ext_resource type="Texture2D" path="res://assets/downtown/T_MarbleFloor_ORM.png" id="3_smmka"]
+
+[resource]
+albedo_texture = ExtResource("1_rku4d")
+orm_texture = ExtResource("3_smmka")
+normal_enabled = true
+normal_texture = ExtResource("2_flghk")
+uv1_scale = Vector3(0.25, 0.25, 0.25)
+uv1_triplanar = true
+uv1_world_triplanar = true

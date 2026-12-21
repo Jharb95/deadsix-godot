@@ -1,0 +1,14 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/downtown/T_RedBrick_BaseColor.png" id="1_8rwnj"]
+[ext_resource type="Texture2D" path="res://assets/downtown/T_RedBrick_Normal.png" id="2_70gxd"]
+[ext_resource type="Texture2D" path="res://assets/downtown/T_RedBrick_ORM.png" id="3_dpm7u"]
+
+[resource]
+albedo_texture = ExtResource("1_8rwnj")
+orm_texture = ExtResource("3_dpm7u")
+normal_enabled = true
+normal_texture = ExtResource("2_70gxd")
+uv1_scale = Vector3(0.25, 0.25, 0.25)
+uv1_triplanar = true
+uv1_world_triplanar = true

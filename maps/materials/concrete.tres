@@ -1,0 +1,14 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/downtown/T_Concrete_BaseColor.png" id="1_bndrj"]
+[ext_resource type="Texture2D" path="res://assets/downtown/T_Concrete_Normal.png" id="2_r2nca"]
+[ext_resource type="Texture2D" path="res://assets/downtown/T_Concrete_ORM.png" id="3_ekric"]
+
+[resource]
+albedo_texture = ExtResource("1_bndrj")
+orm_texture = ExtResource("3_ekric")
+normal_enabled = true
+normal_texture = ExtResource("2_r2nca")
+uv1_scale = Vector3(0.25, 0.25, 0.25)
+uv1_triplanar = true
+uv1_world_triplanar = true
