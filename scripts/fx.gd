@@ -46,6 +46,33 @@ static func flash_material() -> StandardMaterial3D:
 	return _flash_mat
 
 
+static var _dot_mat: StandardMaterial3D
+## The red dot inside a red dot sight.
+static func dot_material() -> StandardMaterial3D:
+	if _dot_mat:
+		return _dot_mat
+	var tex := _radial(32, func(u: float, v: float) -> Color:
+		var r := sqrt(u * u + v * v)
+		var core := clampf((0.42 - r) * 12.0, 0, 1)
+		var glow := clampf(1.0 - r, 0, 1)
+		return Color(1.0, 0.2 + core * 0.3, 0.15 + core * 0.25, core))
+	# solid (cut-out) rather than see-through: see-through doesn't show up on the
+	# gun's separate drawing layer. Emission makes it glow with the bloom effect.
+	_dot_mat = StandardMaterial3D.new()
+	_dot_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_dot_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	_dot_mat.alpha_scissor_threshold = 0.5
+	_dot_mat.albedo_texture = tex
+	_dot_mat.albedo_color = Color(1, 0.12, 0.08)
+	_dot_mat.emission_enabled = true
+	_dot_mat.emission = Color(1, 0.1, 0.05)
+	_dot_mat.emission_energy_multiplier = 2.0
+	_dot_mat.no_depth_test = true
+	_dot_mat.render_priority = 10
+	_dot_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _dot_mat
+
+
 static func _simple_mat(color: Color, additive := false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

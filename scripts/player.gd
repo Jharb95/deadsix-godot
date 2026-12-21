@@ -319,6 +319,11 @@ func _make_gun(id: String) -> Dictionary:
 	var pistol := length < 0.3
 	var top: float = (scope_p.y if scope_p != null else aabb.end.y) + offset.y
 	var sight_y := top + (0.012 if pistol else 0.022)
+	# red dot on everything except pistols and snipers (they keep irons / the scope)
+	if s["cls"] != "Pistol" and s["cls"] != "Sniper":
+		var mount_z: float = (scope_p.z if scope_p != null else aabb.get_center().z * 0.5) + offset.z
+		var mount_y: float = maxf(top, aabb.end.y + offset.y - 0.01)
+		sight_y = _add_red_dot(root, Vector3(0, mount_y, mount_z))
 	var muzzle := Node3D.new()
 	muzzle.name = "Muzzle"
 	muzzle.position = (muzzle_p + offset) if muzzle_p != null else Vector3(0, -0.02, aabb.position.z + offset.z)
@@ -336,6 +341,68 @@ func _make_gun(id: String) -> Dictionary:
 	root.visible = false
 	return {"id": id, "mag": s["mag"], "reserve": s["reserve"], "node": root, "muzzle": muzzle, "flash": flash,
 		"sight_y": sight_y, "pistol": pistol, "length": length}
+
+
+## Builds a small red dot sight sitting on the gun at `at` (the top of the rail).
+## Returns the height of the dot, which is what lines up with the middle of the screen.
+func _add_red_dot(root: Node3D, at: Vector3) -> float:
+	var sight := Node3D.new()
+	sight.name = "RedDot"
+	root.add_child(sight)
+	sight.position = at
+	var body := StandardMaterial3D.new()
+	body.albedo_color = Color(0.09, 0.09, 0.1)
+	body.roughness = 0.55
+	body.metallic = 0.4
+	var w := 0.034       # housing width
+	var h := 0.03        # window height
+	var t := 0.004       # wall thickness
+	var l := 0.042       # housing length
+	var base := 0.012    # mount under the housing
+	var lens_y := base + t + h * 0.5
+	var parts := [
+		[Vector3(0, base * 0.5, 0), Vector3(w * 0.7, base, l * 0.9)],                 # mount
+		[Vector3(0, base + t * 0.5, 0), Vector3(w, t, l)],                             # bottom
+		[Vector3(0, base + t * 1.5 + h, 0), Vector3(w, t, l)],                         # top
+		[Vector3(-w * 0.5 + t * 0.5, lens_y, 0), Vector3(t, h + t, l)],               # left
+		[Vector3(w * 0.5 - t * 0.5, lens_y, 0), Vector3(t, h + t, l)],                # right
+		[Vector3(w * 0.5 + 0.003, lens_y + 0.004, 0.006), Vector3(0.006, 0.01, 0.012)], # brightness knob
+	]
+	for pt in parts:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = pt[1]
+		mi.mesh = bm
+		mi.material_override = body
+		mi.position = pt[0]
+		mi.layers = 2
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sight.add_child(mi)
+	# tinted glass
+	var glass := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(w - t * 2.0, h)
+	glass.mesh = q
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.albedo_color = Color(0.35, 0.75, 0.9, 0.16)
+	gm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glass.material_override = gm
+	glass.position = Vector3(0, lens_y, -l * 0.3)
+	glass.layers = 2
+	sight.add_child(glass)
+	# the dot: drawn on top of everything so the glass never hides it
+	var dot := MeshInstance3D.new()
+	var dq := QuadMesh.new()
+	dq.size = Vector2(0.0062, 0.0062)
+	dot.mesh = dq
+	dot.material_override = FX.dot_material()
+	dot.position = Vector3(0, lens_y, -l * 0.3 + 0.002)
+	dot.layers = 2
+	dot.name = "Dot"
+	sight.add_child(dot)
+	return at.y + lens_y
 
 
 func _find_skeleton(n: Node) -> Skeleton3D:

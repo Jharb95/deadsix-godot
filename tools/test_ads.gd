@@ -18,14 +18,14 @@ func _go() -> void:
 	get_tree().root.add_child(layer)
 	var dot := ColorRect.new()
 	dot.color = Color(0, 1, 0)
-	dot.size = Vector2(4, 4)
+	dot.size = Vector2(2, 2)
 	layer.add_child(dot)
 	var ids: Array = OS.get_cmdline_user_args().slice(1) if OS.get_cmdline_user_args().size() > 1 else WeaponData.WEAPONS.keys()
 	for id in ids:
 		p.give_weapon(id)
 		await get_tree().create_timer(0.8).timeout
 		get_viewport().get_texture().get_image().save_png("%s/hip_%s.png" % [out, id])
-		if id == ids[0]:
+		if id == ids[0] and id == "jericho":
 			var f := 0
 			Engine.time_scale = 0.0
 			for t in [0.08, 0.16, 0.24, 0.3, 0.36, 0.44, 0.6, 0.8]:
@@ -49,7 +49,7 @@ func _go() -> void:
 		Input.action_press("aim")
 		await get_tree().create_timer(0.9).timeout
 		var vs := get_viewport().get_visible_rect().size
-		dot.position = vs / 2.0 - Vector2(2, 2)
+		dot.position = vs / 2.0 - Vector2(1, 1) + Vector2(0, 14)
 		await get_tree().process_frame
 		await get_tree().process_frame
 		var img := get_viewport().get_texture().get_image()
