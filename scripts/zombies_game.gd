@@ -397,16 +397,16 @@ func _pstate(pos: Vector3, yaw: float, speed: float, crouch: float, gun: String,
 		r.apply_state(pos, yaw, speed, crouch, gun, is_alive, is_downed, pts)
 
 
-func _on_player_fired(sound: String) -> void:
+func _on_player_fired(gun: String) -> void:
 	if online and started:
-		_pshot.rpc(sound)
+		_pshot.rpc(gun)
 
 
 @rpc("any_peer", "unreliable")
-func _pshot(sound: String) -> void:
+func _pshot(gun: String) -> void:
 	var r: RemotePlayer = remotes.get(multiplayer.get_remote_sender_id())
 	if r:
-		r.shot_fx(sound)
+		r.shot_fx(gun)
 
 
 @rpc("authority", "unreliable_ordered")

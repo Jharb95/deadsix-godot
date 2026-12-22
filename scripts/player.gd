@@ -11,7 +11,7 @@ signal damaged(amount: float, from_pos: Vector3)
 signal hit_confirmed(headshot: bool, killed: bool)
 signal weapons_changed
 signal points_changed(total: int, delta: int)
-signal fired(sound: String)
+signal fired(gun: String)
 signal armor_hit(broke: bool)
 
 # ---------------------------------------------------------------- movement
@@ -103,7 +103,7 @@ var trigger_down := false
 var trigger_was_down := false
 var reloading := false
 var reload_t := 0.0
-var reload_sfx := 0
+var reload_cues := []          # [when (0..1), sound] still to play in this reload
 var raise_t := 1.0              # 0..1 gun coming up after a swap
 var ads := 0.0
 var spread_bloom := 0.0
@@ -560,12 +560,8 @@ func _update_weapon(delta: float) -> void:
 
 	if reloading:
 		reload_t += delta / float(s["reload"])
-		if reload_sfx == 0 and reload_t > 0.25:
-			reload_sfx = 1
-			Sfx.play("reload_out", -4.0)
-		if reload_sfx == 1 and reload_t > 0.7:
-			reload_sfx = 2
-			Sfx.play("reload_in", -4.0)
+		while not reload_cues.is_empty() and reload_t > reload_cues[0][0]:
+			Sfx.play(reload_cues.pop_front()[1], -5.0, randf_range(0.97, 1.03))
 		if reload_t >= 1.0:
 			var need: int = s["mag"] - g.mag
 			var take: int = mini(need, g.reserve)
@@ -580,7 +576,7 @@ func _update_weapon(delta: float) -> void:
 	if wants and can_shoot:
 		if g.mag <= 0:
 			if not trigger_was_down:
-				Sfx.play("dry_fire", -6.0)
+				Sfx.play(g.id + "_dry", -6.0)
 			if g.reserve > 0:
 				start_reload()
 			return
@@ -596,8 +592,24 @@ func start_reload() -> void:
 		return
 	reloading = true
 	reload_t = 0.0
-	reload_sfx = 0
+	reload_cues = _reload_sounds(g.id, s, g.mag <= 0)
 	sprinting = false
+
+
+## What a reload sounds like, in time with the hands (see ArmRig). The bolt or slide only
+## has to be worked when the gun was shot empty.
+static func _reload_sounds(id: String, s: Dictionary, empty: bool) -> Array:
+	var cues := []
+	if s.get("pump", false):
+		for i in 4:
+			cues.append([0.23 + 0.175 * i, "%s_shell%d" % [id, i % 2 + 1]])
+		if empty:
+			cues.append([0.90, id + "_pump"])
+	else:
+		cues = [[0.20, id + "_out"], [0.63, id + "_in"]]
+		if empty:
+			cues.append([0.84, id + "_bolt"])
+	return cues
 
 
 func _fire(g: Dictionary, s: Dictionary) -> void:
@@ -606,13 +618,12 @@ func _fire(g: Dictionary, s: Dictionary) -> void:
 		g.mag -= 1
 	flash_t = 0.05
 	muzzle_light.global_position = g.muzzle.global_position
-	Sfx.play("shot_" + s["sound"], -2.0, randf_range(0.94, 1.06))
-	fired.emit(s["sound"])
+	Sfx.shot(g.id)
+	fired.emit(g.id)
 	if s.get("pump", false):
 		pump_t = 0.0
-		get_tree().create_timer(0.32).timeout.connect(func(): Sfx.play("pump", -5.0))
-	elif s["cls"] == "Sniper":
-		get_tree().create_timer(0.35).timeout.connect(func(): Sfx.play("reload_bolt", -7.0))
+		var pump: String = g.id + "_pump"
+		get_tree().create_timer(0.19).timeout.connect(func(): Sfx.play(pump, -5.0))
 
 	# spread: wider when moving or jumping, tighter crouched or aiming
 	var moving := clampf(Vector2(velocity.x, velocity.z).length() / WALK_SPEED, 0, 1)

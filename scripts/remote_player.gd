@@ -92,9 +92,9 @@ func _set_gun(id: String) -> void:
 	_hold.gun = _gun
 
 
-func shot_fx(sound: String) -> void:
+func shot_fx(gun: String) -> void:
 	_flash_t = 0.06
-	Sfx.play_at("shot_" + sound, global_position + Vector3.UP * 1.4, -4.0, randf_range(0.94, 1.06))
+	Sfx.shot_at(gun, global_position + Vector3.UP * 1.4)
 
 
 func _process(delta: float) -> void:
