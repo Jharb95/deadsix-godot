@@ -58,7 +58,7 @@ func _build() -> void:
 		s = minf(s, 3.5)
 		gun.scale = Vector3.ONE * s
 		var c := aabb.get_center()
-		gun.position = Vector3(c.z * s, -c.y * s + 0.08, 0.06)
+		gun.position = Vector3(-c.z * s, -c.y * s + 0.08, 0.06)
 
 	var label := Label3D.new()
 	label.text = "%s\n%d" % [stats["name"], cost]

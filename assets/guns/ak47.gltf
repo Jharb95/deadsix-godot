@@ -1,0 +1,457 @@
+{
+ "asset": {
+  "generator": "Khronos glTF Blender I/O v5.3.43",
+  "version": "2.0",
+  "extras": {
+   "geometry": "878bdcea4a48f916e4268feb3325f6d5"
+  }
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "name": "Scene",
+   "nodes": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "Attach_Muzzle",
+   "translation": [
+    0,
+    0,
+    -0.5450000166893005
+   ]
+  },
+  {
+   "mesh": 0,
+   "name": "Body"
+  },
+  {
+   "mesh": 1,
+   "name": "Bolt"
+  },
+  {
+   "name": "Eye",
+   "translation": [
+    0,
+    0.05940000340342522,
+    0.125
+   ]
+  },
+  {
+   "name": "Grip_L",
+   "translation": [
+    0,
+    -0.014000000432133675,
+    -0.27800002694129944
+   ]
+  },
+  {
+   "name": "Grip_R",
+   "rotation": [
+    -0.13917313516139984,
+    0,
+    0,
+    0.9902681112289429
+   ],
+   "translation": [
+    0,
+    -0.08400000631809235,
+    0.05100000277161598
+   ]
+  },
+  {
+   "mesh": 2,
+   "name": "Lens"
+  },
+  {
+   "mesh": 3,
+   "name": "Mag"
+  },
+  {
+   "name": "Sight",
+   "translation": [
+    0,
+    0.05940000340342522,
+    -0.026000000536441803
+   ]
+  },
+  {
+   "name": "Trigger",
+   "translation": [
+    0,
+    -0.0560000017285347,
+    0
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "doubleSided": true,
+   "name": "ak47",
+   "normalTexture": {
+    "index": 0
+   },
+   "occlusionTexture": {
+    "index": 1
+   },
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 2
+    },
+    "metallicRoughnessTexture": {
+     "index": 1
+    }
+   }
+  },
+  {
+   "doubleSided": true,
+   "name": "lens",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.012000000104308128,
+     0.019999999552965164,
+     0.03500000014901161,
+     1
+    ],
+    "metallicFactor": 0.6000000238418579,
+    "roughnessFactor": 0.07999999821186066
+   }
+  }
+ ],
+ "meshes": [
+  {
+   "name": "Body",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    }
+   ]
+  },
+  {
+   "name": "Bolt",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 4,
+      "NORMAL": 5,
+      "TEXCOORD_0": 6
+     },
+     "indices": 7,
+     "material": 0
+    }
+   ]
+  },
+  {
+   "name": "Lens",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 8,
+      "NORMAL": 9
+     },
+     "indices": 10,
+     "material": 1
+    }
+   ]
+  },
+  {
+   "name": "Mag",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 11,
+      "NORMAL": 12,
+      "TEXCOORD_0": 13
+     },
+     "indices": 14,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "sampler": 0,
+   "source": 0
+  },
+  {
+   "sampler": 0,
+   "source": 1
+  },
+  {
+   "sampler": 0,
+   "source": 2
+  }
+ ],
+ "images": [
+  {
+   "mimeType": "image/jpeg",
+   "name": "ak47_normal",
+   "uri": "ak47_normal.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "ak47_orm",
+   "uri": "ak47_orm.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "ak47_albedo",
+   "uri": "ak47_albedo.jpg"
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 26300,
+   "max": [
+    0.02500000037252903,
+    0.08090000599622726,
+    0.33100003004074097
+   ],
+   "min": [
+    -0.030150000005960464,
+    -0.14150001108646393,
+    -0.5413650870323181
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 26300,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 26300,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5123,
+   "count": 93942,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5126,
+   "count": 393,
+   "max": [
+    0.042099401354789734,
+    0.015000000596046448,
+    -0.030000001192092896
+   ],
+   "min": [
+    -0.009000000543892384,
+    -0.003000000026077032,
+    -0.1420000046491623
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5126,
+   "count": 393,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 6,
+   "componentType": 5126,
+   "count": 393,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 7,
+   "componentType": 5123,
+   "count": 1464,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 8,
+   "componentType": 5126,
+   "count": 160,
+   "max": [
+    0.014300000853836536,
+    0.07370000332593918,
+    -0.026000000536441803
+   ],
+   "min": [
+    -0.014300000853836536,
+    0.045100003480911255,
+    -0.026010001078248024
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 9,
+   "componentType": 5126,
+   "count": 160,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 10,
+   "componentType": 5123,
+   "count": 468,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 11,
+   "componentType": 5126,
+   "count": 5444,
+   "max": [
+    0.014250000938773155,
+    -0.02303553931415081,
+    -0.06085547059774399
+   ],
+   "min": [
+    -0.014250000938773155,
+    -0.22685325145721436,
+    -0.16885200142860413
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 12,
+   "componentType": 5126,
+   "count": 5444,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 13,
+   "componentType": 5126,
+   "count": 5444,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 14,
+   "componentType": 5123,
+   "count": 24660,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteLength": 315600,
+   "byteOffset": 0,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 315600,
+   "byteOffset": 315600,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 210400,
+   "byteOffset": 631200,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 187884,
+   "byteOffset": 841600,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteLength": 4716,
+   "byteOffset": 1029484,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 4716,
+   "byteOffset": 1034200,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 3144,
+   "byteOffset": 1038916,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 2928,
+   "byteOffset": 1042060,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteLength": 1920,
+   "byteOffset": 1044988,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 1920,
+   "byteOffset": 1046908,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 936,
+   "byteOffset": 1048828,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteLength": 65328,
+   "byteOffset": 1049764,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 65328,
+   "byteOffset": 1115092,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 43552,
+   "byteOffset": 1180420,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 49320,
+   "byteOffset": 1223972,
+   "target": 34963
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 1273292,
+   "uri": "ak47.bin"
+  }
+ ]
+}
