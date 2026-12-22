@@ -102,6 +102,7 @@ func _build() -> void:
 	_toggle(box, "God mode", func(v): game.player.god = v)
 	_toggle(box, "Infinite ammo", func(v): game.player.infinite_ammo = v)
 	_toggle(box, "Fly / noclip  (Space up, C down)", func(v): game.debug_noclip(v))
+	_toggle(box, "Third person", func(v): game.debug_third_person(v))
 	_row(box, [["Refill ammo", func():
 		for g in game.player.guns:
 			game.player.refill_ammo(g.id)], ["Full health", func(): game.player.health = Player.MAX_HEALTH]])

@@ -289,7 +289,7 @@ func _draw_cross() -> void:
 	if player == null:
 		return
 	var c := _cross.size / 2.0
-	var alpha := (1.0 - player.ads) * (1.0 if player.alive else 0.0)
+	var alpha := (1.0 if player.third_person else 1.0 - player.ads) * (1.0 if player.alive else 0.0)
 	if player.sprinting:
 		alpha *= 0.2
 	var g := player.current_gun()

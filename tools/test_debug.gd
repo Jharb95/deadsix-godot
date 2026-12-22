@@ -1,7 +1,7 @@
 extends Node
 ## Dev tool: presses the debug menu's buttons and checks what they do.
 ##   godot --headless --fixed-fps 60 --path . res://tools/test_debug.tscn -- <part>
-##   parts: player, rounds, bots, revive, menu     (or: shots <out_dir>, needs a screen)
+##   parts: player, third, rounds, bots, revive, menu     (or: shots / shots3 <out_dir>, needs a screen)
 var g: Node
 var p: Player
 var fails := 0
@@ -87,6 +87,108 @@ func _player() -> void:
 	flip("Fly / noclip", false)
 	await wait(2.0)
 	check("noclip off in the air drops you", p.is_on_floor() and Vector2(p.global_position.x - start.x, p.global_position.z - start.z).length() < 1.0, p.global_position)
+
+## Does the middle of the screen point at the same spot your bullets go to?
+func _crosshair_error() -> float:
+	var eye := p.camera.global_transform
+	var cam := get_viewport().get_camera_3d()
+	var q := PhysicsRayQueryParameters3D.create(eye.origin, eye.origin - eye.basis.z.normalized() * 250.0, 1 | 8)
+	q.collide_with_areas = true
+	var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
+	var at: Vector3 = hit.position if not hit.is_empty() else q.to
+	return rad_to_deg((-cam.global_basis.z).angle_to(at - cam.global_position))
+
+func _in_wall(cam: Camera3D) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = 0.1
+	q.shape = ball
+	q.transform.origin = cam.global_position
+	q.collision_mask = 1
+	return not p.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+func _third() -> void:
+	flip("Stop new zombies", true)
+	await wait(0.5)
+	flip("Third person", true)
+	await wait(0.3)
+	var cam := get_viewport().get_camera_3d()
+	check("camera is behind you", cam != p.camera and cam.global_position.distance_to(p.camera.global_position) > 2.0)
+	check("your body shows, first-person arms don't", p.third_person.body.visible and not p.view_container.visible)
+	check("your body isn't a teammate", g.teammates().is_empty() and get_tree().get_nodes_in_group("teammates").is_empty())
+	var ok := true
+	for id in WeaponData.WEAPONS:
+		p.give_weapon(id)
+		await wait(0.1)
+		ok = ok and p.third_person.body.gun_id == id and p.third_person.body.muzzle().distance_to(p.global_position + Vector3.UP * 1.4) < 1.6
+	check("holds all the guns", ok)
+	# all round the map, in every direction
+	var worst := 0.0
+	var walls := 0
+	var spots: Array = [g._start_spot(1)] + g.spawns.map(func(s): return s.global_position)
+	for s in spots:
+		p.global_position = g._walkable(s) + Vector3.UP * 0.1
+		for k in 8:
+			p.rotation.y = k * TAU / 8.0
+			await wait(0.05)
+			worst = maxf(worst, _crosshair_error())
+			walls += int(_in_wall(cam))
+	check("crosshair is true", worst < 1.0, worst)
+	check("camera stays out of walls", walls == 0, walls)
+	# shoot a zombie through the third-person crosshair
+	p.global_position = g._start_spot(1)
+	p.rotation.y = 0.0
+	p.give_weapon("m4")
+	g.debug_spawn("walker")
+	await wait(2.0)
+	var z: Zombie = zeds()[0]
+	Input.action_press("fire")
+	for i in 40:
+		var d := z.global_position + Vector3.UP * 1.1 - p.camera.global_position
+		p.rotation.y = atan2(-d.x, -d.z)
+		p.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+		await wait(0.05)
+	Input.action_release("fire")
+	check("you can shoot zombies", p.kills == 1, p.kills)
+	Input.action_press("crouch")
+	await wait(0.5)
+	check("crouches", p.third_person.body._anim_now == "Crouch", p.third_person.body._anim_now)
+	Input.action_release("crouch")
+	flip("Fly / noclip", true)
+	Input.action_press("move_forward")
+	await wait(1.5)
+	Input.action_release("move_forward")
+	check("works with noclip", p.third_person.body.global_position.distance_to(p.global_position) < 0.1 and _crosshair_error() < 1.0)
+	flip("Fly / noclip", false)
+	flip("Third person", false)
+	await wait(0.2)
+	check("back to first person", get_viewport().get_camera_3d() == p.camera and p.view_container.visible and p.third_person == null)
+	flip("Third person", true)
+	press("Add teammate")
+	await wait(0.3)
+	p.take_damage(500, Vector3.ZERO)
+	await wait(0.5)
+	check("shows you down", p.third_person.body.downed and p.third_person.body._anim_now == "Down")
+	await wait(7.0)
+	check("and back up", p.alive and p.third_person.body._anim_now != "Down")
+
+func _shots3() -> void:
+	var out: String = OS.get_cmdline_user_args()[1]
+	flip("God mode", true)
+	flip("Stop new zombies", true)
+	flip("Third person", true)
+	p.give_weapon("m4")
+	g.debug_spawn("walker", 3)
+	await wait(2.0)
+	await _shot(out + "/third_1_idle.png")
+	Input.action_press("aim")
+	await wait(0.5)
+	await _shot(out + "/third_2_aim.png")
+	Input.action_release("aim")
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	await wait(0.7)
+	await _shot(out + "/third_3_sprint.png")
 
 func _rounds() -> void:
 	flip("God mode", true)
