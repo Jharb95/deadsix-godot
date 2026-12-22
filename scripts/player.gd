@@ -33,11 +33,14 @@ const REGEN_DELAY := 2.6
 const REGEN_RATE := 45.0
 
 # where the gun sits (camera space) at the hip and while aiming
-const HIP_POS := Vector3(0.115, -0.125, -0.27)
-const HIP_POS_PISTOL := Vector3(0.1, -0.105, -0.3)
+const HIP_POS := Vector3(0.115, -0.115, -0.35)
+const HIP_POS_PISTOL := Vector3(0.1, -0.10, -0.40)
 const ADS_Z := -0.37
 const ADS_Z_PISTOL := -0.4
 const VIEW_FOV := 58.0
+# how the gun dips and tips over halfway through a reload
+const RELOAD_POS := Vector3(-0.06, 0.055, -0.06)
+const RELOAD_ROT := Vector3(0.38, 0.12, -0.50)
 
 @onready var collision: CollisionShape3D = $Collision
 @onready var head: Node3D = $Head
@@ -371,7 +374,7 @@ func _make_gun(id: String) -> Dictionary:
 		left_pt = (front as Vector3) + offset + Vector3(0, -0.02, 0)
 	else:
 		left_pt = Vector3(0, aabb.position.y + offset.y + 0.01, grip_pt.z - aabb.size.z * 0.45)
-	_add_hands(root, grip_pt, left_pt, pistol)
+	_add_hands(root, model, pistol)
 	var muzzle := Node3D.new()
 	muzzle.name = "Muzzle"
 	muzzle.position = (muzzle_p + offset) if muzzle_p != null else Vector3(0, -0.02, aabb.position.z + offset.z)
@@ -410,37 +413,17 @@ func _hand_materials() -> void:
 	_cuff_mat.roughness = 0.95
 
 
-## Gloved hands and sleeves. They're part of the gun, so they follow every
-## animation (recoil, reload, sprint) for free.
-## Realistic arms (built in Blender, tools/zombies/build_fparms.py): each piece is a hand
-## already wrapped round its grip, with its origin at the centre of that grip.
-static var _arm_meshes := {}
+var arms: ArmRig
 
 
-func _arm_piece(piece: String) -> MeshInstance3D:
-	if _arm_meshes.is_empty():
-		var scene: Node3D = (load("res://assets/characters/fp_arms.glb") as PackedScene).instantiate()
-		for m in scene.find_children("*", "MeshInstance3D", true, false):
-			_arm_meshes[m.name] = (m as MeshInstance3D).mesh
-		scene.free()
-	var mi := MeshInstance3D.new()
-	mi.name = piece
-	mi.mesh = _arm_meshes.get(piece)
-	mi.layers = 2
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
-
-
-func _add_hands(root: Node3D, grip: Vector3, left: Vector3, pistol: bool) -> void:
-	var hands := Node3D.new()
-	hands.name = "Hands"
-	root.add_child(hands)
-	var r := _arm_piece("R_pistol" if pistol else "R_rifle")
-	hands.add_child(r)
-	r.position = grip
-	var l := _arm_piece("L_pistol" if pistol else "L_rifle")
-	hands.add_child(l)
-	l.position = grip + Vector3(-0.03, -0.01, 0.0) if pistol else left + Vector3(0, 0.042, 0)
+## Your arms are one rig that holds whichever gun is out (scripts/arm_rig.gd); each gun only
+## has to remember its moving parts.
+func _add_hands(root: Node3D, model: Node3D, _pistol: bool) -> void:
+	if arms == null:
+		arms = ArmRig.new()
+		arms.name = "Arms"
+		gun_holder.add_child(arms)
+	ArmRig.bind_gun(root, model)
 
 
 func _box(parent: Node3D, at: Vector3, size: Vector3, mat: Material, rot_deg: Vector3) -> MeshInstance3D:
@@ -593,9 +576,6 @@ func _build_knife() -> void:
 	k.rotation_degrees = Vector3(0, 180, 0)     # blade points away from the camera
 	k.position = Vector3(0, 0, 0.04)
 	knife_node.add_child(k)
-	var hand := _arm_piece("R_knife")
-	knife_node.add_child(hand)
-	hand.position = Vector3(0, -0.005, 0.07)
 	_set_view_layer(k)
 	knife_node.visible = false
 
@@ -846,15 +826,15 @@ func _update_viewmodel(delta: float) -> void:
 	# reload: dip, tilt, mag out / in
 	if reloading:
 		var k := sin(clampf(reload_t, 0, 1) * PI)
-		pos += Vector3(-0.02, -0.07, 0.03) * k
-		rot += Vector3(0.35, 0.15, -0.6) * k
+		pos += RELOAD_POS * k
+		rot += RELOAD_ROT * k
 	# raise after a swap
 	var up := 1.0 - _ease(raise_t)
 	pos.y -= up * 0.25
 	rot.x -= up * 0.6
 	# pump action
 	if pump_t < 1.0:
-		pos.z += sin(pump_t * PI) * 0.04
+		pos.z += sin(pump_t * PI) * 0.015
 	# dead: gun drops away
 	if not alive:
 		pos.y -= 0.5
@@ -871,6 +851,9 @@ func _update_viewmodel(delta: float) -> void:
 
 	g.node.position = g.node.position.lerp(pos, clampf(delta * 22.0, 0, 1))
 	g.node.rotation = g.node.rotation.lerp(rot, clampf(delta * 18.0, 0, 1))
+	if arms:
+		var on_knife := clampf(minf(kt / 0.10, (1.0 - kt) / 0.22), 0, 1) if kt < 1.0 else 0.0
+		arms.pose(g.id, g.node, clampf(reload_t, 0, 1) if reloading else -1.0, pump_t, gun_kick, knife_node, _ease(on_knife))
 
 
 ## Knife swing keyframes: [time, position, rotation in degrees]

@@ -516,8 +516,8 @@ def rifle_arms(t=0.0, bob=0.0):
 
 def s_idle(t):
     place_root(V((0, 0, -0.02)), roll=wave(t) * 1.0)
-    bend_spine(pitch=STYLE["lean"] + wave(t, 2) * 1.2, yaw=6)
-    bend_neck(pitch=-4, head_yaw=-6 + wave(t, 1, 0.3) * 3)
+    bend_spine(pitch=STYLE["lean"] + wave(t, 2) * 1.2, yaw=-14)
+    bend_neck(pitch=-4, head_yaw=12 + wave(t, 1, 0.3) * 3)
     leg("R", V((-FOOT_X - 0.03, FOOT_Y + 0.1, ANKLE_H)), foot_yaw=10)
     leg("L", V((FOOT_X + 0.02, FOOT_Y - 0.12, ANKLE_H)), foot_yaw=14)
     rifle_arms(t, wave(t, 2) * 0.006)
@@ -555,6 +555,46 @@ def s_run(t):
     leg("R", V((-FOOT_X + 0.02, FOOT_Y + yR, ANKLE_H + zR + max(0, yR) * 0.3)), foot_pitch=pR + 8)
     leg("L", V((FOOT_X - 0.02, FOOT_Y + yL, ANKLE_H + zL + max(0, yL) * 0.3)), foot_pitch=pL + 8)
     rifle_arms(t, -bob * 0.3)
+
+
+def s_crouch(t):
+    """Low on the back knee, gun up."""
+    place_root(V((0, 0.02, -0.40)), pitch=6, roll=wave(t) * 0.8)
+    bend_spine(pitch=14 + wave(t, 2) * 1.2, yaw=-10)
+    bend_neck(pitch=-10, head_yaw=8 + wave(t, 1, 0.3) * 3)
+    leg("R", V((-FOOT_X - 0.05, FOOT_Y + 0.30, ANKLE_H + 0.07)), foot_yaw=12, foot_pitch=42)
+    leg("L", V((FOOT_X + 0.03, FOOT_Y - 0.20, ANKLE_H)), foot_yaw=10)
+    rifle_arms(t, wave(t, 2) * 0.006)
+
+
+def s_crouch_walk(t):
+    """Creeping forward at crouch speed (2.5 m/s)."""
+    T, v, stance = 0.80, 2.5, 0.42
+    D = v * T * stance
+    yR, zR, pR = foot_cycle(t, stance, D, 0.10)
+    yL, zL, pL = foot_cycle(t + 0.5, stance, D, 0.10)
+    bob = 0.02 * abs(math.sin(t * math.tau))
+    place_root(V((math.sin(t * math.tau) * 0.02, 0, -0.34 + bob)), pitch=10, yaw=wave(t, 1, 0.25) * 5, roll=-wave(t) * 2)
+    bend_spine(pitch=20, yaw=-8 - wave(t, 1, 0.25) * 5)
+    bend_neck(pitch=-16, head_yaw=6)
+    leg("R", V((-FOOT_X - 0.01, FOOT_Y + yR, ANKLE_H + zR)), foot_pitch=pR + 5)
+    leg("L", V((FOOT_X + 0.01, FOOT_Y + yL, ANKLE_H + zL)), foot_pitch=pL + 5)
+    rifle_arms(t, -bob * 0.4)
+
+
+def s_down(t):
+    """Downed: on both knees, folded over, one hand on the wound and one on the ground."""
+    br = wave(t, 2)
+    place_root(V((0, 0.10, -0.47)), pitch=16 + br * 1.0, roll=5 + wave(t) * 1.5)
+    bend_spine(pitch=30 + br * 2.0, yaw=8, roll=4)
+    bend_neck(pitch=14, head_pitch=8 + br * 2, head_roll=6 + wave(t, 1, 0.2) * 3)
+    for s, sx in (("R", -1), ("L", 1)):
+        leg(s, V((sx * (FOOT_X + 0.03), FOOT_Y + 0.42, ANKLE_H + 0.02)), pole_fwd=1.0, foot_pitch=80)
+    sh = head_of("upperarm01.L")
+    arm("L", V((sh.x + 0.06, sh.y - 0.16, 0.13)), elbow_out=0.8, wrist_droop=-30)
+    c = head_of("spine03")
+    arm("R", c + V((-0.02, -0.20, 0.0)), elbow_out=1.0, wrist_droop=0)
+    fingers("R", 25); fingers("L", 12)
 
 
 ANIMS = [
@@ -663,7 +703,8 @@ def contact_sheet(names, frames_each=6):
 
 
 if TYPE == "soldier":
-    ANIMS = [("Idle", s_idle, 3.0, True), ("Walk", s_walk, 0.72, True), ("Run", s_run, 0.62, True)]
+    ANIMS = [("Idle", s_idle, 3.0, True), ("Walk", s_walk, 0.72, True), ("Run", s_run, 0.62, True),
+             ("Crouch", s_crouch, 3.0, True), ("CrouchWalk", s_crouch_walk, 0.80, True), ("Down", s_down, 2.6, True)]
 only = [a for a in sys.argv[3:] if not a.startswith("--")]
 for name, fn, secs, loop in ANIMS:
     if only and name not in only:
