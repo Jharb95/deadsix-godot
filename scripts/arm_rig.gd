@@ -13,6 +13,11 @@ const ELBOW_L := Vector3(-0.60, -1.0, 0.10)
 # these load through the grip, so the magazine slides out along it
 const MAG_IN_GRIP := ["glock", "jericho", "uzi"]
 
+# an armor plate is held by its edge, the same way the M4's magazine is (a bit thinner than
+# a plate). This is where the plate sits in that hand.
+const PLATE_GRIP := "m4"
+const PLATE_IN_HAND := Transform3D(Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)), Vector3(0.0125, -0.29, -0.02))
+
 var _skel: Skeleton3D
 var _arm_r: Dictionary
 var _arm_l: Dictionary
@@ -44,7 +49,9 @@ static func bind_gun(root: Node3D, model: Node3D) -> void:
 ## Pose both arms for this frame.
 ## reload: 0..1 while reloading, otherwise -1.  pump: 0..1 after a shot, 1 = done.
 ## kick: 1 right after a shot, fading to 0.  knife: the knife node, or null.  knife_in: 0..1 how far the hand has gone to it.
-func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, knife: Node3D, knife_in: float) -> void:
+## plate, plate_in: the same for the left hand and an armor plate.
+func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, knife: Node3D, knife_in: float,
+		plate: Node3D = null, plate_in := 0.0) -> void:
 	var model: Node3D = root.get_meta("model", null)
 	if model == null or ArmIK.grip(id, "R").is_empty():
 		visible = false
@@ -83,7 +90,15 @@ func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, kni
 		wr = b["wrist"]
 		fr = b["fingers"]
 	_place(_arm_r, to_skel, SHOULDER_R, wr, ELBOW_R, fr)
-	_place(_arm_l, to_skel, SHOULDER_L, gun * (left["wrist"] as Transform3D), ELBOW_L, left["fingers"])
+	var wl: Transform3D = gun * (left["wrist"] as Transform3D)
+	var fl: Dictionary = left["fingers"]
+	if plate and plate_in > 0.0:
+		var pg := ArmIK.grip(PLATE_GRIP, "L_mag")
+		var held := {"wrist": plate.transform * (pg["wrist"] as Transform3D), "fingers": pg["fingers"]}
+		var c := ArmIK.blend({"wrist": wl, "fingers": fl}, held, plate_in)
+		wl = c["wrist"]
+		fl = c["fingers"]
+	_place(_arm_l, to_skel, SHOULDER_L, wl, ELBOW_L, fl)
 
 
 func _place(arm: Dictionary, to_skel: Transform3D, shoulder: Vector3, wrist: Transform3D, elbow: Vector3, fingers: Dictionary) -> void:

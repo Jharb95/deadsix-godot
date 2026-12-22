@@ -1,7 +1,7 @@
 class_name Minimap
 extends Control
 ## Round minimap in the top-right corner. It turns with you (forward is always up).
-## Shows: you, teammates, wall-buys (yellow gun) and the Mystery Box (blue "?",
+## Shows: you, teammates, wall-buys (yellow gun), body armor and plates (blue shield) and the Mystery Box (blue "?",
 ## pinned to the edge when it's off the map so you always know which way it is).
 ##
 ## The map picture is taken once, from straight above, when the game starts.
@@ -140,7 +140,10 @@ func _draw_markers(o: Control) -> void:
 			var m: Array = _to_map((wb as Node3D).global_position)
 			if m[1]:
 				continue
-			_gun_icon(o, m[0], Color(1.0, 0.82, 0.25))
+			if wb is ArmorBuy:
+				_shield_icon(o, m[0], HUD.ARMOR)
+			else:
+				_gun_icon(o, m[0], Color(1.0, 0.82, 0.25))
 	# Mystery Box
 	if game and game.box and game.box.state != "away":
 		var m: Array = _to_map(game.box.map_position())
@@ -165,6 +168,16 @@ func _arrow(o: Control, at: Vector2, rot: float, col: Color, s: float) -> void:
 	for i in pts.size():
 		var v := pts[i]
 		pts[i] = at + Vector2(v.x * c - v.y * sn, v.x * sn + v.y * c)
+	o.draw_colored_polygon(pts, col)
+	pts.append(pts[0])
+	o.draw_polyline(pts, Color(0, 0, 0, 0.7), 1.5)
+
+
+## Tiny shield for body armor and plates.
+func _shield_icon(o: Control, at: Vector2, col: Color) -> void:
+	var pts := PackedVector2Array([Vector2(-6, -7), Vector2(6, -7), Vector2(6, 1), Vector2(0, 8), Vector2(-6, 1)])
+	for i in pts.size():
+		pts[i] += at
 	o.draw_colored_polygon(pts, col)
 	pts.append(pts[0])
 	o.draw_polyline(pts, Color(0, 0, 0, 0.7), 1.5)

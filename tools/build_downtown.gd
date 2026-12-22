@@ -461,6 +461,16 @@ func _markers() -> void:
 		_add(buys, w)
 		w.position = Vector3(e[2], SY + 1.45, e[3])
 		w.rotation.y = e[4]
+	# body armor and the plates that go in it
+	var ab := load("res://scenes/armor_buy.tscn") as PackedScene
+	for e in [["vest", "", 1000, -25.25, -14.97, 0.0], ["plate", "1", 250, -23.35, -14.97, 0.0], ["plate", "2", 250, 24.2, 14.97, PI]]:
+		var w: Node3D = ab.instantiate()
+		w.name = "ArmorBuy_" + e[0] + e[1]
+		w.set("item", e[0])
+		w.set("cost", e[2])
+		_add(buys, w)
+		w.position = Vector3(e[3], SY + 1.45, e[4])
+		w.rotation.y = e[5]
 
 
 func _bake_nav() -> void:

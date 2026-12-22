@@ -1,0 +1,171 @@
+{
+ "asset": {
+  "generator": "Khronos glTF Blender I/O v5.3.43",
+  "version": "2.0",
+  "extras": {
+   "geometry": "3914341db8c226af1bc7be76e4114350"
+  }
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "name": "Scene",
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "Body"
+  }
+ ],
+ "materials": [
+  {
+   "doubleSided": true,
+   "name": "plate",
+   "normalTexture": {
+    "index": 0
+   },
+   "occlusionTexture": {
+    "index": 1
+   },
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 2
+    },
+    "metallicRoughnessTexture": {
+     "index": 1
+    },
+    "baseColorFactor": [
+     1.0,
+     1.0,
+     1.0,
+     1
+    ]
+   }
+  }
+ ],
+ "meshes": [
+  {
+   "name": "Body",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "sampler": 0,
+   "source": 0
+  },
+  {
+   "sampler": 0,
+   "source": 1
+  },
+  {
+   "sampler": 0,
+   "source": 2
+  }
+ ],
+ "images": [
+  {
+   "mimeType": "image/jpeg",
+   "name": "plate_normal",
+   "uri": "plate_normal.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "plate_orm",
+   "uri": "plate_orm.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "plate_albedo",
+   "uri": "plate_albedo.jpg"
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 11891,
+   "max": [
+    0.13218270242214203,
+    0.3050000071525574,
+    0.025350002571940422
+   ],
+   "min": [
+    -0.13218270242214203,
+    -0.002000002423301339,
+    -0.019245369359850883
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 11891,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 11891,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5123,
+   "count": 51600,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteLength": 142692,
+   "byteOffset": 0,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 142692,
+   "byteOffset": 142692,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 95128,
+   "byteOffset": 285384,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 103200,
+   "byteOffset": 380512,
+   "target": 34963
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 483712,
+   "uri": "plate.bin"
+  }
+ ]
+}

@@ -296,7 +296,8 @@ func _build() -> void:
 
 ## Edges kept flat on purpose so a wall-buy or the box can go there.
 const FLAT := [[7, 2, -1, 0], [9, 14, 1, 0], [3, 9, 0, 1], [13, 7, 0, -1],
-	[1, 4, -1, 0], [4, 15, 0, 1], [12, 1, 0, -1], [15, 12, 1, 0], [1, 12, 0, 1], [6, 11, 0, 1]]
+	[1, 4, -1, 0], [4, 15, 0, 1], [12, 1, 0, -1], [15, 12, 1, 0], [1, 12, 0, 1], [6, 11, 0, 1],
+	[9, 4, -1, 0], [9, 4, 1, 0], [4, 12, 1, 0]]
 
 
 func _wants_flat(r: int, c: int, dr: int, dc: int) -> bool:
@@ -367,6 +368,21 @@ func _markers() -> void:
 		w.name = "WallBuy_" + it[0]
 		w.set("weapon_id", it[0])
 		w.set("cost", it[1])
+		_add(buys, w)
+		w.position = Vector3(e.x + e.nx * 0.03, 1.45, e.z + e.nz * 0.03)
+		w.rotation.y = atan2(e.nx, e.nz)
+	# body armor and the plates that go in it
+	var ab := load("res://scenes/armor_buy.tscn") as PackedScene
+	for it in [["vest", "", 1000, [9, 4, -1, 0]], ["plate", "1", 250, [9, 4, 1, 0]], ["plate", "2", 250, [4, 12, 1, 0]]]:
+		var f: Array = it[3]
+		var e := _edge(f[0], f[1], f[2], f[3])
+		if e.is_empty():
+			print("no flat wall for ", it[0])
+			continue
+		var w: Node3D = ab.instantiate()
+		w.name = "ArmorBuy_" + it[0] + it[1]
+		w.set("item", it[0])
+		w.set("cost", it[2])
 		_add(buys, w)
 		w.position = Vector3(e.x + e.nx * 0.03, 1.45, e.z + e.nz * 0.03)
 		w.rotation.y = atan2(e.nx, e.nz)
