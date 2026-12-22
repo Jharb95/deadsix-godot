@@ -44,7 +44,7 @@ and **online co-op for up to 4 players**.
 
 ### Debug menu (for testing)
 Press **F1** in a game, or pick **Debug menu** in the pause menu. It has:
-- **Player:** infinite points, god mode, infinite ammo, noclip (fly through walls), any gun.
+- **Player:** infinite points, god mode, infinite ammo, noclip (fly through walls), third person, any gun.
 - **Rounds:** skip one round or five, jump to any round, and slow down or fast forward the game.
 - **Zombies:** spawn, despawn, kill, freeze, or stop new ones coming.
 - **AI teammates:** up to 3 (single player only). They follow you, shoot, and revive you.
