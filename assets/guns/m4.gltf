@@ -3,7 +3,7 @@
   "generator": "Khronos glTF Blender I/O v5.3.43",
   "version": "2.0",
   "extras": {
-   "geometry": "9731f6421730af1087fd6e95387b4e26"
+   "geometry": "b042a2491129ad8bef3f794c05ce710e"
   }
  },
  "scene": 0,
@@ -45,7 +45,7 @@
    "name": "Eye",
    "translation": [
     0,
-    0.06750000268220901,
+    0.07900000363588333,
     0.11800000816583633
    ]
   },
@@ -83,7 +83,7 @@
    "name": "Sight",
    "translation": [
     0,
-    0.06750000268220901,
+    0.07900000363588333,
     -0.03200000151991844
    ]
   },
@@ -229,10 +229,10 @@
   {
    "bufferView": 0,
    "componentType": 5126,
-   "count": 66948,
+   "count": 70150,
    "max": [
     0.033377088606357574,
-    0.08700000494718552,
+    0.09850000590085983,
     0.2900000214576721
    ],
    "min": [
@@ -245,19 +245,19 @@
   {
    "bufferView": 1,
    "componentType": 5126,
-   "count": 66948,
+   "count": 70150,
    "type": "VEC3"
   },
   {
    "bufferView": 2,
    "componentType": 5126,
-   "count": 66948,
+   "count": 70150,
    "type": "VEC2"
   },
   {
    "bufferView": 3,
    "componentType": 5125,
-   "count": 243870,
+   "count": 253830,
    "type": "SCALAR"
   },
   {
@@ -300,12 +300,12 @@
    "count": 114,
    "max": [
     0.015600001439452171,
-    0.08060000091791153,
+    0.09210000187158585,
     -0.031975001096725464
    ],
    "min": [
     -0.015600001439452171,
-    0.055900003761053085,
+    0.0674000084400177,
     -0.03202500194311142
    ],
    "type": "VEC3"
@@ -366,98 +366,98 @@
  "bufferViews": [
   {
    "buffer": 0,
-   "byteLength": 803376,
+   "byteLength": 841800,
    "byteOffset": 0,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 803376,
-   "byteOffset": 803376,
+   "byteLength": 841800,
+   "byteOffset": 841800,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 535584,
-   "byteOffset": 1606752,
+   "byteLength": 561200,
+   "byteOffset": 1683600,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 975480,
-   "byteOffset": 2142336,
+   "byteLength": 1015320,
+   "byteOffset": 2244800,
    "target": 34963
   },
   {
    "buffer": 0,
    "byteLength": 20556,
-   "byteOffset": 3117816,
+   "byteOffset": 3260120,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 20556,
-   "byteOffset": 3138372,
+   "byteOffset": 3280676,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 13704,
-   "byteOffset": 3158928,
+   "byteOffset": 3301232,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 10560,
-   "byteOffset": 3172632,
+   "byteOffset": 3314936,
    "target": 34963
   },
   {
    "buffer": 0,
    "byteLength": 1368,
-   "byteOffset": 3183192,
+   "byteOffset": 3325496,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 1368,
-   "byteOffset": 3184560,
+   "byteOffset": 3326864,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 912,
-   "byteOffset": 3185928,
+   "byteOffset": 3328232,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 648,
-   "byteOffset": 3186840,
+   "byteOffset": 3329144,
    "target": 34963
   },
   {
    "buffer": 0,
    "byteLength": 80496,
-   "byteOffset": 3187488,
+   "byteOffset": 3329792,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 80496,
-   "byteOffset": 3267984,
+   "byteOffset": 3410288,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 53664,
-   "byteOffset": 3348480,
+   "byteOffset": 3490784,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 60552,
-   "byteOffset": 3402144,
+   "byteOffset": 3544448,
    "target": 34963
   }
  ],
@@ -469,7 +469,7 @@
  ],
  "buffers": [
   {
-   "byteLength": 3462696,
+   "byteLength": 3605000,
    "uri": "m4.bin"
   }
  ]
