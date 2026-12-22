@@ -62,13 +62,13 @@ omni_range = 6.0
 [node name="GunLight" type="DirectionalLight3D" parent="ViewModelLayer/Container/Viewport/ViewCamera"]
 transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 0, 0)
 light_color = Color(1, 0.93, 0.85, 1)
-light_energy = 1.7
+light_energy = 2.4
 light_cull_mask = 2
 sky_mode = 1
 
 [node name="GunFill" type="DirectionalLight3D" parent="ViewModelLayer/Container/Viewport/ViewCamera"]
 transform = Transform3D(0.5, 0.433, -0.75, 0, 0.866, 0.5, 0.866, -0.25, 0.433, 0, 0, 0)
 light_color = Color(0.72, 0.82, 1, 1)
-light_energy = 0.8
+light_energy = 1.1
 light_cull_mask = 2
 sky_mode = 1
