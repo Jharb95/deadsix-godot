@@ -55,17 +55,17 @@ func _go() -> void:
 		var sheet := Image.create(1920, 1080, false, Image.FORMAT_RGB8)
 		var n := 0
 		for tag in shots:
-			root.position = Player.HIP_POS_PISTOL if pistol else Player.HIP_POS
+			root.position = Player.hip_position(model, pistol)
 			root.rotation = Vector3.ZERO
 			if tag == "aim":
 				root.position = -eye - Vector3(0, 0, Player.PISTOL_ARMS_OUT if pistol else 0.0)
 			if tag == "sprint":
-				root.position += Vector3(-0.04, -0.04, 0.02)
+				root.position += Vector3(-0.04, -0.04, 0.02) + (Vector3.ZERO if pistol else Player.LONG_GUN_OUT)
 				root.rotation = Vector3(-0.25, 0.55, 0.25)
 			var r: float = shots[tag][0]
 			if r >= 0.0:
 				var s := sin(r * PI)
-				root.position += Player.RELOAD_POS * s
+				root.position += (Player.RELOAD_POS + (Vector3.ZERO if pistol else Player.LONG_GUN_OUT)) * s
 				root.rotation = Player.RELOAD_ROT * s
 			var use_knife: bool = tag == "pump" and not root.has_meta("Pump")
 			knife.visible = use_knife
