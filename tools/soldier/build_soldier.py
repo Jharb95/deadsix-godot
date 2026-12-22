@@ -225,6 +225,7 @@ def hem(ob, depth=0.014, thick=0.004, bead=0.0025):
     bm = bmesh.new()
     bm.from_mesh(ob.data)
     bm.normal_update()
+    outside = {f: f.normal.copy() for f in bm.faces}
     rim = [v for v in bm.verts if v.is_boundary]
     beside = {v: [e.other_vert(v) for e in v.link_edges if e.is_boundary] for v in rim}
     for _ in range(12):                          # iron the cut edge flat along its own line
@@ -255,7 +256,10 @@ def hem(ob, depth=0.014, thick=0.004, bead=0.0025):
             v.co = base + d * off_in + n * off_n
         prev = nxt
         edges = [e for e in bm.edges if e.is_boundary]
+    was = {f: n for f, n in outside.items() if f.is_valid}
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    if sum(1 if f.normal.dot(n) > 0 else -1 for f, n in was.items()) < 0:     # it can guess an open shell inside out
+        bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
     bm.to_mesh(ob.data)
     bm.free()
     for p in ob.data.polygons:
