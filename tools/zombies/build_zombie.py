@@ -12,7 +12,7 @@ import bpy, bmesh, json, math, os, random, sys
 from mathutils import Vector, Matrix, Quaternion
 from mathutils.noise import noise as pnoise, fractal
 
-MH = "/home/claude/mh/src/makehuman/data"
+MH = os.environ.get("MH_DATA", "/home/claude/mh/src/makehuman/data")   # a checkout of makehuman/data
 TYPE = sys.argv[1] if len(sys.argv) > 1 else "walker"
 OUT = sys.argv[2] if len(sys.argv) > 2 else "/home/claude/zbuild/out"
 RENDER = "--render" in sys.argv
@@ -1146,4 +1146,5 @@ def main():
         shoot(cam, hd + Vector((0.3, -0.75, 0.05)), hd + Vector((0, -0.05, 0.06)), 75, f"{OUT}/{TYPE}_face.png")
 
 
-main()
+if __name__ == "__main__":
+    main()

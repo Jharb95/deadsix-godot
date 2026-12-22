@@ -4,6 +4,8 @@ extends Node3D
 ## they're holding, their name above their head. Moves smoothly between the
 ## updates their computer sends (about 20 a second).
 
+const SOLE := 0.02          # thickness of the boot soles
+
 var peer_id := 0
 var player_name := "Player"
 var alive := true            # false = downed (lying on the floor) or dead
@@ -14,7 +16,7 @@ var game: Node
 
 var _model: Node3D
 var _anim: AnimationPlayer
-var _hand: BoneAttachment3D
+var _hold: SoldierHold
 var _gun: Node3D
 var _label: Label3D
 var _target_pos := Vector3.ZERO
@@ -28,21 +30,20 @@ var _flash_t := 0.0
 
 func _ready() -> void:
 	add_to_group("teammates")
-	_model = (load("res://assets/characters/Soldier.glb") as PackedScene).instantiate()   # built in Blender (tools/zombies)
+	_model = (load("res://assets/characters/Soldier.gltf") as PackedScene).instantiate()   # built in Blender (tools/soldier)
 	add_child(_model)
 	_model.rotation.y = PI       # the model faces +Z, forward is -Z
+	_model.position.y = SOLE     # stand on the soles, not on the feet inside the boots
 	_anim = _model.find_child("AnimationPlayer", true, false)
-	for n in ["Idle", "Walk", "Run"]:
+	for n in ["Idle", "Walk", "Run", "Crouch", "CrouchWalk", "Down"]:
 		if _anim and _anim.has_animation(n):
 			_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	var skel := _model.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skel:
-		_hand = BoneAttachment3D.new()
-		for i in skel.get_bone_count():
-			if skel.get_bone_name(i) == "wrist.R":
-				_hand.bone_name = skel.get_bone_name(i)
-				break
-		skel.add_child(_hand)      # the arms already hold a rifle in the animations
+		_hold = SoldierHold.new()
+		skel.add_child(_hold)
+		_hold.setup(skel)
+		_hold.body = self
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.no_depth_test = true
@@ -80,30 +81,15 @@ func _set_gun(id: String) -> void:
 	if _gun:
 		_gun.queue_free()
 		_gun = null
-	if id == "" or _hand == null:
+	if _hold:
+		_hold.gun = null
+	if id == "" or _hold == null:
 		return
-	var scene := load(WeaponData.model_path(id)) as PackedScene
 	_gun = Node3D.new()
 	add_child(_gun)
-	var m: Node3D = scene.instantiate()
-	_gun.add_child(m)
-	# put the gun's grip (trigger bone) at the hand
-	var sk := m.find_child("Skeleton3D", true, false) as Skeleton3D
-	var grip := Vector3.ZERO
-	if sk and sk.find_bone("Trigger") >= 0:
-		grip = _rel_xform(m, sk) * sk.get_bone_global_rest(sk.find_bone("Trigger")).origin
-	m.position = -grip + Vector3(0, -0.03, 0.02)
-
-
-## Transform of node n relative to root (works before they're in the scene tree).
-static func _rel_xform(root: Node3D, n: Node3D) -> Transform3D:
-	var t := Transform3D.IDENTITY
-	var cur: Node = n
-	while cur and cur != root:
-		if cur is Node3D:
-			t = (cur as Node3D).transform * t
-		cur = cur.get_parent()
-	return t
+	_gun.add_child((load(WeaponData.model_path(id)) as PackedScene).instantiate())
+	_hold.gun_id = id
+	_hold.gun = _gun
 
 
 func shot_fx(sound: String) -> void:
@@ -117,25 +103,31 @@ func _process(delta: float) -> void:
 	_flash_t -= delta
 	_flash.light_energy = 2.0 if _flash_t > 0.0 else 0.0
 	_label.text = player_name + ("  (DOWN)" if downed else "")
-	# the gun follows the right hand (any animation) but always points where they look
-	if _gun and _hand:
-		_gun.global_position = _hand.global_position
-		_gun.global_basis = global_basis if not downed else _model.global_basis.orthonormalized().rotated(_model.global_basis.y.normalized(), PI)
 	_label.modulate = Color(1, 0.4, 0.3) if downed else Color(0.55, 0.85, 1.0)
-	# lying down when downed, otherwise idle / walk / run
-	var lie := 1.0 if downed else 0.0
-	_model.rotation.x = lerpf(_model.rotation.x, -lie * PI / 2.0, clampf(delta * 6.0, 0, 1))
-	_model.position.y = lerpf(_model.position.y, lie * 0.25, clampf(delta * 6.0, 0, 1))
-	_model.scale.y = lerpf(1.0, 0.8, _crouch) if not downed else 1.0
+	_label.position.y = lerpf(_label.position.y, 1.35 if downed else lerpf(2.15, 1.75, _crouch), clampf(delta * 6.0, 0, 1))
+	# downed: on their knees with the gun put away, otherwise idle / walk / run / crouch
 	var a := "Idle"
 	var spd := 1.0
-	if not downed:
-		if _speed > 5.8:
-			a = "Run"
-			spd = _speed / 7.0
-		elif _speed > 0.6:
-			a = "Walk"
-			spd = _speed / 4.6
+	var sprint := false
+	if downed:
+		a = "Down"
+	elif _crouch > 0.5:
+		a = "Crouch"
+		if _speed > 0.5:
+			a = "CrouchWalk"
+			spd = _speed / 2.5
+	elif _speed > 5.8:
+		a = "Run"
+		spd = _speed / 7.0
+		sprint = true
+	elif _speed > 0.6:
+		a = "Walk"
+		spd = _speed / 4.6
+	if _gun:
+		_gun.visible = not downed
+	if _hold:
+		_hold.active = not downed
+		_hold.low = move_toward(_hold.low, 1.0 if sprint else 0.0, delta * 4.0)
 	_play(a, spd)
 	visible = alive or downed
 

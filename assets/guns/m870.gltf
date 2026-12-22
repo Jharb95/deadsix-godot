@@ -1,0 +1,385 @@
+{
+ "asset": {
+  "generator": "Khronos glTF Blender I/O v5.3.43",
+  "version": "2.0",
+  "extras": {
+   "geometry": "0895f5f9566492f818c78dad3f7a50be"
+  }
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "name": "Scene",
+   "nodes": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "Attach_Muzzle",
+   "translation": [
+    0,
+    0,
+    -0.578000009059906
+   ]
+  },
+  {
+   "mesh": 0,
+   "name": "Body"
+  },
+  {
+   "mesh": 1,
+   "name": "Bolt"
+  },
+  {
+   "name": "Eye",
+   "translation": [
+    0,
+    0.03620000183582306,
+    0.20500001311302185
+   ]
+  },
+  {
+   "name": "Grip_L",
+   "translation": [
+    0,
+    -0.02800000086426735,
+    -0.30000001192092896
+   ]
+  },
+  {
+   "name": "Grip_R",
+   "rotation": [
+    -0.14780940115451813,
+    0,
+    0,
+    0.9890158772468567
+   ],
+   "translation": [
+    0,
+    -0.08400000631809235,
+    0.06000000238418579
+   ]
+  },
+  {
+   "mesh": 2,
+   "name": "Pump"
+  },
+  {
+   "name": "Sight",
+   "translation": [
+    0,
+    0.036000002175569534,
+    0.020000001415610313
+   ]
+  },
+  {
+   "name": "Trigger",
+   "translation": [
+    0,
+    -0.058000002056360245,
+    0
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "doubleSided": true,
+   "name": "m870",
+   "normalTexture": {
+    "index": 0
+   },
+   "occlusionTexture": {
+    "index": 1
+   },
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 2
+    },
+    "metallicRoughnessTexture": {
+     "index": 1
+    },
+    "baseColorFactor": [
+     0.66,
+     0.66,
+     0.66,
+     1
+    ]
+   }
+  }
+ ],
+ "meshes": [
+  {
+   "name": "Body",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    }
+   ]
+  },
+  {
+   "name": "Bolt",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 4,
+      "NORMAL": 5,
+      "TEXCOORD_0": 6
+     },
+     "indices": 7,
+     "material": 0
+    }
+   ]
+  },
+  {
+   "name": "Pump",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 8,
+      "NORMAL": 9,
+      "TEXCOORD_0": 10
+     },
+     "indices": 11,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "sampler": 0,
+   "source": 0
+  },
+  {
+   "sampler": 0,
+   "source": 1
+  },
+  {
+   "sampler": 0,
+   "source": 2
+  }
+ ],
+ "images": [
+  {
+   "mimeType": "image/jpeg",
+   "name": "m870_normal",
+   "uri": "m870_normal.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "m870_orm",
+   "uri": "m870_orm.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "m870_albedo",
+   "uri": "m870_albedo.jpg"
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 10848,
+   "max": [
+    0.017900001257658005,
+    0.04500000178813934,
+    0.3680000305175781
+   ],
+   "min": [
+    -0.017900001257658005,
+    -0.13912571966648102,
+    -0.578000009059906
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 10848,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 10848,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5123,
+   "count": 37629,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5126,
+   "count": 360,
+   "max": [
+    0.014500000514090061,
+    0.014000000432133675,
+    -0.018000001087784767
+   ],
+   "min": [
+    0.00800000037997961,
+    -0.015000000596046448,
+    -0.10000000149011612
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5126,
+   "count": 360,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 6,
+   "componentType": 5126,
+   "count": 360,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 7,
+   "componentType": 5123,
+   "count": 1512,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 8,
+   "componentType": 5126,
+   "count": 8570,
+   "max": [
+    0.02426282688975334,
+    -0.0031390103977173567,
+    -0.12000000476837158
+   ],
+   "min": [
+    -0.02426282688975334,
+    -0.05406099185347557,
+    -0.3920000195503235
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 9,
+   "componentType": 5126,
+   "count": 8570,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 10,
+   "componentType": 5126,
+   "count": 8570,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 11,
+   "componentType": 5123,
+   "count": 32352,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteLength": 130176,
+   "byteOffset": 0,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 130176,
+   "byteOffset": 130176,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 86784,
+   "byteOffset": 260352,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 75258,
+   "byteOffset": 347136,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteLength": 4320,
+   "byteOffset": 422396,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 4320,
+   "byteOffset": 426716,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 2880,
+   "byteOffset": 431036,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 3024,
+   "byteOffset": 433916,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteLength": 102840,
+   "byteOffset": 436940,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 102840,
+   "byteOffset": 539780,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 68560,
+   "byteOffset": 642620,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 64704,
+   "byteOffset": 711180,
+   "target": 34963
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 775884,
+   "uri": "m870.bin"
+  }
+ ]
+}

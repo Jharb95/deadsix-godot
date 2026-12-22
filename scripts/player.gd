@@ -33,15 +33,19 @@ const REGEN_DELAY := 2.6
 const REGEN_RATE := 45.0
 
 # where the gun sits (camera space) at the hip and while aiming
-const HIP_POS := Vector3(0.115, -0.125, -0.27)
-const HIP_POS_PISTOL := Vector3(0.1, -0.105, -0.3)
-const ADS_Z := -0.37
-const ADS_Z_PISTOL := -0.4
+const HIP_POS := Vector3(0.115, -0.115, -0.35)
+const HIP_POS_PISTOL := Vector3(0.1, -0.10, -0.40)
+const PISTOL_ARMS_OUT := 0.13                 # pistols are aimed with the arms stretched further out
+const GRIP_POINT := Vector3(0, -0.07, 0.03)   # where the right palm is, inside the gun's node
 const VIEW_FOV := 58.0
+# how the gun dips and tips over halfway through a reload
+const RELOAD_POS := Vector3(-0.06, 0.055, -0.06)
+const RELOAD_ROT := Vector3(0.38, 0.12, -0.50)
 
 @onready var collision: CollisionShape3D = $Collision
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera
+@onready var view_container: SubViewportContainer = $ViewModelLayer/Container
 @onready var view_camera: Camera3D = $ViewModelLayer/Container/Viewport/ViewCamera
 @onready var gun_holder: Node3D = $ViewModelLayer/Container/Viewport/ViewCamera/GunHolder
 @onready var muzzle_light: OmniLight3D = $ViewModelLayer/Container/Viewport/ViewCamera/MuzzleLight
@@ -71,7 +75,7 @@ var step_dist := 0.0
 var bob_time := 0.0
 var land_dip := 0.0
 
-# guns: [{id, mag, reserve, node, grip_offset, sight_y, muzzle(Node3D)}]
+# guns: [{id, mag, reserve, node, model, sight_y, ads_z, lens, muzzle(Node3D)}]
 var guns: Array[Dictionary] = []
 var current := 0
 var fire_cd := 0.0
@@ -98,6 +102,7 @@ var interact_target: Node = null
 func _ready() -> void:
 	camera.fov = Settings.fov
 	view_camera.fov = VIEW_FOV
+	view_container.material = GunSights.scope_view_material()
 	Settings.changed.connect(func(): camera.fov = lerpf(Settings.fov, _cur_ads_fov(), ads))
 	_build_knife()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -139,6 +144,7 @@ func _process(delta: float) -> void:
 	_update_weapon(delta)
 	_update_camera(delta)
 	_update_viewmodel(delta)
+	_update_scope()
 	_find_interactable()
 
 
@@ -339,42 +345,17 @@ func _make_gun(id: String) -> Dictionary:
 	var model: Node3D = load(WeaponData.model_path(id)).instantiate()
 	root.add_child(model)
 	_set_view_layer(model)
-	# find the trigger / muzzle / sight in the model so every gun is held the same way
-	var skel := _find_skeleton(model)
-	var trigger: Variant = _bone_pos(model, skel, "Trigger")
-	var muzzle_p: Variant = _bone_pos(model, skel, "Attach_Muzzle")
-	var scope_p: Variant = _bone_pos(model, skel, "Attach_Scope")
-	var aabb := _model_aabb(model)
-	var grip := Vector3(0, aabb.position.y * 0.4, aabb.end.z * 0.3)
-	if trigger != null:
-		grip = Vector3(0, trigger.y - 0.035, trigger.z + 0.045)
-	var offset := Vector3(0, -0.07, 0.03) - grip
+	# every gun file carries markers: Grip_R (right palm), Grip_L (support hand),
+	# Eye (where your eye goes when aiming), Attach_Muzzle and Trigger
+	var offset := GRIP_POINT - GunSights.marker(model, "Grip_R")
 	model.position = offset
-	var length := aabb.size.z
-	var pistol := length < 0.3
-	var top: float = (scope_p.y if scope_p != null else aabb.end.y) + offset.y
-	var sight_y := top + (0.012 if pistol else 0.022)
-	# red dot on everything except pistols and snipers (they keep irons / the scope)
-	if s["cls"] != "Pistol" and s["cls"] != "Sniper":
-		var mount_z: float = (scope_p.z if scope_p != null else aabb.get_center().z * 0.5) + offset.z
-		var mount_y: float = maxf(top, aabb.end.y + offset.y - 0.01)
-		sight_y = _add_red_dot(root, Vector3(0, mount_y, mount_z))
-	# hands: right on the grip, left on the front of the gun
-	var front: Variant = _bone_pos(model, skel, "Pump")
-	if front == null:
-		front = _bone_pos(model, skel, "Attach_Rail.Bottom")
-	var grip_pt := Vector3(0, -0.07, 0.03)
-	var left_pt: Vector3
-	if pistol:
-		left_pt = grip_pt + Vector3(-0.022, -0.02, 0.012)
-	elif front != null:
-		left_pt = (front as Vector3) + offset + Vector3(0, -0.02, 0)
-	else:
-		left_pt = Vector3(0, aabb.position.y + offset.y + 0.01, grip_pt.z - aabb.size.z * 0.45)
-	_add_hands(root, grip_pt, left_pt, pistol)
+	var eye := GunSights.marker(model, "Eye") + offset
+	var pistol: bool = s["cls"] == "Pistol"
+	var lens := GunSights.setup(model, s)
+	_add_hands(root, model, pistol)
 	var muzzle := Node3D.new()
 	muzzle.name = "Muzzle"
-	muzzle.position = (muzzle_p + offset) if muzzle_p != null else Vector3(0, -0.02, aabb.position.z + offset.z)
+	muzzle.position = GunSights.marker(model, "Attach_Muzzle") + offset
 	root.add_child(muzzle)
 	# muzzle flash sprite (only shown for a frame or two after each shot)
 	var flash := MeshInstance3D.new()
@@ -388,192 +369,41 @@ func _make_gun(id: String) -> Dictionary:
 	muzzle.add_child(flash)
 	root.visible = false
 	return {"id": id, "mag": s["mag"], "reserve": s["reserve"], "node": root, "muzzle": muzzle, "flash": flash,
-		"sight_y": sight_y, "pistol": pistol, "length": length}
+		"sight_y": eye.y, "ads_z": -eye.z, "pistol": pistol, "lens": lens, "model": model}
 
 
-static var _glove_mat: StandardMaterial3D
-static var _sleeve_mat: StandardMaterial3D
-static var _cuff_mat: StandardMaterial3D
+var arms: ArmRig
 
 
-func _hand_materials() -> void:
-	if _glove_mat:
+## Your arms are one rig that holds whichever gun is out (scripts/arm_rig.gd); each gun only
+## has to remember its moving parts.
+func _add_hands(root: Node3D, model: Node3D, _pistol: bool) -> void:
+	if arms == null:
+		arms = ArmRig.new()
+		arms.name = "Arms"
+		gun_holder.add_child(arms)
+	ArmRig.bind_gun(root, model)
+
+
+## Snipers: looking through the scope on the gun. The gun layer gets a round window
+## exactly where the scope's eyepiece is on screen, so you see the zoomed world through it.
+func _update_scope() -> void:
+	var mat := view_container.material as ShaderMaterial
+	var amount := 0.0
+	if not guns.is_empty() and WeaponData.get_stats(guns[current].id).get("scope", false) and guns[current].lens:
+		amount = smoothstep(0.86, 1.0, ads) if knife_t >= 1.0 else 0.0
+	mat.set_shader_parameter("amount", amount)
+	if amount <= 0.0:
 		return
-	_glove_mat = StandardMaterial3D.new()
-	_glove_mat.albedo_color = Color(0.11, 0.1, 0.09)
-	_glove_mat.roughness = 0.85
-	_sleeve_mat = StandardMaterial3D.new()
-	_sleeve_mat.albedo_color = Color(0.27, 0.29, 0.21)
-	_sleeve_mat.roughness = 0.95
-	_cuff_mat = StandardMaterial3D.new()
-	_cuff_mat.albedo_color = Color(0.2, 0.21, 0.16)
-	_cuff_mat.roughness = 0.95
-
-
-## Gloved hands and sleeves. They're part of the gun, so they follow every
-## animation (recoil, reload, sprint) for free.
-## Realistic arms (built in Blender, tools/zombies/build_fparms.py): each piece is a hand
-## already wrapped round its grip, with its origin at the centre of that grip.
-static var _arm_meshes := {}
-
-
-func _arm_piece(piece: String) -> MeshInstance3D:
-	if _arm_meshes.is_empty():
-		var scene: Node3D = (load("res://assets/characters/fp_arms.glb") as PackedScene).instantiate()
-		for m in scene.find_children("*", "MeshInstance3D", true, false):
-			_arm_meshes[m.name] = (m as MeshInstance3D).mesh
-		scene.free()
-	var mi := MeshInstance3D.new()
-	mi.name = piece
-	mi.mesh = _arm_meshes.get(piece)
-	mi.layers = 2
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
-
-
-func _add_hands(root: Node3D, grip: Vector3, left: Vector3, pistol: bool) -> void:
-	var hands := Node3D.new()
-	hands.name = "Hands"
-	root.add_child(hands)
-	var r := _arm_piece("R_pistol" if pistol else "R_rifle")
-	hands.add_child(r)
-	r.position = grip
-	var l := _arm_piece("L_pistol" if pistol else "L_rifle")
-	hands.add_child(l)
-	l.position = grip + Vector3(-0.03, -0.01, 0.0) if pistol else left + Vector3(0, 0.042, 0)
-
-
-func _box(parent: Node3D, at: Vector3, size: Vector3, mat: Material, rot_deg: Vector3) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = at
-	mi.rotation_degrees = rot_deg
-	mi.layers = 2
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
-	return mi
-
-
-## A tapered cylinder from a to b (forearms).
-func _limb(parent: Node3D, a: Vector3, b: Vector3, r_a: float, r_b: float, mat: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.height = a.distance_to(b)
-	cm.bottom_radius = r_a
-	cm.top_radius = r_b
-	cm.radial_segments = 10
-	cm.rings = 1
-	mi.mesh = cm
-	mi.material_override = mat
-	mi.layers = 2
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var y := (b - a).normalized()
-	var x := y.cross(Vector3.FORWARD if absf(y.dot(Vector3.FORWARD)) < 0.95 else Vector3.RIGHT).normalized()
-	mi.transform = Transform3D(Basis(x, y, x.cross(y)), (a + b) * 0.5)
-	parent.add_child(mi)
-
-
-## Builds a small red dot sight sitting on the gun at `at` (the top of the rail).
-## Returns the height of the dot, which is what lines up with the middle of the screen.
-func _add_red_dot(root: Node3D, at: Vector3) -> float:
-	var sight := Node3D.new()
-	sight.name = "RedDot"
-	root.add_child(sight)
-	sight.position = at
-	var body := StandardMaterial3D.new()
-	body.albedo_color = Color(0.09, 0.09, 0.1)
-	body.roughness = 0.55
-	body.metallic = 0.4
-	var w := 0.034       # housing width
-	var h := 0.03        # window height
-	var t := 0.004       # wall thickness
-	var l := 0.042       # housing length
-	var base := 0.012    # mount under the housing
-	var lens_y := base + t + h * 0.5
-	var parts := [
-		[Vector3(0, base * 0.5, 0), Vector3(w * 0.7, base, l * 0.9)],                 # mount
-		[Vector3(0, base + t * 0.5, 0), Vector3(w, t, l)],                             # bottom
-		[Vector3(0, base + t * 1.5 + h, 0), Vector3(w, t, l)],                         # top
-		[Vector3(-w * 0.5 + t * 0.5, lens_y, 0), Vector3(t, h + t, l)],               # left
-		[Vector3(w * 0.5 - t * 0.5, lens_y, 0), Vector3(t, h + t, l)],                # right
-		[Vector3(w * 0.5 + 0.003, lens_y + 0.004, 0.006), Vector3(0.006, 0.01, 0.012)], # brightness knob
-	]
-	for pt in parts:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = pt[1]
-		mi.mesh = bm
-		mi.material_override = body
-		mi.position = pt[0]
-		mi.layers = 2
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sight.add_child(mi)
-	# tinted glass
-	var glass := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(w - t * 2.0, h)
-	glass.mesh = q
-	var gm := StandardMaterial3D.new()
-	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gm.albedo_color = Color(0.35, 0.75, 0.9, 0.16)
-	gm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	glass.material_override = gm
-	glass.position = Vector3(0, lens_y, -l * 0.3)
-	glass.layers = 2
-	sight.add_child(glass)
-	# the dot: drawn on top of everything so the glass never hides it
-	var dot := MeshInstance3D.new()
-	var dq := QuadMesh.new()
-	dq.size = Vector2(0.0062, 0.0062)
-	dot.mesh = dq
-	dot.material_override = FX.dot_material()
-	dot.position = Vector3(0, lens_y, -l * 0.3 + 0.002)
-	dot.layers = 2
-	dot.name = "Dot"
-	sight.add_child(dot)
-	return at.y + lens_y
-
-
-func _find_skeleton(n: Node) -> Skeleton3D:
-	if n is Skeleton3D:
-		return n
-	for c in n.get_children():
-		var s := _find_skeleton(c)
-		if s:
-			return s
-	return null
-
-
-## Position of a named part of the gun model (a bone or a node), in the model's space.
-func _bone_pos(model: Node3D, skel: Skeleton3D, bone_name: String) -> Variant:
-	if skel:
-		var b := skel.find_bone(bone_name)
-		if b >= 0:
-			var to_model := model.global_transform.affine_inverse() * skel.global_transform
-			return to_model * skel.get_bone_global_rest(b).origin
-	var n := model.find_child(bone_name, true, false)
-	if n is Node3D:
-		return model.global_transform.affine_inverse() * (n as Node3D).global_position
-	return null
-
-
-func _model_aabb(model: Node3D) -> AABB:
-	var box := AABB()
-	var first := true
-	for m in model.find_children("*", "MeshInstance3D", true, false):
-		var mi := m as MeshInstance3D
-		var t := model.global_transform.affine_inverse() * mi.global_transform
-		var b := t * mi.get_aabb()
-		if first:
-			box = b
-			first = false
-		else:
-			box = box.merge(b)
-	return box
+	var lens: MeshInstance3D = guns[current].lens
+	var at := lens.global_transform * lens.get_aabb().get_center()
+	var radius := lens.get_aabb().size.x * 0.5
+	var size := Vector2(view_camera.get_viewport().size)
+	var dist := maxf(0.02, -(view_camera.global_transform.affine_inverse() * at).z)
+	mat.set_shader_parameter("center", view_camera.unproject_position(at) / size)
+	mat.set_shader_parameter("radius", radius / dist / tan(deg_to_rad(view_camera.fov) * 0.5) * 0.5)
+	mat.set_shader_parameter("aspect", size.x / size.y)
+	mat.set_shader_parameter("pso", guns[current].id == "svd")
 
 
 func _set_view_layer(n: Node) -> void:
@@ -593,9 +423,6 @@ func _build_knife() -> void:
 	k.rotation_degrees = Vector3(0, 180, 0)     # blade points away from the camera
 	k.position = Vector3(0, 0, 0.04)
 	knife_node.add_child(k)
-	var hand := _arm_piece("R_knife")
-	knife_node.add_child(hand)
-	hand.position = Vector3(0, -0.005, 0.07)
 	_set_view_layer(k)
 	knife_node.visible = false
 
@@ -828,7 +655,7 @@ func _update_viewmodel(delta: float) -> void:
 	var flat := Vector2(velocity.x, velocity.z).length()
 	var bob := clampf(flat / WALK_SPEED, 0, 1.5) * (1.0 - ads * 0.9) * (1.0 if is_on_floor() else 0.2)
 	var hip: Vector3 = HIP_POS_PISTOL if g.pistol else HIP_POS
-	var aim := Vector3(0, -g.sight_y, ADS_Z_PISTOL if g.pistol else ADS_Z)
+	var aim := Vector3(0, -g.sight_y, g.ads_z - (PISTOL_ARMS_OUT if g.pistol else 0.0))
 	var pos := hip.lerp(aim, _ease(ads))
 	pos += Vector3(sin(bob_time) * 0.012, -absf(cos(bob_time)) * 0.01, 0) * bob
 	pos += Vector3(-sway.x, sway.y, 0) * (1.0 - ads * 0.8)
@@ -846,15 +673,15 @@ func _update_viewmodel(delta: float) -> void:
 	# reload: dip, tilt, mag out / in
 	if reloading:
 		var k := sin(clampf(reload_t, 0, 1) * PI)
-		pos += Vector3(-0.02, -0.07, 0.03) * k
-		rot += Vector3(0.35, 0.15, -0.6) * k
+		pos += RELOAD_POS * k
+		rot += RELOAD_ROT * k
 	# raise after a swap
 	var up := 1.0 - _ease(raise_t)
 	pos.y -= up * 0.25
 	rot.x -= up * 0.6
 	# pump action
 	if pump_t < 1.0:
-		pos.z += sin(pump_t * PI) * 0.04
+		pos.z += sin(pump_t * PI) * 0.015
 	# dead: gun drops away
 	if not alive:
 		pos.y -= 0.5
@@ -871,6 +698,9 @@ func _update_viewmodel(delta: float) -> void:
 
 	g.node.position = g.node.position.lerp(pos, clampf(delta * 22.0, 0, 1))
 	g.node.rotation = g.node.rotation.lerp(rot, clampf(delta * 18.0, 0, 1))
+	if arms:
+		var on_knife := clampf(minf(kt / 0.10, (1.0 - kt) / 0.22), 0, 1) if kt < 1.0 else 0.0
+		arms.pose(g.id, g.node, clampf(reload_t, 0, 1) if reloading else -1.0, pump_t, gun_kick, knife_node, _ease(on_knife))
 
 
 ## Knife swing keyframes: [time, position, rotation in degrees]

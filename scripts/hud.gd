@@ -1,7 +1,7 @@
 class_name HUD
 extends CanvasLayer
 ## Everything drawn on top of the game: crosshair, hitmarkers, ammo, points,
-## the round counter, damage flash, sniper scope, the "press E" prompt.
+## the round counter, damage flash, the "press E" prompt.
 
 const RED := Color(0.72, 0.08, 0.06)
 const CHALK := Color(0.93, 0.92, 0.88)
@@ -11,7 +11,6 @@ var game: Node
 
 var _cross: Control
 var _vignette: ColorRect
-var _scope: ColorRect
 var _round_label: Label
 var _round_shadow: Label
 var _points_label: Label
@@ -56,18 +55,6 @@ void fragment() {
 	float edge = smoothstep(0.35, 0.95, r);
 	float a = edge * (hurt * 0.85 + flash * 0.5) + flash * 0.06;
 	COLOR = vec4(0.45, 0.0, 0.0, clamp(a, 0.0, 0.9));
-}""")
-	_scope = _shader_rect(root, """
-shader_type canvas_item;
-uniform float amount = 0.0;
-uniform vec2 aspect = vec2(1.777, 1.0);
-void fragment() {
-	vec2 p = (UV - 0.5) * aspect;
-	float r = length(p);
-	float ring = smoothstep(0.43, 0.435, r);
-	float cross = (step(abs(p.x), 0.0012) + step(abs(p.y), 0.0012)) * step(r, 0.43) * (1.0 - step(r, 0.012));
-	float a = max(ring, cross * 0.9);
-	COLOR = vec4(0.0, 0.0, 0.0, a * amount);
 }""")
 
 	_cross = Control.new()
@@ -251,22 +238,14 @@ func _process(delta: float) -> void:
 	(_vignette.material as ShaderMaterial).set_shader_parameter("flash", _dmg_flash)
 
 	var g := player.current_gun()
-	var scoped := false
 	if not g.is_empty():
 		var s := WeaponData.get_stats(g.id)
 		_ammo_mag.text = str(g.mag)
 		_ammo_res.text = " / %d" % g.reserve
 		_ammo_mag.add_theme_color_override("font_color", Color(1, 0.3, 0.25) if g.mag <= int(s["mag"]) / 4 else Color.WHITE)
 		_gun_name.text = s["name"]
-		scoped = s.get("scope", false)
 		_hint.visible = player.alive and not player.reloading and g.mag <= int(s["mag"]) / 4
 		_hint.text = "NO AMMO" if g.mag == 0 and g.reserve == 0 else ("RELOAD" if g.reserve > 0 else "LOW AMMO")
-	var scope_amt := clampf((player.ads - 0.8) * 5.0, 0, 1) if scoped else 0.0
-	var sm := _scope.material as ShaderMaterial
-	sm.set_shader_parameter("amount", scope_amt)
-	var vs := get_viewport().get_visible_rect().size
-	sm.set_shader_parameter("aspect", Vector2(vs.x / vs.y, 1.0))
-	player.gun_holder.visible = scope_amt < 0.5
 
 	# interact prompt
 	var t: Node = player.interact_target
