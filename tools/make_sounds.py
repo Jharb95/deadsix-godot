@@ -1,4 +1,4 @@
-# Generates DEAD SIX's sound effects as WAV files (synthesized, no samples needed).
+# Generates DEAD SIX's sound effects as WAV files (synthesized, no samples needed). The guns are real recordings: see make_gun_sounds.py.
 # Run:  python3 tools/make_sounds.py
 import numpy as np, wave, os
 SR = 44100
@@ -32,22 +32,7 @@ def save(name, x, peak=0.9):
         w.writeframes((np.clip(x, -1, 1) * 32767).astype('<i2').tobytes())
 def pad(x, n): return np.pad(x, (0, max(0, n - len(x))))[:n]
 
-def gunshot(name, body_hz, crack_d, body_d, tail_d, thump=1.0, crack=1.0, ring=0.0):
-    n = int(SR * (tail_d + 0.05))
-    cr = hp(noise(n), 1800) * env(n, 0.0005, crack_d) * crack
-    bd = lp_fast(noise(n), body_hz) * env(n, 0.001, body_d) * 2.5
-    th = sine_sweep(n / SR, 140 * thump, 40) * env(n, 0.001, body_d * 0.8) * 0.9 * thump
-    tail = lp_fast(noise(n), 900) * env(n, 0.01, tail_d) * 0.35
-    rg = np.sin(2 * np.pi * 2300 * t(n / SR)) * env(n, 0.001, 0.05) * 0.08 * ring
-    x = cr + bd + th + tail + rg
-    save(name, np.tanh(x * 1.6))
-
 os.makedirs(OUT, exist_ok=True)
-gunshot('shot_pistol', 2400, 0.012, 0.05, 0.35, thump=0.7, crack=1.0, ring=1)
-gunshot('shot_rifle', 1800, 0.015, 0.07, 0.55, thump=1.0, crack=1.1)
-gunshot('shot_smg', 2600, 0.01, 0.04, 0.3, thump=0.6, crack=0.9)
-gunshot('shot_shotgun', 1100, 0.02, 0.12, 0.8, thump=1.4, crack=0.8)
-gunshot('shot_sniper', 1300, 0.02, 0.14, 1.3, thump=1.6, crack=1.3, ring=0.6)
 
 def click(f=3000, d=0.02, amt=1.0):
     n = int(SR * d); return (hp(noise(n), f) * env(n, 0.0003, d / 4) + np.sin(2 * np.pi * f * 0.6 * t(d)) * env(n, 0.0003, d / 6) * 0.5) * amt
@@ -56,11 +41,6 @@ def seq(parts, total):
     for at, x in parts:
         i = int(at * SR); out[i:i + len(x)] += x[:len(out) - i]
     return out
-save('reload_out', seq([(0, click(2500, 0.05)), (0.06, lp_fast(noise(int(SR * 0.12)), 3000) * env(int(SR * 0.12), 0.01, 0.04) * 0.5)], 0.25))
-save('reload_in', seq([(0, lp_fast(noise(int(SR * 0.08)), 2500) * env(int(SR * 0.08), 0.005, 0.03) * 0.5), (0.09, click(2200, 0.06) * 1.3)], 0.22))
-save('reload_bolt', seq([(0, click(1800, 0.05)), (0.12, click(2600, 0.06) * 1.2)], 0.25))
-save('dry_fire', click(4000, 0.03), 0.5)
-save('pump', seq([(0, lp_fast(noise(int(SR * 0.1)), 1500) * env(int(SR * 0.1), 0.005, 0.05)), (0.16, click(1500, 0.07) * 1.4)], 0.3))
 
 # body armor: plate pulled out, plate pushed home, armor hit, armor broken
 def cloth(d, c=1600): m = int(SR * d); return lp_fast(noise(m), c) * np.sin(np.pi * np.arange(m) / m) ** 1.5
