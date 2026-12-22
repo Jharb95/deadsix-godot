@@ -12,6 +12,7 @@ const MAX_ALIVE := 24
 const INTERMISSION := 9.0
 const BLEED_OUT := 30.0
 const REVIVE_TIME := 2.5
+const DEBUG_MAX_ZOMBIES := 60
 
 ## Points (same economy as the browser version)
 const PTS_HIT := 10
@@ -35,6 +36,8 @@ var time_alive := 0.0
 var box: MysteryBox
 var debug: DebugMenu
 var debug_free_box := false
+var debug_no_spawns := false
+var debug_bots_god := false
 
 # online
 var online := false
@@ -137,8 +140,11 @@ func _process(delta: float) -> void:
 	if _target_t <= 0.0:
 		_target_t = 0.5
 		_retarget()
-	if online and _everyone_down():
-		_game_over.rpc(round_num)
+	if _everyone_down():
+		if online:
+			_game_over.rpc(round_num)
+		else:
+			_show_game_over(round_num)
 		return
 	if not in_round:
 		between -= delta
@@ -146,7 +152,7 @@ func _process(delta: float) -> void:
 			_begin_round(round_num + 1)
 		return
 	spawn_t -= delta
-	if to_spawn > 0 and alive_count < MAX_ALIVE and spawn_t <= 0.0:
+	if to_spawn > 0 and alive_count < MAX_ALIVE and spawn_t <= 0.0 and not debug_no_spawns:
 		spawn_t = maxf(0.35, 2.0 - round_num * 0.12)
 		_spawn_zombie()
 	if to_spawn <= 0 and alive_count <= 0:
@@ -223,6 +229,10 @@ func _round_started(n: int) -> void:
 		player.global_position = _start_spot(player.net_id)
 		player.revive(Player.MAX_HEALTH)
 		hud.show_message("YOU'RE BACK", "", 2.0)
+	for r in remotes.values():
+		if r is Bot and not r.alive and not r.downed:
+			r.place(bot_spot(r), player.rotation.y)
+			r.revive(Player.MAX_HEALTH)
 
 
 func _finish_round() -> void:
@@ -437,7 +447,7 @@ func on_peer_left(id: int) -> void:
 
 # ---------------------------------------------------------------- going down & reviving
 func _on_player_died() -> void:
-	if not online:
+	if not online and _everyone_down():
 		_show_game_over(round_num)
 		return
 	player.downed = true
@@ -473,7 +483,10 @@ func _update_revive(delta: float) -> void:
 	_revive_t += delta
 	hud.show_message("REVIVING", "%s  %d%%" % [r.player_name, int(_revive_t / REVIVE_TIME * 100.0)], 0.2)
 	if _revive_t >= REVIVE_TIME:
-		_revived.rpc_id(_revive_target)
+		if r is Bot:
+			r.revive(50.0)
+		else:
+			_revived.rpc_id(_revive_target)
 		hud.show_message("REVIVED " + r.player_name.to_upper(), "", 1.5)
 		_revive_target = 0
 
@@ -586,8 +599,115 @@ func debug_kill_all() -> void:
 	to_spawn = 0
 
 
-func debug_spawn(kind: String) -> void:
-	_make_zombie(kind, player.global_position - player.global_basis.z * 6.0, player.rotation.y + PI)
+## Takes away every zombie on the map without killing it. The rest of the round still comes.
+func debug_despawn_zombies() -> void:
+	var gone := PackedInt32Array()
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if not z.puppet:
+			gone.append(z.zid)
+	_remove_zombies(gone)
+	if online:
+		_remove_zombies.rpc(gone)
+	alive_count = 0
+
+
+@rpc("authority", "reliable")
+func _remove_zombies(ids: PackedInt32Array) -> void:
+	for zid in ids:
+		var z: Zombie = zombies.get(zid)
+		zombies.erase(zid)
+		if z and is_instance_valid(z):
+			z.alive = false
+			z.remove_from_group("zombies")
+			z.queue_free()
+
+
+## Zombies come up in rows in front of you, always on ground they can walk on.
+func debug_spawn(kind: String, count := 1) -> void:
+	for i in mini(count, DEBUG_MAX_ZOMBIES - alive_count):
+		var in_row := mini(count - i / 5 * 5, 5)
+		var off := Vector3((i % 5 - (in_row - 1) * 0.5) * 1.4, 0, -6.0 - i / 5 * 1.5)
+		_make_zombie(kind, _walkable(player.global_position + player.global_basis * off), player.rotation.y + PI)
+
+
+## The nearest spot to `pos` that's on the walkable ground.
+func _walkable(pos: Vector3) -> Vector3:
+	return NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, pos)
+
+
+## Turning it off inside a wall or under the map puts you back on the ground nearby.
+func debug_noclip(on: bool) -> void:
+	player.noclip = on
+	if on:
+		return
+	player.velocity = Vector3.ZERO
+	var space := get_world_3d().direct_space_state
+	var body := PhysicsShapeQueryParameters3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.7
+	body.shape = cap
+	body.transform.origin = player.global_position + Vector3.UP * 0.95
+	body.collision_mask = 1
+	var top := player.global_position + Vector3.UP * 0.5
+	var floor_below := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 200.0, 1))
+	if floor_below.is_empty() or not space.intersect_shape(body, 1).is_empty():
+		player.global_position = _walkable(player.global_position) + Vector3.UP * 0.1
+
+
+## AI teammates: single player only, up to 3 (the same 4-player limit as online).
+func debug_add_bot() -> String:
+	if online:
+		return "AI teammates only work in single player."
+	if remotes.size() >= Bot.NAMES.size():
+		return "That's the most teammates you can have (3)."
+	var slot := 0
+	while remotes.has(-1 - slot):
+		slot += 1
+	var b := Bot.new()
+	b.peer_id = -1 - slot
+	b.player_name = Bot.NAMES[slot]
+	b.game = self
+	b.god = debug_bots_god
+	b.add_to_group("interactable")
+	add_child(b)
+	b.place(bot_spot(b), player.rotation.y)
+	b.arm(Bot.GUNS[slot])
+	remotes[b.peer_id] = b
+	return ""
+
+
+func debug_remove_bots() -> void:
+	for id in remotes.keys():
+		if remotes[id] is Bot:
+			remotes[id].queue_free()
+			remotes.erase(id)
+	_retarget()
+
+
+func debug_set_bots_god(on: bool) -> void:
+	debug_bots_god = on
+	for r in remotes.values():
+		if r is Bot:
+			r.god = on
+
+
+## A teammate's place beside you. If there's a wall in between (tight corridors), right where you are.
+func bot_spot(b: Bot) -> Vector3:
+	var spot := _walkable(player.global_position + player.global_basis * b._side())
+	var up := Vector3.UP * 0.9
+	var wall := PhysicsRayQueryParameters3D.create(player.global_position + up, spot + up, 1)
+	if get_world_3d().direct_space_state.intersect_ray(wall).is_empty():
+		return spot
+	return _walkable(player.global_position)
+
+
+## An AI teammate finished reviving someone: you, or another AI teammate.
+func bot_revived(who: Node3D) -> void:
+	if who == player:
+		_revived()
+	elif who is Bot:
+		who.revive(50.0)
 
 
 func debug_goto_box() -> void:
@@ -652,12 +772,14 @@ class PauseListener extends Node:
 
 func _pause_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and not game_over:
-		if _settings:
+		if debug.is_open():
+			debug.toggle()
+		elif _settings:
 			_close_settings()
 		else:
 			set_paused(not _pause.visible)
 		get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.pressed and not _pause.visible and not game_over and not debug._panel.visible:
+	elif event is InputEventMouseButton and event.pressed and not _pause.visible and not game_over and not debug.is_open():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -668,12 +790,15 @@ func _notification(what: int) -> void:
 
 
 func set_paused(p: bool) -> void:
+	if p and debug.is_open():
+		debug.toggle()
 	if not online:
 		get_tree().paused = p
 	_pause.visible = p
 	player.input_enabled = not p
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if p else Input.MOUSE_MODE_CAPTURED
 	if p:
+		(_pause.find_child("Debugmenu(F1)", true, false) as Button).visible = debug.available()
 		(_pause.find_child("Resume", true, false) as Button).grab_focus()
 
 
@@ -712,6 +837,9 @@ func _build_pause_menu() -> void:
 		vbox.add_child(note)
 	_button(vbox, "Resume", func(): set_paused(false))
 	_button(vbox, "Settings", _open_settings)
+	_button(vbox, "Debug menu (F1)", func():
+		set_paused(false)
+		debug.toggle())
 	_button(vbox, "Leave game" if online else "Quit to menu", _to_menu)
 	_button(vbox, "Quit game", func():
 		Net.leave()

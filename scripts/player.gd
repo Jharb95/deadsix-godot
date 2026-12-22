@@ -65,6 +65,8 @@ var input_enabled := true
 var god := false
 var infinite_ammo := false
 var noclip := false
+var infinite_points := false
+var _real_points := 0           # what you had before infinite points
 
 var pitch := 0.0
 var crouch := 0.0               # 0 standing .. 1 crouched
@@ -257,7 +259,7 @@ func _update_health(delta: float) -> void:
 
 
 func take_damage(amount: float, from_pos: Vector3) -> void:
-	if not alive or god:
+	if not alive or god or noclip:
 		return
 	health -= amount
 	since_hurt = 0.0
@@ -750,16 +752,35 @@ func _find_interactable() -> void:
 
 
 func add_points(n: int) -> void:
+	if infinite_points:
+		_real_points += n
+		points_changed.emit(points, n)
+		return
 	points += n
 	points_changed.emit(points, n)
 
 
 func spend(n: int) -> bool:
+	if infinite_points:
+		return true
 	if points < n:
 		return false
 	points -= n
 	points_changed.emit(points, -n)
 	return true
+
+
+## Debug: everything is free. Turning it off gives you back the points you really earned.
+func set_infinite_points(on: bool) -> void:
+	if on == infinite_points:
+		return
+	infinite_points = on
+	if on:
+		_real_points = points
+		points = 999999
+	else:
+		points = _real_points
+	points_changed.emit(points, 0)
 
 
 func _fx_parent() -> Node:
