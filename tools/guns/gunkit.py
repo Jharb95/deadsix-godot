@@ -662,6 +662,10 @@ def material(name):
     return m
 
 
+# overall darkness of each finished gun (1 = as painted above)
+TONE = {"barrett": 0.62, "m4": 0.68, "uzi": 0.66, "m870": 0.66, "aa12": 0.66, "scar": 0.95, "ak47": 0.9, "rpk": 0.9, "svd": 0.9}
+
+
 # ------------------------------------------------------------------ finishing
 def _smooth(ob):
     me = ob.data
@@ -854,6 +858,10 @@ def finish(name, dest, tex=2048, preview_to=None, ship_blend=None):
     # Godot only re-imports when the .gltf itself changes, so note the geometry's fingerprint in it
     j = json.load(open(f"{dest}/{name}.gltf"))
     j["asset"]["extras"] = {"geometry": hashlib.md5(open(f"{dest}/{name}.bin", "rb").read()).hexdigest()}
+    for m in j["materials"]:
+        if m["name"] == name:
+            t = TONE.get(name, 0.85)
+            m["pbrMetallicRoughness"]["baseColorFactor"] = [t, t, t, 1]
     json.dump(j, open(f"{dest}/{name}.gltf", "w"), indent=1)
     tris = sum(len(o.data.loop_triangles) or sum(len(p.vertices) - 2 for p in o.data.polygons) for o in scn.objects if o.type == "MESH")
     print("EXPORTED", name, "tris", tris, "parts", names, "markers", sorted(empties))

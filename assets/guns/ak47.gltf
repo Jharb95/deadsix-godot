@@ -112,7 +112,13 @@
     },
     "metallicRoughnessTexture": {
      "index": 1
-    }
+    },
+    "baseColorFactor": [
+     0.9,
+     0.9,
+     0.9,
+     1
+    ]
    }
   },
   {
