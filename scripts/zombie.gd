@@ -1,7 +1,8 @@
 class_name Zombie
 extends CharacterBody3D
 ## One zombie. Rises out of the ground, finds a path to the player on the
-## navigation mesh, attacks up close. Headshots hit a sphere stuck to the head bone.
+## navigation mesh, attacks up close. Headshots hit a shape wrapped around
+## the head and stuck to the head bone.
 
 const TYPES := {
 	"walker": {"model": "res://assets/zombies/Zombie_walker.glb", "hp": 1.0, "speed": 1.0, "height": 1.78},
@@ -140,12 +141,16 @@ func _rise_fx() -> void:
 	FX.dirt(get_parent(), global_position)
 
 
-# Which body part (and which bone it hangs on) each bone's vertices count toward.
+# Which hitbox (named after the bone it hangs on) each bone's vertices count toward.
 static func _part_of(b: String) -> String:
 	var side := b.substr(b.length() - 2) if b.ends_with(".L") or b.ends_with(".R") else ""
-	if b in ["head", "jaw", "neck02", "neck03"]:
+	if b in ["head", "jaw"]:
 		return "head"
-	if b in ["neck01", "spine01", "spine02"] or b.begins_with("breast") or b.begins_with("clavicle"):
+	if b in ["neck02", "neck03"]:
+		return "neck02"
+	if b == "neck01":
+		return "neck01"
+	if b in ["spine01", "spine02"] or b.begins_with("breast") or b.begins_with("clavicle"):
 		return "spine01"
 	if b in ["spine03", "spine04"]:
 		return "spine04"
@@ -153,112 +158,124 @@ static func _part_of(b: String) -> String:
 		return "root"
 	if b.begins_with("shoulder01") or b.begins_with("upperarm"):
 		return "upperarm02" + side
-	if b.begins_with("lowerarm") or b.begins_with("wrist") or b.begins_with("finger") or b.begins_with("metacarpal"):
+	if b.begins_with("lowerarm"):
 		return "lowerarm01" + side
+	if b.begins_with("wrist") or b.begins_with("finger") or b.begins_with("metacarpal"):
+		return "wrist" + side
 	if b.begins_with("upperleg"):
 		return "upperleg02" + side
-	if b.begins_with("lowerleg") or b.begins_with("foot") or b.begins_with("toe"):
+	if b.begins_with("lowerleg"):
 		return "lowerleg01" + side
+	if b.begins_with("foot") or b.begins_with("toe"):
+		return "foot" + side
 	return ""     # shirt flaps and anything else: no hitbox
 
 
-static var _shape_cache := {}   # model path -> [{bone, xform, radius, height, part}]
+# Which damage zone each hitbox is. The upper neck counts as a headshot; anything not listed is a limb.
+const PART_ZONE := {"head": "head", "neck02": "head", "neck01": "body", "spine01": "body", "spine04": "body", "root": "body"}
+const MAX_HULL_POINTS := 120
+const HULL_MARGIN := 0.008      # metres of slack, so a shot that grazes the edge still counts
+
+static var _shape_cache := {}   # model path -> [{bone, shape, part}]
 
 
-## Measures the model once (per zombie type) and fits a capsule around each body part.
+## Measures the model once (per zombie type) and wraps a tight shape around each body part.
 func _build_hitboxes(skel: Skeleton3D) -> void:
 	var path: String = TYPES[kind]["model"]
 	if not _shape_cache.has(path):
 		_shape_cache[path] = _measure(skel)
 	for d in _shape_cache[path]:
-		var b := skel.find_bone(d.bone)
-		if b < 0:
-			continue
 		var att := BoneAttachment3D.new()
 		att.bone_name = d.bone
 		skel.add_child(att)
 		var area := _make_hitbox(d.part)
-		var cap := CapsuleShape3D.new()
-		cap.radius = d.radius
-		cap.height = maxf(d.height, d.radius * 2.0 + 0.01)
-		(area.get_child(0) as CollisionShape3D).shape = cap
-		area.transform = d.xform
+		(area.get_child(0) as CollisionShape3D).shape = d.shape
 		att.add_child(area)
 
 
 func _measure(skel: Skeleton3D) -> Array:
-	var groups := {}   # part bone -> PackedVector3Array (skeleton space, bind pose)
+	var groups := {}   # hitbox bone -> PackedVector3Array (in that bone's own space, bind pose)
 	for m in _model.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
 		if mi.mesh == null or mi.skin == null:
 			continue
 		var skin := mi.skin
+		# look every bone up once, not once per vertex
+		var part_of_bind: Array[String] = []
+		var to_part: Array[Transform3D] = []
+		for bind in skin.get_bind_count():
+			var bname: String = skin.get_bind_name(bind)
+			if bname == "":
+				bname = skel.get_bone_name(skin.get_bind_bone(bind))
+			var part := _part_of(bname)
+			var pi := skel.find_bone(part) if part != "" else -1
+			part_of_bind.append(part if pi >= 0 else "")
+			to_part.append(skel.get_bone_global_rest(pi).affine_inverse() * skel.get_bone_global_rest(skel.find_bone(bname)) * skin.get_bind_pose(bind) if pi >= 0 else Transform3D.IDENTITY)
 		for si in mi.mesh.get_surface_count():
 			var arr := mi.mesh.surface_get_arrays(si)
-			if arr.is_empty():
+			if arr.is_empty() or arr[Mesh.ARRAY_BONES] == null:
 				continue
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
 			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
-			if bones.is_empty():
-				continue
+			var mat := mi.mesh.surface_get_material(si)
+			var hair := "hair" in String(mi.name).to_lower() or (mat != null and "hair" in mat.resource_name.to_lower())
 			var per := bones.size() / verts.size()
 			for vi in verts.size():
-				var best := 0
-				for k in per:
-					if weights[vi * per + k] > weights[vi * per + best]:
+				var best := vi * per
+				for k in range(vi * per + 1, (vi + 1) * per):
+					if weights[k] > weights[best]:
 						best = k
-				var bind := bones[vi * per + best]
-				var bname: String = skin.get_bind_name(bind)
-				if bname == "":
-					bname = skel.get_bone_name(skin.get_bind_bone(bind))
-				var part: String = _part_of(bname)
+				var part: String = part_of_bind[bones[best]]
 				if part == "":
 					continue
-				var bi := skel.find_bone(bname)
-				var p: Vector3 = skel.get_bone_global_rest(bi) * (skin.get_bind_pose(bind) * verts[vi])
+				var p: Vector3 = to_part[bones[best]] * verts[vi]
+				# long hair hangs past the shoulders: only the part on the skull is a target
+				if hair and (part != "head" or p.y < 0.0):
+					continue
 				if not groups.has(part):
 					groups[part] = PackedVector3Array()
 				groups[part].append(p)
 	var out := []
 	for part in groups:
-		var pts: PackedVector3Array = groups[part]
-		if pts.size() < 12:
+		if groups[part].size() < 12:
 			continue
-		var bi := skel.find_bone(part)
-		var rest := skel.get_bone_global_rest(bi)
-		# capsule axis: from this bone towards its child (or, for the head, straight up)
-		var axis := Vector3.UP                      # head and body: straight up
-		if part not in ["head", "spine01", "spine04", "root"]:
-			axis = rest.basis.y.normalized()         # limbs: along the bone
-		var c := Vector3.ZERO
-		for q in pts:
-			c += q
-		c /= pts.size()
-		var ts := PackedFloat32Array()
-		var rs := PackedFloat32Array()
-		for q in pts:
-			var t := (q - c).dot(axis)
-			ts.append(t)
-			rs.append(((q - c) - axis * t).length())
-		ts.sort()
-		rs.sort()
-		var r: float = rs[int(rs.size() * (0.9 if part == "head" else 0.8))]
-		var t0: float = ts[int(ts.size() * 0.03)]
-		var t1: float = ts[int(ts.size() * 0.97)]
-		var a := c + axis * (t0 + r * 0.6)
-		var b := c + axis * (t1 - r * 0.6)
-		if (b - a).dot(axis) < 0.0:
-			a = c
-			b = c
-		var mid := (a + b) * 0.5
-		var length := (b - a).length() + r * 2.0
-		var basis := _basis_with_y(axis)
-		var world := Transform3D(basis, mid)                 # skeleton space
-		var local := rest.affine_inverse() * world            # in the bone's own space
-		var hb_part := "head" if part == "head" else ("body" if part in ["spine01", "spine04", "root"] else "limb")
-		out.append({"bone": part, "xform": local, "radius": r * 1.05, "height": length * 1.02, "part": hb_part})
+		var shape := ConvexPolygonShape3D.new()
+		var hull := _hull_points(groups[part])
+		var mid := Vector3.ZERO
+		for q in hull:
+			mid += q / hull.size()
+		for i in hull.size():
+			hull[i] += (hull[i] - mid).normalized() * HULL_MARGIN
+		shape.points = hull
+		out.append({"bone": part, "shape": shape, "part": PART_ZONE.get(part, "limb")})
 	return out
+
+
+## The outermost points of a cloud, thinned to a number the physics engine is happy with.
+static func _hull_points(pts: PackedVector3Array) -> PackedVector3Array:
+	while pts.size() % 3 != 0:              # a mesh is made of triangles
+		pts.append(pts[0])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = pts
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var hull := mesh.create_convex_shape(true, false).points
+	if hull.size() <= MAX_HULL_POINTS:
+		return hull
+	# keep the furthest point in each of many evenly spread directions
+	var keep := {}
+	for i in MAX_HULL_POINTS:
+		var y := 1.0 - 2.0 * (i + 0.5) / MAX_HULL_POINTS
+		var a := i * PI * (3.0 - sqrt(5.0))
+		var dir := Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y))
+		var far := hull[0]
+		for q in hull:
+			if q.dot(dir) > far.dot(dir):
+				far = q
+		keep[far] = true
+	return PackedVector3Array(keep.keys())
 
 
 ## The bottom of the shirt hangs on little bone chains ("flaps"); spring physics swings them.
@@ -293,12 +310,6 @@ func _first_child(skel: Skeleton3D, bi: int) -> int:
 	return kids[0] if kids.size() > 0 else -1
 
 
-func _basis_with_y(y: Vector3) -> Basis:
-	var x := y.cross(Vector3.FORWARD if absf(y.dot(Vector3.FORWARD)) < 0.95 else Vector3.RIGHT).normalized()
-	var z := x.cross(y).normalized()
-	return Basis(x, y, z)
-
-
 ## Simple shapes if a model has no skeleton.
 func _fallback_hitboxes(top_y: float) -> void:
 	var body := _make_hitbox("body")
@@ -327,6 +338,21 @@ func _make_hitbox(part: String) -> Area3D:
 	a.add_child(cs)
 	_hitboxes.append(a)
 	return a
+
+
+## A see-through mesh of a hitbox shape, for the debug menu and the dev tools.
+static func hitbox_mesh(shape: Shape3D) -> Mesh:
+	if shape is ConvexPolygonShape3D:
+		return shape.get_debug_mesh()
+	if shape is CapsuleShape3D:
+		var cm := CapsuleMesh.new()
+		cm.radius = shape.radius
+		cm.height = shape.height
+		return cm
+	var sm := SphereMesh.new()
+	sm.radius = shape.radius
+	sm.height = shape.radius * 2.0
+	return sm
 
 
 func hitbox_rids() -> Array[RID]:
