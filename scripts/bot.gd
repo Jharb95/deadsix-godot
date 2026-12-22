@@ -194,11 +194,11 @@ func _shoot(delta: float) -> void:
 		_reload_t -= delta
 		if _reload_t <= 0.0:
 			mag = s["mag"]
-			Sfx.play_at("reload_in", _eye(), -8.0)
+			Sfx.play_at(gun_id + ("_shell2" if s.get("pump", false) else "_in"), _eye(), -8.0)
 		return
 	if mag <= 0:
 		_reload_t = s["reload"]
-		Sfx.play_at("reload_out", _eye(), -8.0)
+		Sfx.play_at(gun_id + ("_shell1" if s.get("pump", false) else "_out"), _eye(), -8.0)
 		return
 	if _foe == null or _revive_t > 0.0 or _speed >= RUN:
 		return
@@ -208,7 +208,7 @@ func _shoot(delta: float) -> void:
 	# a bit slower than you can fire, and less accurate the further away the zombie is
 	_fire_cd = 60.0 / float(s["rpm"]) * randf_range(1.4, 2.2)
 	mag -= 1
-	shot_fx(s["sound"])
+	shot_fx(gun_id)
 	var from: Vector3 = _gun.global_position if _gun else _eye()
 	var head := randf() < 0.15
 	var at := _foe.global_position + Vector3.UP * (1.6 if head else 1.15)

@@ -100,5 +100,5 @@ func _place_camera() -> void:
 	_cam.fov = maxf(player.camera.fov, MIN_FOV)
 
 
-func _on_fired(_sound: String) -> void:
+func _on_fired(_gun: String) -> void:
 	body._flash_t = 0.06

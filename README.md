@@ -125,6 +125,8 @@ Where things live:
   Scene panel, click one and drag the arrows. In the Inspector you can change
   which gun it sells (**Weapon Id**) and the **Cost**.
 
+- **Gun sounds**: swap any file in `assets/sounds/guns/` for your own `.wav` with the same name. They were cut
+  by `tools/make_gun_sounds.py`, where every gun has a line for length, bass and loudness.
 - **Gun models**: each gun is a short drawing in millimetres in `tools/guns/` (`ak.py`,
   `ar.py`, `smg.py`, `shotgun.py`, `sniper.py`, `pistol.py`). With Python 3.13, run
   `pip install bpy` once, then `python tools/guns/build.py ak47 --draft pic_` for a quick
@@ -152,4 +154,6 @@ mouse wheel zooms. Press **F** to jump to whatever you have selected.
 - Body armor and plates: made for DEAD SIX in Blender (`tools/armor/`)
 - Guns, red dots and scopes: made for DEAD SIX in Blender at real-life size (`tools/guns/`). Real gun names belong to their makers, who have nothing to do with this game
 - Fonts: Oswald (SIL Open Font License), Permanent Marker (Apache 2.0)
-- Sound effects: made for this game (`tools/make_sounds.py`)
+- Gun sounds: recordings of real guns from The Free Firearm Sound Library by Ben Jaszczak, Brian Nelson,
+  Kevin Heras and Matthew Nanney (CC0, public domain). Which gun is which: `assets/sounds/guns/CREDITS.md`
+- Other sound effects: made for this game (`tools/make_sounds.py`)
