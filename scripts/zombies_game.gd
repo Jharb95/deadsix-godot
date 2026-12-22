@@ -655,6 +655,17 @@ func debug_noclip(on: bool) -> void:
 		player.global_position = _walkable(player.global_position) + Vector3.UP * 0.1
 
 
+func debug_third_person(on: bool) -> void:
+	if on == (player.third_person != null):
+		return
+	if on:
+		player.third_person = ThirdPerson.new(player)
+		player.add_child(player.third_person)
+	else:
+		player.third_person.queue_free()
+		player.third_person = null
+
+
 ## AI teammates: single player only, up to 3 (the same 4-player limit as online).
 func debug_add_bot() -> String:
 	if online:

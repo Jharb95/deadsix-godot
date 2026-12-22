@@ -68,6 +68,7 @@ var god := false
 var infinite_ammo := false
 var noclip := false
 var infinite_points := false
+var third_person: ThirdPerson = null
 var _real_points := 0           # what you had before infinite points
 
 var pitch := 0.0
@@ -542,6 +543,7 @@ func _fire(g: Dictionary, s: Dictionary) -> void:
 	var hit_any := false
 	var head_any := false
 	var killed_any := false
+	var tracer_from: Vector3 = third_person.body.muzzle() if third_person else g.muzzle.global_position
 	var paid := {}  # one +10 per zombie per shot, even for shotguns
 	for p in pellets:
 		var dir := _spread_dir(forward, spread)
@@ -550,7 +552,7 @@ func _fire(g: Dictionary, s: Dictionary) -> void:
 		head_any = head_any or res.head
 		killed_any = killed_any or res.killed
 		if p == 0 or pellets <= 4 or p % 3 == 0:
-			FX.tracer(_fx_parent(), g.muzzle.global_position, res.end)
+			FX.tracer(_fx_parent(), tracer_from, res.end)
 	if hit_any:
 		hit_confirmed.emit(head_any, killed_any)
 
