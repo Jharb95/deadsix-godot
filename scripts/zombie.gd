@@ -17,7 +17,17 @@ const HEALTH_PER_ROUND := 100.0
 const HEALTH_MAX := 550.0      # reached in round 5
 const ATTACK_RANGE := 1.35
 const HIT_RANGE := 1.75
+const ARMS_LENGTH := 1.05     # it comes no closer than this, so you can see the swing coming
 const DAMAGE := 40.0
+## Attack swings, made by tools/zombies/bake_swipes.gd and kept apart from the models.
+## Index 0 = walking zombies, 1 = running ones.
+const SWIPES := [
+	["swipes/Swipe_R", "swipes/Swipe_L", "swipes/Swipe_Both"],
+	["swipes/Run_Swipe_R", "swipes/Run_Swipe_L", "swipes/Run_Swipe_Both"],
+]
+const SWIPE_HIT := [0.32, 0.26]    # seconds into the swing when the hand reaches you
+const SWIPE_LEN := [0.8, 0.7]      # when it can walk again; after that the animation just sways
+const ATTACK_EVERY := 1.4          # seconds from the start of one swing to the next
 
 var kind := "walker"
 var max_hp := 150.0
@@ -46,6 +56,8 @@ var _hitboxes: Array[Area3D] = []
 var _repath := 0.0
 var _attack_t := -1.0
 var _attack_cd := 0.0
+var _attack_len := 1.0
+var _swipe := 0                # which of the SWIPES it's doing (or did last)
 var _stagger := 0.0
 var _groan := 0.0
 var _progress_t := 0.0
@@ -103,6 +115,7 @@ func _ready() -> void:
 	var walks := ["Walk", "Walk2", "Walk3", "Walk4"].filter(func(w): return _anim != null and _anim.has_animation(w))
 	if not walks.is_empty():
 		_walk = walks.pick_random()
+	_add_swipes()
 	for m in _model.find_children("*", "GeometryInstance3D", true, false):
 		(m as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
@@ -138,6 +151,27 @@ func _ready() -> void:
 	_model.position.y = -1.9
 	_play("Idle")
 	_rise_fx.call_deferred()     # after the game has moved us to the spawn point
+
+
+## Gives the model its attack swings. A re-exported model with a renamed skeleton can't use
+## them; it keeps the old attacks that are inside the .glb.
+func _add_swipes() -> void:
+	var path := "res://assets/zombies/swipes_%s.res" % kind
+	if _anim == null or not ResourceLoader.exists(path):
+		return
+	var lib := load(path) as AnimationLibrary
+	var bone := lib.get_animation("Swipe_R").track_get_path(0)
+	if _anim.get_node(_anim.root_node).get_node_or_null(NodePath(bone.get_concatenated_names())):
+		_anim.add_animation_library("swipes", lib)
+	else:
+		push_warning("%s: skeleton not found at %s, using the old attack animations" % [kind, bone])
+
+
+func _swipe_anim() -> String:
+	var n: String = SWIPES[int(runs)][_swipe]
+	if _anim and _anim.has_animation(n):
+		return n
+	return "Run_Attack" if runs else "Punch"
 
 
 func _rise_fx() -> void:
@@ -451,22 +485,27 @@ func _physics_process(delta: float) -> void:
 	# attacking: stand still, swing, hit if we're still close
 	if _attack_t >= 0.0:
 		_attack_t += delta
-		velocity.x = move_toward(velocity.x, 0, delta * 10)
-		velocity.z = move_toward(velocity.z, 0, delta * 10)
+		var brake := 60.0 if dist < ARMS_LENGTH else 10.0
+		velocity.x = move_toward(velocity.x, 0, delta * brake)
+		velocity.z = move_toward(velocity.z, 0, delta * brake)
 		if target_alive:
 			_face(to_target, delta * 6.0)
-		if _attack_t >= 0.45 and _attack_t - delta < 0.45 and target_alive and dist < HIT_RANGE:
+		var hit_at: float = SWIPE_HIT[int(runs)]
+		if _attack_t >= hit_at and _attack_t - delta < hit_at and target_alive and dist < HIT_RANGE:
 			target.take_damage(DAMAGE, global_position)
-		if _attack_t >= 1.0:
+		if _attack_t >= _attack_len:
 			_attack_t = -1.0
-			_attack_cd = 0.4
+			_attack_cd = ATTACK_EVERY - _attack_len
 		_apply_gravity_and_move(delta)
 		return
 
 	if target_alive and dist < ATTACK_RANGE and _attack_cd <= 0.0:
 		_attack_t = 0.0
 		_anim_now = ""
-		_play("Punch" if not runs else "Run_Attack", 0.12, 1.2)
+		_swipe = (_swipe + randi_range(1, 2)) % 3      # never the same swing twice in a row
+		var swing := _swipe_anim()
+		_attack_len = SWIPE_LEN[int(runs)] if swing.begins_with("swipes/") else 1.0
+		_play(swing, 0.1)
 		Sfx.play_at("zombie_attack%d" % randi_range(1, 3), global_position + Vector3.UP * 1.5, -2.0, randf_range(0.9, 1.1))
 		return
 
@@ -478,7 +517,10 @@ func _physics_process(delta: float) -> void:
 			_repath = 0.25 if dist < 15.0 else 0.7
 			_agent.target_position = target.global_position
 		if dist < 3.0 and _clear_line():
-			move_dir = to_target.normalized()
+			if dist > ARMS_LENGTH:
+				move_dir = to_target.normalized()
+			else:
+				_face(to_target, delta * 7.0)
 		elif not _agent.is_navigation_finished():
 			var nxt := _agent.get_next_path_position()
 			move_dir = nxt - global_position
@@ -493,7 +535,10 @@ func _physics_process(delta: float) -> void:
 	if move_dir.length() > 0.1:
 		_face(move_dir, delta * 7.0)
 	if _stagger <= 0.0:
-		if runs:
+		if target_alive and dist <= ARMS_LENGTH and move_dir == Vector3.ZERO:
+			if not _anim_now.begins_with("swipes/"):      # those already sway until the next swing
+				_play("Idle", 0.25)
+		elif runs:
 			_play("Run", 0.25, spd / 3.4)
 		else:
 			_play(_walk, 0.25, spd / 1.05)
@@ -567,15 +612,17 @@ func _clear_line() -> bool:
 
 
 # ---------------------------------------------------------------- online
-const ANIMS := ["Idle", "Walk", "Run", "Punch", "HitReact", "Crawl", "Run_Attack"]
+const ANIMS := ["Idle", "Walk", "Run", "Punch", "HitReact", "Crawl", "Run_Attack",
+	"swipes/Swipe_R", "swipes/Swipe_L", "swipes/Swipe_Both",
+	"swipes/Run_Swipe_R", "swipes/Run_Swipe_L", "swipes/Run_Swipe_Both"]
 
 
 ## Host: which animation to show on everyone else's copy.
 func net_anim() -> int:
 	if _vault > 0.0:
 		return 5
-	if _attack_t >= 0.0:
-		return 6 if runs else 3
+	if _attack_t >= 0.0 or _anim_now.begins_with("swipes/"):
+		return ANIMS.find(_swipe_anim())
 	if _stagger > 0.0:
 		return 4
 	if Vector2(velocity.x, velocity.z).length() < 0.2:
@@ -601,8 +648,8 @@ func _puppet_step(delta: float) -> void:
 		spd = speed / 1.05
 	elif a == "Run":
 		spd = speed / 3.4
-	elif a == "Punch" or a == "Run_Attack":
-		spd = 1.2
+	elif a.begins_with("swipes/") and _anim and not _anim.has_animation(a):
+		a = "Run_Attack" if a.contains("Run") else "Punch"
 	if _anim and not _anim.has_animation(a):
 		a = "Walk"
 	if a == "Walk":
