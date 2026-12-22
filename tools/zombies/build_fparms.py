@@ -268,8 +268,12 @@ def build(name_r, name_l, eye_from_grip, grip_tilt, left_C, left_kind, r_pole, l
     pieces.append(ob)
     if name_l:
         C_L = G(*left_C)
+        # like real first-person arms: the support arm comes from lower and further out,
+        # so the forearm angles down and away instead of pointing back at the camera
+        P["root"].matrix = Matrix.Translation(G(-0.07, -0.17, 0.02)) @ P["root"].matrix
+        upd()
         if left_kind == "fore":      # under a handguard, fingers up the right side
-            grip_hand("L", C_L, G(0, 0, -1), G(0.25, 1, 0).normalized(), 0.022, G(*l_pole), trigger=False)
+            grip_hand("L", C_L, G(0, 0, -1), G(0.45, 1, 0).normalized(), 0.022, G(*l_pole), trigger=False)
         else:                        # pistol support hand wrapped round the right fist
             grip_hand("L", C_L, tilt(grip_tilt), G(1, 0, -0.35).normalized(), 0.03, G(*l_pole), trigger=False)
         pieces.append(cut_arm("L", C_L, name_l, keep_dist=0.24))
