@@ -239,6 +239,14 @@ func _rounds() -> void:
 	check("next round starts", g.round_num == 8 and g.in_round, g.round_num)
 	press("Normal")
 	check("normal speed", Engine.time_scale == 1.0)
+	# high rounds: health stops growing, the crowd doesn't
+	var hps := [1, 5, 6, 30].map(Zombie.base_health)
+	check("health grows, then stops", hps == [150.0, 550.0, 550.0, 550.0], hps)
+	var counts := range(1, 41).map(g._zombie_count)
+	check("every round has more zombies", range(1, 40).all(func(i): return counts[i] > counts[i - 1]), counts)
+	g.debug_set_round(30)
+	await wait(6.0)
+	check("round 30 zombies have capped health", not zeds().is_empty() and zeds().all(func(z): return is_equal_approx(z.max_hp, Zombie.HEALTH_MAX * Zombie.TYPES[z.kind]["hp"])), zeds().size())
 
 func _bots() -> void:
 	flip("God mode", true)
