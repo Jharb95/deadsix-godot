@@ -323,7 +323,7 @@ func _set_shown(id: String) -> void:
 	var aabb := _aabb(gun)
 	var s := 0.95 / maxf(aabb.size.z, 0.2)
 	gun.scale = Vector3.ONE * minf(s, 2.5)
-	gun.position = -aabb.get_center() * gun.scale.x
+	gun.position = gun.basis * -aabb.get_center()
 
 
 func _aabb(n: Node3D) -> AABB:

@@ -46,7 +46,7 @@ func _go() -> void:
 		holder.add_child(root)
 		var model: Node3D = (load("res://assets/guns/%s.gltf" % id) as PackedScene).instantiate()
 		root.add_child(model)
-		model.position = Vector3(0, -0.07, 0.03) - (model.find_child("Grip_R") as Node3D).position
+		model.position = Player.GRIP_POINT - (model.find_child("Grip_R") as Node3D).position
 		ArmRig.bind_gun(root, model)
 		var pistol: bool = WeaponData.get_stats(id)["cls"] == "Pistol"
 		var eye := (model.find_child("Eye") as Node3D).position + model.position
@@ -58,7 +58,7 @@ func _go() -> void:
 			root.position = Player.HIP_POS_PISTOL if pistol else Player.HIP_POS
 			root.rotation = Vector3.ZERO
 			if tag == "aim":
-				root.position = -eye
+				root.position = -eye - Vector3(0, 0, Player.PISTOL_ARMS_OUT if pistol else 0.0)
 			if tag == "sprint":
 				root.position += Vector3(-0.04, -0.04, 0.02)
 				root.rotation = Vector3(-0.25, 0.55, 0.25)
@@ -78,6 +78,8 @@ func _go() -> void:
 			await RenderingServer.frame_post_draw
 			var img := get_viewport().get_texture().get_image()
 			img.convert(Image.FORMAT_RGB8)
+			if tag in ["hip", "aim"]:
+				img.save_png("%s/%s_%s.png" % [out, tag, id])
 			img.resize(640, 360, Image.INTERPOLATE_LANCZOS)
 			sheet.blit_rect(img, Rect2i(0, 0, 640, 360), Vector2i((n % 3) * 640, (n / 3) * 360))
 			n += 1

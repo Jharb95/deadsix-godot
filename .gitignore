@@ -4,3 +4,4 @@
 export_presets.cfg
 builds/
 /android/
+__pycache__/
