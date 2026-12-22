@@ -3,35 +3,10 @@ AK-47 (the stamped-receiver pattern everyone pictures), drawn from photographs o
 u = 0 is the trigger, v = 0 is the centre of the barrel, millimetres.
 """
 from gunkit import *
-from gunkit import _frame, _finish, _lens
+from parts import *
 import realmat
 
 STEEL = "black"
-
-
-def rivet(x, u, v, r=3.0, h=1.1):
-    """Domed rivet head on the side of the gun, sitting in the shallow ring its press leaves."""
-    s = 1 if x > 0 else -1
-    lathe([(-0.6 * s, r), (0.15 * h * s, r), (0.55 * h * s, r * .86), (0.88 * h * s, r * .55), (h * s, 0)], STEEL, (x, u, v), "x", 20)
-
-
-def screw(at, axis, r, head=1.2, mat="brushed", turn=20.0, dome=0.35):
-    """Slotted screw. The slot is really cut."""
-    c = lathe([(-0.8, r * .98), (head * .55, r), (head * .85, r * .93), (head, r * .80), (head + dome, 0)], mat, at, axis, 28)
-    b = bpy.data.meshes.new("slot")
-    bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    bm.transform(_frame(axis, at) @ Matrix.Rotation(math.radians(turn), 4, "Z") @ Matrix.Translation((0, 0, head + dome)) @ Matrix.Diagonal((r * 2.4, r * .30, head * 1.5, 1)))
-    bm.to_mesh(b); bm.free()
-    cut(c, _finish(b, mat))
-    return c
-
-
-def cap_screw(at, axis, r, h=2.4, mat="brushed"):
-    """Round head with a hexagon socket."""
-    c = lathe([(-0.5, r), (h - .5, r), (h, r - .5), (h, 0)], mat, at, axis, 28)
-    cut(c, lathe([(h - 1.7, 0), (h - 1.7, r * .56), (h + 1, r * .56), (h + 1, 0)], "hole", at, axis, 6))
-    return c
 
 
 # ------------------------------------------------------------------ receiver
@@ -196,9 +171,13 @@ def magazine(mat="gunmetal"):
 
 
 # ------------------------------------------------------------------ front half
-def front():
+MUZZLE_NUT = [(515.5, 4.6), (515.5, 9.6), (516.5, 10.8), (529, 10.8), (531.5, 9.4), (532.5, 7.8), (532.5, 5.4), (521, 4.6)]
+
+
+def front(ds=0, wood="laminate", brake=True):
+    """ds: how much longer the barrel is than the AK-47's."""
     # barrel in three steps
-    lathe([(150, 0), (150, 9.0), (318, 9.0), (320, 8.2), (404, 8.2), (406, 7.6), (514, 7.6), (514, 0)], STEEL, seg=40)
+    lathe([(150, 0), (150, 9.0), (318, 9.0), (320, 8.2), (404, 8.2), (406, 7.6), (514 + ds, 7.6), (514 + ds, 0)], STEEL, seg=40)
     # rear sight block, hollowed under the leaf
     b = plate([(128, 6.5), (127, 31, 1.5), (130, 36.5, 2), (166, 36.5, 5), (190, 31.5, 4), (200, 26, 3), (203, 12, 3), (203, -6, 2), (158, -6), (158, 6.5)], 25, STEEL, 1.6, res=3)
     cut(b, box(133, 178, 32.5, 40, 12.6, STEEL, 0))
@@ -221,7 +200,7 @@ def front():
     lathe([(-1.5, 5.0), (2.4, 5.0), (3.0, 4.2), (3.0, 0)], STEEL, (12.8, 192, 20), "x", 28)
     plate([(188, 23.5, 3), (190, 16.5, 3), (214, 12, 2.5), (215, 16, 2)], 2.6, STEEL, .8, x=14.8, res=2)
     # upper handguard on the gas tube
-    loft(smooth_secs([(204, 24.5, 90, 26, 25, 2.9), (209, 25.5, 90, 31, 25.5, 2.8), (222, 26.4, 90, 34.5, 24, 2.6), (258, 26.8, 90, 35.5, 23.5, 2.6), (296, 26.2, 90, 33.5, 22.5, 2.6), (306, 25.6, 90, 30.5, 22, 2.8)], 6), "laminate", 64, 1.6)
+    loft(smooth_secs([(204, 24.5, 90, 26, 25, 2.9), (209, 25.5, 90, 31, 25.5, 2.8), (222, 26.4, 90, 34.5, 24, 2.6), (258, 26.8, 90, 35.5, 23.5, 2.6), (296, 26.2, 90, 33.5, 22.5, 2.6), (306, 25.6, 90, 30.5, 22, 2.8)], 6), wood, 64, 1.6)
     for u in (203.5, 306.5):                                            # sheet-steel end caps
         loft([(u - 2.2, 25.2, 90, 33 if u > 300 else 30, 25.4, 2.8), (u + 2.2, 25.2, 90, 33 if u > 300 else 30, 25.4, 2.8)], STEEL, 48, .9)
     cyl(198, 372, 9.4, STEEL, (0, 0, 23.5), seg=36)
@@ -234,10 +213,10 @@ def front():
         move(h.obs, roll=a); move(h.obs, v=23.5)
     cut(gt, *k)
     # lower handguard, swelling into the palm
-    lo = loft(smooth_secs([(158.5, -6.5, 90, 34, 39, 3.8), (168, -7.0, 90, 40, 41, 3.4), (186, -8.0, 90, 46, 43, 3.0), (212, -8.4, 90, 47.5, 42, 2.8), (238, -7.4, 90, 44.5, 40, 2.8), (270, -5.9, 90, 41, 37.5, 2.9), (298, -5.4, 90, 38.5, 36, 3.0), (309, -5.4, 90, 37, 35, 3.1)], 6), "laminate", 72, 1.8)
+    lo = loft(smooth_secs([(158.5, -6.5, 90, 34, 39, 3.8), (168, -7.0, 90, 40, 41, 3.4), (186, -8.0, 90, 46, 43, 3.0), (212, -8.4, 90, 47.5, 42, 2.8), (238, -7.4, 90, 44.5, 40, 2.8), (270, -5.9, 90, 41, 37.5, 2.9), (298, -5.4, 90, 38.5, 36, 3.0), (309, -5.4, 90, 37, 35, 3.1)], 6), wood, 72, 1.8)
     for s in (-1, 1):                                                  # finger groove along the top edge
         with group() as g:
-            gr = loft(smooth_secs([(190, 7.0, 90, 5, 4, 2), (200, 7.0, 90, 9, 8, 2), (280, 7.6, 90, 9, 8, 2), (290, 7.6, 90, 5, 4, 2)], 4), "laminate", 24, 1)
+            gr = loft(smooth_secs([(190, 7.0, 90, 5, 4, 2), (200, 7.0, 90, 9, 8, 2), (280, 7.6, 90, 9, 8, 2), (290, 7.6, 90, 5, 4, 2)], 4), wood, 24, 1)
         move(g.obs, x=s * 24.6)
         cut(lo, gr)
     # retainer band with its rotating lock
@@ -256,128 +235,77 @@ def front():
     # bayonet lug and cleaning rod
     plate([(424, -19, 1.5), (440, -19, 1.5), (440, -6), (424, -6)], 9, STEEL, 1.0)
     tube(422, 442, 9.8, 7, STEEL, ch=.8, seg=36)
-    lathe([(318, 2.5), (506, 2.5), (507, 2.0), (510, 2.0), (511, 3.4), (524, 3.4), (526, 2.6), (526, 0)], "brushed", (0, 0, -14.6), "u", 20)
-    box(515, 520, -16, -13.2, 7.5, "hole", 0)
-    # front sight: base, tower, ears, threaded post
-    fs = plate([(489, -8, 3), (491, -18, 3), (507, -18, 3), (514, -10, 3), (515, 9, 3), (511, 14, 4), (509.5, 29, 1), (494.5, 29, 1), (492, 13, 5), (489, 9, 3)], 16.5, STEEL, 2.6, res=4)
-    cut(fs, cyl(-12, 12, 4.2, STEEL, (0, 502, 18.5), "x", 0, 28))
-    cyl(488.4, 515.6, 11.2, STEEL, ch=1.6, seg=40)
-    ear = [(-11.2, 27.5), (11.2, 27.5), (12.6, 36, 8), (9.6, 47.5, 6), (5.6, 51.5, 2), (4.0, 50.0, 1), (8.0, 44, 6), (9.0, 37, 5), (6.4, 31.5, 4), (-6.4, 31.5, 4), (-9.0, 37, 5), (-8.0, 44, 6), (-4.0, 50.0, 1), (-5.6, 51.5, 2), (-9.6, 47.5, 6), (-12.6, 36, 8)]
-    er = prism(ear, 495.5, 508.5, STEEL, 1.1)
-    # ears narrow toward the top on the side view
-    for a, b in ((495.5, -1), (508.5, 1)):
-        w = plate([(a + b * 14, 36), (a, 36), (a - b * 3.4, 52), (a - b * 3.4, 60), (a + b * 14, 60)], 40, STEEL, 0)
-        cut(er, w)
-    lathe([(28, 4.4), (33, 4.4), (33.6, 3.8), (34.4, 1.25), (44, 1.05), (44.3, 0)], STEEL, (0, 502, 0), "v", 24)
-    for i in range(4):
-        with group() as g:
-            box(501.6, 502.4, 31, 34, 10, STEEL, 0)
-    for s in (-1, 1):
-        cyl(-.8, .8, 2.6, "brushed", (s * 8.4, 497.6, 4), "x", .3, 18)
-        cyl(-.8, .8, 1.9, "brushed", (s * 8.4, 506, -13), "x", .3, 18)
-    # slant brake: threaded collar, detent notches, slanted scoop
-    mz = 515.5
-    m = lathe([(mz, 4.6), (mz, 9.6), (mz + 1.2, 10.8), (mz + 7, 10.8), (mz + 8, 10.0), (mz + 33, 9.6), (mz + 34, 8.8), (mz + 34, 5.6), (mz + 12, 5.6), (mz + 11, 4.6)], STEEL, (0, 0, 0), "u", 48, closed=True)
-    k = box(0, 80, -60, 60, 60, STEEL, 0)
-    move(k, u=mz + 22, rot=24, about=(0, 0))
-    cut(m, k)
-    nk = [box(mz - 2, mz + 3.4, -2, 2, 60, STEEL, 0)]
-    cut(m, *nk)
-    cyl(mz - 3, mz + 11, 4.7, "hole", ch=0, seg=28)
-    empty("Attach_Muzzle", 0, mz + 34, 0)
+    lathe([(318, 2.5), (506 + ds, 2.5), (507 + ds, 2.0), (510 + ds, 2.0), (511 + ds, 3.4), (524 + ds, 3.4), (526 + ds, 2.6), (526 + ds, 0)], "brushed", (0, 0, -14.6), "u", 20)
+    with group() as tip:
+        box(515, 520, -16, -13.2, 7.5, "hole", 0)
+        # front sight: base, tower, ears, threaded post
+        fs = plate([(489, -8, 3), (491, -18, 3), (507, -18, 3), (514, -10, 3), (515, 9, 3), (511, 14, 4), (509.5, 29, 1), (494.5, 29, 1), (492, 13, 5), (489, 9, 3)], 16.5, STEEL, 2.6, res=4)
+        cut(fs, cyl(-12, 12, 4.2, STEEL, (0, 502, 18.5), "x", 0, 28))
+        cyl(488.4, 515.6, 11.2, STEEL, ch=1.6, seg=40)
+        ear = [(-11.2, 27.5), (11.2, 27.5), (12.6, 36, 8), (9.6, 47.5, 6), (5.6, 51.5, 2), (4.0, 50.0, 1), (8.0, 44, 6), (9.0, 37, 5), (6.4, 31.5, 4), (-6.4, 31.5, 4), (-9.0, 37, 5), (-8.0, 44, 6), (-4.0, 50.0, 1), (-5.6, 51.5, 2), (-9.6, 47.5, 6), (-12.6, 36, 8)]
+        er = prism(ear, 495.5, 508.5, STEEL, 1.1)
+        # ears narrow toward the top on the side view
+        for a, b in ((495.5, -1), (508.5, 1)):
+            w = plate([(a + b * 14, 36), (a, 36), (a - b * 3.4, 52), (a - b * 3.4, 60), (a + b * 14, 60)], 40, STEEL, 0)
+            cut(er, w)
+        lathe([(28, 4.4), (33, 4.4), (33.6, 3.8), (34.4, 1.25), (44, 1.05), (44.3, 0)], STEEL, (0, 502, 0), "v", 24)
+        for i in range(4):
+            with group() as g:
+                box(501.6, 502.4, 31, 34, 10, STEEL, 0)
+        for s in (-1, 1):
+            cyl(-.8, .8, 2.6, "brushed", (s * 8.4, 497.6, 4), "x", .3, 18)
+            cyl(-.8, .8, 1.9, "brushed", (s * 8.4, 506, -13), "x", .3, 18)
+        # slant brake: threaded collar, detent notches, slanted scoop
+        mz = 515.5
+        m = lathe(MUZZLE_NUT if not brake else [(mz, 4.6), (mz, 9.6), (mz + 1.2, 10.8), (mz + 7, 10.8), (mz + 8, 10.0), (mz + 33, 9.6), (mz + 34, 8.8), (mz + 34, 5.6), (mz + 12, 5.6), (mz + 11, 4.6)], STEEL, (0, 0, 0), "u", 48, closed=True)
+        if brake:
+            k = box(0, 80, -60, 60, 60, STEEL, 0)
+            move(k, u=mz + 22, rot=24, about=(0, 0))
+            cut(m, k)
+        nk = [box(mz - 2, mz + 3.4, -2, 2, 60, STEEL, 0)]
+        cut(m, *nk)
+        cyl(mz - 3, mz + 11, 4.7, "hole", ch=0, seg=28)
+    if ds:
+        move(tip.obs, u=ds)
+    empty("Attach_Muzzle", 0, 515.5 + (34 if brake else 17) + ds, 0)
 
 
 # ------------------------------------------------------------------ furniture
-def furniture():
+def grip(mat="bakelite"):
     # grip, moulded with a flared foot and a beaver-tail lip
     loft(smooth_secs([(-53.5, -31.0, -1, 24.5, 51, 4.4), (-54.8, -38.5, -6, 25.4, 46.5, 3.6), (-57.2, -52, -11.5, 27, 41.5, 3.0), (-61, -69, -14, 29, 40, 2.7), (-65.5, -88, -14, 30, 40.5, 2.7),
-                      (-70, -109, -14, 30.5, 42, 2.8), (-73.5, -124, -14, 31.5, 45, 2.9), (-76, -134, -14, 31, 46, 3.0)], 6), "bakelite", 56, 2.4)
+                      (-70, -109, -14, 30.5, 42, 2.8), (-73.5, -124, -14, 31.5, 45, 2.9), (-76, -134, -14, 31, 46, 3.0)], 6), mat, 56, 2.4)
     screw((0, -77.2, -135.0), (0, -.24, -1), 5.2, 1.0, turn=30)
     lathe([(-1, 8), (.4, 8), (.8, 7.2), (.8, 0)], STEEL, (0, -76.8, -134.0), (0, -.24, -1), 32)
     empty("Grip_R", 0, -61.5, -76, 13)
-    # stock
+
+
+def stock(wood="laminate"):
     S = [(-96.5, -15.2, 90, 29.5, 36, 5.5), (-104, -16.0, 90, 31.5, 38, 4.4), (-120, -19.2, 90, 33, 41, 3.4), (-146, -25.0, 90, 33.5, 45.5, 2.9), (-172, -31.0, 90, 34, 50, 2.7),
          (-200, -36.2, 90, 35, 57.5, 2.7), (-240, -41.0, 90, 36.5, 69.5, 2.7), (-285, -46.0, 90, 38, 82, 2.8), (-325.5, -51.0, 90, 38.5, 93, 3.0)]
-    st = loft(smooth_secs(S, 6), "laminate", 72, 1.2)
-    # sling swivel screwed underneath
+    loft(smooth_secs(S, 6), wood, 72, 1.2)
+    sling_swivel()
+    butt_plate(-51, 95)
+
+
+def sling_swivel():
     with group() as g:
         plate([(-285, -88.5, 2), (-249, -80.5, 2), (-249, -78, 1), (-285, -86, 1)], 11, STEEL, .8)
         screw((0, -279.5, -86.9), (0, .2, -1), 3.6, 1.0, turn=60)
         screw((0, -254.5, -81.4), (0, .2, -1), 3.6, 1.0, turn=10)
         cyl(-8, 8, 2.6, STEEL, (0, -267, -86.5), "x", .5, 18)
         rod([(-8, -267, -86.5), (-14, -268, -88), (-16, -270, -96), (-13, -271, -102), (0, -271.5, -103.5), (13, -271, -102), (16, -270, -96), (14, -268, -88), (8, -267, -86.5)], 1.7, "brushed", res=4)
-    # steel butt plate: ridged, with a trap door and two screws
-    bp = loft([(-333, -51.4, 90, 37.6, 95, 3.2), (-330.5, -51.2, 90, 39.6, 96, 3.1), (-325.2, -51.0, 90, 39.6, 95.4, 3.1)], STEEL, 72, 1.2)
+
+
+def butt_plate(cv, h):
+    """Steel butt plate: ridged, with a trap door and two screws."""
+    bp = loft([(-333, cv - .4, 90, 37.6, h, 3.2), (-330.5, cv - .2, 90, 39.6, h + 1, 3.1), (-325.2, cv, 90, 39.6, h + .4, 3.1)], STEEL, 72, 1.2)
     for i in range(9):
-        cut(bp, box(-336, -332.3, -22 + i * 2.6, -20.9 + i * 2.6, 30, STEEL, 0))
-        cut(bp, box(-336, -332.3, -93 + i * 2.6, -91.9 + i * 2.6, 30, STEEL, 0))
-    lathe([(0, 11.5), (.7, 11.5), (1.1, 10.6), (1.1, 0)], STEEL, (0, -333, -53), (0, -1, 0), 40)
-    screw((0, -333, -29.5), (0, -1, 0), 4.2, .6, turn=70)
-    screw((0, -333, -76), (0, -1, 0), 4.2, .6, turn=15)
-
-
-# ------------------------------------------------------------------ red dot and its side mount
-def dot_mount(u, top):
-    """Dovetail rail riveted to the left of the receiver; a slim arm clamps to it and carries a
-    short rail over the cover. Every bolt that would hold it is there."""
-    A = "anodized"
-    plate([(u - 58, -23, 2), (u + 52, -23, 2), (u + 52, -7, 2), (u - 58, -7, 2)], 3.2, STEEL, .7, x=-17.4)
-    prism([(-23.5, -22), (-18.6, -20.4), (-18.6, -9.6), (-23.5, -8)], u - 56, u + 50, STEEL, .5)
-    for du in (-50, -4, 45):
-        rivet(-23.5, u + du, -15, 2.6, .8)
-    # clamp body
-    body = plate([(u - 34, -27, 3), (u + 34, -27, 3), (u + 34, -4, 3), (u + 26, 2, 5), (u - 26, 2, 5), (u - 34, -4, 3)], 6.2, A, 1.3, x=-26.4, res=3,
-                 holes=[slot(u - 12, u + 12, -20.5, 2.6)])
-    plate([(u - 34, -29, 2), (u + 34, -29, 2), (u + 34, -23.5, 1), (u - 34, -23.5, 1)], 8.5, A, 1.0, x=-23.6)
-    for du in (-26, 26):
-        cap_screw((-29.4, u + du, -14.5), (-1, 0, 0), 3.8)
-    # throw lever with its pivot
-    lathe([(0, 6.6), (2.6, 6.6), (3.4, 5.8), (3.4, 0)], A, (-29.2, u, -12), (-1, 0, 0), 32)
-    screw((-32.4, u, -12), (-1, 0, 0), 3.4, .7, turn=40)
-    plate([(u - 5, -16, 3), (u + 5, -17, 3), (u + 31, -12.5, 3), (u + 32, -8, 3), (u + 4, -7, 4), (u - 5, -8, 3)], 2.6, STEEL, 1.0, x=-31.2, res=3)
-    # arm following the curve of the top cover, lightened with two windows
-    arm = prism([(-29.4, -6), (-23.4, -6), (-22.4, 14, 14), (-13.4, 33.4, 8), (0, 34.2, 6), (13, 34.2, 2), (13, 38.6, 1), (-14, 38.6, 9), (-27.4, 20, 16)], u - 30, u + 30, A, 1.1)
-    for c in (-14.5, 14.5):
-        w = plate([(u + c - 9.5, 7, 4), (u + c + 9.5, 7, 4), (u + c + 9.5, 26, 4), (u + c - 9.5, 26, 4)], 30, A, 0, x=-26)
-        cut(arm, w)
-    # rail, bolted down between the teeth
-    rail(u - 38, u + 38, top, A, base=2.2)
-    for du in (-25.0, 25.0):
-        cap_screw((0, u + du, top - 5.6), "v", 2.6, 2.2)
-
-
-def red_dot(u, v):
-    """Compact tube sight. Returns the height of the dot."""
-    A = "anodized"
-    c = v + 22.5
-    # tube with stepped, chamfered rims and a thin lens ring each end
-    lathe([(u - 31, 15.0), (u - 31, 17.6), (u - 30, 18.6), (u - 20.5, 18.6), (u - 19, 17.4), (u - 10, 17.4), (u + 14, 17.4), (u + 15.5, 18.8), (u + 30, 18.8), (u + 31, 17.8), (u + 31, 15.4),
-           (u + 27, 15.0), (u + 21, 14.4), (u - 24, 14.4), (u - 28, 14.6)], A, (0, 0, c), "u", 72, closed=True)
-    for a in (u - 25.5, u + 20, u + 24.5):                                 # fine grooves
-        tube(a - .5, a + .5, 19.0, 17.2, A, (0, 0, c), seg=72, ch=.2)
-    tube(u - 29.8, u - 28.4, 15.6, 14.2, "brushed", (0, 0, c), seg=64, ch=.3)
-    # saddle that grows out of the tube
-    prism([(-13.4, v + 2.6, 1), (13.4, v + 2.6, 1), (13.4, v + 6.4, 2), (9.8, c - 13.6, 4), (-9.8, c - 13.6, 4), (-13.4, v + 6.4, 2)], u - 20, u + 20, A, 1.0)
-    for s in (-1, 1):
-        plate([(u - 20, v - 5.6, 1.4), (u + 20, v - 5.6, 1.4), (u + 20, v + 5.5, 1.4), (u - 20, v + 5.5, 1.4)], 4.6, A, .9, x=s * 12.6)
-        for du in (-13.5, 13.5):
-            cap_screw((s * 14.9, u + du, v + .8), (s, 0, 0), 2.9, 1.5)
-    lathe([(0, 6.4), (5.4, 6.4), (6.4, 5.4), (6.4, 0)], A, (14.8, u, v + .4), "x", 40)
-    screw((21.0, u, v + .4), "x", 4.4, .7, turn=25)
-    # battery and brightness turret on the right, knurled, with a coin slot
-    lathe([(0, 11.5), (4, 11.5), (5, 10.6), (5, 0)], A, (14.5, u + 1, c), "x", 40)
-    cyl(5, 14.5, 10.0, A, (14.5, u + 1, c), "x", .9, 80, flutes=20, flute_depth=.65)
-    screw((28.6, u + 1, c), "x", 7.2, .7, mat=A, turn=90)
-    # windage cap left, elevation cap on top
-    for at, ax in (((0, u + 1, c + 15.5), "v"), ((-15.5, u + 1, c), (-1, 0, 0))):
-        lathe([(0, 8.4), (2.2, 8.4), (2.8, 7.6), (2.8, 0)], A, at, ax, 36)
-        p = V(at) + V((0, 0, 1) if ax == "v" else (-1, 0, 0)) * 2.6
-        cyl(0, 5.0, 6.7, A, tuple(p), ax, .8, 72, flutes=18, flute_depth=.45)
-        q = V(at) + V((0, 0, 1) if ax == "v" else (-1, 0, 0)) * 7.5
-        screw(tuple(q), ax, 4.0, .5, turn=45)
-    _lens("Lens", r=14.5, u=u + 22, v=c)
-    empty("Sight", 0, u + 22, c)
-    return c
+        for v in (cv + h / 2 - 18.5 + i * 2.6 - 21, cv - h / 2 + 5.5 + i * 2.6):
+            cut(bp, box(-336, -332.3, v, v + 1.1, 30, STEEL, 0))
+    lathe([(0, 11.5), (.7, 11.5), (1.1, 10.6), (1.1, 0)], STEEL, (0, -333, cv - 2), (0, -1, 0), 40)
+    screw((0, -333, cv + h * .226), (0, -1, 0), 4.2, .6, turn=70)
+    screw((0, -333, cv - h * .263), (0, -1, 0), 4.2, .6, turn=15)
 
 
 def engravings(side, text, line):
@@ -408,7 +336,8 @@ def ak47():
     controls()
     magazine()
     front()
-    furniture()
+    grip()
+    stock()
     top = 46.0
     dot_mount(4, top)
     c = red_dot(8, top)

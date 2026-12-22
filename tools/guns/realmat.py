@@ -9,14 +9,19 @@ Realistic gun surfaces, painted by Blender's shader nodes and baked into texture
   laminate   layered birch under amber shellac: the layers are real, so they draw
              contour lines wherever the wood is curved
   bakelite   the swirly red-brown plastic of a Soviet pistol grip, with chequered panels
-  brass, copper, rubber, hole
+  phosphate  matte grey-black military finish
+  polymer, polymer_tan, tan_metal   moulded plastic, and tan paint over aluminium
+  checkered, stippled   grip patches
+  redwood, darkwood     the laminate under darker lacquer
+  brass, copper, rubber, hole, shell_red, dot_white, dot_red
 
 Everything is measured in metres in the gun's own space: x right, y forward, z up.
 Engravings and the scratch the selector lever leaves come from a picture drawn by stamps().
 """
 import bpy, math, os, random, tempfile
 
-NAMES = ("black", "gunmetal", "bare", "brushed", "anodized", "laminate", "bakelite", "brass", "copper", "rubber", "hole")
+NAMES = ("black", "gunmetal", "bare", "brushed", "anodized", "laminate", "bakelite", "brass", "copper", "rubber", "hole",
+         "aluminium", "phosphate", "polymer", "polymer_tan", "tan_metal", "checkered", "checkered_tan", "stippled", "redwood", "darkwood", "shell_red", "dot_white", "dot_red", "glass")
 MM = 0.001
 
 
@@ -175,11 +180,14 @@ class Nodes:
 STAMP = {}       # material settings for the gun being built: "R" / "L" -> picture of that side
 AREA = (-110, 210, -50, 50)      # u0, u1, v0, v1 covered by those pictures, mm
 PX = 12                          # pixels per mm
+DEPTH = 16.9                     # nothing further out than this from the middle is engraved, mm
 
 
-def stamps(draw_side):
+def stamps(draw_side, area=(-110, 210, -50, 50), depth=16.9):
     """draw_side(side, put, line) fills in the two pictures. Red = engraved, green = scraped bright."""
     from PIL import Image, ImageDraw, ImageFont, ImageFilter
+    global AREA, DEPTH
+    AREA, DEPTH = area, depth
     u0, u1, v0, v1 = AREA
     for side in "RL":
         W, H = (u1 - u0) * PX, (v1 - v0) * PX
@@ -203,7 +211,7 @@ def stamps(draw_side):
         scr = scr.filter(ImageFilter.GaussianBlur(2.5))
         if side == "L":
             eng, scr = eng.transpose(Image.FLIP_LEFT_RIGHT), scr.transpose(Image.FLIP_LEFT_RIGHT)
-        p = os.path.join(tempfile.gettempdir(), f"stamp_{side}.png")
+        p = os.path.join(tempfile.gettempdir(), f"stamp_{side}_{os.getpid()}.png")
         Image.merge("RGB", (eng, scr, Image.new("L", (W, H), 0))).save(p)
         STAMP[side] = p
 
@@ -225,7 +233,7 @@ def _stamped(n):
         c = n.node("ShaderNodeSeparateColor")
         n.put(c.inputs[0], t.outputs[0])
         # only on the flat side of the receiver, not on parts standing off it
-        on = n.mul(n.m("GREATER_THAN", n.mul(nx, sg), 0.8), n.m("LESS_THAN", n.mul(x, sg), 16.9 * MM))
+        on = n.mul(n.m("GREATER_THAN", n.mul(nx, sg), 0.8), n.m("LESS_THAN", n.mul(x, sg), DEPTH * MM))
         a, b = n.mul(c.outputs[0], on), n.mul(c.outputs[1], on)
         e, s = (a, b) if e is None else (n.add(e, a), n.add(s, b))
     return e, s
@@ -277,7 +285,7 @@ def _steel(n, base, worn, rough, metal, edge_amount, scratch, grain, stamped=Fal
     return col, rg, mt, nm
 
 
-def _laminate(n):
+def _laminate(n, dark=None):
     x, y, z = n.xyz[0], n.xyz[1], n.xyz[2]
     # birch layers 1.5 mm thick standing on edge: which layer are we in?
     warp = n.add(n.mul(n.m("SUBTRACT", n.noise(9, 3, scale=(1, .5, 1)), 0.5), 0.0050),
@@ -297,6 +305,8 @@ def _laminate(n):
     t = n.add(n.mul(n.m("SUBTRACT", tone, 0.5), 0.34), n.mul(n.m("SUBTRACT", fibre, 0.5), 0.75),
               n.mul(n.m("SUBTRACT", figure, 0.5), 1.15), 0.50)
     col = n.palette(t, [(0.08, (.060, .0125, .0030)), (0.32, (.165, .039, .0068)), (0.55, (.315, .083, .0130)), (0.80, (.470, .152, .0270)), (1.0, (.58, .225, .050))])
+    if dark:
+        col = n.mix(1.0, col, dark, "MULTIPLY")
     col = n.mix(n.mul(pores, 0.55), col, (.075, .018, .005))
     col = n.mix(n.mul(glue, 0.42), col, (.065, .016, .005))
     big = n.noise(11, 4, 0.55)
@@ -370,11 +380,66 @@ def _bakelite(n, panel):
     return col, rg, 0.0, nm
 
 
+def _plastic(n, base, light, rough, metal=0.0, worn=None, pattern=None, stamped=False):
+    """Moulded plastic (or paint over aluminium when worn is a metal colour)."""
+    crease = n.ramp(n.ao(0.010, 12), 0.80, 0.40)
+    e = n.edge(0.0012, 0.008, 0.09)
+    patchy = n.ramp(n.noise(85, 5, 0.68), 0.40, 0.62)
+    scr = n.scratches(300, 61, 0.008, 0.56)
+    deep = n.scratches(150, 67, 0.005, 0.60)
+    smudge = n.ramp(n.noise(42, 6, 0.7, warp=1.2), 0.36, 0.68)
+    blotch = n.noise(19, 5, 0.6, warp=0.5)
+    eng = _stamped(n)[0] if stamped else 0.0
+    col = n.mix(n.ramp(blotch, 0.3, 0.7), tuple(c * 0.86 for c in base), tuple(c * 1.15 for c in base))
+    polish = n.mul(e, patchy)
+    col = n.mix(n.mul(polish, 0.75 if worn is None else 0.4), col, light)
+    bare = 0.0
+    if worn:
+        bare = n.m("MAXIMUM", n.mul(e, n.ramp(n.noise(120, 5, 0.7), 0.50, 0.62), n.ramp(n.noise(500, 3), 0.34, 0.58)), n.mul(deep, 0.8), clamp=True)
+        col = n.mix(bare, col, worn)
+    col = n.mix(n.mul(scr, 0.30), col, light)
+    if not worn:
+        col = n.mix(n.mul(deep, 0.35), col, light)
+    dust = n.mul(crease, n.ramp(n.noise(120, 5, 0.7), 0.30, 0.66))
+    col = n.mix(n.mul(dust, 0.55), col, (.040, .034, .027))
+    col = n.mix(n.mul(crease, 0.35), col, (.010, .009, .008))
+    if stamped:
+        col = n.mix(n.mul(eng, 0.7), col, (.010, .009, .008))
+    rg = n.add(rough - 0.05, n.mul(smudge, 0.12), n.mul(dust, 0.20))
+    rg = n.m("SUBTRACT", rg, n.mul(polish, 0.13), clamp=True)
+    mt = n.add(metal, n.mul(bare, 1.0 - metal)) if worn else metal
+    nm = n.bevel(0.0005, 8)
+    if pattern == "checkered":
+        y, z = n.xyz[1], n.xyz[2]
+        P = 0.0016
+        tri = lambda s: n.mul(n.m("ABSOLUTE", n.m("SUBTRACT", n.m("FRACT", n.m("DIVIDE", n.add(s, 1.0), P)), 0.5)), 2.0)
+        d = n.m("MINIMUM", tri(n.add(n.mul(z, 0.55), n.mul(y, 0.85))), tri(n.m("SUBTRACT", n.mul(z, 0.62), n.mul(y, 0.78))))
+        flat = n.m("ABSOLUTE", n.split(n.geo.outputs["Normal"])[0])
+        h = n.mix(n.ramp(flat, 0.4, 0.6), (1.0, 1.0, 1.0), n.grey(d))
+        col = n.mix(n.mul(n.ramp(d, 0.40, 0.05), 0.6), col, (.008, .007, .006))
+        nm = n.bump(h, 0.00034, nm)
+    elif pattern == "stippled":
+        c = n.cells(620)["Distance"]
+        c2 = n.cells(1150, loc=(.2, .7, .1))["Distance"]
+        h = n.add(n.ramp(c, 0.55, 0.10, 0.0, 0.8), n.ramp(c2, 0.6, 0.1, 0.0, 0.3))
+        col = n.mix(n.mul(n.ramp(h, 0.45, 0.05), 0.5), col, (.008, .007, .006))
+        nm = n.bump(h, 0.00030, nm)
+    else:
+        nm = n.bump(n.noise(1500 if not worn else 1100, 2, 0.6), 0.00007 if not worn else 0.00003, nm)
+        nm = n.bump(n.noise(60, 3), 0.00014, nm, 0.5)
+    nm = n.bump(n.inv(n.m("MAXIMUM", scr, deep)), 0.00005, nm)
+    if stamped:
+        nm = n.bump(n.inv(eng), 0.00028, nm)
+    return col, rg, mt, nm
+
+
 GRIP_PANEL = [-60, -84, 12.5, 14.5, 32]
 
 
 def build(name):
     """The material called name, ready for gunkit's bake (nodes E_col, E_orm, E_nrm, Out, BakeTo)."""
+    if name not in NAMES:
+        raise KeyError(f"no material called {name}")
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     n = Nodes(m)
@@ -387,7 +452,9 @@ def build(name):
     elif name == "brushed":
         s = _steel(n, (.17, .17, .172), (.52, .51, .50), .36, 1.0, 1.0, 0.7, 0.5)
     elif name == "anodized":
-        s = _steel(n, (.024, .0245, .027), (.47, .47, .475), .47, 0.35, 0.60, 0.35, 1.2, rust=0.0)
+        s = _steel(n, (.024, .0245, .027), (.47, .47, .475), .47, 0.35, 0.60, 0.35, 1.2, rust=0.0, stamped=True)
+    elif name == "aluminium":
+        s = _steel(n, (.115, .118, .122), (.52, .52, .52), .46, 0.70, 0.9, 0.6, 1.2, rust=0.0)
     elif name == "brass":
         s = _steel(n, (.60, .385, .13), (.80, .60, .30), .27, 1.0, 0.4, 0.5, 0.3, rust=0.1)
     elif name == "copper":
@@ -396,6 +463,30 @@ def build(name):
         s = _laminate(n)
     elif name == "bakelite":
         s = _bakelite(n, GRIP_PANEL)
+    elif name == "redwood":
+        s = _laminate(n, (.62, .40, .36))
+    elif name == "darkwood":
+        s = _laminate(n, (.42, .30, .30))
+    elif name == "phosphate":
+        s = _steel(n, (.058, .060, .061), (.44, .435, .425), .54, 0.60, 0.85, 0.5, 1.6, stamped=True, rust=0.35)
+    elif name == "polymer":
+        s = _plastic(n, (.0175, .0175, .0185), (.060, .060, .062), .52, stamped=True)
+    elif name == "polymer_tan":
+        s = _plastic(n, (.270, .188, .108), (.40, .30, .19), .55, stamped=True)
+    elif name == "tan_metal":
+        s = _plastic(n, (.245, .170, .096), (.36, .27, .17), .46, 0.25, worn=(.50, .49, .47), stamped=True)
+    elif name == "checkered":
+        s = _plastic(n, (.0165, .0165, .0175), (.050, .050, .052), .55, pattern="checkered")
+    elif name == "checkered_tan":
+        s = _plastic(n, (.250, .172, .098), (.36, .27, .17), .58, pattern="checkered")
+    elif name == "stippled":
+        s = _plastic(n, (.0165, .0165, .0175), (.048, .048, .050), .60, pattern="stippled")
+    elif name == "shell_red":
+        s = _plastic(n, (.34, .018, .012), (.50, .08, .06), .40)
+    elif name in ("dot_white", "dot_red"):
+        s = ((.72, .72, .66) if name == "dot_white" else (.60, .018, .012), .45, 0.0, n.bevel(.0002, 4))
+    elif name == "glass":
+        s = ((.02, .03, .05), .05, 0.0, n.bevel(.0002, 4))
     elif name == "rubber":
         s = ((.016, .016, .017), n.add(.70, n.mul(n.noise(60, 4), .15)), 0.0, n.bump(n.noise(1100, 2), .00006, n.bevel(.0005, 8)))
     else:

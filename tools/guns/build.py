@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gunkit as K
 
 GUNS = {}
-for m in ("ak47", "ak", "ar", "smg", "pistol", "shotgun", "sniper"):
+for m in ("ak47", "ak", "svd", "m4", "smg", "pistol", "shotgun", "sniper"):
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), m + ".py")):
         GUNS.update(importlib.import_module(m).GUNS)
 

@@ -126,7 +126,8 @@ Where things live:
   which gun it sells (**Weapon Id**) and the **Cost**.
 
 - **Gun models**: each gun is a short drawing in millimetres in `tools/guns/` (`ak47.py`, `ak.py`,
-  `ar.py`, `smg.py`, `shotgun.py`, `sniper.py`, `pistol.py`). With Python 3.13, run
+  `svd.py`, `m4.py`, `smg.py`, `shotgun.py`, `sniper.py`, `pistol.py`), built from the shared screws,
+  sights and magazines in `parts.py`. With Python 3.13, run
   `pip install bpy` once, then `python tools/guns/build.py ak47 --draft pic_` for a quick
   picture, or `python tools/guns/build.py ak47` to rebuild it into the game (about 6 minutes).
   The realistic steel, wood and plastic surfaces are in `tools/guns/realmat.py`.

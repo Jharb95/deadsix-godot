@@ -338,18 +338,6 @@ def move(obs, x=0, u=0, v=0, rot=0.0, about=(0, 0), roll=0.0):
     return obs
 
 
-def mirror(ob):
-    """A copy on the other side of the gun."""
-    me = ob.data.copy()
-    me.transform(Matrix.Scale(-1, 4, V((1, 0, 0))))
-    me.flip_normals()
-    o = bpy.data.objects.new("m", me)
-    bpy.context.scene.collection.objects.link(o)
-    o["part"] = ob["part"]
-    parts.append(o)
-    return o
-
-
 class group:
     """with group() as g: ... ; g.obs = everything made inside, ready for move()."""
     def __enter__(self):
@@ -366,18 +354,7 @@ def empty(name, x, u, v, tilt=0.0):
 
 
 # ------------------------------------------------------------------ common gun furniture
-def pin(u, v, w, r=2.5, mat="steel", slot_=False):
-    for s in (-1, 1):
-        c = cyl(-0.7, 0.7, r, mat, (s * w / 2, u, v), "x", 0.35, 16)
-        if slot_:
-            cut(c, box(u - r * 1.2, u + r * 1.2, v - 0.45, v + 0.45, 1.2, mat, 0.0, x=s * (w / 2 + 0.8)))
-
-
-def hexbolt(x, u, v, r, mat="steel", axis="x", h=2.0):
-    return cyl(-h / 2, h / 2, r, mat, (x, u, v), axis, 0.3, 6)
-
-
-def rail(u0, u1, v, mat="alu", roll=0.0, about=0.0, w=21.2, base=2.5):
+def rail(u0, u1, v, mat="anodized", roll=0.0, about=0.0, w=21.2, base=2.5):
     """Picatinny rail whose top is at height v; roll/about swing it round the barrel to the sides."""
     with group() as g:
         n = int((u1 - u0 - 5) // 10.01)
@@ -391,24 +368,6 @@ def rail(u0, u1, v, mat="alu", roll=0.0, about=0.0, w=21.2, base=2.5):
     if roll:
         move(g.obs, roll=roll, about=(0, about))
     return g.obs
-
-
-def ribs(u0, u1, v0, v1, w, n, mat, depth=0.8, duty=0.5, lean=0.0, bevel=0.3):
-    """Raised grip ribs / slide serrations on both sides of a w-wide part."""
-    p = (u1 - u0) / n
-    for i in range(n):
-        a = u0 + i * p
-        box_pts = [(a, v0), (a + p * duty, v0), (a + p * duty + lean, v1), (a + lean, v1)]
-        for s in (-1, 1):
-            plate(box_pts, depth * 2, mat, bevel, x=s * w / 2, res=1)
-
-
-def trigger(u, v, mat="steel", h=24, w=7):
-    """Curved trigger; (u, v) is the middle of its front face."""
-    t = [(u + 1, v + h * .55), (u - 7, v + h * .55), (u - 6, v + 4), (u - 4.5, v - 4), (u - 1, v - h * .42, 2),
-         (u + 3.5, v - h * .5, 1.2), (u + 1.5, v - h * .25), (u, v - 2), (u - .3, v + 4)]
-    plate(t, w, mat, 1.6, res=3)
-    empty("Trigger", 0, u, v)
 
 
 # ------------------------------------------------------------------ sights
@@ -425,264 +384,16 @@ def _lens(name, r=None, rect=None, u=0, v=0):
     return ob
 
 
-def sight_micro(u, v, riser=8.0, mat="alu"):
-    """Small tube red dot (Aimpoint Micro type) clamped at rail height v. Returns the dot height."""
-    c = v + riser + 17
-    tube(u - 19, u + 19, 16.6, 14.2, mat, (0, 0, c), seg=56, ch=0.8)
-    tube(u - 23, u - 15, 17.6, 14.4, mat, (0, 0, c), seg=56, ch=1.0)
-    tube(u + 13, u + 23, 17.8, 14.4, mat, (0, 0, c), seg=56, ch=1.0)
-    prism([(-11, v + 1), (11, v + 1), (11, v + riser), (9, c - 13), (-9, c - 13), (-11, v + riser)], u - 18, u + 18, mat, 1.0)
-    # clamp jaws, cross bolt and nut
-    box(u - 17, u + 17, v - 6, v + 4, 5, mat, 1.0, x=12.5)
-    box(u - 17, u + 17, v - 6, v + 4, 5, mat, 1.0, x=-12.5)
-    cyl(14, 19.5, 5.5, "steel", (0, u, v - 1), "x", 0.8, 8)
-    cyl(-16, -14, 3.5, "steel", (0, u, v - 1), "x", 0.4, 16)
-    # brightness dial on the right, elevation cap on top
-    cyl(14, 24, 8.6, mat, (0, u, c), "x", 1.0, 40, flutes=16, flute_depth=0.5)
-    cyl(23, 25, 6.4, "steel_black", (0, u, c), "x", 0.5, 28)
-    cyl(14, 21, 6.6, mat, (0, u, c), "v", 0.8, 32)
-    box(u - 0.8, u + 0.8, c + 20.5, c + 21.5, 9, "steel", 0.1)
-    _lens("Lens", r=14.3, u=u + 14, v=c)
-    empty("Sight", 0, u + 14, c)
-    return c
-
-
-def sight_holo(u, v, mat="alu"):
-    """Boxy holographic sight (EOTech type) on a rail at height v. Returns the dot height."""
-    c = v + 37
-    # base with battery compartment
-    plate([(u - 48, v + 1, 1), (u + 48, v + 1, 1), (u + 48, v + 13, 5), (u + 38, v + 18, 3), (u - 44, v + 18, 3), (u - 48, v + 13, 2)],
-          30, mat, 1.8, res=3)
-    box(u - 46, u + 46, v - 6, v + 3, 6, mat, 1.0, x=12.5)
-    box(u - 46, u + 46, v - 6, v + 3, 6, mat, 1.0, x=-12.5)
-    for du in (-28, 26):
-        cyl(14, 20, 5.5, "steel", (0, u + du, v - 1), "x", 0.7, 6)
-    # hood: an arch with a rounded-rectangle window
-    o = fillet([(-20, v + 14), (20, v + 14), (20, c + 17, 6), (-20, c + 17, 6)])
-    h = fillet([(-15.5, c - 11.5, 3), (15.5, c - 11.5, 3), (15.5, c + 13, 4), (-15.5, c + 13, 4)])
-    plate(o, 44, mat, 1.2, holes=[h], x=u + 4, axis="u")
-    plate(fillet([(-21.5, v + 12), (21.5, v + 12), (21.5, c + 18.5, 7), (-21.5, c + 18.5, 7)]), 9, mat, 1.2,
-          holes=[h], x=u + 25, axis="u")
-    # buttons on the back
-    for s in (-1, 1):
-        cyl(-1.5, 1.5, 4.2, "rubber", (s * 7, u - 48.5, v + 9.5), "u", 0.8, 20)
-    for s in (-1, 1):
-        for du in (-8, 14):
-            cyl(-0.8, 0.8, 2.6, "steel", (s * 20, u + du, v + 19), "x", 0.3, 6)
-    _lens("Lens", rect=fillet([(-15.6, c - 11.6, 3), (15.6, c - 11.6, 3), (15.6, c + 13.1, 4), (-15.6, c + 13.1, 4)]), u=u + 20)
-    empty("Sight", 0, u + 20, c)
-    return c
-
-
-def sight_reflex(u, v, mat="alu", w=26.0, h=22.0):
-    """Open mini reflex sight (RMR type). Returns the dot height."""
-    c = v + 11 + h / 2
-    body = plate([(u - 24, v + 0.5, 1), (u + 22, v + 0.5, 1), (u + 22, v + 9, 1), (u + 10, v + 10), (u - 20, v + 10, 3), (u - 24, v + 7, 1)],
-                 w + 4, mat, 1.4, res=3)
-    k = w / 2 + 2.4
-    o = [(-k, v + 4), (k, v + 4), (k, c + h * .30, 3), (k - 4.5, c + h / 2 + 3.2, 3), (-k + 4.5, c + h / 2 + 3.2, 3), (-k, c + h * .30, 3)]
-    i = [(-w / 2, c - h / 2, 2), (w / 2, c - h / 2, 2), (w / 2, c + h * .28, 3), (w / 2 - 3.5, c + h / 2, 3), (-w / 2 + 3.5, c + h / 2, 3), (-w / 2, c + h * .28, 3)]
-    plate(o, 10, mat, 1.0, holes=[i], x=u + 16, axis="u")
-    for s in (-1, 1):       # supports sweeping back from the hood
-        plate([(u + 12, v + 8), (u + 12, c + 3, 2), (u - 4, v + 9)], 2.6, mat, 0.8, x=s * (k - 1.3))
-        cyl(-1, 1, 4, "rubber", (s * (w / 2 + 2), u - 13, v + 5.5), "x", 0.5, 20)
-        cyl(-0.6, 0.6, 2.2, "steel", (s * 9, u - 2, v + 10.2), "v", 0.3, 6)
-    _lens("Lens", rect=fillet([(a * 1.01, b, r) for a, b, r in i]), u=u + 16)
-    empty("Sight", 0, u + 16, c)
-    return c
-
-
-
-
 # ------------------------------------------------------------------ materials (baked into textures)
-#            base colour            worn edge colour      rough metal  worn-metal  grain bump
-MATS = {
-    "blued":       ((.105, .112, .130), (.42, .42, .43), .36, 0.55, 1.0, 0.10),
-    "park":        ((.150, .153, .150), (.42, .42, .41), .50, 0.45, 1.0, 0.35),
-    "alu":         ((.105, .107, .113), (.45, .45, .46), .48, 0.40, 1.0, 0.25),
-    "steel_black": ((.072, .072, .077), (.36, .36, .37), .42, 0.5, 1.0, 0.2),
-    "steel":       ((.34, .34, .35), (.55, .55, .55), .34, 0.8, 1.0, 0.12),
-    "bolt":        ((.48, .48, .49), (.62, .62, .62), .30, 0.8, 1.0, 0.08),
-    "stainless":   ((.52, .51, .50), (.66, .66, .65), .33, 1.0, 1.0, 0.12),
-    "polymer":     ((.056, .056, .059), (.13, .13, .135), .54, 0.0, 0.0, 0.7),
-    "rubber":      ((.028, .028, .029), (.05, .05, .05), .82, 0.0, 0.0, 0.6),
-    "tan":         ((.33, .245, .155), (.46, .37, .26), .55, 0.0, 0.0, 0.6),
-    "tan_alu":     ((.30, .222, .142), (.50, .48, .45), .48, 0.15, 1.0, 0.25),
-    "olive":       ((.12, .125, .075), (.24, .24, .16), .6, 0.0, 0.0, 0.6),
-    "wood":        ((.235, .078, .026), (.42, .20, .08), .38, 0.0, 0.0, 0.25),
-    "wood_v":      ((.235, .078, .026), (.42, .20, .08), .38, 0.0, 0.0, 0.25),   # grain running up the grip
-    "walnut":      ((.20, .085, .035), (.34, .17, .08), .42, 0.0, 0.0, 0.25),
-    "white":       ((.75, .75, .72), (.75, .75, .72), .6, 0.0, 0.0, 0.0),
-    "red":         ((.6, .02, .015), (.6, .02, .015), .5, 0.0, 0.0, 0.0),
-    "brass":       ((.62, .42, .16), (.75, .55, .28), .3, 1.0, 1.0, 0.1),
-    "bore":        ((.004, .004, .004), (.004, .004, .004), .9, 0.0, 0.0, 0.0),
-    "glass":       ((.02, .03, .05), (.02, .03, .05), .05, 0.0, 0.0, 0.0),
-}
-
-
 def material(name):
-    m = bpy.data.materials.get(name)
-    if m:
-        return m
-    if name in realmat.NAMES:
-        return realmat.build(name)
-    base, worn, rough, metal, wmetal, bump = MATS[name]
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    nt = m.node_tree
-    N, L = nt.nodes, nt.links
-    N.clear()
-
-    def node(t, **kw):
-        n = N.new(t)
-        for k, v in kw.items():
-            setattr(n, k, v)
-        return n
-
-    def val(n, sock, v):
-        n.inputs[sock].default_value = v
-        return n
-
-    def math_(op, a, b, clamp=False):
-        n = node("ShaderNodeMath", operation=op, use_clamp=clamp)
-        for i, s in enumerate((a, b)):
-            if isinstance(s, (int, float)):
-                n.inputs[i].default_value = s
-            elif s is not None:
-                L.new(s, n.inputs[i])
-        return n.outputs[0]
-
-    def noise(scale, detail=4, stretch=None):
-        n = node("ShaderNodeTexNoise")
-        n.inputs["Scale"].default_value = scale
-        n.inputs["Detail"].default_value = detail
-        mp = node("ShaderNodeMapping")
-        if stretch:
-            mp.inputs["Scale"].default_value = stretch
-        L.new(tc.outputs["Object"], mp.inputs[0])
-        L.new(mp.outputs[0], n.inputs["Vector"])
-        return n.outputs[0]
-
-    def mix(fac, a, b, blend="MIX"):
-        n = node("ShaderNodeMix", data_type="RGBA", blend_type=blend)
-        if isinstance(fac, (int, float)):
-            n.inputs[0].default_value = fac
-        else:
-            L.new(fac, n.inputs[0])
-        for i, s in ((6, a), (7, b)):
-            if isinstance(s, tuple):
-                n.inputs[i].default_value = s + (1,)
-            else:
-                L.new(s, n.inputs[i])
-        return n.outputs[2]
-
-    def ramp(s, lo, hi):
-        n = node("ShaderNodeMapRange", clamp=True, interpolation_type="SMOOTHSTEP")
-        L.new(s, n.inputs[0])
-        n.inputs[1].default_value = lo
-        n.inputs[2].default_value = hi
-        return n.outputs[0]
-
-    tc = node("ShaderNodeTexCoord")
-    geo = node("ShaderNodeNewGeometry")
-    flat = name in ("white", "red", "bore", "glass")
-    # worn edges: where a rounded-off normal differs from the real one, on outside corners only
-    bev = node("ShaderNodeBevel", samples=6)
-    bev.inputs["Radius"].default_value = 0.0011
-    dp = node("ShaderNodeVectorMath", operation="DOT_PRODUCT")
-    L.new(bev.outputs[0], dp.inputs[0])
-    L.new(geo.outputs["Normal"], dp.inputs[1])
-    edge = ramp(math_("SUBTRACT", 1.0, dp.outputs["Value"]), 0.008, 0.10)
-    aoi = node("ShaderNodeAmbientOcclusion", samples=6, inside=False)
-    aoi.inputs["Distance"].default_value = 0.004
-    convex = ramp(aoi.outputs["AO"], 0.80, 0.97)
-    patch = ramp(noise(55, 5), 0.36, 0.58)
-    fine = ramp(noise(420, 3), 0.38, 0.62)
-    wear = math_("MULTIPLY", math_("MULTIPLY", edge, convex), math_("MULTIPLY", patch, fine), True)
-    if flat:
-        wear = math_("MULTIPLY", wear, 0.0)
-    elif name in ("polymer", "rubber", "tan", "olive", "wood", "wood_v", "walnut"):
-        wear = math_("MULTIPLY", wear, 0.55)
-    # colour: slight blotches, and dirt where parts meet
-    big = noise(28, 5)
-    col = base
-    if name in ("wood", "wood_v", "walnut"):
-        up = name == "wood_v"
-        g1 = noise(38, 6, (1.0, 1.0, 0.07) if up else (1.0, 0.07, 1.0))
-        g2 = noise(210, 3, (1.0, 1.0, 0.035) if up else (1.0, 0.035, 1.0))
-        w = node("ShaderNodeTexWave", wave_type="BANDS", bands_direction="Y" if up else "Z")
-        w.inputs["Scale"].default_value = 22 if name == "walnut" else 62
-        w.inputs["Distortion"].default_value = 2.2
-        w.inputs["Detail"].default_value = 2
-        mp = node("ShaderNodeMapping")
-        mp.inputs["Scale"].default_value = (1.0, 1.0, 0.12) if up else (1.0, 0.12, 1.0)
-        L.new(tc.outputs["Object"], mp.inputs[0])
-        L.new(mp.outputs[0], w.inputs["Vector"])
-        dark = tuple(c * 0.36 for c in base)
-        lite = tuple(min(1, c * 1.45) for c in base)
-        c1 = mix(ramp(g1, 0.32, 0.68), dark, lite)
-        c2 = mix(math_("MULTIPLY", w.outputs[1], 0.45), c1, tuple(c * 0.5 for c in base))
-        col = mix(math_("MULTIPLY", ramp(g2, 0.52, 0.72), 0.55), c2, tuple(c * 0.22 for c in base))
-    elif not flat:
-        col = mix(ramp(big, 0.3, 0.7), tuple(c * 0.80 for c in base), tuple(c * 1.22 for c in base))
-    col = mix(wear, col, worn)
-    ao = node("ShaderNodeAmbientOcclusion", samples=12)
-    ao.inputs["Distance"].default_value = 0.012
-    dirt = ramp(ao.outputs["AO"], 0.25, 0.85)
-    if not flat:
-        k = node("ShaderNodeMapRange")
-        L.new(dirt, k.inputs[0]); k.inputs[3].default_value = 0.42
-        g = node("ShaderNodeCombineColor")
-        for i in range(3):
-            L.new(k.outputs[0], g.inputs[i])
-        col = mix(1.0, col, g.outputs[0], "MULTIPLY")
-    # roughness: smudges and fine scratches
-    sm = ramp(noise(17, 6), 0.3, 0.7)
-    scr = ramp(noise(300, 2, (1.0, 0.05, 1.0)), 0.60, 0.72)
-    r = math_("ADD", rough - 0.07, math_("MULTIPLY", sm, 0.14 if not flat else 0.0))
-    r = math_("SUBTRACT", r, math_("MULTIPLY", scr, 0.06 if metal > 0.5 else 0.02))
-    r = math_("SUBTRACT", r, math_("MULTIPLY", wear, 0.10))
-    r = math_("ADD", r, math_("MULTIPLY", math_("SUBTRACT", 1.0, dirt), 0.15), True)
-    mt = math_("ADD", metal, math_("MULTIPLY", wear, wmetal - metal), True)
-    ao2 = node("ShaderNodeAmbientOcclusion", samples=12)
-    ao2.inputs["Distance"].default_value = 0.03
-    orm = node("ShaderNodeCombineColor")
-    L.new(ao2.outputs["AO"], orm.inputs[0]); L.new(r, orm.inputs[1]); L.new(mt, orm.inputs[2])
-    # surface normal: rounded edges + grain
-    bn = node("ShaderNodeBevel", samples=8)
-    bn.inputs["Radius"].default_value = 0.0005
-    h = noise(1500 if name in ("polymer", "rubber", "tan", "olive") else 1100, 2)
-    if name in ("wood", "wood_v", "walnut"):
-        h = noise(260, 3, (1.0, 0.04, 1.0))
-    bp = node("ShaderNodeBump")
-    bp.inputs["Strength"].default_value = bump
-    bp.inputs["Distance"].default_value = 0.00012
-    L.new(h, bp.inputs["Height"]); L.new(bn.outputs[0], bp.inputs["Normal"])
-
-    em_c = node("ShaderNodeEmission", name="E_col")
-    if isinstance(col, tuple):
-        em_c.inputs[0].default_value = col + (1,)
-    else:
-        L.new(col, em_c.inputs[0])
-    em_o = node("ShaderNodeEmission", name="E_orm")
-    L.new(orm.outputs[0], em_o.inputs[0])
-    bs = node("ShaderNodeBsdfPrincipled", name="E_nrm")
-    if isinstance(col, tuple):
-        bs.inputs["Base Color"].default_value = col + (1,)
-    else:
-        L.new(col, bs.inputs["Base Color"])
-    L.new(r, bs.inputs["Roughness"]); L.new(mt, bs.inputs["Metallic"]); L.new(bp.outputs[0], bs.inputs["Normal"])
-    out = node("ShaderNodeOutputMaterial", name="Out")
-    L.new(bs.outputs[0], out.inputs[0])
-    node("ShaderNodeTexImage", name="BakeTo")
-    return m
+    return bpy.data.materials.get(name) or realmat.build(name)
 
 
 # overall darkness of each finished gun (1 = as painted above)
-TONE = {"barrett": 0.62, "m4": 0.68, "uzi": 0.66, "m870": 0.66, "aa12": 0.66, "scar": 0.95, "ak47": 1.0, "rpk": 0.9, "svd": 0.9}
+TONE = {k: 1.0 for k in ("ak47", "rpk", "saiga", "svd", "m4", "scar", "mp5", "uzi", "m870", "aa12", "barrett", "jericho", "glock")}
 
 # texture size, where it isn't 2048
-TEX = {"ak47": 4096}
+TEX = {k: 4096 for k in TONE if k not in ("jericho", "glock")}
 
 
 # ------------------------------------------------------------------ finishing
@@ -800,6 +511,8 @@ def finish(name, dest, tex=2048, preview_to=None, ship_blend=None):
         scn.cycles.samples = smp
         scn.render.bake.margin = 6
         bpy.ops.object.bake(type=typ)
+        if key == "orm" and tex > 2048:                # half size is plenty for shine, and saves 3 MB a gun
+            img.scale(tex // 2, tex // 2)
         img.filepath_raw = f"{dest}/{name}_{key}.jpg"
         img.file_format = "JPEG"
         scn.render.image_settings.quality = 90
