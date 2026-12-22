@@ -482,16 +482,22 @@ def skin_material(eyeL, eyeR, mouth, zmax=1.8):
         rel = N(nt, "ShaderNodeVectorMath", operation="SUBTRACT"); L(co, rel.inputs[0]); rel.inputs[1].default_value = mouth
         sc = N(nt, "ShaderNodeVectorMath", operation="MULTIPLY"); L(rel.outputs[0], sc.inputs[0]); sc.inputs[1].default_value = (1 / 0.027, 0.0, 1 / 0.013)
         ln = N(nt, "ShaderNodeVectorMath", operation="LENGTH"); L(sc.outputs[0], ln.inputs[0])
-        gum = ramp(nt, ln.outputs["Value"], [(0.85, (1, 1, 1)), (1.15, (0, 0, 0))])
-        c = mix(nt, c, (0.25, 0.05, 0.05), gum)
         rx = N(nt, "ShaderNodeSeparateXYZ"); L(rel.outputs[0], rx.inputs[0])
+        # the shape above ignores depth, so without this a second mouth appears on the back of the head
+        face = N(nt, "ShaderNodeMapRange", in_From_Min=0.07, in_From_Max=0.05); L(rx.outputs["Y"], face.inputs[0])
+        gm = N(nt, "ShaderNodeMath", operation="MULTIPLY"); L(face.outputs[0], gm.inputs[1])
+        L(ramp(nt, ln.outputs["Value"], [(0.85, (1, 1, 1)), (1.15, (0, 0, 0))]), gm.inputs[0])
+        gum = gm.outputs[0]
+        c = mix(nt, c, (0.25, 0.05, 0.05), gum)
         tx = N(nt, "ShaderNodeMath", operation="MULTIPLY"); L(rx.outputs["X"], tx.inputs[0]); tx.inputs[1].default_value = 1 / 0.0072
         tf = N(nt, "ShaderNodeMath", operation="FRACT"); L(tx.outputs[0], tf.inputs[0])
         tooth = N(nt, "ShaderNodeMapRange", in_From_Min=0.06, in_From_Max=0.2); L(tf.outputs[0], tooth.inputs[0])
         gap = N(nt, "ShaderNodeMath", operation="ABSOLUTE"); L(rx.outputs["Z"], gap.inputs[0])
         mid = N(nt, "ShaderNodeMapRange", in_From_Min=0.0012, in_From_Max=0.0028); L(gap.outputs[0], mid.inputs[0])  # dark line between the rows
         tm = N(nt, "ShaderNodeMath", operation="MULTIPLY"); L(tooth.outputs[0], tm.inputs[0]); L(mid.outputs[0], tm.inputs[1])
-        inner = ramp(nt, ln.outputs["Value"], [(0.62, (1, 1, 1)), (0.8, (0, 0, 0))])
+        inm = N(nt, "ShaderNodeMath", operation="MULTIPLY"); L(face.outputs[0], inm.inputs[1])
+        L(ramp(nt, ln.outputs["Value"], [(0.62, (1, 1, 1)), (0.8, (0, 0, 0))]), inm.inputs[0])
+        inner = inm.outputs[0]
         tmask = N(nt, "ShaderNodeMath", operation="MULTIPLY"); L(tm.outputs[0], tmask.inputs[0]); L(inner, tmask.inputs[1])
         c = mix(nt, c, (0.68, 0.6, 0.42), tmask.outputs[0])
         bump_extra += [(tmask.outputs[0], 0.6), (gum, -0.4)]

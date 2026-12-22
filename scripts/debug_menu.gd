@@ -269,16 +269,7 @@ func _mark(z: Node) -> void:
 	for h in z._hitboxes:
 		var shape: Shape3D = (h.get_child(0) as CollisionShape3D).shape
 		var mi := MeshInstance3D.new()
-		if shape is CapsuleShape3D:
-			var cm := CapsuleMesh.new()
-			cm.radius = shape.radius
-			cm.height = shape.height
-			mi.mesh = cm
-		elif shape is SphereShape3D:
-			var sm := SphereMesh.new()
-			sm.radius = shape.radius
-			sm.height = shape.radius * 2.0
-			mi.mesh = sm
+		mi.mesh = Zombie.hitbox_mesh(shape)
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
