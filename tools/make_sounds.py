@@ -67,20 +67,7 @@ x = t(0.06); save('hitmarker', np.sin(2 * np.pi * 1900 * x) * env(len(x), 0.0005
 x = t(0.18); save('headshot', np.sin(2 * np.pi * 2600 * x) * env(len(x), 0.0005, 0.04) * 0.8 + np.sin(2 * np.pi * 1300 * x) * env(len(x), 0.001, 0.08) * 0.6 + lp_fast(noise(len(x)), 900) * env(len(x), 0.001, 0.04), 0.7)
 x = t(0.25); save('kill', np.sin(2 * np.pi * 1700 * x) * env(len(x), 0.0005, 0.03) + np.sin(2 * np.pi * 1200 * x) * env(len(x), 0.04, 0.06) * 0.6, 0.55)
 
-# zombies: growly vocal = sawtooth with vibrato through formant-ish filtering + noise
-def growl(d, f0, f1, rough=0.6, seed=0):
-    r = np.random.default_rng(seed); x = t(d)
-    f = np.interp(x, [0, d], [f0, f1]) * (1 + 0.08 * np.sin(2 * np.pi * (5 + 3 * r.random()) * x)) * (1 + 0.05 * r.standard_normal(len(x)).cumsum() / np.sqrt(len(x)) * 0.0)
-    ph = np.cumsum(f) / SR; saw = 2 * (ph % 1) - 1
-    src = saw + rough * r.uniform(-1, 1, len(x)) * np.abs(np.sin(2 * np.pi * f * x / 2))
-    v = lp_fast(src, 700 + 400 * r.random()) + 0.4 * lp_fast(hp(src, 900), 1800)
-    e = np.sin(np.pi * np.clip(x / d, 0, 1)) ** 0.6 * (0.6 + 0.4 * np.abs(np.sin(2 * np.pi * 3.3 * x)))
-    return np.tanh(v * e * 3)
-for i, (d, a, b) in enumerate([(1.1, 95, 70), (0.9, 120, 80), (1.4, 80, 60), (0.8, 140, 100), (1.2, 100, 130)]):
-    save(f'zombie_groan{i + 1}', growl(d, a, b, seed=i), 0.8)
-save('zombie_attack', growl(0.45, 170, 110, rough=1.0, seed=11), 0.9)
-save('zombie_death', growl(0.9, 130, 50, rough=0.8, seed=12), 0.85)
-n = int(SR * 0.35); save('zombie_hit', lp_fast(noise(n), 700) * env(n, 0.001, 0.05) + growl(0.35, 150, 120, seed=13) * 0.4, 0.7)
+# zombie voices live in tools/make_zombie_voice.py
 n = int(SR * 0.6); save('dirt_rise', lp_fast(noise(n), 500) * env(n, 0.05, 0.25) * (1 + 0.5 * np.sin(2 * np.pi * 9 * t(0.6))), 0.7)
 
 # player

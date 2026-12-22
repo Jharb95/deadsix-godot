@@ -6,8 +6,7 @@ const SOUNDS := [
 	"shot_pistol", "shot_rifle", "shot_smg", "shot_shotgun", "shot_sniper",
 	"reload_out", "reload_in", "reload_bolt", "dry_fire", "pump",
 	"hitmarker", "headshot", "kill",
-	"zombie_groan1", "zombie_groan2", "zombie_groan3", "zombie_groan4", "zombie_groan5",
-	"zombie_attack", "zombie_death", "zombie_hit", "dirt_rise",
+	"dirt_rise",
 	"player_hurt", "step1", "step2", "step3", "step4", "land", "knife_swing", "knife_hit",
 	"buy", "deny", "points", "round_start", "round_end", "game_over", "ui_click", "ui_hover",
 	"ambience_wind",
@@ -22,6 +21,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for s in SOUNDS:
 		streams[s] = load("res://assets/sounds/%s.wav" % s)
+	# zombie voices (made by tools/make_zombie_voice.py)
+	for v in [["groan", 8], ["growl", 5], ["scream", 4], ["breath", 3], ["attack", 3], ["hit", 3], ["death", 3]]:
+		for i in int(v[1]):
+			var n := "zombie_%s%d" % [v[0], i + 1]
+			streams[n] = load("res://assets/sounds/%s.wav" % n)
 	for i in 16:
 		var p := AudioStreamPlayer.new()
 		add_child(p)

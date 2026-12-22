@@ -57,14 +57,14 @@ func _go() -> void:
 	await wait(0.6)
 	await shot("03_zombie")
 	# aim at its head and fire
-	var head_pos: Vector3 = z.global_position + Vector3.UP * 1.65
-	_aim(p, head_pos)
+	note("hitboxes: %d (%s)" % [z._hitboxes.size(), ", ".join(z._hitboxes.map(func(h): return str(h.get_meta("part")) + "@" + str(snappedf(h.global_position.y - z.global_position.y, 0.01))))])
+	_aim(p, _head(z))
 	Input.action_press("aim")
 	await wait(0.5)
 	await shot("04_ads")
 	var pts0 := p.points
 	for i in 6:
-		_aim(p, z.global_position + Vector3.UP * 1.62)
+		_aim(p, _head(z))
 		Input.action_press("fire")
 		await wait(0.06)
 		Input.action_release("fire")
@@ -132,6 +132,13 @@ func _go() -> void:
 	await shot("10_gameover")
 	note("game_over=%s" % game.game_over)
 	get_tree().quit()
+
+func _head(z: Zombie) -> Vector3:
+	for h in z._hitboxes:
+		if h.get_meta("part") == "head":
+			return h.global_position
+	return z.global_position + Vector3.UP * 1.6
+
 
 func _aim(p: Player, target: Vector3) -> void:
 	var from := p.camera.global_position

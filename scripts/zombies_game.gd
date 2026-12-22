@@ -284,9 +284,9 @@ func _make_zombie(kind: String, pos: Vector3, yaw: float) -> Zombie:
 	z.zid = _next_zid
 	_next_zid += 1
 	zombies[z.zid] = z
-	add_child(z)
-	z.global_position = pos
+	z.position = pos             # set before add_child so nothing happens at the map's centre
 	z.rotation.y = yaw
+	add_child(z)
 	alive_count += 1
 	if online:
 		_zombie_spawned.rpc(z.zid, kind, pos, yaw, z.max_hp, z.speed, z.runs)
@@ -304,9 +304,9 @@ func _zombie_spawned(zid: int, kind: String, pos: Vector3, yaw: float, hp: float
 	z.speed = spd
 	z.runs = runs
 	zombies[zid] = z
-	add_child(z)
-	z.global_position = pos
+	z.position = pos
 	z.rotation.y = yaw
+	add_child(z)
 	z.net_target(pos, yaw, 0)
 
 

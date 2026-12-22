@@ -20,14 +20,19 @@ func _ready() -> void:
 	add_child(_cam)
 	_cam.make_current()
 	# a few of the dead standing around in the street
-	var spots := [[3.5, -9.0, 0.4, "Zombie_Basic", "Idle"], [-2.0, -12.0, -0.3, "Zombie_Chubby", "Idle_Attack"],
-		[6.0, -14.5, 0.9, "Zombie_Arm", "Idle"], [-5.5, -7.5, -0.9, "Zombie_Basic", "Wave"]]
+	var spots := [[3.5, -9.0, 0.4, "Zombie_walker", "Idle"], [-2.0, -12.0, -0.3, "Zombie_brute", "Idle"],
+		[6.0, -14.5, 0.9, "Zombie_runner", "Idle"], [-5.5, -7.5, -0.9, "Zombie_walker", "Walk"]]
 	for s in spots:
-		var z: Node3D = (load("res://assets/zombies/%s.gltf" % s[3]) as PackedScene).instantiate()
+		var z: Node3D = (load("res://assets/zombies/%s.glb" % s[3]) as PackedScene).instantiate()
 		add_child(z)
 		z.position = Vector3(s[0], 0, s[1])
-		z.rotation.y = s[2]
-		z.scale = Vector3.ONE * 1.36
+		z.rotation.y = s[2] + PI          # the models face +Z
+		var sk := z.find_child("Skeleton3D", true, false) as Skeleton3D
+		if sk:
+			var tw := SkeletonModifier3D.new()
+			tw.set_script(load("res://scripts/head_twitch.gd"))
+			tw.set("twitching", true)
+			sk.add_child(tw)
 		var ap := z.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		if ap and ap.has_animation(s[4]):
 			ap.get_animation(s[4]).loop_mode = Animation.LOOP_LINEAR

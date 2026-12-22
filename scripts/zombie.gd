@@ -4,9 +4,9 @@ extends CharacterBody3D
 ## navigation mesh, attacks up close. Headshots hit a sphere stuck to the head bone.
 
 const TYPES := {
-	"walker": {"model": "res://assets/zombies/Zombie_Basic.gltf", "hp": 1.0, "speed": 1.0, "height": 1.85},
-	"brute": {"model": "res://assets/zombies/Zombie_Chubby.gltf", "hp": 1.6, "speed": 0.85, "height": 1.9},
-	"runner": {"model": "res://assets/zombies/Zombie_Arm.gltf", "hp": 0.8, "speed": 1.15, "height": 1.8},
+	"walker": {"model": "res://assets/zombies/Zombie_walker.glb", "hp": 1.0, "speed": 1.0, "height": 1.78},
+	"brute": {"model": "res://assets/zombies/Zombie_brute.glb", "hp": 1.6, "speed": 0.85, "height": 1.95},
+	"runner": {"model": "res://assets/zombies/Zombie_runner.glb", "hp": 0.8, "speed": 1.15, "height": 1.7},
 }
 const ATTACK_RANGE := 1.35
 const HIT_RANGE := 1.75
@@ -48,6 +48,8 @@ var _ground_y := 0.0
 var _vault := 0.0              # > 0 while climbing through a window
 var _vault_from := Vector3.ZERO
 var _vault_to := Vector3.ZERO
+var _twitch: SkeletonModifier3D      # head twitches while it closes in on you
+var _walk := "Walk"                   # each zombie gets one of several walks
 
 
 func setup(p_kind: String, round_num: int, p_target: Node3D, p_game: Node) -> void:
@@ -88,9 +90,12 @@ func _ready() -> void:
 	var s: float = float(t["height"]) / maxf(aabb.size.y, 0.5) * randf_range(0.95, 1.06)
 	_model.scale = Vector3.ONE * s
 	_anim = _model.find_child("AnimationPlayer", true, false)
-	for n in ["Walk", "Run", "Idle", "Crawl", "Run_Arms"]:
+	for n in ["Walk", "Walk2", "Walk3", "Walk4", "Run", "Idle", "Crawl"]:
 		if _anim and _anim.has_animation(n):
 			_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	var walks := ["Walk", "Walk2", "Walk3", "Walk4"].filter(func(w): return _anim != null and _anim.has_animation(w))
+	if not walks.is_empty():
+		_walk = walks.pick_random()
 	for m in _model.find_children("*", "GeometryInstance3D", true, false):
 		(m as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
@@ -98,6 +103,10 @@ func _ready() -> void:
 	var skel := _model.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skel:
 		_build_hitboxes(skel)
+		_add_shirt_physics(skel)
+		_twitch = SkeletonModifier3D.new()
+		_twitch.set_script(load("res://scripts/head_twitch.gd"))
+		skel.add_child(_twitch)
 	if _hitboxes.is_empty():
 		var top := aabb.end.y * s
 		_fallback_hitboxes(top if top > 1.0 else float(t["height"]))
@@ -121,20 +130,38 @@ func _ready() -> void:
 	collision_layer = 0
 	_model.position.y = -1.9
 	_play("Idle")
+	_rise_fx.call_deferred()     # after the game has moved us to the spawn point
+
+
+func _rise_fx() -> void:
+	if not is_inside_tree():
+		return
 	Sfx.play_at("dirt_rise", global_position, -2.0, randf_range(0.85, 1.1))
 	FX.dirt(get_parent(), global_position)
 
 
-# Which bone's shape each bone's vertices count toward (fingers belong to the forearm, etc.)
-const PART_OF := {
-	"Head": "Head", "Tongue1": "Head", "Tongue2": "Head", "Tongue3": "Head", "Tongue4": "Head", "Tongue5": "Head",
-	"Eyelid.L": "Head", "Eyelid.R": "Head", "TopMouth": "Head", "BottomMouth": "Head",
-	"Neck": "Torso", "Torso": "Torso", "Abdomen": "Abdomen", "Hips": "Hips", "Body": "Hips", "Root": "Hips",
-	"Shoulder.L": "UpperArm.L", "UpperArm.L": "UpperArm.L", "LowerArm.L": "LowerArm.L",
-	"Shoulder.R": "UpperArm.R", "UpperArm.R": "UpperArm.R", "LowerArm.R": "LowerArm.R",
-	"UpperLeg.L": "UpperLeg.L", "LowerLeg.L": "LowerLeg.L", "Foot.L": "LowerLeg.L",
-	"UpperLeg.R": "UpperLeg.R", "LowerLeg.R": "LowerLeg.R", "Foot.R": "LowerLeg.R",
-}
+# Which body part (and which bone it hangs on) each bone's vertices count toward.
+static func _part_of(b: String) -> String:
+	var side := b.substr(b.length() - 2) if b.ends_with(".L") or b.ends_with(".R") else ""
+	if b in ["head", "jaw", "neck02", "neck03"]:
+		return "head"
+	if b in ["neck01", "spine01", "spine02"] or b.begins_with("breast") or b.begins_with("clavicle"):
+		return "spine01"
+	if b in ["spine03", "spine04"]:
+		return "spine04"
+	if b in ["spine05", "root"] or b.begins_with("pelvis"):
+		return "root"
+	if b.begins_with("shoulder01") or b.begins_with("upperarm"):
+		return "upperarm02" + side
+	if b.begins_with("lowerarm") or b.begins_with("wrist") or b.begins_with("finger") or b.begins_with("metacarpal"):
+		return "lowerarm01" + side
+	if b.begins_with("upperleg"):
+		return "upperleg02" + side
+	if b.begins_with("lowerleg") or b.begins_with("foot") or b.begins_with("toe"):
+		return "lowerleg01" + side
+	return ""     # shirt flaps and anything else: no hitbox
+
+
 static var _shape_cache := {}   # model path -> [{bone, xform, radius, height, part}]
 
 
@@ -185,9 +212,7 @@ func _measure(skel: Skeleton3D) -> Array:
 				var bname: String = skin.get_bind_name(bind)
 				if bname == "":
 					bname = skel.get_bone_name(skin.get_bind_bone(bind))
-				var part: String = PART_OF.get(bname, "")
-				if part == "" and (bname.begins_with("Pinky") or bname.begins_with("Middle") or bname.begins_with("Index") or bname.begins_with("Thumb")):
-					part = "LowerArm" + bname.substr(bname.length() - 2)   # fingers go with the forearm
+				var part: String = _part_of(bname)
 				if part == "":
 					continue
 				var bi := skel.find_bone(bname)
@@ -203,10 +228,9 @@ func _measure(skel: Skeleton3D) -> Array:
 		var bi := skel.find_bone(part)
 		var rest := skel.get_bone_global_rest(bi)
 		# capsule axis: from this bone towards its child (or, for the head, straight up)
-		var axis := Vector3.UP
-		var child := _first_child(skel, bi)
-		if part != "Head" and child >= 0:
-			axis = (skel.get_bone_global_rest(child).origin - rest.origin).normalized()
+		var axis := Vector3.UP                      # head and body: straight up
+		if part not in ["head", "spine01", "spine04", "root"]:
+			axis = rest.basis.y.normalized()         # limbs: along the bone
 		var c := Vector3.ZERO
 		for q in pts:
 			c += q
@@ -219,7 +243,7 @@ func _measure(skel: Skeleton3D) -> Array:
 			rs.append(((q - c) - axis * t).length())
 		ts.sort()
 		rs.sort()
-		var r: float = rs[int(rs.size() * (0.93 if part == "Head" else 0.8))]
+		var r: float = rs[int(rs.size() * (0.9 if part == "head" else 0.8))]
 		var t0: float = ts[int(ts.size() * 0.03)]
 		var t1: float = ts[int(ts.size() * 0.97)]
 		var a := c + axis * (t0 + r * 0.6)
@@ -232,9 +256,32 @@ func _measure(skel: Skeleton3D) -> Array:
 		var basis := _basis_with_y(axis)
 		var world := Transform3D(basis, mid)                 # skeleton space
 		var local := rest.affine_inverse() * world            # in the bone's own space
-		var hb_part := "head" if part == "Head" else ("body" if part in ["Torso", "Abdomen", "Hips"] else "limb")
+		var hb_part := "head" if part == "head" else ("body" if part in ["spine01", "spine04", "root"] else "limb")
 		out.append({"bone": part, "xform": local, "radius": r * 1.05, "height": length * 1.02, "part": hb_part})
 	return out
+
+
+## The bottom of the shirt hangs on little bone chains ("flaps"); spring physics swings them.
+func _add_shirt_physics(skel: Skeleton3D) -> void:
+	if skel.find_bone("flap0_1") < 0:
+		return
+	var sim := SpringBoneSimulator3D.new()
+	var chains := []
+	for k in 16:
+		if skel.find_bone("flap%d_1" % k) >= 0:
+			chains.append(k)
+	sim.setting_count = chains.size()
+	for i in chains.size():
+		var k: int = chains[i]
+		sim.set_root_bone_name(i, "flap%d_1" % k)
+		sim.set_end_bone_name(i, "flap%d_2" % k)
+		sim.set_extend_end_bone(i, true)
+		sim.set_end_bone_length(i, 0.06)
+		sim.set_stiffness(i, 1.2)
+		sim.set_drag(i, 0.6)
+		sim.set_gravity(i, 0.45)
+		sim.set_radius(i, 0.03)
+	skel.add_child(sim)
 
 
 func _first_child(skel: Skeleton3D, bi: int) -> int:
@@ -309,7 +356,30 @@ func _play(anim_name: String, blend := 0.2, spd := 1.0) -> void:
 	_anim.play(anim_name, blend)
 
 
+## What this zombie says right now: sprinters scream, close ones growl, the rest moan or wheeze.
+func _voice() -> void:
+	var near := 999.0                 # how close the listener (this computer's camera) is
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		near = global_position.distance_to(cam.global_position)
+	var at := global_position + Vector3.UP * 1.6
+	var pitch := randf_range(0.9, 1.1) * (0.9 if kind == "brute" else (1.08 if kind == "runner" else 1.0))
+	if runs and randf() < 0.55:
+		Sfx.play_at("zombie_scream%d" % randi_range(1, 4), at, -3.0, pitch)
+	elif near < 7.0:
+		Sfx.play_at("zombie_growl%d" % randi_range(1, 5), at, -3.0, pitch)
+	elif _anim_now == "Idle" and randf() < 0.5:
+		Sfx.play_at("zombie_breath%d" % randi_range(1, 3), at, -6.0, pitch)
+	else:
+		Sfx.play_at("zombie_groan%d" % randi_range(1, 8), at, -4.0, pitch)
+
+
 # ---------------------------------------------------------------- update
+func _process(_delta: float) -> void:
+	if _twitch:
+		_twitch.set("twitching", alive and rising <= 0.0 and _vault <= 0.0 and (_anim_now.begins_with("Walk") or _anim_now == "Run"))
+
+
 func _physics_process(delta: float) -> void:
 	if puppet and alive and rising <= 0.0:
 		_puppet_step(delta)
@@ -336,7 +406,7 @@ func _physics_process(delta: float) -> void:
 	_groan -= delta
 	if _groan <= 0.0:
 		_groan = randf_range(3.0, 8.0)
-		Sfx.play_at("zombie_groan%d" % randi_range(1, 5), global_position + Vector3.UP * 1.6, -4.0, randf_range(0.85, 1.15))
+		_voice()
 
 	var to_target := Vector3.ZERO
 	var dist := 999.0
@@ -365,7 +435,7 @@ func _physics_process(delta: float) -> void:
 		_attack_t = 0.0
 		_anim_now = ""
 		_play("Punch" if not runs else "Run_Attack", 0.12, 1.2)
-		Sfx.play_at("zombie_attack", global_position + Vector3.UP * 1.5, -2.0, randf_range(0.9, 1.1))
+		Sfx.play_at("zombie_attack%d" % randi_range(1, 3), global_position + Vector3.UP * 1.5, -2.0, randf_range(0.9, 1.1))
 		return
 
 	# move: follow the nav path, or walk straight at the player when close and nothing's in the way
@@ -394,7 +464,7 @@ func _physics_process(delta: float) -> void:
 		if runs:
 			_play("Run", 0.25, spd / 3.4)
 		else:
-			_play("Walk", 0.25, spd / 1.05)
+			_play(_walk, 0.25, spd / 1.05)
 
 	# stuck for a long time far from the player? the game moves us to a better spawn
 	_progress_t += delta
@@ -416,7 +486,7 @@ func _on_link(details: Dictionary) -> void:
 	collision_mask = 0
 	_anim_now = ""
 	_play("Crawl" if _anim and _anim.has_animation("Crawl") else "Walk", 0.15, 1.3)
-	Sfx.play_at("zombie_groan%d" % randi_range(1, 5), global_position + Vector3.UP * 1.4, -3.0, randf_range(0.9, 1.1))
+	Sfx.play_at("zombie_growl%d" % randi_range(1, 5), global_position + Vector3.UP * 1.4, -3.0, randf_range(0.9, 1.1))
 
 
 func _do_vault(delta: float) -> void:
@@ -503,11 +573,13 @@ func _puppet_step(delta: float) -> void:
 		spd = 1.2
 	if _anim and not _anim.has_animation(a):
 		a = "Walk"
+	if a == "Walk":
+		a = _walk
 	_play(a, 0.2, spd)
 	_groan -= delta
 	if _groan <= 0.0:
 		_groan = randf_range(3.0, 8.0)
-		Sfx.play_at("zombie_groan%d" % randi_range(1, 5), global_position + Vector3.UP * 1.6, -4.0, randf_range(0.85, 1.15))
+		_voice()
 
 
 ## Copy: the host says this zombie died.
@@ -524,7 +596,7 @@ func take_hit(dmg: float, headshot: bool, pos: Vector3, dir: Vector3, _from: Nod
 	if puppet:
 		# not ours to kill: show the hit, tell the host
 		FX.blood(get_parent(), pos, dir, headshot or melee)
-		Sfx.play_at("zombie_hit", pos, -6.0, randf_range(0.9, 1.15))
+		Sfx.play_at("zombie_hit%d" % randi_range(1, 3), pos, -6.0, randf_range(0.9, 1.15))
 		if game:
 			game.client_hit(zid, dmg, headshot, melee, pos, dir)
 		return false
@@ -537,7 +609,7 @@ func take_hit(dmg: float, headshot: bool, pos: Vector3, dir: Vector3, _from: Nod
 	if hp <= 0.0:
 		_die(dir)
 		return true
-	Sfx.play_at("zombie_hit", pos, -6.0, randf_range(0.9, 1.15))
+	Sfx.play_at("zombie_hit%d" % randi_range(1, 3), pos, -6.0, randf_range(0.9, 1.15))
 	if rising <= 0.0 and _attack_t < 0.0 and randf() < (0.6 if melee else 0.25):
 		_stagger = 0.3
 		_anim_now = ""
@@ -554,7 +626,7 @@ func _die(dir: Vector3) -> void:
 		h.collision_layer = 0
 	_anim_now = ""
 	_play("Death", 0.1, 1.0)
-	Sfx.play_at("zombie_death", global_position + Vector3.UP * 1.4, -1.0, randf_range(0.85, 1.1))
+	Sfx.play_at("zombie_death%d" % randi_range(1, 3), global_position + Vector3.UP * 1.4, -1.0, randf_range(0.85, 1.1))
 	velocity = dir * 1.5
 	if game:
 		game.on_zombie_died(self)
