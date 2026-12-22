@@ -9,6 +9,12 @@ const TYPES := {
 	"brute": {"model": "res://assets/zombies/Zombie_brute.glb", "hp": 1.6, "speed": 0.85, "height": 1.95},
 	"runner": {"model": "res://assets/zombies/Zombie_runner.glb", "hp": 0.8, "speed": 1.15, "height": 1.7},
 }
+## Health before the type's multiplier: starts at 150 and grows by 100 a round, then stops.
+## Guns can't be upgraded, so later rounds get harder with more zombies instead
+## (see _zombie_count in zombies_game.gd).
+const HEALTH_START := 150.0
+const HEALTH_PER_ROUND := 100.0
+const HEALTH_MAX := 550.0      # reached in round 5
 const ATTACK_RANGE := 1.35
 const HIT_RANGE := 1.75
 const DAMAGE := 40.0
@@ -53,16 +59,16 @@ var _twitch: SkeletonModifier3D      # head twitches while it closes in on you
 var _walk := "Walk"                   # each zombie gets one of several walks
 
 
+static func base_health(round_num: int) -> float:
+	return minf(HEALTH_START + HEALTH_PER_ROUND * (round_num - 1), HEALTH_MAX)
+
+
 func setup(p_kind: String, round_num: int, p_target: Node3D, p_game: Node) -> void:
 	kind = p_kind
 	target = p_target
 	game = p_game
 	var t: Dictionary = TYPES[kind]
-	# Call of Duty style health: +100 a round up to round 9, then +10% a round
-	var base := 150.0 + 100.0 * (mini(round_num, 9) - 1)
-	if round_num > 9:
-		base = 950.0 * pow(1.1, round_num - 9)
-	max_hp = base * float(t["hp"])
+	max_hp = base_health(round_num) * float(t["hp"])
 	hp = max_hp
 	# early rounds walk, later rounds sprint
 	var run_chance := clampf((round_num - 2) * 0.16, 0.0, 0.85)

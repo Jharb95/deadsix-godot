@@ -9,6 +9,9 @@ extends Node3D
 ## in 30 seconds you're out until the next round. Everyone down = game over.
 
 const MAX_ALIVE := 24
+## Zombies per round (one player). After the list, each round adds MORE_PER_ROUND.
+const ROUND_ZOMBIES := [6, 8, 13, 18, 24]
+const MORE_PER_ROUND := 6
 const INTERMISSION := 9.0
 const BLEED_OUT := 30.0
 const REVIVE_TIME := 2.5
@@ -202,7 +205,8 @@ func _everyone_down() -> bool:
 
 # ---------------------------------------------------------------- rounds
 func _zombie_count(n: int) -> int:
-	var base: int = [6, 8, 13, 18, 24][n - 1] if n <= 5 else int(24 + (n - 5) * 3.5)
+	var listed := ROUND_ZOMBIES.size()
+	var base: int = ROUND_ZOMBIES[n - 1] if n <= listed else ROUND_ZOMBIES[-1] + (n - listed) * MORE_PER_ROUND
 	# more players, more zombies (like the old games)
 	var players := 1 + remotes.size()
 	return int(base * (1.0 + 0.5 * (players - 1)))
