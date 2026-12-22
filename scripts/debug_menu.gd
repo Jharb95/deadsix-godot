@@ -1,8 +1,9 @@
 class_name DebugMenu
 extends CanvasLayer
 ## Admin / debug menu.
-##   Ctrl + Alt + Shift + D   unlock it (stays unlocked on this computer)
-##   `  (the key above Tab)   open / close it
+##   F1, or ` (the key above Tab)   open / close it (it's in the pause menu too)
+## Always there when the game is run from Godot. In a finished copy you give to friends
+## it's hidden until you press Ctrl + Alt + Shift + D (then it stays unlocked on that computer).
 ## In online games only the host can use it.
 
 var game: Node
@@ -10,6 +11,8 @@ var _panel: PanelContainer
 var _status: Label
 var _round_spin: SpinBox
 var _gun_pick: OptionButton
+var _count_spin: SpinBox
+var _speed: HSlider
 var _hitboxes_on := false
 var _freeze := false
 
@@ -29,14 +32,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		Settings.dev_unlocked = not Settings.dev_unlocked
 		Settings.save_settings()
 		if game and game.hud:
-			game.hud.show_message("DEBUG MENU " + ("UNLOCKED" if Settings.dev_unlocked else "LOCKED"), "Press ` to open it" if Settings.dev_unlocked else "", 2.5)
+			game.hud.show_message("DEBUG MENU " + ("UNLOCKED" if Settings.dev_unlocked else "LOCKED"), "Press F1 to open it" if Settings.dev_unlocked else "", 2.5)
 		get_viewport().set_input_as_handled()
-	elif k.physical_keycode == KEY_QUOTELEFT and Settings.dev_unlocked:
+	elif k.physical_keycode in [KEY_F1, KEY_QUOTELEFT] and available():
 		toggle()
 		get_viewport().set_input_as_handled()
 
 
+func available() -> bool:
+	return Settings.dev_unlocked or OS.has_feature("editor")
+
+
+func is_open() -> bool:
+	return _panel.visible
+
+
 func toggle() -> void:
+	if not is_open() and (game.game_over or game._pause.visible):
+		return
 	_panel.visible = not _panel.visible
 	var p: Player = game.player
 	p.input_enabled = not _panel.visible
@@ -46,7 +59,7 @@ func toggle() -> void:
 
 func _allowed() -> bool:
 	if game.has_method("is_admin") and not game.is_admin():
-		_status.text = "Only the host can use this in an online game."
+		_refresh()
 		return false
 	return true
 
@@ -76,6 +89,7 @@ func _build() -> void:
 
 	_section(box, "Player")
 	_row(box, [["+5,000 points", func(): game.player.add_points(5000)], ["+50,000", func(): game.player.add_points(50000)]])
+	_toggle(box, "Infinite points", func(v): game.player.set_infinite_points(v))
 	_gun_pick = OptionButton.new()
 	for id in WeaponData.WEAPONS:
 		_gun_pick.add_item(WeaponData.WEAPONS[id]["name"])
@@ -87,12 +101,12 @@ func _build() -> void:
 	box.add_child(gr)
 	_toggle(box, "God mode", func(v): game.player.god = v)
 	_toggle(box, "Infinite ammo", func(v): game.player.infinite_ammo = v)
-	_toggle(box, "Fly / noclip  (Space up, C down)", func(v): game.player.noclip = v)
+	_toggle(box, "Fly / noclip  (Space up, C down)", func(v): game.debug_noclip(v))
 	_row(box, [["Refill ammo", func():
 		for g in game.player.guns:
 			game.player.refill_ammo(g.id)], ["Full health", func(): game.player.health = Player.MAX_HEALTH]])
 
-	_section(box, "Rounds & zombies")
+	_section(box, "Rounds")
 	_round_spin = SpinBox.new()
 	_round_spin.min_value = 1
 	_round_spin.max_value = 100
@@ -105,38 +119,71 @@ func _build() -> void:
 	rr.add_child(_round_spin)
 	rr.add_child(_btn("Go", func(): game.debug_set_round(int(_round_spin.value))))
 	box.add_child(rr)
-	_row(box, [["Next round", func(): game.debug_set_round(game.round_num + 1)], ["Kill all", func(): game.debug_kill_all()]])
-	_row(box, [["Spawn walker", func(): game.debug_spawn("walker")], ["Spawn brute", func(): game.debug_spawn("brute")], ["Spawn runner", func(): game.debug_spawn("runner")]])
+	_row(box, [["Skip round", func(): game.debug_set_round(game.round_num + 1)], ["Skip 5 rounds", func(): game.debug_set_round(game.round_num + 5)]])
+	_speed = HSlider.new()
+	_speed.min_value = 0.1
+	_speed.max_value = 4.0
+	_speed.step = 0.05
+	_speed.value = 1.0
+	_speed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_speed.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var tl := Label.new()
+	tl.text = "Game speed 1x"
+	tl.custom_minimum_size.x = 170
+	_speed.value_changed.connect(func(v):
+		if _allowed():
+			Engine.time_scale = v
+			tl.text = "Game speed %sx" % String.num(v, 2))
+	var tr := HBoxContainer.new()
+	tr.add_child(tl)
+	tr.add_child(_speed)
+	box.add_child(tr)
+	_row(box, [["Slow", func(): _speed.value = 0.3], ["Normal", func(): _speed.value = 1.0], ["Fast 2x", func(): _speed.value = 2.0], ["Fast 4x", func(): _speed.value = 4.0]])
+
+	_section(box, "Zombies")
+	_count_spin = SpinBox.new()
+	_count_spin.min_value = 1
+	_count_spin.max_value = 24
+	_count_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var cr := HBoxContainer.new()
+	var cl := Label.new()
+	cl.text = "How many to spawn"
+	cr.add_child(cl)
+	cr.add_child(_count_spin)
+	box.add_child(cr)
+	_row(box, [["Walker", _spawn.bind("walker")], ["Runner", _spawn.bind("runner")], ["Brute", _spawn.bind("brute")]])
+	_row(box, [["Despawn all", func(): game.debug_despawn_zombies()], ["Kill all", func(): game.debug_kill_all()]])
+	_toggle(box, "Stop new zombies coming", func(v): game.debug_no_spawns = v)
 	_toggle(box, "Freeze zombies", func(v):
 		_freeze = v
 		for z in get_tree().get_nodes_in_group("zombies"):
-			z.set_physics_process(not v))
+			if not v or z.rising <= 0.0:
+				z.set_physics_process(not v))
 	_toggle(box, "Show hitboxes", func(v):
 		_hitboxes_on = v
 		_show_hitboxes(v))
+
+	_section(box, "AI teammates")
+	_row(box, [["Add teammate", _add_bot], ["Remove all", func(): game.debug_remove_bots()]])
+	_toggle(box, "Teammates can't be hurt", func(v): game.debug_set_bots_god(v))
 
 	_section(box, "Mystery Box")
 	_row(box, [["Teleport to box", func(): game.debug_goto_box()], ["Move box", func(): game.debug_move_box()]])
 	_toggle(box, "Box always free", func(v): game.debug_free_box = v)
 
 	_section(box, "World")
-	var ts := HSlider.new()
-	ts.min_value = 0.1
-	ts.max_value = 2.0
-	ts.step = 0.05
-	ts.value = 1.0
-	ts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ts.value_changed.connect(func(v):
-		if _allowed():
-			Engine.time_scale = v)
-	var tr := HBoxContainer.new()
-	var tl := Label.new()
-	tl.text = "Game speed"
-	tr.add_child(tl)
-	tr.add_child(ts)
-	box.add_child(tr)
-	_toggle(box, "Show FPS", func(v): Settings.show_fps = v)
+	_toggle(box, "Show FPS", func(v): Settings.show_fps = v, Settings.show_fps)
 	_row(box, [["Teleport to start", func(): game.debug_goto_start()], ["Close", toggle]])
+
+
+func _spawn(kind: String) -> void:
+	game.debug_spawn(kind, int(_count_spin.value))
+
+
+func _add_bot() -> void:
+	var problem: String = game.debug_add_bot()
+	if problem != "":
+		game.hud.show_message("", problem, 2.5)
 
 
 func _section(box: Node, text: String) -> void:
@@ -170,9 +217,10 @@ func _row(box: Node, items: Array) -> void:
 	box.add_child(r)
 
 
-func _toggle(box: Node, text: String, fn: Callable) -> void:
+func _toggle(box: Node, text: String, fn: Callable, on := false) -> void:
 	var c := CheckButton.new()
 	c.text = text
+	c.button_pressed = on
 	c.add_theme_font_size_override("font_size", 18)
 	c.toggled.connect(func(v):
 		if not _allowed():
@@ -186,7 +234,8 @@ func _toggle(box: Node, text: String, fn: Callable) -> void:
 func _refresh() -> void:
 	if game == null or game.player == null:
 		return
-	if _status.text.begins_with("Only the host"):
+	if not game.is_admin():
+		_status.text = "Only the host can use this in an online game."
 		return
 	_status.text = "Round %d · zombies alive %d · points %d" % [game.round_num, game.alive_count, game.player.points]
 
@@ -197,7 +246,7 @@ func _process(_d: float) -> void:
 	# keep newly spawned zombies frozen / showing hitboxes
 	if _freeze or _hitboxes_on:
 		for z in get_tree().get_nodes_in_group("zombies"):
-			if _freeze:
+			if _freeze and z.rising <= 0.0:     # let new ones finish climbing out first
 				z.set_physics_process(false)
 			if _hitboxes_on and not z.has_meta("hb_shown"):
 				_mark(z)

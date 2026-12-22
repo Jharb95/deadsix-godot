@@ -40,7 +40,18 @@ and **online co-op for up to 4 players**.
 | C or Ctrl | Crouch |
 | 1 / 2, scroll wheel, Q | Switch guns |
 | Esc | Pause menu (settings are in there) |
-| Ctrl + Alt + Shift + D, then ` | Unlock / open the debug menu |
+| F1 (or `) | Debug menu, for testing (see below) |
+
+### Debug menu (for testing)
+Press **F1** in a game, or pick **Debug menu** in the pause menu. It has:
+- **Player:** infinite points, god mode, infinite ammo, noclip (fly through walls), any gun.
+- **Rounds:** skip one round or five, jump to any round, and slow down or fast forward the game.
+- **Zombies:** spawn, despawn, kill, freeze, or stop new ones coming.
+- **AI teammates:** up to 3 (single player only). They follow you, shoot, and revive you.
+- Mystery Box controls, teleports and an FPS counter.
+
+It's always there when you run the game from Godot. In an exported copy it's hidden until
+someone presses **Ctrl + Alt + Shift + D**. Online, only the host can use it.
 
 ### How Zombies works
 - You start with a pistol and **500 points**.

@@ -78,6 +78,11 @@ class Driver extends Node:
 		Input.action_release("interact")
 		await wait(1.0)
 		note("after revive: joiner downed=%s alive=%s" % [r.downed, r.alive])
+		g.debug_no_spawns = true
+		g.debug_despawn_zombies()
+		note("despawned: zombies %d, alive_count %d" % [g.zombies.size(), g.alive_count])
+		note("AI teammates online: " + g.debug_add_bot())
+		await wait(3.0)
 		Net.leave()
 		await wait(4.0)
 		get_tree().quit()
@@ -153,6 +158,8 @@ class Driver extends Node:
 				break
 			await wait(0.25)
 		note("revived=%s health=%.0f" % [g.player.alive, g.player.health])
+		await wait(2.0)
+		note("after the host despawned them: zombie copies %d, in the world %d" % [g.zombies.size(), get_tree().get_nodes_in_group("zombies").size()])
 		for i in 40:
 			if not Net.online:
 				break
