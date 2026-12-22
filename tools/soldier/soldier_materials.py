@@ -1,7 +1,7 @@
 # Part of build_soldier.py (exec'd from it): procedural materials, texture baking, export prep.
 
 # plain colours for the quick clay-ish preview, and base colours for the baked materials (sRGB)
-COL = dict(camo=(0.40, 0.37, 0.27), knit=(0.24, 0.24, 0.19), glove=(0.17, 0.165, 0.15), rubber=(0.055, 0.055, 0.058),
+COL = dict(camo=(0.40, 0.37, 0.27), knit=(0.24, 0.24, 0.19), glove=(0.36, 0.325, 0.26), rubber=(0.055, 0.055, 0.058),
            webbing=(0.36, 0.32, 0.24), nylon=(0.33, 0.30, 0.22), boot=(0.33, 0.25, 0.17), cord=(0.25, 0.21, 0.16),
            helmet=(0.35, 0.33, 0.25), velcro=(0.24, 0.23, 0.18), steel=(0.12, 0.12, 0.125), polymer=(0.10, 0.10, 0.095),
            headset=(0.17, 0.18, 0.14), lens=(0.03, 0.03, 0.035), patch=(0.2, 0.2, 0.17))
@@ -160,10 +160,10 @@ def mat_glove(detail=False):
     """Knit back with a suede-like palm."""
     c = COL["glove"]
     m = Mat("glove", c, 0.86)
-    m.tint((0.235, 0.215, 0.180), m.ramp(m.noise(28, 6, 0.6), 0.45, 0.7, 0, 0.55))
-    m.tint((0.095, 0.092, 0.085), m.ramp(m.noise(60, 5, 0.6, None, 5.0), 0.5, 0.75, 0, 0.6))
-    m.tint((0.30, 0.26, 0.20), m.ramp(m.noise(11, 7, 0.7, None, 9.0), 0.55, 0.8, 0, 0.5))
-    m.edges((0.34, 0.32, 0.28), 0.35)
+    m.tint((0.43, 0.395, 0.32), m.ramp(m.noise(28, 6, 0.6), 0.45, 0.7, 0, 0.55))
+    m.tint((0.25, 0.225, 0.18), m.ramp(m.noise(60, 5, 0.6, None, 5.0), 0.5, 0.75, 0, 0.6))
+    m.tint((0.22, 0.185, 0.14), m.ramp(m.noise(11, 7, 0.7, None, 9.0), 0.52, 0.8, 0, 0.65))     # grime
+    m.edges((0.50, 0.46, 0.38), 0.35)
     m.add_h(m.noise(75, 3, 0.5, None, 1.0, 2.0), 0.0016)        # creases
     m.add_h(m.noise(260, 3, 0.6, None, 4.0), 0.00035)
     if detail:

@@ -498,7 +498,7 @@ def dress(body, rig, zmax):
     push_outside(pants, body, 0.005)
     hem(jacket); hem(pants)
     gaiter = region(body, lambda i, c: dom[i].startswith(("neck", "head", "spine01", "jaw")) and 1.44 < c.z < eyeL.z, "Gaiter",
-                    [(V((0, -0.15, eyeL.z - 0.036)), V((0, -0.42, 1)).normalized(), lambda c: True),
+                    [(V((0, -0.17, eyeL.z - 0.014)), V((0, 0.25, 1)).normalized(), lambda c: True),
                      (V((0, 0, 1.485)), V((0, 0, -1)), lambda c: True)], 1, 0.004, 26)
     push_outside(gaiter, body, 0.0035)
     hem(gaiter, 0.008, 0.002, 0.001)

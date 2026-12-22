@@ -30,7 +30,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	var left := ArmIK.grip(gun_id, "L")
 	if right.is_empty():
 		return
-	var pistol := (right["wrist"] as Transform3D).origin.distance_to((left["wrist"] as Transform3D).origin) < 0.16
+	var pistol: bool = WeaponData.get_stats(gun_id)["cls"] == "Pistol"
 	var chest := skel.get_bone_global_pose(_chest)
 	var turn := (chest.basis * _chest_rest.basis.inverse()).get_rotation_quaternion()
 	var sway := Basis(Quaternion.IDENTITY.slerp(turn, lerpf(0.25, 0.8, low)))
@@ -49,7 +49,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 			var over := s.distance_to(w) - ArmIK.reach(arm)
 			if over > 0.0:
 				g.origin += (s - w).normalized() * over
-	for pair in [[_arm_r, right, Vector3(-0.7, -1.0, -0.25)], [_arm_l, left, Vector3(0.45, -1.0, -0.1)]]:
+	for pair in [[_arm_r, right, Vector3(-0.4, -1.0, -0.2)], [_arm_l, left, Vector3(0.35, -1.0, -0.05)]]:
 		var arm: Dictionary = pair[0]
 		var s := skel.get_bone_global_pose(arm["ids"][0]).origin
 		ArmIK.solve(skel, arm, s, g * (pair[1]["wrist"] as Transform3D), pair[2])

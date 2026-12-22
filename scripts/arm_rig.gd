@@ -10,6 +10,9 @@ const SHOULDER_L := Vector3(-0.17, -0.27, -0.03)
 const ELBOW_R := Vector3(0.55, -1.0, 0.15)
 const ELBOW_L := Vector3(-0.60, -1.0, 0.10)
 
+# these load through the grip, so the magazine slides out along it
+const MAG_IN_GRIP := ["glock", "jericho", "uzi"]
+
 var _skel: Skeleton3D
 var _arm_r: Dictionary
 var _arm_l: Dictionary
@@ -51,21 +54,20 @@ func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, kni
 	var right := ArmIK.grip(id, "R")
 	var left := ArmIK.grip(id, "L")
 	var moved := {"Mag": Vector3.ZERO, "Pump": Vector3.ZERO, "Bolt": Vector3.ZERO}
-	var long := not root.has_meta("Pump")
 	if root.has_meta("Pump"):                             # pump-action: the hand racks it
 		var k := sin(clampf((pump - 0.12) / 0.62, 0.0, 1.0) * PI)
 		var back := Vector3(0, 0, 0.075) * k
 		moved["Pump"] = back
 		moved["Bolt"] = back * 0.8
 		left = _shift(left, back)
-	elif long:
+	else:
 		moved["Bolt"] = Vector3(0, 0, 0.034) * kick
 	if reload >= 0.0:
 		var mag_grip := ArmIK.grip(id, "L_mag")
 		if mag_grip.is_empty():
 			left = _load_shells(left, reload)
 		else:
-			var r := _swap_mag(left, mag_grip, model, reload)
+			var r := _swap_mag(id, left, mag_grip, model, reload)
 			left = r[0]
 			moved["Mag"] = r[1]
 	for part in moved:
@@ -96,12 +98,11 @@ static func _shift(p: Dictionary, by: Vector3) -> Dictionary:
 
 ## Hand to the magazine, pull it out, bring a fresh one up, back to the handguard.
 ## Returns [left hand pose, how far the magazine has moved].
-func _swap_mag(hold: Dictionary, mag: Dictionary, model: Node3D, t: float) -> Array:
+func _swap_mag(id: String, hold: Dictionary, mag: Dictionary, model: Node3D, t: float) -> Array:
 	var down := Vector3.DOWN
 	var grip_node := model.find_child("Grip_R", true, false) as Node3D
-	var in_grip := grip_node != null and (hold["wrist"] as Transform3D).origin.distance_to(grip_node.position) < 0.14
-	if in_grip:
-		down = -grip_node.transform.basis.y.normalized()     # pistols: the magazine slides out along the grip
+	if grip_node and id in MAG_IN_GRIP:
+		down = -grip_node.transform.basis.y.normalized()
 	var out := smoothstep(0.20, 0.36, t) * (1.0 - smoothstep(0.46, 0.68, t))
 	var off := down * 0.32 * out + Vector3(-0.05, 0.0, 0.09) * out * out
 	var held := _shift(mag, off)
