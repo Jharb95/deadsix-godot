@@ -44,7 +44,7 @@ const PLATE_TIME := 1.3         # seconds to put one in
 const PLATE_LOCKS := 0.8        # how far through that it clicks into place
 
 # where the gun sits (camera space) at the hip and while aiming
-const HIP_POS := Vector3(0.115, -0.115, -0.35)
+const HIP_POS := Vector3(0.125, -0.13, -0.22)   # long guns: see hip_position()
 const HIP_POS_PISTOL := Vector3(0.1, -0.10, -0.40)
 const PISTOL_ARMS_OUT := 0.13                 # pistols are aimed with the arms stretched further out
 const GRIP_POINT := Vector3(0, -0.07, 0.03)   # where the right palm is, inside the gun's node
@@ -52,6 +52,8 @@ const VIEW_FOV := 58.0
 # how the gun dips and tips over halfway through a reload
 const RELOAD_POS := Vector3(-0.06, 0.055, -0.06)
 const RELOAD_ROT := Vector3(0.38, 0.12, -0.50)
+# long guns move away from you while reloading and sprinting, so the hands stay in view
+const LONG_GUN_OUT := Vector3(-0.01, 0.015, -0.12)
 
 @onready var collision: CollisionShape3D = $Collision
 @onready var head: Node3D = $Head
@@ -412,6 +414,18 @@ func _show_gun(i: int) -> void:
 	weapons_changed.emit()
 
 
+## Where a gun sits when you're not aiming. Long guns are held in close, so only a short
+## piece of your left arm shows. Guns with a short handguard sit a little further out,
+## and guns with a tall scope a little lower, so neither blocks the view.
+static func hip_position(model: Node3D, pistol: bool) -> Vector3:
+	if pistol:
+		return HIP_POS_PISTOL
+	var palm := GunSights.marker(model, "Grip_R")
+	var reach := palm.z - GunSights.marker(model, "Grip_L").z
+	var eye := GunSights.marker(model, "Eye").y - palm.y
+	return HIP_POS - Vector3(0, maxf(eye - 0.15, 0.0), maxf(0.33 - reach, 0.0) * 0.45)
+
+
 func _make_gun(id: String) -> Dictionary:
 	var s := WeaponData.get_stats(id)
 	var root := Node3D.new()
@@ -444,7 +458,7 @@ func _make_gun(id: String) -> Dictionary:
 	muzzle.add_child(flash)
 	root.visible = false
 	return {"id": id, "mag": s["mag"], "reserve": s["reserve"], "node": root, "muzzle": muzzle, "flash": flash,
-		"sight_y": eye.y, "ads_z": -eye.z, "pistol": pistol, "lens": lens, "model": model}
+		"sight_y": eye.y, "ads_z": -eye.z, "pistol": pistol, "hip": hip_position(model, pistol), "lens": lens, "model": model}
 
 
 var arms: ArmRig
@@ -742,7 +756,7 @@ func _update_viewmodel(delta: float) -> void:
 
 	var flat := Vector2(velocity.x, velocity.z).length()
 	var bob := clampf(flat / WALK_SPEED, 0, 1.5) * (1.0 - ads * 0.9) * (1.0 if is_on_floor() else 0.2)
-	var hip: Vector3 = HIP_POS_PISTOL if g.pistol else HIP_POS
+	var hip: Vector3 = g.hip
 	var aim := Vector3(0, -g.sight_y, g.ads_z - (PISTOL_ARMS_OUT if g.pistol else 0.0))
 	var pos := hip.lerp(aim, _ease(ads))
 	pos += Vector3(sin(bob_time) * 0.012, -absf(cos(bob_time)) * 0.01, 0) * bob
@@ -756,6 +770,7 @@ func _update_viewmodel(delta: float) -> void:
 	g.node.set_meta("spr", lerpf(g.node.get_meta("spr", 0.0), spr, clampf(delta * 9.0, 0, 1)))
 	var sp: float = g.node.get_meta("spr")
 	pos += Vector3(-0.04, -0.04, 0.02) * sp
+	var out := sp
 	rot += Vector3(-0.25, 0.55, 0.25) * sp
 
 	# reload: dip, tilt, mag out / in
@@ -763,6 +778,9 @@ func _update_viewmodel(delta: float) -> void:
 		var k := sin(clampf(reload_t, 0, 1) * PI)
 		pos += RELOAD_POS * k
 		rot += RELOAD_ROT * k
+		out = maxf(out, k)
+	if not g.pistol:
+		pos += LONG_GUN_OUT * out
 	# raise after a swap
 	var up := 1.0 - _ease(raise_t)
 	pos.y -= up * 0.25

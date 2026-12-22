@@ -203,8 +203,9 @@ def press(hand, W, at, P, solid, squeeze=0.0025, start=0.09):
 FLEX_MAX = {1: 88, 2: 105, 3: 62}
 
 
-def curl(hand, f, pose, solid, rest_curl=(4, 14, 8), adduct=0.8, grip=0.0012, limit=None, extra=()):
-    """Close one finger, joint by joint, until the glove touches."""
+def curl(hand, f, pose, solid, rest_curl=(4, 14, 8), adduct=0.8, grip=0.0012, limit=None, extra=(), like=None):
+    """Close one finger, joint by joint, until the glove touches.
+    like: joint angles to copy instead, for a finger that lies along its neighbour."""
     s = hand.side
     base = pose[hand.parent_of_finger(f)]
     ns = [f"finger{f}-{j}.{s}" for j in (1, 2, 3)]
@@ -239,6 +240,9 @@ def curl(hand, f, pose, solid, rest_curl=(4, 14, 8), adduct=0.8, grip=0.0012, li
                     if (p - c).length < r + cr:
                         return True
         return False
+    if like:
+        ang = list(like)
+        return rots(), ang
     lim = limit or FLEX_MAX
     # open up first if the finger starts inside the gun
     while hit(0) and ang[0] > -35:
@@ -252,10 +256,12 @@ def curl(hand, f, pose, solid, rest_curl=(4, 14, 8), adduct=0.8, grip=0.0012, li
     return rots(), ang
 
 
-def thumb(hand, pose, solid, toward, rng, extra=(), across=None, below=None):
+def thumb(hand, pose, solid, toward, rng, extra=(), across=None, below=None, beside=None, straight=1.0):
     """Lay the thumb on the gun, pointing roughly along `toward`.
     across: (point, direction) the tip should get past, so it wraps round a grip.
-    below: height the thumb must stay under (pistols: clear of the slide and the sights)."""
+    below: height the thumb must stay under (pistols: clear of the slide and the sights).
+    beside: (point, direction) the thumb must not get past, so it stays on its own side.
+    straight: how much pointing along `toward` matters."""
     s = hand.side
     base = pose[hand.parent_of_finger(1)]
     ns = [f"finger1-{j}.{s}" for j in (1, 2, 3)]
@@ -286,10 +292,14 @@ def thumb(hand, pose, solid, toward, rng, extra=(), across=None, below=None):
             for n in ns[1:]:
                 top = (fk[n] @ V((0, hand.length[n], 0))).z + hand.rad[n]
                 cost += max(0, top - below) * 9000
+        if beside:
+            for n in ns[1:]:
+                over = (fk[n] @ V((0, hand.length[n], 0)) - beside[0]).dot(beside[1]) + hand.rad[n]
+                cost += max(0, over) * 9000
         if across:
             tip = fk[ns[2]] @ V((0, hand.length[ns[2]], 0))
             cost += max(0, 0.016 - (tip - across[0]).dot(across[1])) * 4000
-        cost += (1 - d.dot(toward)) * 60 + sum(x * x for x in a) * 0.004
+        cost += (1 - d.dot(toward)) * 60 * straight + sum(x * x for x in a) * 0.004
         if cost < best:
             best, br, cur = cost, r, a
     return br, best
@@ -427,11 +437,13 @@ def grip_fore(H, solid, grip, rng):
     return Wp, rot, dict(turn=turn, roll=roll)
 
 
-def grip_wrap(H, solid, c, up, rng, extra, yaw=-28, lift=0.0, slide=0.0, thumb_to=None, squeeze=0.0025, below=None):
-    """Left hand closing round something upright from the left (a magazine, or the other hand)."""
+def grip_wrap(H, solid, c, up, rng, extra, yaw=-28, lift=0.0, slide=0.0, thumb_to=None, squeeze=0.0025, below=None, beside=None, drop=0):
+    """Left hand closing round something upright from the left (a magazine, or the other hand).
+    drop: degrees the wrist sits below the knuckles, so the hand carries on from the forearm."""
     f0 = (FWD - up * FWD.dot(up)).normalized()
     F = Q(up, math.radians(yaw)) @ f0
     P = (Q(up, math.radians(-90)) @ F).normalized()
+    F = max((Q(P, math.radians(k * drop)) @ F for k in (-1, 1)), key=lambda v: v.z).normalized()
     W = orient(H, F, P)
     tr = Solid(solid.trees)
     if extra:
@@ -440,10 +452,14 @@ def grip_wrap(H, solid, c, up, rng, extra, yaw=-28, lift=0.0, slide=0.0, thumb_t
     Wp, d = press(H, W, c + up * lift + F * slide, P, tr, squeeze)
     pose = H.fk(Wp, {})
     rot = {}
-    for k in (2, 3, 4, 5):
-        rr, _ = curl(H, k, pose, solid, extra=extra)
+    bend = {}
+    for k in (3, 4, 5, 2):
+        rr, bend[k] = curl(H, k, pose, solid, extra=extra)
+        if k == 2 and drop and sum(bend[2]) < sum(bend[3]) - 25:       # caught on the trigger guard: lie along the middle finger
+            rr, _ = curl(H, k, pose, solid, like=bend[3])
         rot.update(rr)
-    r_, _ = thumb(H, H.fk(Wp, rot), solid, thumb_to or (FWD * 0.9 + UP * 0.3).normalized(), rng, extra, below=below)
+    r_, _ = thumb(H, H.fk(Wp, rot), solid, thumb_to or (FWD * 0.9 + UP * 0.3).normalized(), rng, extra, below=below, beside=beside,
+                  straight=5.0 if drop else 1.0)
     rot.update(r_)
     return Wp, rot
 
@@ -475,8 +491,8 @@ def solve(path):
     if pistol:
         ex = capsules(R, pr)
         rp = [(V(p), 0.002) for p in R.skin(pr, R.palm_v[::40])]
-        Wl, rl = grip_wrap(L, solid, gr.translation, up, rng, ex + rp, yaw=-38, lift=-0.016, slide=0.004,
-                           thumb_to=FWD, below=tr.translation.z + 0.020)
+        Wl, rl = grip_wrap(L, solid, gr.translation, up, rng, ex + rp, yaw=-40, lift=-0.050, slide=0.004, drop=34,
+                           thumb_to=FWD, below=tr.translation.z + 0.020, beside=(gr.translation - RIGHT * 0.012, RIGHT))
         li = {}
     else:
         Wl, rl, li = grip_fore(L, solid, gl, rng)
