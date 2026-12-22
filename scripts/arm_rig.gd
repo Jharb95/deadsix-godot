@@ -30,7 +30,7 @@ func _ready() -> void:
 	for m in scene.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
 		mi.layers = 2
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		mi.extra_cull_margin = 2.0           # the bones move the arms a long way from where the mesh was made
 	_arm_r = ArmIK.bind(_skel, "R")
 	_arm_l = ArmIK.bind(_skel, "L")

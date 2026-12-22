@@ -1,4 +1,4 @@
-"""AK-47 and RPK. u = 0 is the trigger, v = 0 is the centre of the barrel."""
+"""RPK. u = 0 is the trigger, v = 0 is the centre of the barrel."""
 from gunkit import *
 
 
@@ -122,22 +122,6 @@ def side_mount(u, top=31):
     return top + 5.4
 
 
-def ak47():
-    receiver()
-    magazine()
-    front_end()
-    grip()
-    # wooden stock
-    loft(smooth_secs([(-70, -19, 90, 27, 33, 5), (-92, -21, 90, 31, 38, 3.6), (-140, -28, 90, 34, 45, 3.0), (-200, -43, 90, 36, 62, 2.9),
-                      (-270, -59, 90, 38, 82, 3.0), (-326, -72, 90, 38, 102, 3.2)]), "wood", 48, 2)
-    plate([(-331, -125, 5), (-325, -125), (-325, -22), (-331, -20, 5)], 38, "steel", 1.6, res=3)
-    pin(-86, -8, 27, 2.4); pin(-86, -32, 27, 2.4)
-    rod([(-15, -262, -92), (-24, -262, -94), (-26, -262, -106), (-20, -262, -112), (-14, -262, -98)], 1.6, "steel")
-    top = side_mount(10)
-    c = sight_micro(12, top, riser=6)
-    empty("Grip_L", 0, 278, -14)
-    empty("Eye", 0, -125, c)
-
 def rpk():
     receiver()
     # 75-round drum
@@ -174,4 +158,4 @@ def rpk():
     empty("Eye", 0, -118, c)
 
 
-GUNS = {"ak47": ak47, "rpk": rpk}
+GUNS = {"rpk": rpk}

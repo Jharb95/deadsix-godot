@@ -8,6 +8,7 @@ polymer look into textures, and writes a .gltf the game loads directly.
 """
 import bpy, bmesh, math, os, json, hashlib
 import numpy as np
+import realmat
 from mathutils import Vector as V, Matrix
 
 MM = 0.001
@@ -249,6 +250,19 @@ def loft(secs, mat, seg=32, bevel=2.0):
             bm.faces.new((A[i], A[j], B[j], B[i]))
     bm.faces.new(rings[0])
     bm.faces.new(rings[-1])
+    return _from_bm(bm, mat)
+
+
+def skin(rings, mat):
+    """A solid through hand-drawn cross-sections: each ring is the same number of (x, u, v) points."""
+    bm = bmesh.new()
+    R = [[bm.verts.new(P(*p)) for p in r] for r in rings]
+    for A, B in zip(R, R[1:]):
+        for i in range(len(A)):
+            j = (i + 1) % len(A)
+            bm.faces.new((A[i], A[j], B[j], B[i]))
+    bm.faces.new(R[0])
+    bm.faces.new(R[-1])
     return _from_bm(bm, mat)
 
 
@@ -510,6 +524,8 @@ def material(name):
     m = bpy.data.materials.get(name)
     if m:
         return m
+    if name in realmat.NAMES:
+        return realmat.build(name)
     base, worn, rough, metal, wmetal, bump = MATS[name]
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -663,7 +679,10 @@ def material(name):
 
 
 # overall darkness of each finished gun (1 = as painted above)
-TONE = {"barrett": 0.62, "m4": 0.68, "uzi": 0.66, "m870": 0.66, "aa12": 0.66, "scar": 0.95, "ak47": 0.9, "rpk": 0.9, "svd": 0.9}
+TONE = {"barrett": 0.62, "m4": 0.68, "uzi": 0.66, "m870": 0.66, "aa12": 0.66, "scar": 0.95, "ak47": 1.0, "rpk": 0.9, "svd": 0.9}
+
+# texture size, where it isn't 2048
+TEX = {"ak47": 4096}
 
 
 # ------------------------------------------------------------------ finishing
@@ -768,6 +787,8 @@ def finish(name, dest, tex=2048, preview_to=None, ship_blend=None):
     os.makedirs(dest, exist_ok=True)
     imgs = {}
     for key, node, typ, smp in (("albedo", "E_col", "EMIT", 4), ("orm", "E_orm", "EMIT", 4), ("normal", "E_nrm", "NORMAL", 4)):
+        if tex > 2048:
+            smp = 2 if key == "normal" else 1          # four times the pixels already smooth it
         img = bpy.data.images.new(f"{name}_{key}", tex, tex, alpha=False)
         if key != "albedo":
             img.colorspace_settings.name = "Non-Color"
@@ -784,6 +805,7 @@ def finish(name, dest, tex=2048, preview_to=None, ship_blend=None):
         scn.render.image_settings.quality = 90
         img.save(quality=90)
         imgs[key] = img
+        print("BAKED", key, flush=True)
     # the shipped material: just the three textures
     fm = bpy.data.materials.new(name)
     fm.use_nodes = True

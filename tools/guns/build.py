@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gunkit as K
 
 GUNS = {}
-for m in ("ak", "ar", "smg", "pistol", "shotgun", "sniper"):
+for m in ("ak47", "ak", "ar", "smg", "pistol", "shotgun", "sniper"):
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), m + ".py")):
         GUNS.update(importlib.import_module(m).GUNS)
 
@@ -26,5 +26,5 @@ if __name__ == "__main__":
             f = opt("--focus")
             K.preview(d + g, opt("--views", "R,RQ").split(","), focus=[float(x) for x in f.split(",")] if f else None)
         else:
-            K.finish(g, os.path.abspath(opt("--out", "assets/guns")), int(opt("--tex", 2048)),
+            K.finish(g, os.path.abspath(opt("--out", "assets/guns")), int(opt("--tex", K.TEX.get(g, 2048))),
                      (opt("--pics") + g) if opt("--pics") else None)

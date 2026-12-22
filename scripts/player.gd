@@ -124,6 +124,7 @@ func _ready() -> void:
 	camera.fov = Settings.fov
 	view_camera.fov = VIEW_FOV
 	view_container.material = GunSights.scope_view_material()
+	GunLighting.setup(view_camera)
 	Settings.changed.connect(func(): camera.fov = lerpf(Settings.fov, _cur_ads_fov(), ads))
 	_build_knife()
 	_build_plate()
@@ -499,7 +500,7 @@ func _set_view_layer(n: Node) -> void:
 	if n is VisualInstance3D:
 		(n as VisualInstance3D).layers = 2
 	if n is GeometryInstance3D:
-		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON     # only for the gun's own light, see GunLighting
 	for c in n.get_children():
 		_set_view_layer(c)
 

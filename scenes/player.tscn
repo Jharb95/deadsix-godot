@@ -59,16 +59,22 @@ light_color = Color(1, 0.75, 0.4, 1)
 light_energy = 0.0
 omni_range = 6.0
 
-[node name="GunLight" type="DirectionalLight3D" parent="ViewModelLayer/Container/Viewport/ViewCamera"]
-transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 0, 0)
-light_color = Color(1, 0.93, 0.85, 1)
-light_energy = 2.4
+[node name="GunLight" type="SpotLight3D" parent="ViewModelLayer/Container/Viewport/ViewCamera"]
+light_color = Color(1, 0.93, 0.84, 1)
+light_energy = 4.5
 light_cull_mask = 2
-sky_mode = 1
+shadow_enabled = true
+shadow_bias = 0.01
+shadow_normal_bias = 0.3
+shadow_blur = 1.4
+shadow_caster_mask = 2
+spot_range = 5.0
+spot_attenuation = 0.0
+spot_angle = 32.0
+spot_angle_attenuation = 0.2
 
-[node name="GunFill" type="DirectionalLight3D" parent="ViewModelLayer/Container/Viewport/ViewCamera"]
-transform = Transform3D(0.5, 0.433, -0.75, 0, 0.866, 0.5, 0.866, -0.25, 0.433, 0, 0, 0)
+[node name="GunRim" type="DirectionalLight3D" parent="ViewModelLayer/Container/Viewport/ViewCamera"]
 light_color = Color(0.72, 0.82, 1, 1)
-light_energy = 1.1
+light_energy = 1.0
 light_cull_mask = 2
 sky_mode = 1

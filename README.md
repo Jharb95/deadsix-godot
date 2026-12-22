@@ -125,15 +125,17 @@ Where things live:
   Scene panel, click one and drag the arrows. In the Inspector you can change
   which gun it sells (**Weapon Id**) and the **Cost**.
 
-- **Gun models**: each gun is a short drawing in millimetres in `tools/guns/` (`ak.py`,
+- **Gun models**: each gun is a short drawing in millimetres in `tools/guns/` (`ak47.py`, `ak.py`,
   `ar.py`, `smg.py`, `shotgun.py`, `sniper.py`, `pistol.py`). With Python 3.13, run
   `pip install bpy` once, then `python tools/guns/build.py ak47 --draft pic_` for a quick
-  picture, or `python tools/guns/build.py ak47` to rebuild it into the game.
+  picture, or `python tools/guns/build.py ak47` to rebuild it into the game (about 6 minutes).
+  The realistic steel, wood and plastic surfaces are in `tools/guns/realmat.py`.
 
 - **Soldier and hands**: built by the scripts in `tools/soldier/`. Run them in this order:
   `build_soldier.py` (the character), `tools/zombies/animate.py soldier` (movement),
   `export_soldier.py`, `build_fparms.py` (your own arms), then `solve_grips.py`, which works
   out how both hands hold every gun. If you change a gun's shape, only the last one is needed.
+- **Light on the gun in your hands**: `scripts/gun_lighting.gd`.
 - **How your arms sit on screen**: shoulders and elbows at the top of `scripts/arm_rig.gd`,
   the gun's place at the hip in `scripts/player.gd` (`HIP_POS`).
 
