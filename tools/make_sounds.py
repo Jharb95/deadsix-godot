@@ -62,6 +62,15 @@ save('reload_bolt', seq([(0, click(1800, 0.05)), (0.12, click(2600, 0.06) * 1.2)
 save('dry_fire', click(4000, 0.03), 0.5)
 save('pump', seq([(0, lp_fast(noise(int(SR * 0.1)), 1500) * env(int(SR * 0.1), 0.005, 0.05)), (0.16, click(1500, 0.07) * 1.4)], 0.3))
 
+# body armor: plate pulled out, plate pushed home, armor hit, armor broken
+def cloth(d, c=1600): m = int(SR * d); return lp_fast(noise(m), c) * np.sin(np.pi * np.arange(m) / m) ** 1.5
+def clack(f, d=0.12):
+    x = t(d); return (np.sin(2 * np.pi * f * x) * 0.6 + np.sin(2 * np.pi * f * 2.37 * x) * 0.3) * env(len(x), 0.0005, d / 6) + lp_fast(noise(len(x)), 2600) * env(len(x), 0.0005, 0.012)
+save('plate_out', seq([(0, cloth(0.28) * 2.0), (0.2, clack(620) * 0.5)], 0.4), 0.5)
+save('plate_in', seq([(0, cloth(0.12) * 1.5), (0.06, clack(260, 0.2) * 1.4), (0.2, clack(900, 0.08) * 0.6)], 0.4), 0.8)
+save('armor_hit', seq([(0, clack(330, 0.2) * 1.2), (0, lp_fast(noise(int(SR * 0.15)), 500) * env(int(SR * 0.15), 0.001, 0.05) * 2.0)], 0.3), 0.8)
+save('armor_break', seq([(0, clack(300, 0.2) * 1.4)] + [(0.02 + 0.035 * i, hp(noise(int(SR * 0.09)), 1800) * env(int(SR * 0.09), 0.0005, 0.018) * (0.9 - 0.12 * i) + clack(1500 + 420 * i, 0.09) * 0.4) for i in range(6)], 0.5), 0.85)
+
 # hitmarker / headshot
 x = t(0.06); save('hitmarker', np.sin(2 * np.pi * 1900 * x) * env(len(x), 0.0005, 0.015) + hp(noise(len(x)), 5000) * env(len(x), 0.0002, 0.004) * 0.5, 0.6)
 x = t(0.18); save('headshot', np.sin(2 * np.pi * 2600 * x) * env(len(x), 0.0005, 0.04) * 0.8 + np.sin(2 * np.pi * 1300 * x) * env(len(x), 0.001, 0.08) * 0.6 + lp_fast(noise(len(x)), 900) * env(len(x), 0.001, 0.04), 0.7)

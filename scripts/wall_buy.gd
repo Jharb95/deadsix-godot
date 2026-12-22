@@ -29,13 +29,12 @@ func _build() -> void:
 		_visual.queue_free()
 	_visual = Node3D.new()
 	add_child(_visual)
-	var stats := WeaponData.get_stats(weapon_id)
 	var font := load("res://assets/fonts/PermanentMarker.woff2")
 
 	# chalk frame
 	var frame := MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	quad.size = Vector2(1.5, 0.95)
+	quad.size = _frame_size()
 	frame.mesh = quad
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = _chalk_texture()
@@ -47,7 +46,39 @@ func _build() -> void:
 	frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_visual.add_child(frame)
 
-	# the gun itself, hung on the wall
+	_hang_model()
+
+	var label := Label3D.new()
+	label.text = "%s\n%d" % [_title(), cost]
+	label.font = font
+	label.font_size = 64
+	label.pixel_size = _label_scale()
+	label.modulate = Color(0.95, 0.95, 0.9, 0.95)
+	label.outline_size = 0
+	label.position = Vector3(0, _label_y(), 0.01)
+	label.shaded = false
+	_visual.add_child(label)
+
+
+func _frame_size() -> Vector2:
+	return Vector2(1.5, 0.95)
+
+
+func _label_scale() -> float:
+	return 0.0028
+
+
+func _label_y() -> float:
+	return -0.34
+
+
+## What's written under it.
+func _title() -> String:
+	return WeaponData.get_stats(weapon_id)["name"]
+
+
+## The gun itself, hung on the wall.
+func _hang_model() -> void:
 	var gun_scene := load(WeaponData.model_path(weapon_id)) as PackedScene
 	if gun_scene:
 		var gun: Node3D = gun_scene.instantiate()
@@ -59,17 +90,6 @@ func _build() -> void:
 		gun.scale = Vector3.ONE * s
 		var c := aabb.get_center()
 		gun.position = Vector3(-c.z * s, -c.y * s + 0.08, 0.06)
-
-	var label := Label3D.new()
-	label.text = "%s\n%d" % [stats["name"], cost]
-	label.font = font
-	label.font_size = 64
-	label.pixel_size = 0.0028
-	label.modulate = Color(0.95, 0.95, 0.9, 0.95)
-	label.outline_size = 0
-	label.position = Vector3(0, -0.34, 0.01)
-	label.shaded = false
-	_visual.add_child(label)
 
 
 func _aabb(n: Node3D) -> AABB:

@@ -4,6 +4,7 @@ extends CanvasLayer
 ## the round counter, damage flash, the "press E" prompt.
 
 const RED := Color(0.72, 0.08, 0.06)
+const ARMOR := Color(0.22, 0.55, 1.0)
 const CHALK := Color(0.93, 0.92, 0.88)
 
 var player: Player
@@ -24,6 +25,7 @@ var _sub: Label
 var _hint: Label
 var _fps: Label
 var _team: VBoxContainer
+var _vitals: Vitals
 
 var _hit_t := 0.0
 var _hit_head := false
@@ -75,7 +77,11 @@ void fragment() {
 	UI.place(_points_box, 0.0, 1.0, 40, -150, 300, 60)
 	_team = VBoxContainer.new()
 	root.add_child(_team)
-	UI.place(_team, 0.0, 1.0, 40, -330, 360, 170)
+	UI.place(_team, 0.0, 1.0, 40, -390, 360, 170)
+	_vitals = Vitals.new()
+	_vitals.font = _oswald_bold
+	root.add_child(_vitals)
+	UI.place(_vitals, 0.0, 1.0, 40, -204, 420, 56)
 	_team.alignment = BoxContainer.ALIGNMENT_END
 	_points_label = _label(_points_box, "500", _oswald_bold, 46, Color(1.0, 0.86, 0.35))
 	_points_label.add_theme_constant_override("outline_size", 8)
@@ -132,6 +138,8 @@ func setup(p: Player, g: Node) -> void:
 	player.hit_confirmed.connect(_on_hit)
 	player.damaged.connect(_on_damaged)
 	player.points_changed.connect(_on_points)
+	player.armor_hit.connect(_vitals.on_armor_hit)
+	_vitals.player = player
 	_points_label.text = str(player.points)
 
 
@@ -177,7 +185,8 @@ func _on_hit(head: bool, killed: bool) -> void:
 
 
 func _on_damaged(amount: float, from_pos: Vector3) -> void:
-	_dmg_flash = clampf(amount / 40.0, 0.4, 1.0)
+	if amount > 0.0:                # no red flash when the armor took all of it
+		_dmg_flash = clampf(amount / 40.0, 0.4, 1.0)
 	var cam := player.camera
 	var to := from_pos - cam.global_position
 	var fwd := -cam.global_basis.z
@@ -196,7 +205,7 @@ func _on_points(total: int, delta: int) -> void:
 	pop.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	pop.position = Vector2(140 + randf_range(-10, 30), randf_range(-6, 10))
 	var tw := pop.create_tween().set_parallel()
-	tw.tween_property(pop, "position", pop.position + Vector2(randf_range(30, 70), randf_range(-60, -30)), 0.9)
+	tw.tween_property(pop, "position", pop.position + Vector2(randf_range(40, 90), randf_range(-14, 10)), 0.9)
 	tw.tween_property(pop, "modulate:a", 0.0, 0.9).set_delay(0.2)
 	tw.chain().tween_callback(pop.queue_free)
 	if delta > 0 and delta < 50:

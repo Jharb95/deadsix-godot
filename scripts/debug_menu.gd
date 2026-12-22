@@ -106,6 +106,9 @@ func _build() -> void:
 	_row(box, [["Refill ammo", func():
 		for g in game.player.guns:
 			game.player.refill_ammo(g.id)], ["Full health", func(): game.player.health = Player.MAX_HEALTH]])
+	_row(box, [["Full armor", func():
+		game.player.give_vest()
+		game.player.armor = Player.MAX_ARMOR], ["Fill up plates", func(): game.player.plates = Player.MAX_PLATES]])
 
 	_section(box, "Rounds")
 	_round_spin = SpinBox.new()

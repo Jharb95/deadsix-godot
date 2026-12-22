@@ -12,6 +12,7 @@ signal hit_confirmed(headshot: bool, killed: bool)
 signal weapons_changed
 signal points_changed(total: int, delta: int)
 signal fired(sound: String)
+signal armor_hit(broke: bool)
 
 # ---------------------------------------------------------------- movement
 const WALK_SPEED := 4.6
@@ -31,6 +32,16 @@ const EYE_CROUCH := 1.02
 const MAX_HEALTH := 100.0
 const REGEN_DELAY := 2.6
 const REGEN_RATE := 45.0
+
+# ---------------------------------------------------------------- body armor
+# The vest comes empty. Each plate you put in it soaks up PLATE_ARMOR damage before your
+# health is touched. Armor doesn't grow back: you need more plates.
+const VEST_PLATES := 3          # how many plates fit in the vest
+const PLATE_ARMOR := 50.0
+const MAX_ARMOR := VEST_PLATES * PLATE_ARMOR
+const MAX_PLATES := 5           # how many spare plates you can carry
+const PLATE_TIME := 1.3         # seconds to put one in
+const PLATE_LOCKS := 0.8        # how far through that it clicks into place
 
 # where the gun sits (camera space) at the hip and while aiming
 const HIP_POS := Vector3(0.125, -0.13, -0.22)   # long guns: see hip_position()
@@ -58,6 +69,10 @@ var alive := true
 var downed := false            # online: down but can still be revived
 var health := MAX_HEALTH
 var since_hurt := 99.0
+var has_vest := false
+var armor := 0.0
+var plates := 0
+var plate_t := -1.0             # 0..1 while putting a plate in, otherwise -1
 var points := 500
 var kills := 0
 var headshots := 0
@@ -99,6 +114,7 @@ var sway := Vector2.ZERO
 var knife_cd := 0.0
 var knife_t := 1.0
 var knife_node: Node3D = null
+var plate_node: Node3D = null
 var pump_t := 1.0
 var flash_t := 0.0
 var interact_target: Node = null
@@ -110,6 +126,7 @@ func _ready() -> void:
 	view_container.material = GunSights.scope_view_material()
 	Settings.changed.connect(func(): camera.fov = lerpf(Settings.fov, _cur_ads_fov(), ads))
 	_build_knife()
+	_build_plate()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -132,6 +149,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		switch_to((current - 1 + guns.size()) % maxi(guns.size(), 1))
 	elif event.is_action_pressed("reload"):
 		start_reload()
+	elif event.is_action_pressed("plate"):
+		start_plate()
 	elif event.is_action_pressed("melee"):
 		knife()
 	elif event.is_action_pressed("interact"):
@@ -146,6 +165,7 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_health(delta)
+	_update_plate(delta)
 	_update_weapon(delta)
 	_update_camera(delta)
 	_update_viewmodel(delta)
@@ -165,7 +185,7 @@ func _move(delta: float) -> void:
 		want = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		crouch_held = Input.is_action_pressed("crouch")
 		jump = Input.is_action_just_pressed("jump")
-		sprinting = Input.is_action_pressed("sprint") and want.y < -0.3 and crouch < 0.5 and ads < 0.3 and not trigger_down and is_on_floor()
+		sprinting = Input.is_action_pressed("sprint") and want.y < -0.3 and crouch < 0.5 and ads < 0.3 and not trigger_down and plate_t < 0.0 and is_on_floor()
 	else:
 		sprinting = false
 
@@ -264,15 +284,24 @@ func _update_health(delta: float) -> void:
 func take_damage(amount: float, from_pos: Vector3) -> void:
 	if not alive or god or noclip:
 		return
+	# armor goes first, health takes whatever gets through
+	var soaked := minf(armor, amount)
+	if soaked > 0.0:
+		armor -= soaked
+		amount -= soaked
+		armor_hit.emit(armor <= 0.0)
+		Sfx.play("armor_break" if armor <= 0.0 else "armor_hit", -4.0, randf_range(0.94, 1.06))
 	health -= amount
 	since_hurt = 0.0
 	damaged.emit(amount, from_pos)
-	Sfx.play("player_hurt", -3.0, randf_range(0.9, 1.1))
+	if amount > 0.0:
+		Sfx.play("player_hurt", -3.0, randf_range(0.9, 1.1))
 	recoil_offset += Vector2(randf_range(-0.04, 0.04), 0.05)
 	if health <= 0.0:
 		health = 0.0
 		alive = false
 		reloading = false
+		plate_t = -1.0
 		died.emit()
 
 
@@ -283,6 +312,48 @@ func revive(hp: float) -> void:
 	health = hp
 	since_hurt = 0.0
 	velocity = Vector3.ZERO
+
+
+# ================================================================= body armor
+func give_vest() -> void:
+	has_vest = true
+	armor = 0.0
+
+
+func can_use_plate() -> bool:
+	return alive and has_vest and plates > 0 and armor < MAX_ARMOR
+
+
+## Put a plate in the vest (G). Keep holding it to carry on with the next one.
+func start_plate() -> void:
+	if plate_t >= 0.0 or knife_t < 1.0 or not alive:
+		return
+	if not can_use_plate():
+		if game and game.hud:
+			if plates > 0 and not has_vest:
+				game.hud.show_message("", "You need body armor to put plates in", 2.0)
+			elif has_vest and armor < MAX_ARMOR:
+				game.hud.show_message("", "No armor plates. Buy some off the wall", 2.0)
+		return
+	plate_t = 0.0
+	reloading = false
+	sprinting = false
+	Sfx.play("plate_out", -6.0)
+
+
+func _update_plate(delta: float) -> void:
+	if plate_t < 0.0:
+		return
+	var before := plate_t
+	plate_t += delta / PLATE_TIME
+	if before < PLATE_LOCKS and plate_t >= PLATE_LOCKS:
+		plates -= 1
+		armor = minf(MAX_ARMOR, armor + PLATE_ARMOR)
+		Sfx.play("plate_in", -2.0)
+	if plate_t >= 1.0:
+		plate_t = -1.0
+		if input_enabled and Input.is_action_pressed("plate") and can_use_plate():
+			start_plate()
 
 
 # ================================================================= guns
@@ -327,7 +398,7 @@ func current_gun() -> Dictionary:
 
 
 func switch_to(i: int) -> void:
-	if i < 0 or i >= guns.size() or i == current or knife_t < 1.0:
+	if i < 0 or i >= guns.size() or i == current or knife_t < 1.0 or plate_t >= 0.0:
 		return
 	_show_gun(i)
 
@@ -337,6 +408,7 @@ func _show_gun(i: int) -> void:
 	for j in guns.size():
 		guns[j].node.visible = j == i
 	reloading = false
+	plate_t = -1.0
 	raise_t = 0.0
 	fire_cd = maxf(fire_cd, 0.25)
 	weapons_changed.emit()
@@ -444,6 +516,17 @@ func _build_knife() -> void:
 	knife_node.visible = false
 
 
+## The armor plate your left hand holds while you put it in the vest.
+func _build_plate() -> void:
+	plate_node = Node3D.new()
+	gun_holder.add_child(plate_node)
+	var m: Node3D = load("res://assets/armor/plate.gltf").instantiate()
+	m.transform = ArmRig.PLATE_IN_HAND
+	plate_node.add_child(m)
+	_set_view_layer(m)
+	plate_node.visible = false
+
+
 func _cur_ads_fov() -> float:
 	if guns.is_empty():
 		return Settings.fov
@@ -467,7 +550,7 @@ func _update_weapon(delta: float) -> void:
 	if flash_t > 0.0:
 		g.flash.rotation.z = randf() * TAU
 
-	var aim_held := alive and input_enabled and Input.is_action_pressed("aim") and not sprinting and knife_t >= 1.0
+	var aim_held := alive and input_enabled and Input.is_action_pressed("aim") and not sprinting and knife_t >= 1.0 and plate_t < 0.0
 	ads = move_toward(ads, 1.0 if aim_held and not reloading else 0.0, delta * 6.5)
 	trigger_was_down = trigger_down
 	trigger_down = alive and input_enabled and Input.is_action_pressed("fire")
@@ -491,7 +574,7 @@ func _update_weapon(delta: float) -> void:
 			weapons_changed.emit()
 		return
 
-	var can_shoot := fire_cd <= 0.0 and raise_t > 0.6 and knife_t >= 1.0 and not sprinting
+	var can_shoot := fire_cd <= 0.0 and raise_t > 0.6 and knife_t >= 1.0 and not sprinting and plate_t < 0.0
 	var wants: bool = trigger_down and (s["auto"] or not trigger_was_down)
 	if wants and can_shoot:
 		if g.mag <= 0:
@@ -504,7 +587,7 @@ func _update_weapon(delta: float) -> void:
 
 
 func start_reload() -> void:
-	if guns.is_empty() or reloading or knife_t < 1.0:
+	if guns.is_empty() or reloading or knife_t < 1.0 or plate_t >= 0.0:
 		return
 	var g := guns[current]
 	var s := WeaponData.get_stats(g.id)
@@ -630,6 +713,7 @@ func knife() -> void:
 	knife_cd = WeaponData.KNIFE["cooldown"]
 	knife_t = 0.0
 	reloading = false
+	plate_t = -1.0            # drops what you were doing; you keep the plate
 	sprinting = false
 	Sfx.play("knife_swing", -4.0, randf_range(0.95, 1.1))
 	# hit the closest zombie in front of us
@@ -718,11 +802,24 @@ func _update_viewmodel(delta: float) -> void:
 		knife_node.position = pose[0]
 		knife_node.rotation_degrees = pose[1]
 
+	# armor plate: gun drops away, the left hand brings a plate up and presses it into the vest
+	var pt := plate_t
+	var on_plate := 0.0
+	plate_node.visible = pt >= 0.0 and pt < PLATE_LOCKS + 0.06
+	if pt >= 0.0:
+		var away := _ease(clampf(minf(pt / 0.16, (1.0 - pt) / 0.18), 0, 1))
+		pos += Vector3(0.05, -0.20, 0.05) * away
+		rot += Vector3(-0.45, 0.25, 0.3) * away
+		on_plate = _ease(clampf(minf(pt / 0.10, (1.0 - pt) / 0.14), 0, 1))
+		var pose := _key_pose(PLATE_KEYS, pt)
+		plate_node.position = pose[0]
+		plate_node.rotation_degrees = pose[1]
+
 	g.node.position = g.node.position.lerp(pos, clampf(delta * 22.0, 0, 1))
 	g.node.rotation = g.node.rotation.lerp(rot, clampf(delta * 18.0, 0, 1))
 	if arms:
 		var on_knife := clampf(minf(kt / 0.10, (1.0 - kt) / 0.22), 0, 1) if kt < 1.0 else 0.0
-		arms.pose(g.id, g.node, clampf(reload_t, 0, 1) if reloading else -1.0, pump_t, gun_kick, knife_node, _ease(on_knife))
+		arms.pose(g.id, g.node, clampf(reload_t, 0, 1) if reloading else -1.0, pump_t, gun_kick, knife_node, _ease(on_knife), plate_node, on_plate)
 
 
 ## Knife swing keyframes: [time, position, rotation in degrees]
@@ -736,14 +833,29 @@ const KNIFE_KEYS := [
 ]
 
 
+## Putting a plate in: up from the belt, a look at it, then down into the front of the vest.
+const PLATE_KEYS := [
+	[0.0, Vector3(-0.10, -0.42, -0.36), Vector3(-30, 40, 20)],
+	[0.24, Vector3(-0.02, -0.03, -0.42), Vector3(4, 62, 4)],
+	[0.50, Vector3(-0.01, -0.02, -0.41), Vector3(0, 66, 0)],
+	[0.62, Vector3(0.0, 0.01, -0.36), Vector3(-8, 72, -3)],       # lifted over the edge of the vest
+	[0.80, Vector3(0.0, -0.26, -0.26), Vector3(-14, 80, 0)],      # pushed down into it
+	[1.0, Vector3(-0.05, -0.42, -0.30), Vector3(-14, 70, 0)],
+]
+
+
 func _knife_pose(t: float) -> Array:
-	for i in KNIFE_KEYS.size() - 1:
-		var a: Array = KNIFE_KEYS[i]
-		var b: Array = KNIFE_KEYS[i + 1]
+	return _key_pose(KNIFE_KEYS, t)
+
+
+func _key_pose(keys: Array, t: float) -> Array:
+	for i in keys.size() - 1:
+		var a: Array = keys[i]
+		var b: Array = keys[i + 1]
 		if t <= b[0]:
 			var k := _ease(clampf((t - a[0]) / (b[0] - a[0]), 0, 1))
 			return [(a[1] as Vector3).lerp(b[1], k), (a[2] as Vector3).lerp(b[2], k)]
-	var last: Array = KNIFE_KEYS[KNIFE_KEYS.size() - 1]
+	var last: Array = keys[-1]
 	return [last[1], last[2]]
 
 

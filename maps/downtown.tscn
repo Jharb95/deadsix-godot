@@ -37,6 +37,7 @@
 [ext_resource type="Environment" path="res://maps/downtown_env.tres" id="35_0rgu6"]
 [ext_resource type="PackedScene" path="res://scenes/wall_buy.tscn" id="36_cx7mf"]
 [ext_resource type="Script" path="res://scripts/wall_buy.gd" id="37_x80w0"]
+[ext_resource type="PackedScene" path="res://scenes/armor_buy.tscn" id="90_armor"]
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_xyptu"]
 size = Vector2(110, 110)
@@ -3735,3 +3736,18 @@ transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -21,
 script = ExtResource("37_x80w0")
 weapon_id = "aa12"
 cost = 1750
+
+[node name="ArmorBuy_vest" type="Node3D" parent="WallBuys" unique_id=1437671202 instance=ExtResource("90_armor")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -25.25, 1.6, -14.97)
+item = "vest"
+cost = 1000
+
+[node name="ArmorBuy_plate1" type="Node3D" parent="WallBuys" unique_id=648563996 instance=ExtResource("90_armor")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -23.35, 1.6, -14.97)
+item = "plate"
+cost = 250
+
+[node name="ArmorBuy_plate2" type="Node3D" parent="WallBuys" unique_id=1692975436 instance=ExtResource("90_armor")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 24.2, 1.6, 14.97)
+item = "plate"
+cost = 250

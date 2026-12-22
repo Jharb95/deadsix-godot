@@ -9,6 +9,7 @@ const SOUNDS := [
 	"dirt_rise",
 	"player_hurt", "step1", "step2", "step3", "step4", "land", "knife_swing", "knife_hit",
 	"buy", "deny", "points", "round_start", "round_end", "game_over", "ui_click", "ui_hover",
+	"plate_out", "plate_in", "armor_hit", "armor_break",
 	"ambience_wind",
 ]
 
