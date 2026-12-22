@@ -412,34 +412,35 @@ func _hand_materials() -> void:
 
 ## Gloved hands and sleeves. They're part of the gun, so they follow every
 ## animation (recoil, reload, sprint) for free.
+## Realistic arms (built in Blender, tools/zombies/build_fparms.py): each piece is a hand
+## already wrapped round its grip, with its origin at the centre of that grip.
+static var _arm_meshes := {}
+
+
+func _arm_piece(piece: String) -> MeshInstance3D:
+	if _arm_meshes.is_empty():
+		var scene: Node3D = (load("res://assets/characters/fp_arms.glb") as PackedScene).instantiate()
+		for m in scene.find_children("*", "MeshInstance3D", true, false):
+			_arm_meshes[m.name] = (m as MeshInstance3D).mesh
+		scene.free()
+	var mi := MeshInstance3D.new()
+	mi.name = piece
+	mi.mesh = _arm_meshes.get(piece)
+	mi.layers = 2
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
 func _add_hands(root: Node3D, grip: Vector3, left: Vector3, pistol: bool) -> void:
-	_hand_materials()
 	var hands := Node3D.new()
 	hands.name = "Hands"
 	root.add_child(hands)
-	# right hand wrapped around the pistol grip (tilted back like a real grip)
-	var r_fist := _box(hands, grip + Vector3(0.006, 0.0, 0.004), Vector3(0.052, 0.085, 0.07), _glove_mat, Vector3(-16, 0, 0))
-	_box(r_fist, Vector3(-0.03, 0.035, -0.022), Vector3(0.022, 0.022, 0.05), _glove_mat, Vector3(0, 0, 0))   # thumb
-	var r_wrist := grip + Vector3(0.018, -0.05, 0.045)
-	var r_elbow := grip + Vector3(0.16, -0.27, 0.42)
-	_limb(hands, r_wrist, r_elbow, 0.036, 0.048, _sleeve_mat)
-	_limb(hands, r_wrist, r_wrist.lerp(r_elbow, 0.12), 0.041, 0.041, _cuff_mat)
-	# left hand
-	if pistol:
-		_box(hands, left, Vector3(0.05, 0.075, 0.07), _glove_mat, Vector3(-16, 0, -10))
-		var l_wrist := left + Vector3(-0.03, -0.045, 0.04)
-		var l_elbow := left + Vector3(-0.2, -0.25, 0.38)
-		_limb(hands, l_wrist, l_elbow, 0.036, 0.048, _sleeve_mat)
-		_limb(hands, l_wrist, l_wrist.lerp(l_elbow, 0.12), 0.041, 0.041, _cuff_mat)
-	else:
-		# palm under the handguard, fingers up the far side, thumb along the near side
-		_box(hands, left, Vector3(0.06, 0.045, 0.095), _glove_mat, Vector3(0, 0, -12))
-		_box(hands, left + Vector3(0.026, 0.028, -0.005), Vector3(0.018, 0.04, 0.085), _glove_mat, Vector3(0, 0, -5))
-		_box(hands, left + Vector3(-0.026, 0.022, 0.01), Vector3(0.017, 0.03, 0.06), _glove_mat, Vector3(0, 0, 8))
-		var l_wrist := left + Vector3(-0.02, -0.035, 0.05)
-		var l_elbow := left + Vector3(-0.24, -0.2, 0.36)
-		_limb(hands, l_wrist, l_elbow, 0.036, 0.048, _sleeve_mat)
-		_limb(hands, l_wrist, l_wrist.lerp(l_elbow, 0.12), 0.041, 0.041, _cuff_mat)
+	var r := _arm_piece("R_pistol" if pistol else "R_rifle")
+	hands.add_child(r)
+	r.position = grip
+	var l := _arm_piece("L_pistol" if pistol else "L_rifle")
+	hands.add_child(l)
+	l.position = grip + Vector3(-0.03, -0.01, 0.0) if pistol else left + Vector3(0, 0.042, 0)
 
 
 func _box(parent: Node3D, at: Vector3, size: Vector3, mat: Material, rot_deg: Vector3) -> MeshInstance3D:
@@ -592,11 +593,9 @@ func _build_knife() -> void:
 	k.rotation_degrees = Vector3(0, 180, 0)     # blade points away from the camera
 	k.position = Vector3(0, 0, 0.04)
 	knife_node.add_child(k)
-	_hand_materials()
-	var fist := _box(knife_node, Vector3(0, -0.005, 0.07), Vector3(0.05, 0.06, 0.09), _glove_mat, Vector3.ZERO)
-	_box(fist, Vector3(-0.026, 0.02, -0.02), Vector3(0.02, 0.02, 0.045), _glove_mat, Vector3.ZERO)
-	_limb(knife_node, Vector3(0.01, -0.01, 0.11), Vector3(0.09, -0.1, 0.45), 0.036, 0.048, _sleeve_mat)
-	_limb(knife_node, Vector3(0.01, -0.01, 0.11), Vector3(0.02, -0.02, 0.15), 0.041, 0.041, _cuff_mat)
+	var hand := _arm_piece("R_knife")
+	knife_node.add_child(hand)
+	hand.position = Vector3(0, -0.005, 0.07)
 	_set_view_layer(k)
 	knife_node.visible = false
 

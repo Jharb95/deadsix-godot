@@ -30,6 +30,10 @@ SPECS = {
                    lipless=True, blood=1.3),
     "runner": dict(gender=0.0, age=0.5, muscle=0.35, weight=0.1, race="caucasian", height=1.68, seed=23,
                    skin=(0.47, 0.51, 0.41), shirt=(0.45, 0.16, 0.15), pants=(0.14, 0.16, 0.24), sleeves="short", hair=True),
+    # the player: a human soldier (no rot, no tears)
+    "soldier": dict(gender=1.0, age=0.55, muscle=0.75, weight=0.45, race="caucasian", height=1.80, seed=41,
+                    skin=(0.7, 0.52, 0.42), shirt=(0.3, 0.33, 0.22), pants=(0.44, 0.39, 0.29), sleeves="long",
+                    hair="buzz", human=True, tears=False, blood=0.0, shoes=True, vest=True, flaps=False),
 }
 S = SPECS[TYPE]
 random.seed(S["seed"])
@@ -263,6 +267,30 @@ def chest_open(co, zmax):
     return min(1.0, max(0.0, (w + jag - abs(co.x)) / 0.02))
 
 
+_HAIR = {}
+
+
+def hair_mask(ob, v):
+    """0..1 how much a body vertex is inside a short haircut (used for the soldier's buzz cut)."""
+    if S.get("hair") != "buzz":
+        return 0.0
+    if not _HAIR:
+        eyes = [p.center for p in ob.data.polygons if p.material_index == 1]
+        _HAIR["eye_z"] = sum(e.z for e in eyes) / len(eyes)
+        _HAIR["eye_y"] = sum(e.y for e in eyes) / len(eyes)
+        _HAIR["groups"] = {i for i, g in enumerate(ob.vertex_groups) if g.name in ("head", "neck03")}
+    if not any(g.group in _HAIR["groups"] and g.weight > 0.4 for g in v.groups):
+        return 0.0
+    c = v.co
+    ez, ey = _HAIR["eye_z"], _HAIR["eye_y"]
+    line = ez + 0.05 - max(0.0, c.y - ey - 0.03) * 0.75          # hairline: high on the forehead, lower at the back
+    if abs(c.x) > 0.06 and c.y < ey + 0.08:
+        line = max(line, ez + 0.03)                               # clear the temples / in front of the ears
+    if abs(c.x) > 0.075 and abs(c.z - (ez - 0.01)) < 0.035 and ey + 0.05 < c.y < ey + 0.11:
+        return 0.0                                                # the ears
+    return min(1.0, max(0.0, (c.z - line) / 0.012))
+
+
 def write_masks(ob, rig):
     """R = chest opened up (ribs), G = unused, B = scraped raw skin (knees, elbows, hands, feet)."""
     me = ob.data
@@ -281,7 +309,7 @@ def write_masks(ob, rig):
         for p, r in spots:
             d = (v.co - p).length
             raw = max(raw, min(1.0, max(0.0, (r - d) / (r * 0.6))))
-        attr.data[i].color = (ribs, 0.0, raw, 1.0)
+        attr.data[i].color = (ribs, hair_mask(ob, v), raw, 1.0)
         if ribs > 0:
             v.co -= v.normal * 0.012 * ribs        # a sunken cavity under the ribs
     me.update()
@@ -299,12 +327,70 @@ def face_points(ob):
     mid = (ec["L"] + ec["R"]) / 2
     teeth = [p.center for p in me.polygons if p.material_index == 2]
     front = min(t.y for t in teeth)
-    mouth = sum(teeth, Vector()) / len(teeth)
+    guess = sum(teeth, Vector()) / len(teeth)
+    # the real lip line: in the side profile of the face the lips stick out and the line
+    # where they meet dips back in - find that dip just around the teeth
+    bins = {}
+    for v in me.vertices:
+        c = v.co
+        if abs(c.x) < 0.008 and guess.z - 0.02 < c.z < guess.z + 0.022 and c.y < front:
+            k = round(c.z / 0.003)
+            bins[k] = min(bins.get(k, 9.0), c.y)
+    mouth = guess.copy()
     mouth.y = front - 0.012
+    if bins:
+        ks = sorted(bins)
+        best = max(ks[1:-1] or ks, key=lambda k: bins[k])
+        mouth = Vector((0.0, bins[best] - 0.003, best * 0.003))
+    print("MOUTH", tuple(round(x, 3) for x in guess), "->", tuple(round(x, 3) for x in mouth))
     return ec["L"], ec["R"], mouth
 
 
+def human_skin_material(eyeL, eyeR, mouth):
+    m, nt, bsdf = nodes_mat("Skin")
+    L = nt.links.new
+    co = N(nt, "ShaderNodeTexCoord").outputs["Object"]
+    base = S["skin"]
+    n1 = N(nt, "ShaderNodeTexNoise", in_Scale=5.0, in_Detail=6.0)
+    L(co, n1.inputs["Vector"])
+    c = mix(nt, base, (base[0] * 1.03, base[1] * 0.86, base[2] * 0.82), ramp(nt, n1.outputs[0], [(0.4, (0, 0, 0)), (0.7, (0.7, 0.7, 0.7))]))  # blotchy redness
+    n2 = N(nt, "ShaderNodeTexNoise", in_Scale=90.0, in_Detail=3.0)
+    L(co, n2.inputs["Vector"])
+    c = mix(nt, c, (base[0] * 0.88, base[1] * 0.82, base[2] * 0.8), ramp(nt, n2.outputs[0], [(0.5, (0, 0, 0)), (0.75, (0.5, 0.5, 0.5))]))  # pores / freckles
+    # lips
+    d = N(nt, "ShaderNodeVectorMath", operation="DISTANCE"); L(co, d.inputs[0]); d.inputs[1].default_value = mouth
+    c = mix(nt, c, (0.62, 0.4, 0.37), ramp(nt, d.outputs["Value"], [(0.008, (0.9, 0.9, 0.9)), (0.016, (0, 0, 0))]))
+    # stubble on the jaw and upper lip
+    rel = N(nt, "ShaderNodeVectorMath", operation="SUBTRACT"); L(co, rel.inputs[0]); rel.inputs[1].default_value = mouth + Vector((0, 0.04, -0.01))
+    sc = N(nt, "ShaderNodeVectorMath", operation="MULTIPLY"); L(rel.outputs[0], sc.inputs[0]); sc.inputs[1].default_value = (1 / 0.07, 1 / 0.07, 1 / 0.05)
+    ln = N(nt, "ShaderNodeVectorMath", operation="LENGTH"); L(sc.outputs[0], ln.inputs[0])
+    stub = N(nt, "ShaderNodeTexNoise", in_Scale=400.0, in_Detail=1.0); L(co, stub.inputs["Vector"])
+    sm = N(nt, "ShaderNodeMath", operation="MULTIPLY")
+    L(ramp(nt, ln.outputs["Value"], [(0.75, (1, 1, 1)), (1.05, (0, 0, 0))]), sm.inputs[0])
+    L(ramp(nt, stub.outputs[0], [(0.45, (0.25, 0.25, 0.25)), (0.6, (0.85, 0.85, 0.85))]), sm.inputs[1])
+    c = mix(nt, c, (0.33, 0.27, 0.24), sm.outputs[0])
+    lipmask = ramp(nt, d.outputs["Value"], [(0.008, (1, 1, 1)), (0.014, (0, 0, 0))])
+    for e in (eyeL, eyeR):                      # slight shadow under the eyes
+        de = N(nt, "ShaderNodeVectorMath", operation="DISTANCE"); L(co, de.inputs[0]); de.inputs[1].default_value = e + Vector((0, -0.004, -0.012))
+        c = mix(nt, c, (base[0] * 0.8, base[1] * 0.72, base[2] * 0.75), ramp(nt, de.outputs["Value"], [(0.008, (0.5, 0.5, 0.5)), (0.022, (0, 0, 0))]))
+    # buzz cut: short dark hair painted on the scalp
+    hm = N(nt, "ShaderNodeVertexColor", layer_name="zmask")
+    hs = N(nt, "ShaderNodeSeparateColor"); L(hm.outputs["Color"], hs.inputs[0])
+    hn = N(nt, "ShaderNodeTexNoise", in_Scale=600.0, in_Detail=2.0); L(co, hn.inputs["Vector"])
+    hmix = N(nt, "ShaderNodeMath", operation="MULTIPLY")
+    L(hs.outputs[1], hmix.inputs[0])
+    L(ramp(nt, hn.outputs[0], [(0.35, (0.75, 0.75, 0.75)), (0.6, (1, 1, 1))]), hmix.inputs[1])
+    c = mix(nt, c, (0.13, 0.1, 0.08), hmix.outputs[0])
+    L(c, bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.55
+    bump = N(nt, "ShaderNodeBump", in_Strength=0.18, in_Distance=0.002)
+    L(n2.outputs[0], bump.inputs["Height"]); L(bump.outputs[0], bsdf.inputs["Normal"])
+    return m
+
+
 def skin_material(eyeL, eyeR, mouth, zmax=1.8):
+    if S.get("human"):
+        return human_skin_material(eyeL, eyeR, mouth)
     m, nt, bsdf = nodes_mat("ZombieSkin")
     L = nt.links.new
     tc = N(nt, "ShaderNodeTexCoord")
@@ -393,8 +479,8 @@ def skin_material(eyeL, eyeR, mouth, zmax=1.8):
         bump_extra += [(bm_.outputs[0], 1.0), (expo, -0.6)]
     if S.get("lipless"):
         # lips rotted away: bare teeth and dark gums
-        rel = N(nt, "ShaderNodeVectorMath", operation="SUBTRACT"); L(co, rel.inputs[0]); rel.inputs[1].default_value = mouth + Vector((0, 0, 0.002))
-        sc = N(nt, "ShaderNodeVectorMath", operation="MULTIPLY"); L(rel.outputs[0], sc.inputs[0]); sc.inputs[1].default_value = (1 / 0.029, 0.0, 1 / 0.017)
+        rel = N(nt, "ShaderNodeVectorMath", operation="SUBTRACT"); L(co, rel.inputs[0]); rel.inputs[1].default_value = mouth
+        sc = N(nt, "ShaderNodeVectorMath", operation="MULTIPLY"); L(rel.outputs[0], sc.inputs[0]); sc.inputs[1].default_value = (1 / 0.027, 0.0, 1 / 0.013)
         ln = N(nt, "ShaderNodeVectorMath", operation="LENGTH"); L(sc.outputs[0], ln.inputs[0])
         gum = ramp(nt, ln.outputs["Value"], [(0.85, (1, 1, 1)), (1.15, (0, 0, 0))])
         c = mix(nt, c, (0.25, 0.05, 0.05), gum)
@@ -412,7 +498,7 @@ def skin_material(eyeL, eyeR, mouth, zmax=1.8):
     # wounds + blood: a few blotches at fixed spots (object space)
     wound_spots = [(Vector((random.uniform(-0.18, 0.18), random.uniform(-0.16, 0.0), random.uniform(0.9, 1.5))), random.uniform(0.04, 0.08))
                    for _ in range(3)]
-    wound_spots += [(mouth + Vector((0.008, 0, -0.016)), 0.02), (mouth + Vector((0.012, -0.01, -0.05)), 0.018)]   # mouth, chin drip
+    wound_spots += [(mouth + Vector((0.02, 0.004, -0.006)), 0.011), (mouth + Vector((0.022, -0.004, -0.035)), 0.012)]   # mouth corner, chin drip
     side = random.choice((-1, 1))
     wound_spots += [(mouth + Vector((side * random.uniform(0.04, 0.06), 0.02, random.uniform(0.0, 0.05))), random.uniform(0.014, 0.024))]  # torn cheek / jaw
     if random.random() < 0.6:
@@ -513,7 +599,8 @@ def cloth_material(name, col, blood=1.0):
     bm = N(nt, "ShaderNodeMath", operation="MULTIPLY")
     L(ramp(nt, v.outputs["Distance"], [(0.15, (1, 1, 1)), (0.3, (0, 0, 0))]), bm.inputs[0])
     L(ramp(nt, big.outputs[0], [(0.52 - 0.08 * (blood - 1), (0, 0, 0)), (0.6 - 0.08 * (blood - 1), (1, 1, 1))]), bm.inputs[1])
-    c = mix(nt, c, (0.17, 0.015, 0.01), bm.outputs[0])
+    if blood > 0:
+        c = mix(nt, c, (0.17, 0.015, 0.01), bm.outputs[0])
     L(c, bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = 0.85
     bump = N(nt, "ShaderNodeBump", in_Strength=0.25, in_Distance=0.002)
@@ -556,7 +643,7 @@ def make_clothes(ob, rig):
     sleeves = S["sleeves"]
     zmax = max(v.co.z for v in me.vertices)
 
-    hem_z = zmax * (0.555 if TYPE != "brute" else 0.54)
+    hem_z = zmax * {"brute": 0.54, "soldier": 0.52}.get(TYPE, 0.555)
 
     def in_shirt(vi):
         b = dom[vi]
@@ -572,6 +659,8 @@ def make_clothes(ob, rig):
         if b.startswith("upperarm01"):
             return sleeves != "none" or abs(co.x) < 0.2
         if b.startswith("upperarm02"):
+            return sleeves == "long"
+        if b.startswith("lowerarm"):
             return sleeves == "long"
         if b.startswith("neck"):
             return co.z < zmax * 0.82
@@ -599,11 +688,18 @@ def make_clothes(ob, rig):
 
     def in_shoes(vi):
         b = dom[vi]
-        return b.startswith(("foot", "toe")) or (b.startswith("lowerleg02") and me.vertices[vi].co.z < 0.13)
+        return b.startswith(("foot", "toe")) or (b.startswith("lowerleg02") and me.vertices[vi].co.z < 0.17)
 
     pieces = [("Shirt", in_shirt, S["shirt"], 0.013), ("Pants", in_pants, S["pants"], 0.02)]
     if S.get("shoes", False):
-        pieces.append(("Shoes", in_shoes, (0.13, 0.1, 0.08), 0.022))
+        pieces.append(("Shoes", in_shoes, (0.1, 0.085, 0.07), 0.022))
+    if S.get("vest"):
+        def in_vest(vi):
+            b = dom[vi]
+            co = me.vertices[vi].co
+            return (b.startswith(("spine0", "breast", "clavicle")) and hem_z + 0.05 < co.z < zmax * 0.8
+                    and abs(co.x) < 0.19)
+        pieces.append(("Vest", in_vest, (0.4, 0.35, 0.25), 0.045))
     covered = set()
     for name, test, col, off in pieces:
         covered |= {i for i in range(len(me.vertices)) if test(i)}
@@ -617,7 +713,7 @@ def make_clothes(ob, rig):
         # soften: clothes don't show every muscle (and shoes lose the toes)
         bm.verts.ensure_lookup_table()
         inner = [v for v in bm.verts if not v.is_boundary]
-        for _ in range(3 if name != "Shoes" else 45):
+        for _ in range({"Shoes": 45, "Vest": 4}.get(name, 3)):
             bmesh.ops.smooth_vert(bm, verts=inner, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
         if name != "Shoes":
             bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True)
@@ -633,18 +729,22 @@ def make_clothes(ob, rig):
                 bmesh.ops.convex_hull(bm, input=vv)
             loose = [v for v in bm.verts if not v.link_faces]
             bmesh.ops.delete(bm, geom=loose, context="VERTS")
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
             bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=2, use_grid_fill=True)
+            for _ in range(6):
+                bmesh.ops.smooth_vert(bm, verts=bm.verts[:], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
             bm.normal_update()
             for v in bm.verts:
-                v.co += v.normal * 0.008
+                v.co += v.normal * 0.012
                 v.co.z = max(v.co.z, 0.0)
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
         boundary = {v for e in bm.edges if e.is_boundary for v in e.verts}
         holes = []
         for f in bm.faces:
             c = f.calc_center_median()
             n = fractal(c * 9.0 + Vector((S["seed"], 0, 0)), 0.6, 2.0, 4)
             near = any(v in boundary for v in f.verts)
-            if name != "Shoes" and n > (0.1 if near else 0.5):
+            if name != "Shoes" and S.get("tears", True) and n > (0.1 if near else 0.5):
                 holes.append(f)
         bmesh.ops.delete(bm, geom=holes, context="FACES")
         # drop little islands left floating by the tears
@@ -656,7 +756,7 @@ def make_clothes(ob, rig):
             if e.is_boundary:
                 for v in e.verts:
                     j = fractal(v.co * 40.0, 0.5, 2.0, 2)
-                    v.co.z += j * 0.012
+                    v.co.z += j * (0.012 if S.get("tears", True) else 0.002)
         # puff out along normals
         bm.normal_update()
         if name != "Shoes":
@@ -762,7 +862,7 @@ def add_flaps(rig, shirt):
 
 
 # ---------------------------------------------------------------- hair (runner)
-def make_hair(ob, rig, eyeL, eyeR, mouth):
+def make_hair(ob, rig, eyeL, eyeR, mouth, style="long"):
     """Stringy hair: a cap cut from the scalp of the body mesh, with ragged locks
     hanging down the back to the shoulders."""
     me = ob.data
@@ -787,17 +887,26 @@ def make_hair(ob, rig, eyeL, eyeR, mouth):
     bm.normal_update()
     for v in bm.verts:
         v.co += v.normal * 0.007
+    if style == "buzz":
+        for v in bm.verts:
+            v.co -= v.normal * 0.004          # nearly flat to the scalp
     # ragged locks: extrude the back/side edge downward twice
     bm.edges.ensure_lookup_table()
-    low = [e for e in bm.edges if e.is_boundary and min(v.co.z for v in e.verts) < eye_z - 0.01]
-    ext = bmesh.ops.extrude_edge_only(bm, edges=low)
+    if style == "buzz":
+        low = []
+    else:
+        low = None
+    if low is None:
+        low = [e for e in bm.edges if e.is_boundary and min(v.co.z for v in e.verts) < eye_z - 0.01]
+    ext = bmesh.ops.extrude_edge_only(bm, edges=low) if low else {"geom": []}
     newv = [g for g in ext["geom"] if isinstance(g, bmesh.types.BMVert)]
     for v in newv:
         n = fractal(v.co * 45.0, 0.5, 2.0, 3)
         v.co.z -= 0.1 + max(-0.05, n) * 0.12
         v.co.y += 0.012
     bm.edges.ensure_lookup_table()
-    ext2 = bmesh.ops.extrude_edge_only(bm, edges=[e for e in bm.edges if e.is_boundary and all(x in newv for x in e.verts)])
+    e2 = [e for e in bm.edges if e.is_boundary and all(x in newv for x in e.verts)]
+    ext2 = bmesh.ops.extrude_edge_only(bm, edges=e2) if e2 else {"geom": []}
     for v in [g for g in ext2["geom"] if isinstance(g, bmesh.types.BMVert)]:
         n = fractal(v.co * 40.0 + Vector((3, 0, 0)), 0.5, 2.0, 3)
         v.co.z -= 0.05 + max(0.0, n) * 0.18
@@ -990,12 +1099,33 @@ def main():
     skin = skin_material(*face_points(ob), zmax=zmax)
     for m in (skin, eye_material(), flat_material("Teeth", (0.5, 0.42, 0.28), 0.4), flat_material("Mouth", (0.18, 0.05, 0.05), 0.35)):
         ob.data.materials.append(m)
+    if S.get("human"):
+        ob.data.materials[1].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*lin((0.86, 0.84, 0.8)), 1)
+        ob.data.materials.append(flat_material("Iris", (0.28, 0.2, 0.12), 0.2))
+        ob.data.materials.append(flat_material("Pupil", (0.02, 0.02, 0.02), 0.15))
+        ob.data.materials[2].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*lin((0.86, 0.82, 0.72)), 1)
+        me = ob.data
+        cen = {}
+        for p in me.polygons:
+            if p.material_index == 1:
+                cen.setdefault(p.center.x > 0, []).append(p.center)
+        cen = {k: sum(v, Vector()) / len(v) for k, v in cen.items()}
+        for p in me.polygons:
+            if p.material_index == 1:
+                d = (p.center - cen[p.center.x > 0]).normalized()
+                ang = math.degrees(d.angle(Vector((0, -1, 0))))
+                if ang < 11:
+                    p.material_index = 5
+                elif ang < 27:
+                    p.material_index = 4
+        print("EYE polys", sum(1 for p in me.polygons if p.material_index in (1, 4, 5)))
     for p in ob.data.polygons:
         p.use_smooth = True
     clothes = make_clothes(ob, rig)
-    add_flaps(rig, next(c for c in clothes if c.name == "Shirt"))
-    if S.get("hair"):
-        clothes.append(make_hair(ob, rig, *face_points(ob)))
+    if S.get("flaps", True):
+        add_flaps(rig, next(c for c in clothes if c.name == "Shirt"))
+    if S.get("hair") and S["hair"] != "buzz":
+        clothes.append(make_hair(ob, rig, *face_points(ob), style="buzz" if S["hair"] == "buzz" else "long"))
     for c in clothes:
         for p in c.data.polygons:
             p.use_smooth = True

@@ -15,7 +15,6 @@ var game: Node
 var _model: Node3D
 var _anim: AnimationPlayer
 var _hand: BoneAttachment3D
-var _pose: SkeletonModifier3D
 var _gun: Node3D
 var _label: Label3D
 var _target_pos := Vector3.ZERO
@@ -29,9 +28,9 @@ var _flash_t := 0.0
 
 func _ready() -> void:
 	add_to_group("teammates")
-	_model = (load("res://assets/characters/Soldier.gltf") as PackedScene).instantiate()
+	_model = (load("res://assets/characters/Soldier.glb") as PackedScene).instantiate()   # built in Blender (tools/zombies)
 	add_child(_model)
-	_model.rotation.y = 0.0      # this model already faces -Z (forward)
+	_model.rotation.y = PI       # the model faces +Z, forward is -Z
 	_anim = _model.find_child("AnimationPlayer", true, false)
 	for n in ["Idle", "Walk", "Run"]:
 		if _anim and _anim.has_animation(n):
@@ -40,14 +39,10 @@ func _ready() -> void:
 	if skel:
 		_hand = BoneAttachment3D.new()
 		for i in skel.get_bone_count():
-			if skel.get_bone_name(i).ends_with("RightHand"):    # "mixamorig_RightHand" once imported
+			if skel.get_bone_name(i) == "wrist.R":
 				_hand.bone_name = skel.get_bone_name(i)
 				break
-		_pose = SkeletonModifier3D.new()
-		_pose.set_script(load("res://scripts/aim_pose.gd"))
-		_pose.set("body", self)
-		skel.add_child(_pose)
-		skel.add_child(_hand)
+		skel.add_child(_hand)      # the arms already hold a rifle in the animations
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.no_depth_test = true
@@ -87,8 +82,6 @@ func _set_gun(id: String) -> void:
 		_gun = null
 	if id == "" or _hand == null:
 		return
-	if _pose:
-		_pose.set("pistol", WeaponData.get_stats(id)["cls"] == "Pistol")
 	var scene := load(WeaponData.model_path(id)) as PackedScene
 	_gun = Node3D.new()
 	add_child(_gun)
@@ -137,16 +130,14 @@ func _process(delta: float) -> void:
 	var a := "Idle"
 	var spd := 1.0
 	if not downed:
-		if _speed > 5.2:
+		if _speed > 5.8:
 			a = "Run"
-			spd = _speed / 6.0
+			spd = _speed / 7.0
 		elif _speed > 0.6:
 			a = "Walk"
-			spd = _speed / 1.8
+			spd = _speed / 4.6
 	_play(a, spd)
 	visible = alive or downed
-	if _pose:
-		_pose.active = not downed and _gun != null
 
 
 func _play(n: String, spd: float) -> void:

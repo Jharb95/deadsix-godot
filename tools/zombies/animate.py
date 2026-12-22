@@ -40,6 +40,7 @@ STYLE = {
     "walker": dict(lean=30, slump=1.0, walk_T=1.2, heavy=1.0, run_lean=45),
     "brute":  dict(lean=24, slump=1.3, walk_T=1.45, heavy=1.5, run_lean=36),
     "runner": dict(lean=32, slump=0.8, walk_T=1.05, heavy=0.7, run_lean=50),
+    "soldier": dict(lean=6, slump=0.0, walk_T=1.05, heavy=0.5, run_lean=14),
 }[TYPE]
 
 
@@ -501,6 +502,61 @@ def crawl(t):
     fingers("R", 40); fingers("L", 40)
 
 
+def rifle_arms(t=0.0, bob=0.0):
+    """Holding a rifle at the ready: right hand at the grip by the chest, left hand forward under it."""
+    rR = head_of("upperarm01.R")
+    rL = head_of("upperarm01.L")
+    fwd = V((0, -1, 0))
+    grip = rR + V((0.14, -0.17, -0.2 + bob))
+    fore = grip + V((0.05, -0.17, 0.07))
+    arm("R", grip, elbow_out=0.9, wrist_droop=0)
+    arm("L", fore, elbow_out=0.7, wrist_droop=-10)
+    fingers("R", 55); fingers("L", 45)
+
+
+def s_idle(t):
+    place_root(V((0, 0, -0.02)), roll=wave(t) * 1.0)
+    bend_spine(pitch=STYLE["lean"] + wave(t, 2) * 1.2, yaw=6)
+    bend_neck(pitch=-4, head_yaw=-6 + wave(t, 1, 0.3) * 3)
+    leg("R", V((-FOOT_X - 0.03, FOOT_Y + 0.1, ANKLE_H)), foot_yaw=10)
+    leg("L", V((FOOT_X + 0.02, FOOT_Y - 0.12, ANKLE_H)), foot_yaw=14)
+    rifle_arms(t, wave(t, 2) * 0.006)
+
+
+def s_walk(t):
+    """Combat jog (the game's normal move speed, 4.6 m/s)."""
+    T = 0.72
+    v = 4.6
+    stance = 0.23
+    D = v * T * stance
+    yR, zR, pR = foot_cycle(t, stance, D, 0.17)
+    yL, zL, pL = foot_cycle(t + 0.5, stance, D, 0.17)
+    bob = 0.04 * abs(math.sin(t * math.tau))
+    place_root(V((math.sin(t * math.tau) * 0.02, 0, -0.06 + bob)), pitch=3, yaw=wave(t, 1, 0.25) * 6, roll=-wave(t) * 2)
+    bend_spine(pitch=STYLE["lean"] + 6, yaw=-wave(t, 1, 0.25) * 7)
+    bend_neck(pitch=-5)
+    leg("R", V((-FOOT_X + 0.02, FOOT_Y + yR, ANKLE_H + zR + max(0, yR) * 0.25)), foot_pitch=pR + 5)
+    leg("L", V((FOOT_X - 0.02, FOOT_Y + yL, ANKLE_H + zL + max(0, yL) * 0.25)), foot_pitch=pL + 5)
+    rifle_arms(t, -bob * 0.4)
+
+
+def s_run(t):
+    """Sprint (7 m/s), rifle held low across the body."""
+    v = 7.0
+    T = 0.62
+    stance = 0.19
+    D = v * T * stance
+    yR, zR, pR = foot_cycle(t, stance, D, 0.22)
+    yL, zL, pL = foot_cycle(t + 0.5, stance, D, 0.22)
+    bob = 0.05 * abs(math.sin(t * math.tau))
+    place_root(V((math.sin(t * math.tau) * 0.025, 0, -0.08 + bob)), pitch=4, yaw=wave(t, 1, 0.25) * 8, roll=-wave(t) * 3)
+    bend_spine(pitch=STYLE["run_lean"], yaw=-wave(t, 1, 0.25) * 10)
+    bend_neck(pitch=-16)
+    leg("R", V((-FOOT_X + 0.02, FOOT_Y + yR, ANKLE_H + zR + max(0, yR) * 0.3)), foot_pitch=pR + 8)
+    leg("L", V((FOOT_X - 0.02, FOOT_Y + yL, ANKLE_H + zL + max(0, yL) * 0.3)), foot_pitch=pL + 8)
+    rifle_arms(t, -bob * 0.3)
+
+
 ANIMS = [
     # name, function, seconds, loop
     ("Idle", idle, 3.0, True),
@@ -606,6 +662,8 @@ def contact_sheet(names, frames_each=6):
     sheet.save(f"{OUT}/{TYPE}_sheet_{'_'.join(names)}{'_side' if '--side' in sys.argv else ''}.png")
 
 
+if TYPE == "soldier":
+    ANIMS = [("Idle", s_idle, 3.0, True), ("Walk", s_walk, 0.72, True), ("Run", s_run, 0.62, True)]
 only = [a for a in sys.argv[3:] if not a.startswith("--")]
 for name, fn, secs, loop in ANIMS:
     if only and name not in only:

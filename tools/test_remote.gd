@@ -16,7 +16,7 @@ func _ready() -> void:
 		r.apply_state(r.global_position, 0.6, 0.0, 0.0, guns[i], true, false, 500)
 		rs.append(r)
 	(rs[1] as RemotePlayer).apply_state(Vector3(-0.5, 0, 0), 0.6, 4.0, 0.0, "jericho", true, false, 500)
-	cam.global_position = Vector3(-1.6, 1.5, -2.6)
+	cam.global_position = Vector3(-1.2, 1.4, -2.4)
 	cam.look_at(Vector3(0, 1.0, 0))
 	for i in 40:
 		await get_tree().process_frame

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cc4wognrc5sue"
-path="res://.godot/imported/Soldier_file2.jpg-b7c260ba9294c798fc25b2c90dcf1c25.ctex"
+uid="uid://dbnjp4dlf47yg"
+path="res://.godot/imported/fp_arms_soldier_skin_albedo.jpg-5dc2779cf18910309b6b3803fc41528a.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "a6b63d88a0ce6549dd221d1b4c57c50b"
+"md5": "6a0f6a05150e21ed9ed8443a4fedccbe"
 }
 
 [deps]
 
-source_file="res://assets/characters/Soldier_file2.jpg"
-dest_files=["res://.godot/imported/Soldier_file2.jpg-b7c260ba9294c798fc25b2c90dcf1c25.ctex"]
+source_file="res://assets/characters/fp_arms_soldier_skin_albedo.jpg"
+dest_files=["res://.godot/imported/fp_arms_soldier_skin_albedo.jpg-5dc2779cf18910309b6b3803fc41528a.ctex"]
 
 [params]
 

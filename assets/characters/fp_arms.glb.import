@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cwnic3xdxnkxo"
-path="res://.godot/imported/Soldier.gltf-2f823b7d44599792f86deea109939f3b.scn"
+uid="uid://ckqd7s1urx4lh"
+path="res://.godot/imported/fp_arms.glb-6a93451d4bd63592e48ca5411b79ac33.scn"
 
 [deps]
 
-source_file="res://assets/characters/Soldier.gltf"
-dest_files=["res://.godot/imported/Soldier.gltf-2f823b7d44599792f86deea109939f3b.scn"]
+source_file="res://assets/characters/fp_arms.glb"
+dest_files=["res://.godot/imported/fp_arms.glb-6a93451d4bd63592e48ca5411b79ac33.scn"]
 
 [params]
 
