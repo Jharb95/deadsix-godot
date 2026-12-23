@@ -701,6 +701,7 @@ func _die(dir: Vector3) -> void:
 	remove_from_group("zombies")
 	collision_layer = 0
 	collision_mask = 1
+	_agent.avoidance_enabled = false     # living zombies walk over the body, not around it
 	for h in _hitboxes:
 		h.collision_layer = 0
 	_anim_now = ""
