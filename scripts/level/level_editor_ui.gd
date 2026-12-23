@@ -16,7 +16,9 @@ const HELP := [
 	["Look around", "Hold the right mouse button and move the mouse"],
 	["Move the camera", "W A S D, Q and E for down and up, scroll wheel to zoom, Shift to go faster"],
 	["See it from above", "T"],
-	["See inside buildings", "H hides roofs and ceiling lamps"],
+	["Build higher", "Page Up and Page Down go to the next floor. Put down an upstairs floor first; stairs open it by themselves."],
+	["See inside buildings", "H hides everything above the floor you're on"],
+	["Sky, weather, size", "The Surroundings button at the top"],
 	["Fine placement", "G turns the grid off and on"],
 	["Play your map", "F5. Pause in the game to come back here."],
 ]
@@ -31,7 +33,12 @@ var _name: LineEdit
 var _size: OptionButton
 var _undo: Button
 var _redo: Button
-var _roofs: Button
+var _above: Button
+var _floor: Label
+var _around: PanelContainer     # sky, weather and so on
+var _around_btn: Button
+var _looks := {}                # what -> its OptionButton
+var _skies: ItemList
 var _grid: Button
 var _saved: Label
 var _hint: Label
@@ -60,6 +67,7 @@ func _ready() -> void:
 	_build_top()
 	_build_left()
 	_build_side()
+	_build_around()
 	_build_bottom()
 	_band = Panel.new()
 	var sb := StyleBoxFlat.new()
@@ -151,21 +159,18 @@ func _build_top() -> void:
 	_name.text_changed.connect(ed.set_map_name)
 	_name.text_submitted.connect(func(_t): _name.release_focus())
 	row.add_child(_name)
-	var sizes := LevelData.SIZES.keys()
-	_size = _pick(row, "How big the map is", sizes.map(func(s): return "%s  (%d m)" % [LevelData.SIZES[s], s]), sizes.find(ed.data["size"]), func(i):
-		var why := ed.set_size(sizes[i])
-		if why != "":
-			_size.selected = sizes.find(ed.data["size"])
-			say(why))
-	var skies := LevelMap.SKIES.keys()
-	_pick(row, "The sky and light", skies.map(func(s): return LevelMap.SKIES[s]["name"]), skies.find(ed.data["sky"]), func(i): ed.set_look("sky", skies[i]))
-	var grounds := LevelData.GROUNDS.keys()
-	_pick(row, "What the ground is made of", grounds.map(func(g): return LevelData.GROUNDS[g]), grounds.find(ed.data["ground"]), func(i): ed.set_look("ground", grounds[i]))
+	_around_btn = _btn(row, "Surroundings", "Sky, weather, scenery and the size of the map", func(): show_around(not _around.visible))
+	_around_btn.toggle_mode = true
 	_undo = _btn(row, "Undo", "Ctrl + Z", ed.undo)
 	_redo = _btn(row, "Redo", "Ctrl + Y", ed.redo)
 	_btn(row, "From above", "T", ed.toggle_top_view)
-	_roofs = _btn(row, "Roofs", "H: show or hide roofs and ceiling lamps", func(): ed.set_roofs(not ed.roofs_on))
-	_roofs.toggle_mode = true
+	_btn(row, "▼", "Page Down: down a floor", func(): ed.set_floor(ed.floor_now - 1))
+	_floor = _label(row, "", 20)
+	_floor.custom_minimum_size.x = 74
+	_floor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_btn(row, "▲", "Page Up: up a floor", func(): ed.set_floor(ed.floor_now + 1))
+	_above = _btn(row, "Show above", "H: show or hide everything above this floor", func(): ed.set_above(not ed.above_on))
+	_above.toggle_mode = true
 	_grid = _btn(row, "Grid", "G: line pieces up with the grid", func(): ed.set_snap(not ed.snap_on))
 	_grid.toggle_mode = true
 	var gap := Control.new()
@@ -255,6 +260,80 @@ func _build_side() -> void:
 	_btn(row, "Turn", "R", func(): ed.turn())
 	_btn(row, "Copy", "Ctrl + D", ed.duplicate_selected)
 	_btn(row, "Delete", "Delete or X", ed.delete_selected)
+	var up := HBoxContainer.new()
+	box.add_child(up)
+	_btn(up, "Up a floor", "Move it one floor up", ed.shift_floor.bind(1))
+	_btn(up, "Down a floor", "Move it one floor down", ed.shift_floor.bind(-1))
+	_btn(box, "Copy to the floor above", "Handy for making the next floor of a building", ed.shift_floor.bind(1, true))
+
+
+func _build_around() -> void:
+	_around = _panel(16)
+	_around.anchor_left = 1.0
+	_around.anchor_right = 1.0
+	_around.offset_left = -452
+	_around.offset_top = TOP_H + 16
+	_around.offset_right = -12
+	_around.visible = false
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	_around.add_child(box)
+	_label(box, "Sky", 20)
+	_skies = ItemList.new()
+	_skies.focus_mode = Control.FOCUS_NONE
+	_skies.icon_mode = ItemList.ICON_MODE_TOP
+	_skies.max_columns = 3
+	_skies.same_column_width = true
+	_skies.fixed_column_width = 126
+	_skies.fixed_icon_size = Vector2i(122, 69)
+	_skies.auto_height = true
+	_skies.add_theme_font_size_override("font_size", 15)
+	_skies.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_skies.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var on := StyleBoxFlat.new()
+	on.bg_color = Color(0.75, 0.22, 0.17, 0.95)
+	on.set_corner_radius_all(4)
+	_skies.add_theme_stylebox_override("selected", on)
+	_skies.add_theme_stylebox_override("selected_focus", on)
+	for s in LevelSky.LIST:
+		var pic := "res://assets/skies/%s.jpg" % s
+		var i := _skies.add_item(LevelSky.LIST[s]["name"], load(pic) if ResourceLoader.exists(pic) else null)
+		_skies.set_item_metadata(i, s)
+	_skies.item_selected.connect(func(i: int):
+		Sfx.ui_click()
+		ed.set_look("sky", _skies.get_item_metadata(i)))
+	box.add_child(_skies)
+	var all_looks := LevelData.looks()
+	for l in [["weather", "Weather"], ["scenery", "In the distance"], ["edge", "Edge of the map"], ["ground", "Ground"]]:
+		var row := HBoxContainer.new()
+		box.add_child(row)
+		_label(row, l[1]).custom_minimum_size.x = 160
+		var ids: Array = all_looks[l[0]].keys()
+		var o := _pick(row, "", all_looks[l[0]].values(), 0, func(i): ed.set_look(l[0], ids[i]))
+		o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_looks[l[0]] = o
+	var sizes := LevelData.SIZES.keys()
+	var last := HBoxContainer.new()
+	box.add_child(last)
+	_label(last, "Map size").custom_minimum_size.x = 160
+	_size = _pick(last, "How big the map is", sizes.map(func(s): return "%s  (%d x %d m)" % [LevelData.SIZES[s], s, s]), 0, func(i):
+		var why := ed.set_size(sizes[i])
+		if why != "":
+			say(why)
+			refresh())
+	_size.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var note := _label(box, "While this is open you see the light and weather the way they are in the game.", 15, 0.6)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size.x = 400
+
+
+func show_around(on: bool) -> void:
+	_around.visible = on
+	if on:
+		ed.set_tool("")
+		ed.select([])
+	ed.set_true_light(on)
+	refresh()
 
 
 func _build_bottom() -> void:
@@ -307,17 +386,26 @@ func refresh() -> void:
 			_list.deselect(i)
 	_undo.disabled = ed._undo.is_empty()
 	_redo.disabled = ed._redo.is_empty()
-	_roofs.set_pressed_no_signal(ed.roofs_on)
+	_above.set_pressed_no_signal(ed.above_on)
+	_floor.text = "Floor %d" % (ed.floor_now + 1)
+	_around_btn.set_pressed_no_signal(_around.visible)
+	for l in _looks:
+		(_looks[l] as OptionButton).selected = LevelData.looks()[l].keys().find(ed.data[l])
+	_size.selected = LevelData.SIZES.keys().find(ed.data["size"])
+	for i in _skies.item_count:
+		if _skies.get_item_metadata(i) == ed.data["sky"]:
+			_skies.select(i)
 	_grid.set_pressed_no_signal(ed.snap_on)
 	if ed._save_t >= 0.0:
 		_saved.text = "Saving…"
-	_side.visible = not ed.selected.is_empty()
+	_side.visible = not ed.selected.is_empty() and not _around.visible
 	if ed.selected.size() == 1:
 		var it: Dictionary = ed.items[ed.selected[0]]
 		var p := LevelPieces.info(it["p"])
 		_side_title.text = p["name"]
 		_side_note.text = {"start": "Where you begin. The blue circles are where friends stand online, so keep all four clear.",
 			"spawn": "Zombies climb out of the ground here. They use the spots about 10 to 40 meters from you.",
+			"stairs": "Goes up one floor. The floor above opens around it by itself, also if you put that down later.",
 			"box": "The Mystery Box starts at one of these and moves to another after the teddy bear. Put down two or more."}.get(it["p"], "Drag it to move it.")
 		_price_row.visible = p.has("cost")
 		if p.has("cost"):

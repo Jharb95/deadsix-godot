@@ -3,15 +3,16 @@ class_name LevelData
 ##
 ## Each map is a small text file in the "maps" folder of the game's save folder
 ## (the "Open maps folder" button shows it). It lists every piece and where it stands:
-##   {"name": "Back Lot", "size": 48, "sky": "sunset", "ground": "asphalt",
+##   {"name": "Back Lot", "size": 48, "sky": "sunset", "weather": "none", "scenery": "city", "edge": "brick", "ground": "asphalt",
 ##    "items": [{"p": "wall_brick", "x": 4, "y": 0, "z": -2, "r": 90}, ...]}
 ## r is the turn in degrees; "c" is the price, for things that are sold.
 
 const DIR := "user://maps"
 const PREFIX := "my:"          # a map id that starts with this is one of these
-const MAX_ITEMS := 1500
-const SIZES := {32: "Small", 48: "Medium", 64: "Large", 84: "Huge"}
-const GROUNDS := {"asphalt": "Asphalt", "concrete": "Concrete", "marble": "Tiles"}
+const MAX_ITEMS := 6000
+const SIZES := {32: "Tiny", 48: "Small", 64: "Medium", 84: "Large", 128: "Huge", 192: "Massive", 256: "Gigantic"}
+const GROUNDS := {"asphalt": "Asphalt", "concrete": "Concrete", "dirt": "Dirt", "marble": "Tiles"}
+const DEFAULTS := {"sky": "sunset", "ground": "asphalt", "weather": "none", "scenery": "city", "edge": "brick"}
 
 static var editing := ""       # the map the builder should open
 static var testing := ""       # the map being tried out from the builder ("" = a normal game)
@@ -92,33 +93,42 @@ static func parse(text: String) -> Dictionary:
 	if json.parse(text) != OK or not json.data is Dictionary:
 		return {}
 	var raw: Dictionary = json.data
-	var out := {"name": str(raw.get("name", "My map")).strip_edges().left(28), "size": 48, "sky": "sunset", "ground": "asphalt", "items": []}
+	var out := {"name": str(raw.get("name", "My map")).strip_edges().left(28), "size": 48, "items": []}
+	out.merge(DEFAULTS)
 	if out["name"] == "":
 		out["name"] = "My map"
 	if raw.get("size") is float and SIZES.has(int(raw["size"])):
 		out["size"] = int(raw["size"])
-	if raw.get("sky") is String and LevelMap.SKIES.has(raw["sky"]):
-		out["sky"] = raw["sky"]
-	if raw.get("ground") is String and GROUNDS.has(raw["ground"]):
-		out["ground"] = raw["ground"]
+	var allowed := looks()
+	for what in allowed:
+		if raw.get(what) is String and allowed[what].has(raw[what]):
+			out[what] = raw[what]
 	if raw.get("items") is Array:
 		var has_start := false
 		for e in raw["items"]:
 			if out["items"].size() >= MAX_ITEMS:
 				break
-			if not e is Dictionary or not e.get("p") is String or not LevelPieces.has(e["p"]):
+			if not e is Dictionary or not e.get("p") is String or not LevelPieces.has(e["p"]) or LevelPieces.info(e["p"]).has("set"):
 				continue
 			if e["p"] == "start":
 				if has_start:
 					continue
 				has_start = true
 			var half: float = out["size"] / 2.0
-			var it := {"p": e["p"], "x": clampf(_num(e, "x"), -half, half), "y": clampf(_num(e, "y"), 0.0, 30.0),
+			var it := {"p": e["p"], "x": clampf(_num(e, "x"), -half, half), "y": clampf(_num(e, "y"), 0.0, LevelPieces.MAX_FLOORS * LevelPieces.STOREY + 4.0),
 				"z": clampf(_num(e, "z"), -half, half), "r": fposmod(_num(e, "r"), 360.0)}
 			if e.has("c") and LevelPieces.info(e["p"]).has("cost"):
 				it["c"] = clampi(int(_num(e, "c")), 0, 100000)
 			out["items"].append(it)
 	return out
+
+
+## Everything you can choose about the surroundings: {what: {id: name}}.
+static func looks() -> Dictionary:
+	var skies := {}
+	for s in LevelSky.LIST:
+		skies[s] = LevelSky.LIST[s]["name"]
+	return {"sky": skies, "weather": LevelWeather.LIST, "scenery": LevelScenery.LIST, "edge": LevelScenery.EDGES, "ground": GROUNDS}
 
 
 static func _num(e: Dictionary, key: String) -> float:
@@ -136,7 +146,7 @@ static func blank(map_name: String) -> Dictionary:
 	var items := [piece("start", 0, 0)]
 	for c in [[-20, -20], [20, -20], [20, 20], [-20, 20]]:
 		items.append(piece("spawn", c[0], c[1]))
-	return {"name": map_name, "size": 48, "sky": "sunset", "ground": "asphalt", "items": items}
+	return _with_defaults({"name": map_name, "size": 48, "items": items})
 
 
 ## A small finished map, to play and to take apart.
@@ -187,4 +197,9 @@ static func example() -> Dictionary:
 	it.append(piece("gun_m4", -14.19, 8, 270, 1.45))
 	it.append(piece("buy_vest", 6.18, -10, 90, 1.45))
 	it.append(piece("buy_plate", 6.18, -6, 90, 1.45))
-	return {"name": "Back Lot", "size": 48, "sky": "sunset", "ground": "asphalt", "items": it}
+	return _with_defaults({"name": "Back Lot", "size": 48, "items": it})
+
+
+static func _with_defaults(d: Dictionary) -> Dictionary:
+	d.merge(DEFAULTS)
+	return d

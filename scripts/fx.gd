@@ -202,7 +202,7 @@ static func _decal(parent: Node, pos: Vector3, normal: Vector3, tex: Texture2D, 
 	var d := Decal.new()
 	d.texture_albedo = tex
 	d.size = Vector3(size, 0.12, size)
-	d.cull_mask = 1
+	d.cull_mask = 1 | LevelPieces.ROOF_LAYER
 	d.upper_fade = 0.2
 	d.lower_fade = 0.2
 	parent.add_child(d)
