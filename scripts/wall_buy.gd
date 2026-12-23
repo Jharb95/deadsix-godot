@@ -89,7 +89,7 @@ func _hang_model() -> void:
 		s = minf(s, 3.5)
 		gun.scale = Vector3.ONE * s
 		var c := aabb.get_center()
-		gun.position = Vector3(-c.z * s, -c.y * s + 0.08, 0.06)
+		gun.position = Vector3(-c.z * s, -c.y * s + 0.08, maxf(0.06, aabb.size.x * s * 0.5 + 0.005))    # a drum hangs clear of the wall
 
 
 func _aabb(n: Node3D) -> AABB:
