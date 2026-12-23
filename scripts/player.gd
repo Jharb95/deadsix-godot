@@ -56,6 +56,17 @@ const RECOIL_STAYS := 0.6       # upward kick you have to pull back down with th
 const RECOIL_DRIFT := 0.3       # most it can wander left or right, which stays too
 const FLASH_SIZE := 0.12        # muzzle flash from the hip, in meters
 const FLASH_ADS_MOST := 0.45    # and how much of that is left while aiming, at most
+# how hard a shot shoves you. These are for a pump shotgun; every other gun gets its share
+# by its recoil in weapon_data.gd (an Uzi about a fifth, the Barrett a third more).
+const SHOVE_FULL := 0.045       # the "recoil" that counts as one full shove
+const SHOVE_GUN := 0.085        # gun slides back into the shoulder, in meters
+const SHOVE_GUN_ADS := 0.5      # share of that while aiming, so the sight doesn't hit your eye
+const SHOVE_GLASS := 0.25       # most of the way from sight glass to eye that one aimed shot may use up
+const SHOVE_TIP := 0.15         # barrel jumps up (from the hip only), in radians
+const SHOVE_HEAD := 0.04        # your head is pushed back, in meters
+const SHOVE_VIEW := 0.028       # the view snaps up and comes straight back, in radians
+const SHOVE_ROLL := 0.022       # and rocks to one side, in radians
+const SHOVE_BODY := 0.7         # you're knocked back a step, in meters a second
 # how the gun dips and tips over halfway through a reload
 const RELOAD_POS := Vector3(-0.06, 0.055, -0.06)
 const RELOAD_ROT := Vector3(0.38, 0.12, -0.50)
@@ -116,6 +127,10 @@ var ads := 0.0
 var spread_bloom := 0.0
 var recoil_offset := Vector2.ZERO
 var gun_kick := 0.0
+var shove_gun := RecoilSpring.new(3.6, 0.6)
+var shove_tip := RecoilSpring.new(3.0, 0.5)
+var shove_view := RecoilSpring.new(4.0, 0.6)
+var shove_roll := RecoilSpring.new(4.0, 0.4)
 var gun_roll := 0.0
 var sway := Vector2.ZERO
 var knife_cd := 0.0
@@ -274,9 +289,13 @@ func _update_camera(delta: float) -> void:
 	if not alive:
 		eye = 0.35
 	head.position.y = lerpf(head.position.y, eye, clampf(delta * 14.0, 0, 1))
-	head.rotation.x = pitch + recoil_offset.y
+	for spring: RecoilSpring in [shove_gun, shove_tip, shove_view, shove_roll]:
+		spring.update(delta)
+	head.rotation.x = pitch + recoil_offset.y + shove_view.value * SHOVE_VIEW
 	head.rotation.y = recoil_offset.x
 	head.rotation.z = lerpf(head.rotation.z, (0.5 if not alive else 0.0), delta * 3.0)
+	camera.position.z = shove_view.value * SHOVE_HEAD
+	camera.rotation.z = shove_roll.value * SHOVE_ROLL
 	camera.fov = lerpf(Settings.fov, _cur_ads_fov(), ads)
 	view_camera.fov = VIEW_FOV
 	view_camera.global_transform = camera.global_transform
@@ -449,6 +468,12 @@ func _make_gun(id: String) -> Dictionary:
 	var eye := GunSights.marker(model, "Eye") + offset
 	var pistol: bool = s["cls"] == "Pistol"
 	var lens := GunSights.setup(model, s)
+	# a sniper scope sits very close to the eye, so those get less room to slide back while aiming
+	var slide_ads := SHOVE_GUN * SHOVE_GUN_ADS
+	if lens:
+		var glass := GunSights.marker(model, "Lens") + lens.transform.basis * lens.get_aabb().get_center()
+		var room := GunSights.marker(model, "Eye").z - glass.z
+		slide_ads = minf(slide_ads, room * SHOVE_GLASS * SHOVE_FULL / float(s["recoil"]))
 	_add_hands(root, model, pistol)
 	var muzzle := Node3D.new()
 	muzzle.name = "Muzzle"
@@ -470,7 +495,8 @@ func _make_gun(id: String) -> Dictionary:
 	var flash_ads := clampf(under_sight * 2.0 / FLASH_SIZE, 0.05, FLASH_ADS_MOST)
 	root.visible = false
 	return {"id": id, "mag": s["mag"], "reserve": s["reserve"], "node": root, "muzzle": muzzle, "flash": flash, "flash_ads": flash_ads,
-		"sight_y": eye.y, "ads_z": -eye.z, "pistol": pistol, "hip": hip_position(model, pistol), "lens": lens, "model": model}
+		"sight_y": eye.y, "ads_z": -eye.z, "pistol": pistol, "hip": hip_position(model, pistol), "lens": lens, "model": model,
+		"held_pos": Vector3.ZERO, "held_rot": Vector3.ZERO, "slide_ads": slide_ads}
 
 
 var arms: ArmRig
@@ -670,7 +696,19 @@ func _fire(g: Dictionary, s: Dictionary) -> void:
 	pitch = clampf(pitch + r * RECOIL_STAYS, deg_to_rad(-88), deg_to_rad(88))
 	gun_kick = minf(gun_kick + 0.6 + r * 10.0, 1.6)
 	gun_roll = randf_range(-1, 1)
+	_shove(float(s["recoil"]) / SHOVE_FULL)
 	weapons_changed.emit()
+
+
+## The push of a shot: gun into the shoulder, head and view knocked back, and for the big
+## guns your whole body too. All of it springs back; the climb you control is separate.
+func _shove(power: float) -> void:
+	shove_gun.hit(power)
+	shove_tip.hit(power)
+	shove_view.hit(power)
+	shove_roll.hit(power * randf_range(0.5, 1.0) * (1.0 if randf() < 0.5 else -1.0))
+	var back := global_basis.z
+	velocity += back * SHOVE_BODY * power * power      # squared: you only notice it on big guns
 
 
 func _spread_dir(forward: Vector3, spread: float) -> Vector3:
@@ -786,12 +824,11 @@ func _update_viewmodel(delta: float) -> void:
 	var pos := hip.lerp(aim, _ease(ads))
 	pos += Vector3(sin(bob_time) * 0.012, -absf(cos(bob_time)) * 0.01, 0) * bob
 	pos += Vector3(-sway.x, sway.y, 0) * (1.0 - ads * 0.8)
-	pos.z += gun_kick * 0.035 * (1.0 - ads * 0.4)
 	pos.y -= land_dip * 0.3
 	# While aiming the gun must not tip up or turn by itself: bullets go to the middle of the
 	# view, so the sight has to stay there. The climb you see is the view's own recoil.
 	var loose := 1.0 - _ease(ads)
-	var rot := Vector3(gun_kick * 0.06 * loose, sway.x * 2.0 * loose, sway.x * 3.0 + gun_roll * gun_kick * 0.02)
+	var rot := Vector3(0, sway.x * 2.0 * loose, sway.x * 3.0 + gun_roll * gun_kick * 0.02)
 
 	# sprint: gun swings down and across
 	var spr := 1.0 if sprinting else 0.0
@@ -843,8 +880,11 @@ func _update_viewmodel(delta: float) -> void:
 		plate_node.position = pose[0]
 		plate_node.rotation_degrees = pose[1]
 
-	g.node.position = g.node.position.lerp(pos, clampf(delta * 22.0, 0, 1))
-	g.node.rotation = g.node.rotation.lerp(rot, clampf(delta * 18.0, 0, 1))
+	# where the hands want the gun is smoothed; the shove goes on top, so it keeps its snap
+	g.held_pos = (g.held_pos as Vector3).lerp(pos, clampf(delta * 22.0, 0, 1))
+	g.held_rot = (g.held_rot as Vector3).lerp(rot, clampf(delta * 18.0, 0, 1))
+	g.node.position = g.held_pos + Vector3(0, 0, shove_gun.value * lerpf(SHOVE_GUN, g.slide_ads, ads))
+	g.node.rotation = g.held_rot + Vector3(shove_tip.value * SHOVE_TIP * loose, 0, 0)
 	if arms:
 		var on_knife := clampf(minf(kt / 0.10, (1.0 - kt) / 0.22), 0, 1) if kt < 1.0 else 0.0
 		arms.pose(g.id, g.node, clampf(reload_t, 0, 1) if reloading else -1.0, pump_t, gun_kick, knife_node, _ease(on_knife), plate_node, on_plate)
