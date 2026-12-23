@@ -158,6 +158,7 @@ func _walk_to(goal: Vector3, speed: float, delta: float) -> void:
 		_path_i += 1
 	if _path_i >= _path.size():
 		return
+	speed *= Tuning.of("player_speed")
 	var step := _flat(_path[_path_i] - _target_pos)
 	var move := step.limit_length(speed * delta)
 	_target_pos += move
@@ -200,7 +201,7 @@ func _shoot(delta: float) -> void:
 		_reload_t = s["reload"]
 		Sfx.play_at(gun_id + ("_shell1" if s.get("pump", false) else "_out"), _eye(), -8.0)
 		return
-	if _foe == null or _revive_t > 0.0 or _speed >= RUN:
+	if _foe == null or _revive_t > 0.0 or _speed >= RUN * Tuning.of("player_speed"):
 		return
 	_turn_to(_foe.global_position)
 	if absf(angle_difference(rotation.y, _target_yaw)) > 0.2 or _fire_cd > 0.0 or not _can_see(_foe):

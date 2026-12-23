@@ -1,7 +1,7 @@
 extends Node
 ## Dev tool: holds the trigger while aiming with every gun, and checks that the sight keeps
 ## pointing where the bullets go and that the muzzle flash stays below it.
-## godot --headless --fixed-fps 60 --path . res://tools/test_recoil.tscn
+## godot --headless --fixed-fps 60 --path . res://tools/test_recoil.tscn [-- <weapon kick, 1 = normal>]
 const MOST_OFF := 0.1      # degrees between the sight and the bullets
 
 
@@ -16,6 +16,8 @@ func _go() -> void:
 	g.set_process(false)   # no rounds
 	var p: Player = g.player
 	p.infinite_ammo = true
+	if OS.get_cmdline_user_args():
+		Tuning.put("kick", float(OS.get_cmdline_user_args()[0]))
 	var bad := 0
 	for id in WeaponData.WEAPONS:
 		p.give_weapon(id)

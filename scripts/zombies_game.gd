@@ -116,6 +116,8 @@ func _exit_tree() -> void:
 	if _ambience:
 		_ambience.stop()
 	Engine.time_scale = 1.0
+	if not is_host:
+		Tuning.replace_all({})     # those were the host's
 
 
 ## Where each player starts: side by side at the map's start marker.
@@ -346,6 +348,7 @@ func _net_process(delta: float) -> void:
 		_wait_t += delta
 		if is_host and (Net.all_loaded() or _wait_t > 25.0):
 			_begin.rpc(Net.players)
+			_tuned.rpc(Tuning.changed())
 		return
 	# send where I am ~20x a second
 	_send_t -= delta
@@ -594,6 +597,21 @@ func debug_set_round(n: int) -> void:
 	in_round = false
 	round_num = maxi(n - 1, 0)
 	between = 0.5
+
+
+## A slider in the Tuning part moved, or all of them were put back (no id).
+func debug_tune(id := "", v := 1.0) -> void:
+	if id == "":
+		Tuning.replace_all({})
+	else:
+		Tuning.put(id, v)
+	if online:
+		_tuned.rpc(Tuning.changed())
+
+
+@rpc("authority", "reliable")
+func _tuned(values: Dictionary) -> void:
+	Tuning.replace_all(values)
 
 
 func debug_kill_all() -> void:
