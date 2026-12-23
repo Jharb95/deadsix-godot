@@ -31,7 +31,7 @@ func _go() -> void:
 		z.rotation.y = 0.0
 		zs.append(z)
 	cam.fov = 42
-	for shot in [["Idle", 6], ["Walk", 6], ["Run", 5], ["swipes/Swipe_Both", 3], ["Death", 14]]:
+	for shot in [["Idle", 6], ["gaits/Walk_1", 6], ["gaits/Run_1", 5], ["swipes/Swipe_Both", 3], ["Death", 14]]:
 		for z in zs:
 			z._anim_now = ""
 			z._play(shot[0], 0.0, 1.0)
@@ -39,7 +39,7 @@ func _go() -> void:
 		await _snap(shot[1], "%s/%s.png" % [out, String(shot[0]).get_file()])
 	cam.look_at_from_position(AT + Vector3(0.8, 1.5, 3.8), AT + Vector3(0, 0.95, 0))
 	for z in zs:
-		z._play("Walk", 0.0, 1.0)
+		z._play("gaits/Walk_1", 0.0, 1.0)
 	await _snap(6, out + "/back.png")
 	cam.fov = 30
 	for i in 3:

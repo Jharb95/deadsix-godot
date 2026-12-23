@@ -49,7 +49,7 @@ func _go() -> void:
 	var cam := Camera3D.new()
 	add_child(cam)
 	cam.fov = 30
-	for anim in ["Walk", "Run", "Punch", "Run_Attack"]:
+	for anim in ["gaits/Walk_1", "gaits/Run_1", "Punch", "Run_Attack"]:
 		for z in zs:
 			z.set_physics_process(false)
 			var ap: AnimationPlayer = z._anim
