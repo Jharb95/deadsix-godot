@@ -68,7 +68,7 @@ func _ready() -> void:
 	FX.reset()
 	online = Net.online
 	is_host = Net.is_host()
-	map = (load(Maps.scene(Settings.map_id)) as PackedScene).instantiate()
+	map = Maps.make(Settings.map_id)
 	add_child(map)
 	for m in map.get_node("ZombieSpawns").get_children():
 		spawns.append(m)
@@ -288,9 +288,19 @@ func _spawn_zombie() -> void:
 	elif round_num >= 3 and r < 0.35:
 		kind = "runner"
 	var s := _pick_spawn()
-	var off := Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
-	_make_zombie(kind, s.global_position + off, randf() * TAU)
+	_make_zombie(kind, s.global_position + _spawn_offset(s.global_position), randf() * TAU)
 	to_spawn -= 1
+
+
+## A little to the side of a spawn, so they don't all come out of one spot, but never through a wall.
+func _spawn_offset(p: Vector3) -> Vector3:
+	var up := Vector3.UP * 0.9
+	for i in 4:
+		var off := Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
+		var q := PhysicsRayQueryParameters3D.create(p + up, p + up + off + off.normalized() * 0.5, 1)
+		if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			return off
+	return Vector3.ZERO
 
 
 ## Host only: creates a zombie and tells everyone else to create its copy.
@@ -873,6 +883,8 @@ func _build_pause_menu() -> void:
 	_button(vbox, "Debug menu (F1)", func():
 		set_paused(false)
 		debug.toggle())
+	if LevelData.testing != "":
+		_button(vbox, "Back to the level builder", _to_builder)
 	_button(vbox, "Leave game" if online else "Quit to menu", _to_menu)
 	_button(vbox, "Quit game", func():
 		Net.leave()
@@ -912,6 +924,14 @@ func _to_menu() -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+
+## You're trying out a map from the level builder: go back to it.
+func _to_builder() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	LevelData.editing = LevelData.testing
+	get_tree().change_scene_to_file("res://scenes/level_editor.tscn")
 
 
 @rpc("authority", "call_local", "reliable")
@@ -970,5 +990,7 @@ func _show_game_over(rounds: int) -> void:
 		var w := Label.new()
 		w.text = "Waiting for the host…"
 		row.add_child(w)
+	if LevelData.testing != "":
+		_button(row, "Back to the level builder", _to_builder)
 	var menu_btn := _button(row, "Main menu", _to_menu)
 	(again if again else menu_btn).grab_focus()

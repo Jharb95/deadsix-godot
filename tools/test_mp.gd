@@ -2,10 +2,13 @@ extends Node
 ## Dev tool: two copies of the game playing together on one computer.
 ##   godot --path . res://tools/test_mp.tscn -- host <out_dir>
 ##   godot --path . res://tools/test_mp.tscn -- join <out_dir>
+## Add "custom" at the end of the host's line to play a map from the level builder. Give the joiner
+## another save folder (XDG_DATA_HOME on Linux) to be sure the map really comes from the host.
 
 class Driver extends Node:
 	var role := "host"
 	var out := "/tmp"
+	var custom := false
 	func note(s: String) -> void:
 		print("TEST[%s] %s" % [role, s])
 	func wait(sec: float) -> void:
@@ -44,13 +47,16 @@ class Driver extends Node:
 			await wait(0.5)
 		note("players in lobby: " + str(Net.players.values().map(func(x): return x.name)))
 		Tuning.put("swipe_gap", 2.0)       # set before the game: the joiner should get it at the start
-		Net.start_game("downtown")
+		var map_id := LevelData.add_map(LevelData.example()) if custom else "downtown"
+		Net.start_game(map_id)
 		for i in 160:
 			if game() and game().started:
 				break
 			await wait(0.5)
 		var g := game()
-		note("game started=%s, remotes=%d" % [g.started, g.remotes.size()])
+		note("game started=%s, remotes=%d, map %s with %d wall-buys" % [g.started, g.remotes.size(), g.map.name, g.map.get_node("WallBuys").get_child_count()])
+		if custom:
+			DirAccess.remove_absolute(LevelData.path_of(Settings.map_id))
 		g.player.god = true
 		g.debug_tune("jump", 1.5)
 		g.set_paused(false)
@@ -102,7 +108,7 @@ class Driver extends Node:
 				break
 			await wait(0.5)
 		var g := game()
-		note("game started=%s, remotes=%d" % [g.started, g.remotes.size()])
+		note("game started=%s, remotes=%d, map %s with %d wall-buys" % [g.started, g.remotes.size(), g.map.name, g.map.get_node("WallBuys").get_child_count()])
 		g.player.god = false
 		var fired := [0]
 		var hits := [0]
@@ -178,4 +184,5 @@ func _ready() -> void:
 	var d := Driver.new()
 	d.role = args[0]
 	d.out = args[1] if args.size() > 1 else "/tmp"
+	d.custom = args.size() > 2 and args[2] == "custom"
 	get_tree().root.add_child.call_deferred(d)

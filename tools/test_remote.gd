@@ -5,7 +5,7 @@ extends Node3D
 
 func _ready() -> void:
 	var out: String = OS.get_cmdline_user_args()[0]
-	var map: Node3D = load(Maps.scene("downtown")).instantiate()
+	var map: Node3D = Maps.make("downtown")
 	add_child(map)
 	var cam := Camera3D.new()
 	cam.fov = 45

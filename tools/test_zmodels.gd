@@ -14,7 +14,7 @@ func _go() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out: String = args[0] if args.size() > 0 else "user://zm"
 	DirAccess.make_dir_recursive_absolute(out)
-	add_child(load(Maps.scene(args[1] if args.size() > 1 else "downtown")).instantiate())
+	add_child(Maps.make(args[1] if args.size() > 1 else "downtown"))
 	var cam := Camera3D.new()
 	add_child(cam)
 	cam.make_current()
