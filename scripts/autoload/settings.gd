@@ -16,9 +16,12 @@ var fullscreen := false
 var vsync := true
 var show_fps := false
 var quality := 2                   # 0 low, 1 medium, 2 high
+var motion_blur := true            # off = no smeared mist, and the camera glides (see player.gd)
 var dev_unlocked := false          # debug menu unlocked (Ctrl+Alt+Shift+D)
 var map_id := "downtown"           # last map picked
 var player_name := ""              # your name in online games
+
+var _env: Environment = null       # the map being shown
 
 # Key bindings. Each action -> list of keys / mouse buttons.
 const ACTIONS := {
@@ -66,6 +69,7 @@ func load_settings() -> void:
 	vsync = cfg.get_value("video", "vsync", vsync)
 	show_fps = cfg.get_value("video", "show_fps", show_fps)
 	quality = cfg.get_value("video", "quality", quality)
+	motion_blur = cfg.get_value("video", "motion_blur", motion_blur)
 	master_volume = cfg.get_value("audio", "master", master_volume)
 	sfx_volume = cfg.get_value("audio", "sfx", sfx_volume)
 	dev_unlocked = cfg.get_value("dev", "unlocked", dev_unlocked)
@@ -83,6 +87,7 @@ func save_settings() -> void:
 	cfg.set_value("video", "vsync", vsync)
 	cfg.set_value("video", "show_fps", show_fps)
 	cfg.set_value("video", "quality", quality)
+	cfg.set_value("video", "motion_blur", motion_blur)
 	cfg.set_value("audio", "master", master_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("dev", "unlocked", dev_unlocked)
@@ -95,11 +100,14 @@ func apply() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(master_volume, 0.0001)))
+	_apply_motion_blur()
 	changed.emit()
 
 
 ## Called by the map so shadows / effects follow the quality setting.
 func apply_quality(env: Environment, sun: DirectionalLight3D) -> void:
+	_env = env
+	_apply_motion_blur()
 	if env:
 		env.ssao_enabled = quality >= 1
 		env.glow_enabled = true
@@ -108,3 +116,10 @@ func apply_quality(env: Environment, sun: DirectionalLight3D) -> void:
 		sun.shadow_enabled = true
 		sun.directional_shadow_max_distance = [40.0, 70.0, 110.0][quality]
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
+
+
+## The mist (High quality) blends each frame with the ones before it, which leaves
+## a smear behind anything that moves. The game has no other blur effect.
+func _apply_motion_blur() -> void:
+	if _env:
+		_env.volumetric_fog_temporal_reprojection_enabled = motion_blur

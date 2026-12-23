@@ -30,6 +30,7 @@ func _ready() -> void:
 		Settings.quality = i
 		Settings.apply())
 	_row(box, "Graphics quality", q)
+	_check(box, "Motion blur", Settings.motion_blur, func(v): Settings.motion_blur = v)
 	_check(box, "Fullscreen", Settings.fullscreen, func(v): Settings.fullscreen = v)
 	_check(box, "V-Sync", Settings.vsync, func(v): Settings.vsync = v)
 	_check(box, "Show FPS", Settings.show_fps, func(v): Settings.show_fps = v)

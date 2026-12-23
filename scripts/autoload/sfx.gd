@@ -11,7 +11,7 @@ const SOUNDS := [
 	"buy", "deny", "points", "round_start", "round_end", "game_over", "ui_click", "ui_hover",
 	"brute_step1", "brute_step2", "brute_step3", "brute_step4",
 	"plate_out", "plate_in", "armor_hit", "armor_break",
-	"ambience_wind",
+	"ambience_wind", "ambience_rain", "thunder1", "thunder2", "thunder3",
 ]
 
 const SHOTS := 3         # takes per gun, so a burst doesn't sound like one sound repeating

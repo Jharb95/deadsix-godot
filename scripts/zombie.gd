@@ -18,6 +18,7 @@ const HEALTH_MAX := 550.0      # reached in round 5
 const ATTACK_RANGE := 1.35
 const HIT_RANGE := 1.75
 const ARMS_LENGTH := 1.05     # it comes no closer than this, so you can see the swing coming
+const OTHER_FLOOR := 3.2       # a player this much higher or lower is on another floor
 const DAMAGE := 40.0
 ## Attack swings, made by tools/zombies/bake_swipes.gd and kept apart from the models.
 ## Index 0 = walking zombies, 1 = running ones.
@@ -648,8 +649,11 @@ func _physics_process(delta: float) -> void:
 	var target_alive: bool = target != null and is_instance_valid(target) and target.alive
 	if target_alive:
 		to_target = target.global_position - global_position
+		var up := absf(to_target.y)
 		to_target.y = 0
 		dist = to_target.length()
+		if up > OTHER_FLOOR:       # right above or below us isn't close: the way there is over the stairs
+			dist += 10.0
 
 	# attacking: stand still, swing, hit if we're still close
 	if _attack_t >= 0.0:

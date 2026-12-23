@@ -7,16 +7,17 @@ extends Node3D
 ## pieces in level_pieces.gd.
 
 const UNDO_STEPS := 100
-const MAX_STROKE := 400        # most pieces one drag can put down
+const MAX_STROKE := 1024       # most pieces one drag can put down
 
 var id := ""
-var data := {}                 # name, size, sky, ground (the pieces are in `items`)
+var data := {}                 # name, size, sky, weather, scenery, edge, ground (the pieces are in `items`)
 var items := {}                # number -> piece, like {"p", "x", "y", "z", "r"}. Never changed in place, only replaced
 var nodes := {}                # number -> its Node3D
 var selected: Array[int] = []
 var tool_id := ""              # the piece you're putting down ("" = select and move)
 var snap_on := true
-var roofs_on := true
+var floor_now := 0             # the floor you're building on (0 = ground)
+var above_on := true           # show the floors above that one
 
 var ui: LevelEditorUI
 var cam: Camera3D
@@ -29,7 +30,11 @@ var _undo: Array[Dictionary] = []
 var _redo: Array[Dictionary] = []
 var _save_t := -1.0            # seconds until it saves (below 0 = nothing to save)
 
-var _world: Node3D             # floor, edge wall, sky
+var _world: Node3D             # ground, edge, sky, what's beyond
+var _weather: LevelWeather
+var _lines: MeshInstance3D
+var _spots := {}               # which piece is exactly where, see _spot()
+var _holes_old := false        # stairs or floors changed: work out the openings again
 var _ghost: Node3D
 var _ghost_rot := 0.0
 var _aimed := {}               # where the preview is now, see aim_at()
@@ -54,10 +59,11 @@ func _ready() -> void:
 		loaded = LevelData.blank("My map")
 		id = LevelData.add_map(loaded)
 		LevelData.editing = id
-	data = {"name": loaded["name"], "size": loaded["size"], "sky": loaded["sky"], "ground": loaded["ground"]}
+	data = loaded.duplicate()
+	data.erase("items")
 	cam = Camera3D.new()
 	cam.fov = 60
-	cam.far = 400
+	cam.far = 1100
 	add_child(cam)
 	cam.make_current()
 	if _last_view.size() == 4 and _last_view[0] == id:
@@ -83,23 +89,41 @@ func _notification(what: int) -> void:
 		save()
 
 
+var true_light := false        # the surroundings panel is open: show the light and weather as in the game
+
+
+func set_true_light(on: bool) -> void:
+	if on != true_light:
+		true_light = on
+		_build_world()
+
+
 func _build_world() -> void:
 	if _world:
 		_world.free()
 	_world = Node3D.new()
 	add_child(_world)
 	var we := WorldEnvironment.new()
-	we.environment = LevelMap.sky(data["sky"])
+	we.environment = LevelSky.environment(data["sky"])
 	_world.add_child(we)
-	var sun := LevelMap.sun(data["sky"])
+	var sun := LevelSky.sun(data["sky"])
 	_world.add_child(sun)
 	Settings.apply_quality(we.environment, sun)
 	# clear air while building, and never too dark to see what you're doing
 	we.environment.volumetric_fog_enabled = false
-	we.environment.fog_density = minf(we.environment.fog_density, 0.004)
-	we.environment.ambient_light_energy = maxf(we.environment.ambient_light_energy, 1.0)
-	LevelMap.ground(_world, data["size"], data["ground"])
-	_world.add_child(_grid())
+	we.environment.fog_density = minf(we.environment.fog_density, 0.002)
+	if not true_light:
+		we.environment.ambient_light_color = we.environment.ambient_light_color.lerp(Color.WHITE, 0.5)
+		we.environment.ambient_light_energy = maxf(we.environment.ambient_light_energy, 1.0)
+	_weather = null
+	if true_light:
+		_weather = LevelWeather.new(data["weather"], sun, we.environment, data["size"])
+		_world.add_child(_weather)
+	_world.add_child(LevelScenery.new(data["scenery"], data["size"], data["sky"]))
+	LevelMap.ground(_world, data)
+	_lines = _grid()
+	_world.add_child(_lines)
+	_lines.position.y += floor_now * LevelPieces.STOREY
 
 
 ## Lines on the ground, 2 m apart, brighter every 4 m (the length of a wall).
@@ -126,7 +150,33 @@ func _grid() -> MeshInstance3D:
 
 # ---------------------------------------------------------------- pieces
 static func _where(it: Dictionary) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, deg_to_rad(it["r"])), Vector3(it["x"], it["y"], it["z"]))
+	return LevelPieces.where(it)
+
+
+## A name for "this piece, exactly here", to notice when two would be in the same spot.
+static func _spot(it: Dictionary) -> String:
+	return "%s %d %d %d %d" % [it["p"], roundi(it["x"] * 10), roundi(it["y"] * 10), roundi(it["z"] * 10), roundi(it["r"])]
+
+
+func _forget_spot(n: int) -> void:
+	if _spots.get(_spot(items[n])) == n:
+		_spots.erase(_spot(items[n]))
+
+
+## Pieces that change the openings in upstairs floors.
+func _note_holes(it: Dictionary) -> void:
+	if it["p"] == "roof" or LevelPieces.info(it["p"]).has("opens"):
+		_holes_old = true
+
+
+## Opens the floors above stairs and closes openings that aren't needed any more.
+func _fit_holes() -> void:
+	_holes_old = false
+	var holes := LevelPieces.holes_in(items)
+	for n in items:
+		if items[n]["p"] == "roof" and nodes[n].get_meta("holes", []) != holes.get(n, []):
+			_drop_node(n)
+			_make_node(n, holes.get(n, []))
 
 
 func _add(it: Dictionary, n := 0) -> int:
@@ -134,25 +184,37 @@ func _add(it: Dictionary, n := 0) -> int:
 		n = _next
 		_next += 1
 	items[n] = it
-	var node := LevelPieces.make(it["p"], LevelPieces.Mode.EDIT, it.get("c", -1))
-	node.transform = _where(it)
-	node.set_meta("n", n)
-	add_child(node)
-	nodes[n] = node
-	if LevelPieces.info(it["p"]).has("lift"):
-		_show_roof(node)
-	if n in selected:
-		tint(node, "selected")
+	_spots[_spot(it)] = n
+	_note_holes(it)
+	_make_node(n)
 	return n
 
 
-func _take_away(n: int) -> void:
-	if nodes.has(n):
-		nodes[n].queue_free()
-		# gone right away for the mouse too, not at the end of the frame
-		for b: StaticBody3D in nodes[n].find_children("*", "StaticBody3D", true, false):
-			b.collision_layer = 0
+func _make_node(n: int, holes: Array = []) -> void:
+	var it: Dictionary = items[n]
+	var node := LevelPieces.make(it["p"], LevelPieces.Mode.EDIT, it.get("c", -1), holes)
+	node.transform = _where(it)
+	node.set_meta("n", n)
+	node.set_meta("holes", holes)
+	add_child(node)
+	nodes[n] = node
+	_show(n)
+	if n in selected:
+		tint(node, "selected")
+
+
+func _drop_node(n: int) -> void:
+	nodes[n].queue_free()
+	# gone right away for the mouse too, not at the end of the frame
+	for b: StaticBody3D in nodes[n].find_children("*", "StaticBody3D", true, false):
+		b.collision_layer = 0
 	nodes.erase(n)
+
+
+func _take_away(n: int) -> void:
+	_note_holes(items[n])
+	_forget_spot(n)
+	_drop_node(n)
 	items.erase(n)
 
 
@@ -160,8 +222,12 @@ func _replace(n: int, it: Dictionary) -> void:
 	if it == items[n]:
 		return
 	if it["p"] == items[n]["p"] and it.get("c", -1) == items[n].get("c", -1):
+		_forget_spot(n)
 		items[n] = it
+		_spots[_spot(it)] = n
+		_note_holes(it)
 		nodes[n].transform = _where(it)
+		_show(n)
 	else:
 		_take_away(n)
 		_add(it, n)
@@ -226,11 +292,7 @@ func place(it: Dictionary) -> int:
 
 ## The same piece is already exactly there.
 func _taken(it: Dictionary) -> bool:
-	for n in items:
-		var o: Dictionary = items[n]
-		if o["p"] == it["p"] and absf(o["x"] - it["x"]) < 0.05 and absf(o["z"] - it["z"]) < 0.05 and absf(o["y"] - it["y"]) < 0.05 and absf(angle_difference(deg_to_rad(o["r"]), deg_to_rad(it["r"]))) < 0.02:
-			return true
-	return false
+	return _spots.has(_spot(it))
 
 
 # ---------------------------------------------------------------- selecting
@@ -293,6 +355,40 @@ func duplicate_selected() -> void:
 		ui.say("There's no room next to it for a copy.")
 		return
 	select(fresh)
+	changed()
+
+
+## Moves what's selected up or down a floor, or puts a copy there. Then goes to that floor.
+func shift_floor(by: int, copy := false) -> void:
+	if selected.is_empty() or busy():
+		return
+	var fresh := {}
+	for n in selected:
+		if copy and items[n]["p"] == "start":
+			continue
+		var it: Dictionary = items[n].duplicate()
+		it["y"] = snappedf(it["y"] + by * LevelPieces.STOREY, 0.01)
+		var f := LevelPieces.floor_of(it)
+		if it["y"] < 0.0 or f >= LevelPieces.MAX_FLOORS:
+			ui.say("There's no floor there." if by < 0 else "A building can have %d floors." % LevelPieces.MAX_FLOORS)
+			return
+		fresh[n] = it
+	if copy and items.size() + fresh.size() > LevelData.MAX_ITEMS:
+		ui.say("That's more pieces than a map can have (%d)." % LevelData.MAX_ITEMS)
+		return
+	checkpoint()
+	var to := clampi(floor_now + by, 0, LevelPieces.MAX_FLOORS - 1)
+	if copy:
+		var made := []
+		for n in fresh:
+			if not _taken(fresh[n]):
+				made.append(_add(fresh[n]))
+		set_floor(to)
+		select(made)
+	else:
+		for n in fresh:
+			_replace(n, fresh[n])
+		set_floor(to)
 	changed()
 
 
@@ -361,22 +457,39 @@ func tint(n: Node3D, how: String) -> void:
 		g.material_overlay = _tints.get(how)
 
 
-func set_roofs(on: bool) -> void:
-	roofs_on = on
+## Show or hide everything above the floor you're on, its ceiling included.
+func set_above(on: bool) -> void:
+	above_on = on
 	for n in nodes:
-		if LevelPieces.info(items[n]["p"]).has("lift"):
-			_show_roof(nodes[n])
+		_show(n)
 	if not on:
 		select(selected.filter(func(n): return nodes[n].visible))
 	ui.refresh()
 
 
-func _show_roof(node: Node3D) -> void:
-	node.visible = roofs_on
+func _show(n: int) -> void:
+	var node: Node3D = nodes[n]
+	var on: bool = above_on or items[n]["y"] < floor_now * LevelPieces.STOREY + LevelPieces.WALL_H - 0.1
+	if on == node.visible and (on or node.has_meta("off")):
+		return
+	node.visible = on
+	node.set_meta("off", not on)
 	for b: StaticBody3D in node.find_children("*", "StaticBody3D", true, false):
 		if not b.has_meta("layer"):
 			b.set_meta("layer", b.collision_layer)
-		b.collision_layer = b.get_meta("layer") if roofs_on else 0
+		b.collision_layer = b.get_meta("layer") if on else 0
+
+
+## Go to another floor. What's above it is hidden so you can see what you're doing.
+func set_floor(f: int) -> void:
+	f = clampi(f, 0, LevelPieces.MAX_FLOORS - 1)
+	if f == floor_now or busy():
+		return
+	var up := (f - floor_now) * LevelPieces.STOREY
+	floor_now = f
+	_lines.position.y += up
+	_move_cam(Vector3.UP * up)
+	set_above(tool_id != "" and LevelPieces.info(tool_id).has("lift"))
 
 
 func set_tool(piece: String) -> void:
@@ -387,8 +500,8 @@ func set_tool(piece: String) -> void:
 		_ghost = null
 	if piece != "":
 		select([])
-		if LevelPieces.info(piece).has("lift") and not roofs_on:
-			set_roofs(true)
+		if LevelPieces.info(piece).has("lift") and not above_on:
+			set_above(true)
 		_ghost = LevelPieces.make(piece, LevelPieces.Mode.GHOST)
 		_ghost.visible = false
 		add_child(_ghost)
@@ -411,15 +524,17 @@ func _snap(v: float, step: float) -> float:
 ## Where `piece` would go if you clicked at `mouse` (a spot on the screen).
 ## {"ok": can it go there, "it": the piece, "why": what's wrong}, or {} if you're pointing at the sky.
 ## `offset` keeps a piece you drag at the same distance from the mouse; `skip` is what to look through.
-func aim_at(piece: String, mouse: Vector2, rot: float, offset := Vector3.ZERO, skip: Array[RID] = []) -> Dictionary:
+## `on` is the floor it goes on; -1 = the one you're building.
+func aim_at(piece: String, mouse: Vector2, rot: float, offset := Vector3.ZERO, skip: Array[RID] = [], on := -1) -> Dictionary:
 	var p := LevelPieces.info(piece)
+	var base: float = (floor_now if on < 0 else on) * LevelPieces.STOREY
 	var from := cam.project_ray_origin(mouse)
-	var to := from + cam.project_ray_normal(mouse) * 400.0
+	var to := from + cam.project_ray_normal(mouse) * 1000.0
 	if p.has("on_wall"):
 		return _aim_wall(piece, from, to, skip)
 	var at: Vector3
 	if p.has("lift"):
-		var hit: Variant = Plane(Vector3.UP, p["lift"]).intersects_segment(from, to)
+		var hit: Variant = Plane(Vector3.UP, base + p["lift"]).intersects_segment(from, to)
 		if hit == null:
 			return {}
 		at = hit + offset
@@ -432,14 +547,26 @@ func aim_at(piece: String, mouse: Vector2, rot: float, offset := Vector3.ZERO, s
 				var w: Vector3 = wall["position"] + n * p["hug"]
 				w = _slide(w, n, 0.5)
 				return _done(piece, Vector3(w.x, _floor_under(w, skip), w.z), rad_to_deg(atan2(n.x, n.z)))
+		# walls, floors and stairs stay on the floor you're building, even over a gap or in front of a roof
+		var building: bool = p.has("line") or p.has("area") or p.has("run") or p.has("set") or p.get("make", "") == "pillar"
+		if building and (hit.is_empty() or hit["position"].y < base - 0.05 or hit["position"].y > base + 3.8):
+			var flat: Variant = Plane(Vector3.UP, base).intersects_segment(from, to)
+			if flat == null:
+				return {}
+			hit = {"position": flat, "normal": Vector3.UP}
 		if hit.is_empty():
 			return {}
 		at = hit["position"] + offset
 		if hit["normal"].y < 0.5:                     # the side of a container: stand next to it
 			at += hit["normal"] * 0.4
+		if building:
+			at.x = _snap(at.x, p["snap"])
+			at.z = _snap(at.z, p["snap"])
+			at.y = maxf(_floor_under(at + Vector3.UP * 0.3, skip), base)
+			return _done(piece, at, rot)
 	at.x = _snap(at.x, p["snap"])
 	at.z = _snap(at.z, p["snap"])
-	at.y = p["lift"] if p.has("lift") else _floor_under(at + Vector3.UP * 0.3, skip)
+	at.y = base + p["lift"] if p.has("lift") else _floor_under(at + Vector3.UP * 0.3, skip)
 	return _done(piece, at, rot)
 
 
@@ -486,7 +613,7 @@ func _aim_wall(piece: String, from: Vector3, to: Vector3, skip: Array[RID]) -> D
 ## The number of the piece under the mouse (0 = none).
 func piece_under(mouse: Vector2) -> int:
 	var from := cam.project_ray_origin(mouse)
-	var hit := _ray(from, from + cam.project_ray_normal(mouse) * 400.0, LevelPieces.PICK)
+	var hit := _ray(from, from + cam.project_ray_normal(mouse) * 1000.0, LevelPieces.PICK)
 	if hit.is_empty():
 		return 0
 	var n: Node = hit["collider"]
@@ -535,7 +662,7 @@ func _click(event: InputEventMouseButton) -> void:
 				ui.show_piece(it["p"])
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 			var dir := cam.project_ray_normal(event.position) * (1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0)
-			_move_cam(dir * maxf(cam.position.y * 0.12, 0.8))
+			_move_cam(dir * maxf((cam.position.y - floor_now * LevelPieces.STOREY) * 0.12, 0.8))
 
 
 func _press(mouse: Vector2, more: bool) -> void:
@@ -554,7 +681,7 @@ func _press(mouse: Vector2, more: bool) -> void:
 	if not n in selected:
 		select([n])
 	# ready to drag it
-	var aim := aim_at(items[n]["p"], mouse, items[n]["r"], Vector3.ZERO, _bodies(selected))
+	var aim := aim_at(items[n]["p"], mouse, items[n]["r"], Vector3.ZERO, _bodies(selected), LevelPieces.floor_of(items[n]))
 	var off := Vector3.ZERO
 	if not aim.is_empty() and not LevelPieces.info(items[n]["p"]).has("on_wall"):
 		off = Vector3(items[n]["x"] - aim["it"]["x"], 0, items[n]["z"] - aim["it"]["z"])
@@ -602,7 +729,7 @@ func _bodies(list: Array) -> Array[RID]:
 func _pull_selected(mouse: Vector2) -> void:
 	var main: int = _drag["main"]
 	var was: Dictionary = _drag["was"]
-	var aim := aim_at(items[main]["p"], mouse, was[main]["r"], _drag["offset"], _bodies(selected))
+	var aim := aim_at(items[main]["p"], mouse, was[main]["r"], _drag["offset"], _bodies(selected), LevelPieces.floor_of(was[main]))
 	if aim.is_empty() or not aim["ok"]:
 		ui.say(aim.get("why", ""))
 		return
@@ -636,6 +763,9 @@ func _start_stroke(aim: Dictionary) -> void:
 		Sfx.play("deny", -8.0)
 		return
 	checkpoint()
+	if LevelPieces.info(tool_id).has("set"):
+		_place_set(aim["it"])
+		return
 	var n := place(aim["it"])
 	if n == 0:
 		_undo.pop_back()
@@ -643,6 +773,38 @@ func _start_stroke(aim: Dictionary) -> void:
 		Sfx.play("ui_click", -6.0)
 	_stroke_from = aim["it"]
 	_stroke = {Vector2i.ZERO: n}
+
+
+## A ready-made building: every piece of it, selected so you can drag it as one.
+func _place_set(at: Dictionary) -> void:
+	var made := []
+	var all_of_it := LevelPieces.ready_made(LevelPieces.info(at["p"])["set"])
+	if items.size() + all_of_it.size() > LevelData.MAX_ITEMS:
+		_undo.pop_back()
+		ui.say("There's no room for that many more pieces (%d at most)." % LevelData.MAX_ITEMS)
+		return
+	for part: Dictionary in all_of_it:
+		var t := _where(at) * _where(part)
+		var it := part.duplicate()
+		it["x"] = snappedf(t.origin.x, 0.01)
+		it["y"] = snappedf(t.origin.y, 0.01)
+		it["z"] = snappedf(t.origin.z, 0.01)
+		it["r"] = fposmod(part["r"] + at["r"], 360.0)
+		if not _inside(it):
+			for n in made:
+				_take_away(n)
+			_undo.pop_back()
+			ui.say("It doesn't fit here. Keep it away from the edge of the map.")
+			return
+		var n := place(it)
+		if n:
+			made.append(n)
+	Sfx.play("ui_click", -6.0)
+	set_tool("")
+	if not above_on:
+		set_above(true)
+	select(made)
+	changed()
 
 
 func _pull_stroke(aim: Dictionary) -> void:
@@ -700,7 +862,9 @@ func _key(k: InputEventKey) -> void:
 			KEY_R: turn(-1.0 if k.shift_pressed else 1.0)
 			KEY_DELETE, KEY_BACKSPACE, KEY_X: delete_selected()
 			KEY_T: toggle_top_view()
-			KEY_H: set_roofs(not roofs_on)
+			KEY_H: set_above(not above_on)
+			KEY_PAGEUP: set_floor(floor_now + 1)
+			KEY_PAGEDOWN: set_floor(floor_now - 1)
 			KEY_G: set_snap(not snap_on)
 			KEY_F5: play()
 			KEY_F1: ui.toggle_help()
@@ -727,7 +891,7 @@ func toggle_top_view() -> void:
 		_before_top = [cam.position, _yaw, _pitch]
 		_yaw = 0.0
 		_pitch = -PI / 2
-		cam.position = Vector3(0, data["size"] * 1.15, 0)
+		cam.position = Vector3(0, data["size"] * 1.15 + floor_now * LevelPieces.STOREY, 0)
 	else:
 		cam.position = _before_top[0]
 		_yaw = _before_top[1]
@@ -737,7 +901,7 @@ func toggle_top_view() -> void:
 
 func _move_cam(by: Vector3) -> void:
 	var lim: float = data["size"] * 0.9
-	cam.position = (cam.position + by).clamp(Vector3(-lim, 1.0, -lim), Vector3(lim, data["size"] * 1.3, lim))
+	cam.position = (cam.position + by).clamp(Vector3(-lim, 1.0, -lim), Vector3(lim, data["size"] * 1.3 + 35.0, lim))
 
 
 func _process(delta: float) -> void:
@@ -750,9 +914,11 @@ func _process(delta: float) -> void:
 			float(Input.is_physical_key_pressed(KEY_E)) - float(Input.is_physical_key_pressed(KEY_Q)),
 			float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
 		if go != Vector3.ZERO:
-			var speed := clampf(cam.position.y * 0.9, 6.0, 40.0) * (2.5 if Input.is_key_pressed(KEY_SHIFT) else 1.0)
+			var speed := clampf((cam.position.y - floor_now * LevelPieces.STOREY) * 0.9, 6.0, 90.0) * (2.5 if Input.is_key_pressed(KEY_SHIFT) else 1.0)
 			_move_cam(go.normalized().rotated(Vector3.UP, _yaw) * speed * delta)
 	cam.rotation = Vector3(_pitch, _yaw, 0)
+	if _holes_old:
+		_fit_holes()
 	_update_ghost()
 	if _save_t >= 0.0:
 		_save_t -= delta
@@ -796,6 +962,10 @@ func set_size(size: int) -> String:
 
 func set_look(what: String, value: String) -> void:
 	data[what] = value
+	if what == "sky":        # a thunderstorm brings its own weather, and takes it along when it goes
+		var brings: String = LevelSky.LIST[value].get("weather", "none")
+		if brings != "none" or data["weather"] == "storm":
+			data["weather"] = brings
 	_build_world()
 	changed()
 

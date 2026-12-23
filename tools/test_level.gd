@@ -2,9 +2,12 @@ extends Node
 ## Dev tool: the level builder. Builds with a pretend mouse and keyboard, checks undo, saving,
 ## the problem check and prices, then plays the map and sees zombies reach you.
 ##     godot --headless --fixed-fps 60 --path . res://tools/test_level.tscn
-## With a folder as argument (and a screen) it saves pictures there instead of the long checks.
+## Add  -- build  (or pieces, play, tall, big) for only that part.
+## -- floors <folder>  and  -- floors_played <folder>  take pictures of a tall building.
+## With a folder as argument (and a screen) it saves pictures there instead.
+## -- skies  makes the little sky pictures in assets/skies again.
 
-const ID := "my:test_level_builder"
+var id := "my:test_level_builder"
 var _bad := 0
 var ed: LevelEditor
 var out := ""
@@ -81,8 +84,8 @@ func shot(n: String) -> void:
 
 
 func open(data: Dictionary) -> void:
-	LevelData.save_map(ID, data)
-	LevelData.editing = ID
+	LevelData.save_map(id, data)
+	LevelData.editing = id
 	ed = (load("res://scenes/level_editor.tscn") as PackedScene).instantiate()
 	add_child(ed)
 	await frames()
@@ -91,15 +94,20 @@ func open(data: Dictionary) -> void:
 
 func _go() -> void:
 	var args := OS.get_cmdline_user_args()
-	if not args.is_empty():
+	var parts := {"build": _build, "pieces": _pieces, "play": _play, "tall": _tall, "big": _big, "skies": _sky_pictures,
+		"floors": _floor_pictures, "floors_played": _floors_played}
+	if args.is_empty():
+		for part in ["build", "pieces", "play", "tall", "big"]:
+			await parts[part].call()
+	elif parts.has(args[0]):
+		out = args[1] if args.size() > 1 else ""
+		id += "_" + args[0]            # so several can run at the same time
+		await parts[args[0]].call()
+	else:
 		out = args[0]
 		await _pictures()
-	else:
-		await _build()
-		await _pieces()
-		await _play()
-	if FileAccess.file_exists(LevelData.path_of(ID)):
-		DirAccess.remove_absolute(LevelData.path_of(ID))
+	if FileAccess.file_exists(LevelData.path_of(id)):
+		DirAccess.remove_absolute(LevelData.path_of(id))
 	print("TEST done, %d failed" % _bad)
 	get_tree().quit(1 if _bad else 0)
 
@@ -180,16 +188,51 @@ func _build() -> void:
 	ed.set_tool("floor_marble")
 	key(KEY_H)
 	ed.set_tool("roof")
-	ok("picking a roof shows the roofs again", ed.roofs_on)
+	ok("picking a roof shows the roofs again", ed.above_on)
 	await click(Vector3(8, 4, -2))
 	ok("roof sits at wall height", count("roof") == 1 and ed.items.values()[-1]["y"] == LevelPieces.WALL_H)
 	ok("too small a map is refused", ed.set_size(32) != "" and ed.data["size"] == 48)
 	ed.set_look("sky", "night")
 	# saves by itself
 	await get_tree().create_timer(1.5).timeout
-	var back := LevelData.load_map(ID)
+	var back := LevelData.load_map(id)
 	ok("saved by itself, reads back the same", back["items"].size() == ed.items.size() and back["sky"] == "night", back["items"].size())
 	ok("same after a second trip", LevelData.to_text(LevelData.parse(LevelData.to_text(back))) == LevelData.to_text(back))
+	# a building with three floors, then a floor on top of it
+	ed.set_tool("set_tall")
+	before = ed.items.size()
+	await click(Vector3(8, 0, 8))
+	ok("three floors in one click", ed.items.size() - before == LevelPieces.ready_made(3).size() and count("stairs") == 3, ed.items.size() - before)
+	var open_floors := ed.nodes.values().filter(func(n): return not n.get_meta("holes", []).is_empty())
+	ok("stairs open the floors above them", open_floors.size() >= 6, open_floors.size())
+	key(KEY_PAGEUP)
+	await frames()
+	ok("on floor 2 the third floor is hidden", ed.floor_now == 1 and ed.nodes.values().any(func(n): return not n.visible))
+	ed.set_tool("pillar")
+	await click(Vector3(8, LevelPieces.STOREY, 8))
+	last = ed.items.values()[-1]
+	ok("a piece lands on floor 2", last["p"] == "pillar" and absf(last["y"] - LevelPieces.STOREY) < 0.02, last)
+	key(KEY_ESCAPE)
+	ed.select([ed.items.keys()[-1]])
+	ed.shift_floor(1, true)
+	await frames()
+	ok("copy to the floor above", count("pillar") == 2 and ed.floor_now == 2 and absf(ed.items.values()[-1]["y"] - 2 * LevelPieces.STOREY) < 0.02)
+	ed.set_floor(0)
+	ed.set_above(true)
+	for w in [["scenery", "forest"], ["scenery", "mountains"], ["scenery", "none"], ["edge", "low"], ["edge", "fence"], ["ground", "dirt"]]:
+		ed.set_look(w[0], w[1])
+	ed.ui.show_around(true)
+	for s in LevelSky.LIST:
+		ed.set_look("sky", s)
+		await frames(1)
+	ed.set_look("sky", "storm")
+	ok("a thunderstorm brings rain and lightning", ed.data["weather"] == "storm")
+	ed._weather.strike(ed.cam, true)
+	await frames(10)
+	for w in LevelWeather.LIST:
+		ed.set_look("weather", w)
+		await frames(2)
+	ed.ui.show_around(false)
 	# a spawn in a sealed room is noticed
 	ed.queue_free()
 	await frames()
@@ -228,9 +271,9 @@ func _pieces() -> void:
 
 
 func _play() -> void:
-	LevelData.save_map(ID, LevelData.example())
-	Settings.map_id = ID
-	LevelData.testing = ID
+	LevelData.save_map(id, LevelData.example())
+	Settings.map_id = id
+	LevelData.testing = id
 	var g: Node = (load("res://scenes/zombies.tscn") as PackedScene).instantiate()
 	add_child(g)
 	await frames(30)
@@ -258,6 +301,159 @@ func _play() -> void:
 	ok("zombies come up the ramp", up >= 3, up)
 	g.queue_free()
 	await frames()
+
+
+## Zombies have to come up two flights of stairs to get you.
+func _tall() -> void:
+	var d := LevelData.blank("Tall")
+	d["items"][0]["z"] = 16.0
+	d["items"].append_array(LevelPieces.ready_made(3))
+	LevelData.save_map(id, d)
+	Settings.map_id = id
+	var g: Node = (load("res://scenes/zombies.tscn") as PackedScene).instantiate()
+	add_child(g)
+	await frames(30)
+	ok("nothing wrong with the tall building", g.map.problems.is_empty(), g.map.problems)
+	g.player.god = true
+	g.player.global_position = Vector3(0, 2 * LevelPieces.STOREY + 0.1, 3)
+	g.debug_set_round(2)
+	var highest := 0.0
+	for i in 90:
+		await get_tree().create_timer(1.0).timeout
+		for z in get_tree().get_nodes_in_group("zombies"):
+			highest = maxf(highest, z.global_position.y)
+	var third := get_tree().get_nodes_in_group("zombies").filter(func(z): return z.global_position.y > 2 * LevelPieces.STOREY - 0.3).size()
+	ok("zombies reach the third floor", third >= 3, "%d there, highest %.1f, at %s" % [third, highest, get_tree().get_nodes_in_group("zombies").map(func(z): return z.global_position.snappedf(0.1))])
+	# one right under you must not hit you through the floor
+	ok("you're still up there", g.player.global_position.y > 8.0, g.player.global_position)
+	g.player.global_position = Vector3(30, 40, 0)
+	g.player.velocity = Vector3.ZERO
+	g.queue_free()
+	await frames()
+
+
+## The biggest map with the most pieces: how long things take.
+func _big() -> void:
+	var d := LevelData.blank("Big")
+	d["size"] = 256
+	for i in 40:
+		for part in LevelPieces.ready_made(3):
+			var it: Dictionary = part.duplicate()
+			it["x"] += (i % 8) * 28 - 98
+			it["z"] += (i / 8) * 40 - 80
+			d["items"].append(it)
+	d["items"] = d["items"].slice(0, LevelData.MAX_ITEMS)
+	var t := Time.get_ticks_msec()
+	d = LevelData.parse(LevelData.to_text(d))
+	var parsed := Time.get_ticks_msec() - t
+	t = Time.get_ticks_msec()
+	var m := LevelMap.new(d)
+	add_child(m)
+	print("TEST big map: %d pieces, reading %d ms, building %d ms, problems %s" % [d["items"].size(), parsed, Time.get_ticks_msec() - t, m.problems])
+	m.queue_free()
+	await frames()
+	t = Time.get_ticks_msec()
+	await open(d)
+	print("TEST opening it in the builder: %d ms" % (Time.get_ticks_msec() - t))
+	t = Time.get_ticks_msec()
+	ed.save()
+	ed.checkpoint()
+	print("TEST saving it: %d ms" % (Time.get_ticks_msec() - t))
+	ed.queue_free()
+	await frames()
+
+
+func _tall_map(sky: String, scenery: String) -> Dictionary:
+	var d := LevelData.blank("Tall")
+	d["sky"] = sky
+	d["weather"] = LevelSky.LIST[sky].get("weather", "none")
+	d["scenery"] = scenery
+	d["items"][0]["z"] = 16.0
+	d["items"].append_array(LevelPieces.ready_made(3))
+	return d
+
+
+func _floor_pictures() -> void:
+	await open(_tall_map("sunset", "city"))
+	ed.cam.position = Vector3(-15, 19, 22)
+	ed._yaw = -0.6
+	ed._pitch = -0.5
+	for i in 500:
+		if LevelEditorUI._icons.size() >= LevelPieces.all().size():
+			break
+		await get_tree().process_frame
+	ed.ui._show_cat("Ready-made")
+	await shot("floors_all")
+	ed.set_floor(1)
+	await shot("floors_second")
+	ed.set_above(true)
+	ed.set_look("sky", "blood")
+	ed.ui.show_around(true)
+	await shot("surroundings")
+
+
+func _floors_played() -> void:
+	for sky in ["blood", "storm"]:
+		LevelData.save_map(id, _tall_map(sky, "forest" if sky == "blood" else "city"))
+		Settings.map_id = id
+		var g: Node = (load("res://scenes/zombies.tscn") as PackedScene).instantiate()
+		add_child(g)
+		await frames(6)
+		if sky == "storm":
+			g.player.global_position = Vector3(2, 3 * LevelPieces.STOREY + 0.1, 3)
+		await frames(6)
+		if sky == "storm":
+			var c := get_viewport().get_camera_3d()
+			var w: LevelWeather = g.map.find_child("Weather", true, false)
+			w.strike(c, true, PI + c.global_rotation.y + 0.1)
+			w.set_process(false)
+			w._process(0.005)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(out + "/floors_storm.png")
+		else:
+			await shot("floors_blood")
+			g.player.global_position = Vector3(0, LevelPieces.STOREY + 0.1, 4)
+			await shot("floors_inside")
+		g.queue_free()
+		await frames()
+
+
+## The pictures of the skies in the builder: each one from the ground of an empty map.
+func _sky_pictures() -> void:
+	DirAccess.make_dir_recursive_absolute("res://assets/skies")
+	get_window().size = Vector2i(640, 360)
+	for s in LevelSky.LIST:
+		var d := LevelData.blank("Sky")
+		d["sky"] = s
+		d["edge"] = "low"
+		d["weather"] = LevelSky.LIST[s].get("weather", "none")
+		d["scenery"] = {"night": "forest", "blood": "forest", "starry": "mountains", "day": "mountains", "dark": "forest", "eclipse": "mountains"}.get(s, "city")
+		d["items"] = []
+		var m := LevelMap.new(d)
+		add_child(m)
+		var c := Camera3D.new()
+		c.fov = 62
+		c.far = 1200
+		add_child(c)
+		var a: Vector3 = LevelSky.LIST[s]["angle"]
+		c.position = Vector3(0, 1.7, 10)
+		c.rotation_degrees = Vector3(14, a.y - 180.0 + 9.0 if a.y > 0 else a.y + 180.0 - 9.0, 0)
+		c.make_current()
+		var w: LevelWeather = m.get_node("Weather")
+		await frames(4)
+		if s == "storm":
+			w.strike(c, true, PI + deg_to_rad(c.rotation_degrees.y + 4.0))
+			w.set_process(false)
+			w._process(0.005)
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		if out != "":
+			img.save_png("%s/sky_%s.png" % [out, s])
+		img.resize(244, 138, Image.INTERPOLATE_LANCZOS)
+		img.save_jpg("res://assets/skies/%s.jpg" % s, 0.88)
+		m.queue_free()
+		c.queue_free()
+		await frames(1)
 
 
 ## Lab walls, both ramps, upstairs and night light.
@@ -305,13 +501,13 @@ func _pictures() -> void:
 	await shot("builder_place")
 	ed.set_tool("")
 	ed.ui._show_cat("Guns")
-	ed.set_roofs(false)
+	ed.set_above(false)
 	ed.select(ed.items.keys().filter(func(n): return ed.items[n]["p"] == "gun_m870"))
 	await shot("builder_guns")
 	ed.ui._show_cat("Zombies")
 	ed.select([])
 	await _lab()
-	ed.set_roofs(true)
+	ed.set_above(true)
 	ed.toggle_top_view()
 	await shot("builder_top")
 	ed.ui.toggle_help()
@@ -321,7 +517,7 @@ func _pictures() -> void:
 	await shot("builder_problems")
 	ed.queue_free()
 	await frames()
-	Settings.map_id = ID
+	Settings.map_id = id
 	var g: Node = (load("res://scenes/zombies.tscn") as PackedScene).instantiate()
 	add_child(g)
 	await frames(12)

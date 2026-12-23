@@ -142,6 +142,8 @@ var plate_node: Node3D = null
 var pump_t := 1.0
 var flash_t := 0.0
 var interact_target: Node = null
+var _step_from := Vector3.ZERO    # where the last two movement steps left you
+var _step_to := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -185,7 +187,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ================================================================= update
 func _physics_process(delta: float) -> void:
+	_step_from = global_position
 	_move(delta)
+	_step_to = global_position
 
 
 func _process(delta: float) -> void:
@@ -280,6 +284,15 @@ func _ceiling_blocked() -> bool:
 	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
+## You move in 60 steps a second. On a faster screen the same step is shown for
+## several frames, which looks like a double image while you walk. With motion
+## blur off, the camera glides between the steps instead.
+func _between_steps() -> Vector3:
+	if Settings.motion_blur or not global_position.is_equal_approx(_step_to) or _step_from.distance_to(_step_to) > 1.0:
+		return Vector3.ZERO      # blur is on, or you were just moved somewhere else
+	return _step_from.lerp(_step_to, Engine.get_physics_interpolation_fraction()) - _step_to
+
+
 func _update_camera(delta: float) -> void:
 	recoil_offset = recoil_offset.lerp(Vector2.ZERO, clampf(delta * (5.0 if fire_cd <= 0.0 else 1.5), 0, 1))
 	land_dip = move_toward(land_dip, 0.0, delta * 0.4)
@@ -296,7 +309,8 @@ func _update_camera(delta: float) -> void:
 	head.rotation.x = pitch + recoil_offset.y + shove_view.value * SHOVE_VIEW
 	head.rotation.y = recoil_offset.x
 	head.rotation.z = lerpf(head.rotation.z, (0.5 if not alive else 0.0), delta * 3.0)
-	camera.position.z = shove_view.value * SHOVE_HEAD
+	camera.position = head.global_basis.inverse() * _between_steps()
+	camera.position.z += shove_view.value * SHOVE_HEAD
 	camera.rotation.z = shove_roll.value * SHOVE_ROLL
 	camera.fov = lerpf(Settings.fov, _cur_ads_fov(), ads)
 	view_camera.fov = VIEW_FOV

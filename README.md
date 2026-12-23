@@ -84,10 +84,17 @@ left and click in the world to put it down. Hold and drag to pull out a row of w
 | R | Turn it |
 | Right click | Stop placing (hold it to look around) |
 | W A S D, Q / E, scroll wheel | Move the camera |
-| T / H | See the map from above / hide the roofs |
+| Page Up / Page Down | Go up or down a floor |
+| T / H | See the map from above / hide everything above this floor |
 | Delete, Ctrl + D, Ctrl + Z | Delete, copy, undo |
 | F5 | Play your map. The pause menu takes you back to the builder |
 
+- **Tall buildings:** the **Ready-made** tab has a finished building with three floors and a roof you can walk on.
+  To make your own, put an *Upstairs floor* on top of the walls, press Page Up and keep building. *Stairs*
+  open the floor above them by themselves, and zombies use them too. Up to 8 floors.
+- **Surroundings** (the button at the top) sets the sky (sunset, full moon, dark moon, blood moon, eclipse,
+  thunderstorm and more), the weather, what you see in the distance, the edge, the ground and the map size,
+  from 32 up to 256 meters.
 - Your map saves by itself, and it's in the map picker for **Play Zombies** and **Play Online**.
   Online, the host's map is sent to everyone when the game starts.
 - When you press Play it checks the map first and tells you if, for example, a zombie spawn is walled in.
@@ -150,7 +157,7 @@ Where things live:
 
 - **Level builder pieces**: every piece is one line in the list at the top of `scripts/level/level_pieces.gd`.
   To add a model from `assets/`, copy a line and change the name and the file. The skies are at the top of
-  `scripts/level/level_map.gd`.
+  `scripts/level/level_sky.gd`, with a line for each color, the light and the clouds.
 - **Gun sounds**: swap any file in `assets/sounds/guns/` for your own `.wav` with the same name. They were cut
   by `tools/make_gun_sounds.py`, where every gun has a line for length, bass and loudness.
 - **Gun models**: each gun is a short drawing in millimetres in `tools/guns/` (`ak47.py`, `ak.py`,
@@ -203,4 +210,4 @@ mouse wheel zooms. Press **F** to jump to whatever you have selected.
 - Fonts: Oswald (SIL Open Font License), Permanent Marker (Apache 2.0)
 - Gun sounds: recordings of real guns from The Free Firearm Sound Library by Ben Jaszczak, Brian Nelson,
   Kevin Heras and Matthew Nanney (CC0, public domain). Which gun is which: `assets/sounds/guns/CREDITS.md`
-- Other sound effects: made for this game (`tools/make_sounds.py`)
+- Other sound effects: made for this game (`tools/make_sounds.py`, rain and thunder: `tools/make_weather_sounds.py`)
