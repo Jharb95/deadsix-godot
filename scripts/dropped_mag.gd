@@ -20,9 +20,16 @@ static func spawn(parent: Node, mag: MeshInstance3D, at: Transform3D, push: Vect
 	d.add_to_group("dropped_mags")
 	var box := mag.get_aabb()
 	var m := MeshInstance3D.new()
+	m.name = "Mag"
 	m.mesh = mag.mesh
 	m.position = -box.get_center()              # turns about its own middle
 	d.add_child(m)
+	var rounds := mag.get_node_or_null("Rounds") as MeshInstance3D
+	if rounds and rounds.visible:               # it wasn't empty
+		var r := MeshInstance3D.new()
+		r.name = "Rounds"
+		r.mesh = rounds.mesh
+		m.add_child(r)
 	var shape := BoxShape3D.new()
 	shape.size = box.size * 0.92
 	var c := CollisionShape3D.new()

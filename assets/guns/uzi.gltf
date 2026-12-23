@@ -3,7 +3,7 @@
   "generator": "Khronos glTF Blender I/O v5.3.43",
   "version": "2.0",
   "extras": {
-   "geometry": "bb6b43afd34c6c1f5981334a8e03ab7c"
+   "geometry": "2e20f1251286da092d6df0e642f0ca23"
   }
  },
  "scene": 0,
@@ -71,7 +71,10 @@
   },
   {
    "mesh": 3,
-   "name": "Mag"
+   "name": "Mag",
+   "children": [
+    10
+   ]
   },
   {
    "name": "Sight",
@@ -88,6 +91,10 @@
     -0.04200000315904617,
     -0.0010000000474974513
    ]
+  },
+  {
+   "name": "Rounds",
+   "mesh": 4
   }
  ],
  "materials": [
@@ -183,6 +190,20 @@
       "TEXCOORD_0": 14
      },
      "indices": 15,
+     "material": 0
+    }
+   ]
+  },
+  {
+   "name": "Rounds",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 12,
+      "NORMAL": 13,
+      "TEXCOORD_0": 14
+     },
+     "indices": 16,
      "material": 0
     }
    ]
@@ -353,8 +374,15 @@
   {
    "bufferView": 15,
    "componentType": 5123,
-   "count": 9936,
+   "count": 6792,
    "type": "SCALAR"
+  },
+  {
+   "bufferView": 15,
+   "componentType": 5123,
+   "count": 3144,
+   "type": "SCALAR",
+   "byteOffset": 13584
   }
  ],
  "bufferViews": [

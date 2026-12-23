@@ -131,6 +131,13 @@ static func _shells(out: Dictionary, hold: Dictionary, t: float, empty: bool, po
 		out["pump"] = sin(clampf((t - 0.89) / 0.10, 0.0, 1.0) * PI)
 
 
+## A magazine that was shot empty has no bullets in it; the new one does. t: -1 when not reloading.
+static func show_rounds(mag: Node3D, empty: bool, t: float) -> void:
+	var rounds := mag.get_node_or_null("Rounds") as Node3D
+	if rounds:
+		rounds.visible = not empty or t >= DROP
+
+
 static func shift(p: Dictionary, by: Vector3) -> Dictionary:
 	return {"wrist": Transform3D(Basis.IDENTITY, by) * (p["wrist"] as Transform3D), "fingers": p["fingers"]}
 

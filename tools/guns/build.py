@@ -6,6 +6,7 @@ Builds the game's guns.   python3 build.py ak47 [m4 ...] --out ../../assets/guns
 import sys, os, importlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gunkit as K
+from split_rounds import split
 
 GUNS = {}
 for m in ("ak47", "ak", "svd", "m4", "smg", "pistol", "shotgun", "sniper"):
@@ -28,3 +29,5 @@ if __name__ == "__main__":
         else:
             K.finish(g, os.path.abspath(opt("--out", "assets/guns")), int(opt("--tex", K.TEX.get(g, 2048))),
                      (opt("--pics") + g) if opt("--pics") else None)
+            if not opt("--out"):
+                split(g)

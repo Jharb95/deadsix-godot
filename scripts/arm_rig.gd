@@ -94,6 +94,7 @@ func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, kni
 			left = ReloadMoves.shift(left, moved["Pump"])
 	if root.has_meta("Mag"):
 		(root.get_meta("Mag") as Node3D).visible = mag_seen
+		ReloadMoves.show_rounds(root.get_meta("Mag"), empty, reload)
 	if root.has_meta("shell"):
 		var held := root.get_meta("shell") as Node3D
 		held.visible = shell != null
