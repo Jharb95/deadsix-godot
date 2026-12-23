@@ -248,11 +248,12 @@ func _process(delta: float) -> void:
 
 	var g := player.current_gun()
 	if not g.is_empty():
-		var s := WeaponData.get_stats(g.id)
+		var s := WeaponData.of(g)
 		_ammo_mag.text = str(g.mag)
 		_ammo_res.text = " / %d" % g.reserve
 		_ammo_mag.add_theme_color_override("font_color", Color(1, 0.3, 0.25) if g.mag <= int(s["mag"]) / 4 else Color.WHITE)
-		_gun_name.text = s["name"]
+		_gun_name.text = s["name"] + (" (borrowed)" if g.loan else "")
+		_gun_name.add_theme_color_override("font_color", Color(WeaponData.LEVELS[g.level]["color"], 0.75 if g.level == 0 else 1.0))
 		_hint.visible = player.alive and not player.reloading and g.mag <= int(s["mag"]) / 4
 		_hint.text = "NO AMMO" if g.mag == 0 and g.reserve == 0 else ("RELOAD" if g.reserve > 0 else "LOW AMMO")
 

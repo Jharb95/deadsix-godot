@@ -37,6 +37,7 @@ var spawns: Array[Marker3D] = []
 var time_alive := 0.0
 
 var box: MysteryBox
+var presses: Array[GunPress] = []      # the gun upgrade machines on this map
 var debug: DebugMenu
 var debug_free_box := false
 var debug_no_spawns := false
@@ -94,6 +95,9 @@ func _ready() -> void:
 	hud.setup(player, self)
 
 	_setup_box()
+	for p: GunPress in map.find_children("*", "GunPress", true, false):
+		p.game = self
+		presses.append(p)
 	debug = DebugMenu.new()
 	debug.game = self
 	add_child(debug)
@@ -370,7 +374,7 @@ func _net_process(delta: float) -> void:
 		_send_t = 0.05
 		var g := player.current_gun()
 		_pstate.rpc(player.global_position, player.global_rotation.y, Vector2(player.velocity.x, player.velocity.z).length(),
-			player.crouch, g.id if not g.is_empty() else "", player.alive, player.downed, player.points,
+			player.crouch, WeaponData.tag(g.id, g.level) if not g.is_empty() else "", player.alive, player.downed, player.points,
 			player.pitch, player.doing(), player.doing_progress())
 	# host: send where every zombie is ~15x a second
 	if is_host:
@@ -461,6 +465,8 @@ func _hurt(amount: float, from_pos: Vector3) -> void:
 
 
 func on_peer_left(id: int) -> void:
+	for p in presses:
+		p.owner_left(id)
 	var r: RemotePlayer = remotes.get(id)
 	if r:
 		hud.show_message(r.player_name.to_upper() + " LEFT", "", 2.5)
@@ -600,6 +606,64 @@ func on_box_teddy(by: int, paid: int) -> void:
 	if by == player.net_id and paid > 0:
 		player.add_points(paid)
 	hud.show_message("BYE BYE", "The box is moving somewhere else", 2.5)
+
+
+# ---------------------------------------------------------------- Temper Press (gun upgrades)
+## You paid to have a gun upgraded. The host decides who was first; if it wasn't you, you get your points back.
+func press_request(p: GunPress, gun: String, level: int) -> void:
+	var i := presses.find(p)
+	if not online:
+		_press_started(i, player.net_id, gun, level)
+	elif is_host:
+		_press_started.rpc(i, player.net_id, gun, level)
+	else:
+		_press_req.rpc_id(1, i, gun, level)
+
+
+@rpc("any_peer", "reliable")
+func _press_req(i: int, gun: String, level: int) -> void:
+	if not is_host or i < 0 or i >= presses.size() or not WeaponData.WEAPONS.has(gun) or level < 1 or level > WeaponData.TOP_LEVEL:
+		return
+	var by := multiplayer.get_remote_sender_id()
+	if presses[i].state == "idle":
+		_press_started.rpc(i, by, gun, level)
+	else:
+		_press_refused.rpc_id(by, level)
+
+
+@rpc("authority", "reliable")
+func _press_refused(level: int) -> void:
+	player.add_points(WeaponData.LEVELS[level]["cost"])
+	Sfx.play("deny", -4.0)
+
+
+@rpc("authority", "call_local", "reliable")
+func _press_started(i: int, by: int, gun: String, level: int) -> void:
+	if by == player.net_id:
+		player.lend_gun(gun)
+	presses[i].start(by, gun, level)
+
+
+## You take your gun out of the press.
+func press_take(p: GunPress) -> void:
+	player.give_upgraded(p.gun, p.level)
+	if online:
+		_press_emptied.rpc(presses.find(p))
+	else:
+		p.empty()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _press_emptied(i: int) -> void:
+	if i >= 0 and i < presses.size() and presses[i].owner_id == multiplayer.get_remote_sender_id():
+		presses[i].empty()
+
+
+func debug_goto_press() -> void:
+	if not presses.is_empty():
+		var p := presses[0]
+		player.global_position = p.global_position + p.global_basis.z * 1.7 + Vector3.UP * 0.2
+		player.rotation.y = p.global_rotation.y
 
 
 # ---------------------------------------------------------------- debug menu (host only online)

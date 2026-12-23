@@ -183,6 +183,12 @@ func _build() -> void:
 	_row(box, [["Teleport to box", func(): game.debug_goto_box()], ["Move box", func(): game.debug_move_box()]])
 	_toggle(box, "Box always free", func(v): game.debug_free_box = v)
 
+	_section(box, "Temper Press (gun upgrades)")
+	_row(box, [["Teleport to press", func(): game.debug_goto_press()], ["Upgrade my gun", func():
+		var g: Dictionary = game.player.current_gun()
+		if not g.is_empty() and not g.loan and g.level < WeaponData.TOP_LEVEL:
+			game.player.give_upgraded(g.id, g.level + 1)]])
+
 	_section(box, "World")
 	_toggle(box, "Show FPS", func(v): Settings.show_fps = v, Settings.show_fps)
 	_row(box, [["Teleport to start", func(): game.debug_goto_start()], ["Close", toggle]])

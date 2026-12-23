@@ -334,6 +334,12 @@ func _markers() -> void:
 				_add(spawns, m)
 				m.position = Vector3(cx(c), 0.05, cx(r))
 
+	# the gun upgrade machine, part of the solid level so zombies walk around it
+	var press: Node3D = (load("res://scenes/gun_press.tscn") as PackedScene).instantiate()
+	_add(geo, press)
+	press.position = Vector3(5.2, 0, 0)
+	press.rotation.y = -PI / 2
+
 	# Mystery Box spots: [row, col, side row, side col]
 	var boxes := Node3D.new()
 	boxes.name = "BoxSpots"

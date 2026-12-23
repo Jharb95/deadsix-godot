@@ -22,6 +22,7 @@ static func spawn(parent: Node, mag: MeshInstance3D, at: Transform3D, push: Vect
 	var m := MeshInstance3D.new()
 	m.name = "Mag"
 	m.mesh = mag.mesh
+	m.material_override = mag.material_override      # an upgraded gun's colors
 	m.position = -box.get_center()              # turns about its own middle
 	d.add_child(m)
 	var rounds := mag.get_node_or_null("Rounds") as MeshInstance3D

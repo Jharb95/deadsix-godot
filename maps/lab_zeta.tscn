@@ -1,5 +1,6 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://scenes/gun_press.tscn" id="91_press"]
 [ext_resource type="NavigationMesh" path="res://maps/lab_zeta_nav.res" id="1_0rjg8"]
 [ext_resource type="PackedScene" path="res://assets/lab/Platform_Simple.gltf" id="2_mfs4i"]
 [ext_resource type="PackedScene" path="res://assets/lab/WallAstra_Straight.gltf" id="3_h0ly2"]
@@ -6898,6 +6899,9 @@ end_position = Vector3(0, 0, -1.1)
 
 [node name="PlayerStart" type="Marker3D" parent="." unique_id=1260215434]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 2)
+
+[node name="GunPress" type="Node3D" parent="Level" unique_id=1904417302 instance=ExtResource("91_press")]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 5.2, 0, 0)
 
 [node name="ZombieSpawns" type="Node3D" parent="." unique_id=433291752]
 

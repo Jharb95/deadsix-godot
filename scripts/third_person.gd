@@ -27,7 +27,7 @@ class Body extends RemotePlayer:
 		var gun := p.current_gun()
 		var down: bool = p.downed or (not p.alive and p.game != null and p.game.game_over)
 		apply_state(p.global_position, p.global_rotation.y, Vector2(p.velocity.x, p.velocity.z).length(),
-			p.crouch, gun.id if not gun.is_empty() else "", p.alive, down, p.points,
+			p.crouch, WeaponData.tag(gun.id, gun.level) if not gun.is_empty() else "", p.alive, down, p.points,
 			p.pitch, p.doing(), p.doing_progress())
 		global_position = _target_pos      # no smoothing needed, it's your own computer
 		rotation.y = _target_yaw

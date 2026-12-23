@@ -168,6 +168,18 @@ static func impact(parent: Node, pos: Vector3, normal: Vector3) -> void:
 	_decal(parent, pos, normal, _hole(), 0.07, 25.0)
 
 
+## A shower of sparks, for the Temper Press.
+static func sparks(parent: Node, pos: Vector3, normal: Vector3) -> void:
+	if parent == null:
+		return
+	if _spark_mat == null:
+		_spark_mat = _simple_mat(Color.WHITE, true)
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 0.85, 0.5, 1))
+	g.set_color(1, Color(1, 0.3, 0.05, 0))
+	_burst(parent, pos, normal, _spark_mat, 40, 4.5, 0.03, g, 9.8, 0.6)
+
+
 static func blood(parent: Node, pos: Vector3, dir: Vector3, big := false) -> void:
 	if parent == null:
 		return

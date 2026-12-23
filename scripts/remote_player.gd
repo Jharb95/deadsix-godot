@@ -16,6 +16,7 @@ var alive := true            # false = downed (lying on the floor) or dead
 var downed := false
 var points := 500
 var gun_id := ""
+var gun_level := 0           # how often it has been through the Temper Press
 var game: Node
 
 var _model: Node3D
@@ -97,12 +98,13 @@ func apply_state(pos: Vector3, yaw: float, speed: float, crouch: float, gun: Str
 	_pitch = pitch
 	_doing = doing
 	_progress = progress
-	if gun != gun_id:
-		_set_gun(gun)
+	if gun != WeaponData.tag(gun_id, gun_level):
+		_set_gun(gun.get_slice("+", 0), int(gun.get_slice("+", 1)) if "+" in gun else 0)
 
 
-func _set_gun(id: String) -> void:
+func _set_gun(id: String, level := 0) -> void:
 	gun_id = id
+	gun_level = level
 	if _gun:
 		_gun.queue_free()
 		_gun = null
@@ -115,6 +117,7 @@ func _set_gun(id: String) -> void:
 	add_child(_gun)
 	var model: Node3D = (load(WeaponData.model_path(id)) as PackedScene).instantiate()
 	_gun.add_child(model)
+	GunTemper.paint(model, id, level)
 	_hold.gun_id = id
 	_hold.set_model(model)
 	_hold.gun = _gun

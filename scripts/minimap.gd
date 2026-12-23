@@ -1,8 +1,9 @@
 class_name Minimap
 extends Control
 ## Round minimap in the top-right corner. It turns with you (forward is always up).
-## Shows: you, teammates, wall-buys (yellow gun), body armor and plates (blue shield) and the Mystery Box (blue "?",
-## pinned to the edge when it's off the map so you always know which way it is).
+## Shows: you, teammates, wall-buys (yellow gun), body armor and plates (blue shield), the Temper Press
+## (orange arrows) and the Mystery Box (blue "?"). Those last two are pinned to the edge when they're off the map,
+## so you always know which way they are.
 ##
 ## The map picture is taken once, from straight above, when the game starts.
 
@@ -144,6 +145,10 @@ func _draw_markers(o: Control) -> void:
 				_shield_icon(o, m[0], HUD.ARMOR)
 			else:
 				_gun_icon(o, m[0], Color(1.0, 0.82, 0.25))
+	# Temper Press
+	if game:
+		for p: GunPress in game.presses:
+			_upgrade_icon(o, _to_map(p.global_position)[0], Color(1.0, 0.55, 0.15))
 	# Mystery Box
 	if game and game.box and game.box.state != "away":
 		var m: Array = _to_map(game.box.map_position())
@@ -171,6 +176,14 @@ func _arrow(o: Control, at: Vector2, rot: float, col: Color, s: float) -> void:
 	o.draw_colored_polygon(pts, col)
 	pts.append(pts[0])
 	o.draw_polyline(pts, Color(0, 0, 0, 0.7), 1.5)
+
+
+## Double up arrow for the Temper Press.
+func _upgrade_icon(o: Control, at: Vector2, col: Color) -> void:
+	o.draw_circle(at, 10.0, Color(0.25, 0.10, 0.02, 0.9))
+	o.draw_arc(at, 10.0, 0, TAU, 24, col, 2.0)
+	for y in [-4.5, 0.5]:
+		o.draw_polyline(PackedVector2Array([at + Vector2(-4.5, y + 4.0), at + Vector2(0, y), at + Vector2(4.5, y + 4.0)]), Color(1.0, 0.85, 0.6), 2.2)
 
 
 ## Tiny shield for body armor and plates.
