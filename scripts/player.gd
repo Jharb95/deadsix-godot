@@ -49,6 +49,8 @@ const HIP_POS_PISTOL := Vector3(0.1, -0.10, -0.40)
 const PISTOL_ARMS_OUT := 0.13                 # pistols are aimed with the arms stretched further out
 const GRIP_POINT := Vector3(0, -0.07, 0.03)   # where the right palm is, inside the gun's node
 const VIEW_FOV := 58.0
+const FLASH_SIZE := 0.12        # muzzle flash from the hip, in meters
+const FLASH_ADS_MOST := 0.45    # and how much of that is left while aiming, at most
 # how the gun dips and tips over halfway through a reload
 const RELOAD_POS := Vector3(-0.06, 0.055, -0.06)
 const RELOAD_ROT := Vector3(0.38, 0.12, -0.50)
@@ -450,15 +452,19 @@ func _make_gun(id: String) -> Dictionary:
 	# muzzle flash sprite (only shown for a frame or two after each shot)
 	var flash := MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.16, 0.16)
+	quad.size = Vector2.ONE * FLASH_SIZE
 	flash.mesh = quad
 	flash.material_override = FX.flash_material()
 	flash.layers = 2
 	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flash.visible = false
+	flash.position.z = -0.01       # just in front of the barrel, so the gun covers the middle of it
 	muzzle.add_child(flash)
+	# while aiming, the flash has to fit under the line you look along
+	var under_sight := maxf(eye.y - muzzle.position.y, 0.0) * 0.8
+	var flash_ads := clampf(under_sight * 2.0 / FLASH_SIZE, 0.05, FLASH_ADS_MOST)
 	root.visible = false
-	return {"id": id, "mag": s["mag"], "reserve": s["reserve"], "node": root, "muzzle": muzzle, "flash": flash,
+	return {"id": id, "mag": s["mag"], "reserve": s["reserve"], "node": root, "muzzle": muzzle, "flash": flash, "flash_ads": flash_ads,
 		"sight_y": eye.y, "ads_z": -eye.z, "pistol": pistol, "hip": hip_position(model, pistol), "lens": lens, "model": model}
 
 
@@ -550,6 +556,7 @@ func _update_weapon(delta: float) -> void:
 	g.flash.visible = flash_t > 0.0
 	if flash_t > 0.0:
 		g.flash.rotation.z = randf() * TAU
+		g.flash.scale = Vector3.ONE * lerpf(1.0, g.flash_ads, ads)
 
 	var aim_held := alive and input_enabled and Input.is_action_pressed("aim") and not sprinting and knife_t >= 1.0 and plate_t < 0.0
 	ads = move_toward(ads, 1.0 if aim_held and not reloading else 0.0, delta * 6.5)
@@ -629,7 +636,7 @@ func _fire(g: Dictionary, s: Dictionary) -> void:
 	var moving := clampf(Vector2(velocity.x, velocity.z).length() / WALK_SPEED, 0, 1)
 	var spread: float = lerpf(float(s["spread"]) * (1.0 + moving * 0.7 + (0.0 if is_on_floor() else 1.2)), float(s["ads_spread"]), ads)
 	spread *= lerpf(1.0, 0.8, crouch)
-	spread += spread_bloom * (1.0 - ads * 0.7)
+	spread += spread_bloom * (1.0 - ads)     # aimed shots stay on the sight, however long you hold the trigger
 	spread_bloom = minf(spread_bloom + float(s["recoil"]) * 0.5, 0.06)
 
 	var origin := camera.global_position
@@ -775,7 +782,10 @@ func _update_viewmodel(delta: float) -> void:
 	pos += Vector3(-sway.x, sway.y, 0) * (1.0 - ads * 0.8)
 	pos.z += gun_kick * 0.035 * (1.0 - ads * 0.4)
 	pos.y -= land_dip * 0.3
-	var rot := Vector3(gun_kick * 0.06, sway.x * 2.0, sway.x * 3.0 + gun_roll * gun_kick * 0.02)
+	# While aiming the gun must not tip up or turn by itself: bullets go to the middle of the
+	# view, so the sight has to stay there. The climb you see is the view's own recoil.
+	var loose := 1.0 - _ease(ads)
+	var rot := Vector3(gun_kick * 0.06 * loose, sway.x * 2.0 * loose, sway.x * 3.0 + gun_roll * gun_kick * 0.02)
 
 	# sprint: gun swings down and across
 	var spr := 1.0 if sprinting else 0.0
