@@ -8,7 +8,7 @@ const SOLE := 0.02          # thickness of the boot soles
 const LOWERS_AFTER := 1.1   # seconds after the last shot before the gun goes back across the chest
 
 # what else a player is doing, packed into one number for the network
-enum {AIMING = 1, IN_AIR = 2, EMPTY = 4, RELOADING = 8, PLATING = 16, KNIFING = 32, SPRINTING = 64}
+enum {AIMING = 1, IN_AIR = 2, EMPTY = 4, RELOADING = 8, PLATING = 16, KNIFING = 32, SPRINTING = 64, STABBING = 128}
 
 var peer_id := 0
 var player_name := "Player"
@@ -32,6 +32,8 @@ var _doing := 0              # the numbers above, added up
 var _pitch := 0.0
 var _progress := -1.0        # 0..1 through a reload, armor plate or knife swing
 var _since_shot := 99.0
+var _knife := 1.0            # how far the knife attack you see is, 1 = done
+var _knife_heard := -1.0     # the last thing their computer said about it
 var _reload := -1.0          # how far the reload you see is
 var _heard := -1.0           # the last thing their computer said about it
 var _moved := Vector3.ZERO   # smoothed direction of travel
@@ -185,13 +187,29 @@ func _animate(delta: float) -> void:
 	_hold.airborne = _doing & IN_AIR != 0
 	_hold.empty = _doing & EMPTY != 0
 	_hold.plate = _progress if _doing & PLATING else -1.0
-	_hold.knife = _progress if _doing & KNIFING else 1.0
+	_update_knife(delta)
 	_update_reload(delta)
 	_hold.update(delta)
 	var end := muzzle()
 	_flash.global_position = end
 	_spark.global_position = end
 	_spark.visible = _flash_t > 0.0 and not downed
+
+
+## The knife is far too quick for 20 updates a second, so it runs by itself once it starts.
+func _update_knife(delta: float) -> void:
+	var stab := _doing & STABBING != 0
+	if _doing & KNIFING == 0 or downed:
+		_knife = 1.0
+		_knife_heard = -1.0
+	else:
+		_knife += delta / KnifeMoves.length(stab)
+		if _progress != _knife_heard:
+			_knife_heard = _progress
+			if (_knife >= 1.0 and _progress < 0.6) or absf(_knife - _progress) > 0.2:
+				_knife = _progress
+	_hold.knife = clampf(_knife, 0.0, 1.0)
+	_hold.stabbing = stab
 
 
 ## The reload runs by itself between updates, and is nudged if it drifts from what they're really doing.

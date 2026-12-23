@@ -3,7 +3,7 @@ extends Node3D
 ##   godot --path . --resolution 1500x1000 res://tools/test_soldier.tscn -- <out.png> <views> <who> [who ...]
 ## views: angles in degrees, one row each, for example 150,90,-90,20 (180 = facing you, 90 = facing left)
 ## who:   one column each, gun:what:what... for example  ak47:aim  m4:go=0,7:sprint:phase=0.25  barrett:reload=0.4:empty
-##        go=<metres a second to the left>,<forward>   pitch=<degrees>   also crouch, air, plate=, knife=, kick, down
+##        go=<metres a second to the left>,<forward>   pitch=<degrees>   also crouch, air, plate=, knife=, stab=, kick, down
 ##
 ##   godot --headless --path . res://tools/test_soldier.tscn -- check
 ## (add gun names to check only those) measures every gun in every pose: does the stock go into the body, do both hands reach, is the eye
@@ -43,6 +43,7 @@ class Doll extends RemotePlayer:
 				"reload": doing |= RELOADING; progress = float(v)
 				"plate": doing |= PLATING; progress = float(v)
 				"knife": doing |= KNIFING; progress = float(v)
+				"stab": doing |= KNIFING | STABBING; progress = float(v)
 		apply_state(global_position, rotation.y, go.length(), c, what[0], not downed, downed, 0, p, doing, progress)
 		_label.visible = false
 		set_process(false)
@@ -51,6 +52,9 @@ class Doll extends RemotePlayer:
 			if _reload >= 0.0:
 				_reload = progress
 				_hold.reload = progress
+			if doing & KNIFING:
+				_knife = progress
+				_hold.knife = progress
 			if phase >= 0.0:
 				_hold._phase = phase
 		if kick:

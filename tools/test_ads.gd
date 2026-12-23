@@ -25,27 +25,6 @@ func _go() -> void:
 		p.give_weapon(id)
 		await get_tree().create_timer(0.8).timeout
 		get_viewport().get_texture().get_image().save_png("%s/hip_%s.png" % [out, id])
-		if id == ids[0] and id == "jericho":
-			var f := 0
-			Engine.time_scale = 0.0
-			for t in [0.08, 0.16, 0.24, 0.3, 0.36, 0.44, 0.6, 0.8]:
-				p.knife_t = t
-				p.knife_cd = 1.0
-				p._update_viewmodel(0.0)
-				await get_tree().process_frame
-				p.knife_t = t
-				p._update_viewmodel(0.0)
-				await get_tree().process_frame
-				get_viewport().get_texture().get_image().save_png("%s/knife_%d.png" % [out, f])
-				var kn: Node3D = p.knife_node
-				var tip := kn.global_transform * Vector3(0, 0, -0.26)
-				var base := kn.global_transform * Vector3(0, 0, 0.05)
-				print("KNIFE t=%.2f local=%s rot=%s tip_px=%s base_px=%s vis=%s holder_vis=%s" % [t, kn.position.snapped(Vector3.ONE*0.01), kn.rotation_degrees.snapped(Vector3.ONE), p.view_camera.unproject_position(tip).round(), p.view_camera.unproject_position(base).round(), kn.visible, p.gun_holder.visible])
-				f += 1
-			p.knife_t = 1.0
-			Engine.time_scale = 1.0
-			Engine.time_scale = 1.0
-			await get_tree().create_timer(0.4).timeout
 		Input.action_press("aim")
 		await get_tree().create_timer(0.9).timeout
 		var vs := get_viewport().get_visible_rect().size

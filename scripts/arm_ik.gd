@@ -12,6 +12,8 @@ const SHELL_GRIPS := "res://assets/characters/shell_grips.json"      # made by t
 const WRIST_MOST := deg_to_rad(38.0)
 const ARM := ["upperarm01", "upperarm02", "lowerarm01", "lowerarm02", "wrist"]
 
+const THUMB_CLOSES := {"1": Vector3(0, 0, -0.25), "2": Vector3(0, 0, -0.75), "3": Vector3(0, 0, -0.7)}       # radians
+
 static var _grips := {}
 static var _mag_length := {}
 
@@ -47,8 +49,26 @@ static func _load() -> void:
 				fingers[b] = Quaternion(q[0], q[1], q[2], q[3]).normalized()
 			out[which] = {"wrist": t, "fingers": fingers}
 		_grips[id] = out
+		if id == "knife":
+			out["L"] = _other_hand(out["R"])
 		if data[id].has("mag_len"):
 			_mag_length[id] = float(data[id]["mag_len"])
+
+
+## The knife in the left hand, blade out of the bottom of the fist: exactly the right hand's grip,
+## mirrored end for end along the handle. Left bones are mirrored too, except that their z runs the other way.
+static func _other_hand(right: Dictionary) -> Dictionary:
+	var w: Transform3D = right["wrist"]
+	var flip := Basis.from_scale(Vector3(1, 1, -1))
+	var fingers := {}
+	for b: String in right["fingers"]:
+		var q: Quaternion = right["fingers"][b]
+		fingers[b.trim_suffix(".R") + ".L"] = Quaternion(-q.x, -q.y, q.z, q.w)
+	# the forefinger and thumb rested on the guard; at this end they close round the handle
+	for joint in ["1", "2", "3"]:
+		fingers["finger2-%s.L" % joint] = fingers["finger3-%s.L" % joint]
+		fingers["finger1-%s.L" % joint] = (fingers["finger1-%s.L" % joint] as Quaternion) * Quaternion.from_euler(THUMB_CLOSES[joint])
+	return {"wrist": Transform3D(flip * w.basis * flip, Vector3(w.origin.x, w.origin.y, 2.0 * KnifeMoves.HANDLE - w.origin.z)), "fingers": fingers}
 
 
 ## Halfway between two poses. `open` relaxes the fingers on the way (0..1).
