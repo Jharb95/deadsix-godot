@@ -66,8 +66,8 @@ void fragment() {
 	float a = clamp(dot_a + glow, 0.0, 1.0);
 	// faint coated-glass tint, stronger when seen from the side
 	float side = pow(1.0 - abs(dot(look, normalize(NORMAL))), 3.0);
-	float glass = 0.07 + 0.4 * side;
-	ALBEDO = mix(vec3(0.16, 0.34, 0.46), vec3(1.0, 0.0, 0.0) * 1.3, smoothstep(0.0, 0.25, a));
+	float glass = 0.05 + 0.4 * side;
+	ALBEDO = mix(vec3(0.030, 0.055, 0.070), vec3(1.0, 0.0, 0.0) * 1.3, smoothstep(0.0, 0.25, a));
 	ALPHA = max(a, glass);
 }
 "
