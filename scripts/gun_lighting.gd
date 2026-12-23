@@ -39,6 +39,10 @@ static func _surroundings(map: Environment) -> Environment:
 		above = sky.sky_top_color
 		level = sky.sky_horizon_color
 		below = sky.ground_bottom_color
+	elif map.has_meta("sky_colors"):       # a map from the level builder
+		above = map.get_meta("sky_colors")[0]
+		level = map.get_meta("sky_colors")[1]
+		below = map.get_meta("sky_colors")[2]
 	var m := ShaderMaterial.new()
 	m.shader = Shader.new()
 	m.shader.code = SKY

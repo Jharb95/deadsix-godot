@@ -81,6 +81,10 @@ func _ready() -> void:
 	add_child(player)
 	player.global_position = _start_spot(player.net_id)
 	player.rotation.y = (map.get_node("PlayerStart") as Marker3D).rotation.y
+	if map.has_meta("view"):
+		player.camera.far = map.get_meta("view")
+	if map is LevelMap:
+		player.collision_mask |= LevelMap.BARRIER
 	player.give_weapon("jericho")
 	player.died.connect(_on_player_died)
 	player.fired.connect(_on_player_fired)
@@ -345,7 +349,7 @@ func respawn_zombie(z: Zombie) -> void:
 func _make_minimap() -> void:
 	var center: Vector3 = map.get_meta("minimap_center", Vector3.ZERO)
 	var size: float = map.get_meta("minimap_size", 84.0)
-	var tex: Texture2D = await Minimap.snapshot(self, center, size)
+	var tex: Texture2D = await Minimap.snapshot(self, center, size, 2048 if size > 100.0 else 1024)
 	player.camera.make_current()
 	var mm := Minimap.new()
 	mm.setup(self, player, tex, center, size)

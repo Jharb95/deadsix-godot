@@ -12,10 +12,13 @@ class_name LevelPieces
 ##   stand  things can be put on top of it
 ## Walls, floors and ramps have "make" instead: a small drawing in _draw() below.
 
-const CATS := ["Walls", "Floors", "Buildings", "Cover", "Small things", "Lights", "Zombies", "Guns"]
+const CATS := ["Walls", "Floors", "Ready-made", "Buildings", "Cover", "Small things", "Lights", "Zombies", "Guns"]
 
 const WALL_H := 4.0            # height of a wall, and where an upstairs floor sits
 const SLAB := 0.2              # thickness of a roof / upstairs floor
+const STOREY := WALL_H + SLAB  # from one floor to the next
+const MAX_FLOORS := 8
+const HEADROOM := 2.4          # stairs open the floor above them where there would be less than this
 
 const WALL := {"cat": "Walls", "snap": 2.0, "turn": 90.0, "line": 4.0}
 const FLOOR := {"cat": "Floors", "snap": 2.0, "turn": 90.0, "area": 4.0}
@@ -42,10 +45,15 @@ const LIST := {
 	"floor_lab": {"name": "Lab floor", "make": "labfloor", "model": "lab/Platform_Squares", "like": FLOOR},
 	"floor_lab_metal": {"name": "Lab metal floor", "make": "labfloor", "model": "lab/Platform_Metal2", "like": FLOOR},
 	"road_line": {"name": "Road line", "make": "roadline", "cat": "Floors", "snap": 1.0, "turn": 90.0, "line": 4.0},
-	"roof": {"name": "Roof / upstairs", "make": "roof", "mat": "concrete", "lift": WALL_H, "stand": true, "like": FLOOR},
+	"roof": {"name": "Upstairs floor / roof", "make": "roof", "mat": "concrete", "lift": WALL_H, "stand": true, "like": FLOOR},
 	"block": {"name": "Raised block", "make": "block", "mat": "concrete", "stand": true, "like": FLOOR},
 	"ramp": {"name": "Ramp", "make": "ramp", "mat": "concrete", "rise": 2.0, "run": 4.0, "cat": "Floors", "snap": 2.0, "turn": 90.0},
-	"ramp_tall": {"name": "Upstairs ramp", "make": "ramp", "mat": "concrete", "rise": WALL_H + SLAB, "run": 8.0, "cat": "Floors", "snap": 2.0, "turn": 90.0},
+	"ramp_tall": {"name": "Upstairs ramp", "make": "ramp", "mat": "concrete", "rise": STOREY, "run": 8.0, "wide": 4.0, "opens": true, "cat": "Floors", "snap": 2.0, "turn": 90.0},
+	"stairs": {"name": "Stairs", "make": "stairs", "mat": "concrete", "rise": STOREY, "run": 6.0, "wide": 2.0, "opens": true, "cat": "Floors", "snap": 1.0, "turn": 90.0},
+	# ---- ready-made: many pieces at once. You can change every one of them after
+	"set_shop": {"name": "Small shop", "cat": "Ready-made", "set": 1, "snap": 2.0, "turn": 90.0},
+	"set_house": {"name": "Two floors", "cat": "Ready-made", "set": 2, "snap": 2.0, "turn": 90.0},
+	"set_tall": {"name": "Three floors", "cat": "Ready-made", "set": 3, "snap": 2.0, "turn": 90.0},
 	# ---- tall buildings, for the edges of the map
 	"building_small": {"name": "Small building", "cat": "Buildings", "model": "downtown/Building_Small_1", "solid": "box", "front": true, "snap": 1.0, "turn": 90.0},
 	"building_medium": {"name": "Medium building", "cat": "Buildings", "model": "downtown/Building_Medium_2_001", "solid": "box", "front": true, "snap": 1.0, "turn": 90.0},
@@ -137,9 +145,16 @@ static func info(id: String) -> Dictionary:
 
 
 # ---------------------------------------------------------------- making one
-## The piece as a node, standing at 0,0,0.
-static func make(id: String, mode: Mode, cost := -1) -> Node3D:
+## The piece as a node, standing at 0,0,0. `holes` are the openings in an upstairs floor, see holes_in().
+static func make(id: String, mode: Mode, cost := -1, holes: Array = []) -> Node3D:
 	var p := info(id)
+	if p.has("set"):
+		var all_of_it := Node3D.new()
+		for it in ready_made(p["set"]):
+			var part := make(it["p"], mode, it.get("c", -1))
+			part.transform = where(it)
+			all_of_it.add_child(part)
+		return all_of_it
 	if p.has("cost"):
 		var buy: Node3D = (load("res://scenes/armor_buy.tscn" if p.has("armor") else "res://scenes/wall_buy.tscn") as PackedScene).instantiate()
 		if p.has("armor"):
@@ -153,7 +168,7 @@ static func make(id: String, mode: Mode, cost := -1) -> Node3D:
 	var root := Node3D.new()
 	root.name = id
 	if p.has("make"):
-		_draw(root, p, mode)
+		_draw(root, p, mode, holes)
 	else:
 		var m := _model(root, p["model"])
 		var box := bounds_of(m)
@@ -181,7 +196,7 @@ static func make(id: String, mode: Mode, cost := -1) -> Node3D:
 			_tag(root, p["tag"])
 		var bodies := root.find_children("*", "StaticBody3D", true, false)
 		for b: StaticBody3D in bodies:
-			b.collision_layer |= PICK | (STAND if p.get("stand", false) or p.get("make", "") == "ramp" else 0)
+			b.collision_layer |= PICK | (STAND if p.get("stand", false) or b.has_meta("slope") else 0)
 		if bodies.is_empty() or p.get("solid", "") == "pole":
 			_pick_box(root, bounds_of(root))
 	return root
@@ -223,6 +238,13 @@ static func material(kind: String) -> Material:
 					m.albedo_color = Color(0.1, 0.11, 0.13)
 					m.metallic = 0.6
 					m.roughness = 0.5
+				"dirt":
+					m.albedo_texture = load("res://assets/downtown/T_Concrete_Asphalt_BaseColor.png")
+					m.albedo_color = Color(0.62, 0.5, 0.4)
+					m.roughness = 1.0
+					m.uv1_triplanar = true
+					m.uv1_world_triplanar = true
+					m.uv1_scale = Vector3.ONE * 0.07
 				"paint":
 					m.albedo_color = Color(0.8, 0.78, 0.7)
 					m.roughness = 0.9
@@ -266,7 +288,7 @@ static func _box(root: Node3D, mode: Mode, p: Dictionary, center: Vector3, size:
 	return mi
 
 
-static func _draw(root: Node3D, p: Dictionary, mode: Mode) -> void:
+static func _draw(root: Node3D, p: Dictionary, mode: Mode, holes: Array) -> void:
 	var h := WALL_H
 	# walls reach 15 cm past their 4 m so corners close. Concrete is a hair thicker, so the two never flicker together
 	var t := 0.3 if p.get("mat", "") == "brick" else 0.32
@@ -310,9 +332,15 @@ static func _draw(root: Node3D, p: Dictionary, mode: Mode) -> void:
 		"roadline":
 			_box(root, mode, p, Vector3(0, 0.002, 0), Vector3(2.4, 0.02, 0.16), false, "paint")
 		"roof":
-			var m := _box(root, mode, p, Vector3(0, SLAB / 2, 0), Vector3(4 + 0.3, SLAB, 4 + 0.3))
-			if mode == Mode.GAME:
-				m.layers = ROOF_LAYER
+			var left := [Rect2(-2.15, -2.15, 4.3, 4.3)]
+			for hole: Rect2 in holes:
+				var next := []
+				for r: Rect2 in left:
+					next.append_array(_cut(r, hole))
+				left = next
+			for r: Rect2 in left:
+				var c := r.get_center()
+				_box(root, mode, p, Vector3(c.x, SLAB / 2, c.y), Vector3(r.size.x, SLAB, r.size.y))
 		"block":
 			_box(root, mode, p, Vector3(0, 1, 0), Vector3(4, 2, 4))
 		"ramp":
@@ -329,18 +357,9 @@ static func _draw(root: Node3D, p: Dictionary, mode: Mode) -> void:
 			mi.rotation.y = PI / 2
 			root.add_child(mi)
 			if mode != Mode.GHOST:
-				var body := StaticBody3D.new()
-				var cs := CollisionShape3D.new()
-				var shape := ConvexPolygonShape3D.new()
-				var pts := PackedVector3Array()
-				for x in [-2.0, 2.0]:
-					pts.append(Vector3(x, 0, run / 2))
-					pts.append(Vector3(x, 0, -run / 2))
-					pts.append(Vector3(x, rise, -run / 2))
-				shape.points = pts
-				cs.shape = shape
-				body.add_child(cs)
-				root.add_child(body)
+				_slope(root, 4.0, rise, run, 0.0)
+		"stairs":
+			_stairs(root, p, mode)
 		"lamp":
 			_box(root, mode, p, Vector3(0, -0.12, 0), Vector3(0.05, 0.24, 0.05), false, "dark")
 			_box(root, mode, p, Vector3(0, -0.27, 0), Vector3(0.9, 0.07, 0.22), false, "dark")
@@ -376,6 +395,152 @@ static func _draw(root: Node3D, p: Dictionary, mode: Mode) -> void:
 			var chest := _model(root, "props/Chest_Special")
 			chest.scale = Vector3.ONE * MysteryBox.SCALE
 			_arrow(root, Color(0.4, 0.8, 1.0), 1.0)
+
+
+## What's left of a rectangle with another one cut out of it: up to four pieces.
+static func _cut(r: Rect2, hole: Rect2) -> Array:
+	var h := r.intersection(hole)
+	if h.size.x < 0.02 or h.size.y < 0.02:
+		return [r]
+	var out := []
+	for part: Rect2 in [Rect2(r.position, Vector2(r.size.x, h.position.y - r.position.y)),
+			Rect2(r.position.x, h.end.y, r.size.x, r.end.y - h.end.y),
+			Rect2(r.position.x, h.position.y, h.position.x - r.position.x, h.size.y),
+			Rect2(h.end.x, h.position.y, r.end.x - h.end.x, h.size.y)]:
+		if part.size.x > 0.02 and part.size.y > 0.02:
+			out.append(part)
+	return out
+
+
+## The solid part of a ramp or stairs. `early` = how far in front of the first step it starts.
+static func _slope(root: Node3D, wide: float, rise: float, run: float, early: float) -> void:
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var shape := ConvexPolygonShape3D.new()
+	var pts := PackedVector3Array()
+	for x in [-wide / 2, wide / 2]:
+		pts.append(Vector3(x, 0, run / 2 + early))
+		pts.append(Vector3(x, 0, -run / 2))
+		pts.append(Vector3(x, rise, -run / 2 + early))
+		pts.append(Vector3(x, rise, -run / 2))
+	shape.points = pts
+	cs.shape = shape
+	body.add_child(cs)
+	body.set_meta("slope", true)
+	root.add_child(body)
+
+
+## Real steps to look at, a smooth slope to walk on, and a rail around the opening upstairs.
+static func _stairs(root: Node3D, p: Dictionary, mode: Mode) -> void:
+	var rise: float = p["rise"]
+	var run: float = p["run"]
+	var wide: float = p["wide"]
+	var steps := 20
+	if not _boxes.has("stairs"):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in steps:
+			var top := rise * (i + 1) / steps
+			var bm := BoxMesh.new()
+			bm.size = Vector3(wide, top, run / steps)
+			st.append_from(bm, 0, Transform3D(Basis(), Vector3(0, top / 2, run / 2 - run * (i + 0.5) / steps)))
+		_boxes["stairs"] = st.commit()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _boxes["stairs"]
+	mi.material_override = material(p["mat"])
+	root.add_child(mi)
+	if mode != Mode.GHOST:
+		_slope(root, wide, rise, run, run / steps / 2)
+	var hole := opening(p)
+	var from := hole.position.y + 0.1
+	var to := hole.end.y
+	for side in [-1.0, 1.0]:
+		var x: float = side * (wide / 2 + 0.06)
+		_box(root, mode, p, Vector3(x, rise + 1.0, (from + to) / 2), Vector3(0.05, 0.05, to - from), false, "dark")
+		_box(root, mode, p, Vector3(x, rise + 0.55, (from + to) / 2), Vector3(0.03, 0.03, to - from), false, "dark")
+		for i in 4:
+			_box(root, mode, p, Vector3(x, rise + 0.5, lerpf(from, to, i / 3.0)), Vector3(0.05, 1.0, 0.05), false, "dark")
+		if mode != Mode.GHOST:
+			_solid(root, Vector3(x, rise + 0.5, (from + to) / 2), Vector3(0.05, 1.0, to - from), p)
+	for y in [1.0, 0.55]:
+		_box(root, mode, p, Vector3(0, rise + y, to), Vector3(wide + 0.12, 0.04, 0.04), false, "dark")
+	if mode != Mode.GHOST:
+		_solid(root, Vector3(0, rise + 0.5, to), Vector3(wide + 0.12, 1.0, 0.05), p)
+
+
+## The part of the floor above that stairs or a ramp needs open (seen from above, around the piece).
+static func opening(p: Dictionary) -> Rect2:
+	var length: float = p["run"] * (1.0 - (WALL_H - HEADROOM) / p["rise"])
+	return Rect2(-p["wide"] / 2 - 0.1, -p["run"] / 2, p["wide"] + 0.2, length)
+
+
+## The openings stairs make in the floors above them: {key of the floor piece: [Rect2, ...]}.
+## `items` is a list or a dictionary of pieces; the keys are the same as in there.
+static func holes_in(items: Variant) -> Dictionary:
+	var keys: Array = items.keys() if items is Dictionary else range(items.size())
+	var ups := keys.filter(func(k): return info(items[k]["p"]).has("opens"))
+	var out := {}
+	if ups.is_empty():
+		return out
+	for k in keys:
+		var it: Dictionary = items[k]
+		if it["p"] != "roof":
+			continue
+		for u in ups:
+			var s: Dictionary = items[u]
+			var p := info(s["p"])
+			if absf(s["y"] + p["rise"] - SLAB - it["y"]) > 0.3 or absf(s["x"] - it["x"]) > 10.0 or absf(s["z"] - it["z"]) > 10.0:
+				continue
+			var hole := opening(p)
+			var t := where(it).affine_inverse() * where(s)
+			var a := t * Vector3(hole.position.x, 0, hole.position.y)
+			var b := t * Vector3(hole.end.x, 0, hole.end.y)
+			var here := Rect2(a.x, a.z, b.x - a.x, b.z - a.z).abs()
+			if here.intersects(Rect2(-2.15, -2.15, 4.3, 4.3)):
+				if not out.has(k):
+					out[k] = []
+				out[k].append(here)
+	return out
+
+
+## Where a piece from a map file stands.
+static func where(it: Dictionary) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(it["r"])), Vector3(it["x"], it["y"], it["z"]))
+
+
+## Which floor a piece belongs to (0 = ground). A ceiling belongs to the floor under it.
+static func floor_of(it: Dictionary) -> int:
+	return maxi(floori((it["y"] + (0.05 if info(it["p"]).has("lift") else 0.4)) / STOREY), 0)
+
+
+## A brick building of 12 x 12 m around 0,0, door to the south, stairs on every floor.
+static func ready_made(floors: int) -> Array:
+	var out := []
+	var put := func(id: String, x: float, y: float, z: float, r := 0.0) -> void:
+		out.append(LevelData.piece(id, x, z, r, y))
+	for f in floors:
+		var y := f * STOREY
+		for a in [-4, 0, 4]:
+			put.call("window_brick" if a != 0 else ("door_brick" if f == 0 else "window_brick"), a, y, 6)
+			put.call("window_brick" if a == 0 else "wall_brick", a, y, -6)
+			put.call("window_brick" if a == 0 and f > 0 else "wall_brick", -6, y, a, 90.0)
+			put.call("window_brick" if a == 0 and f > 0 else ("door_brick" if a == 0 and floors > 1 else "wall_brick"), 6, y, a, 90.0)
+			for b in [-4, 0, 4]:
+				if f == 0:
+					put.call("floor_marble", a, y, b)
+				put.call("roof", a, y + WALL_H, b)
+		put.call("lamp_warm", 0, y + WALL_H, 2)
+		put.call("lamp_warm", 0, y + WALL_H, -3)
+		if floors > 1:
+			# left, then right, then left, so there's room above every flight
+			put.call("stairs", -4.75 if f % 2 == 0 else 4.75, y, 0)
+	if floors > 1:
+		var top := floors * STOREY
+		for a in [-4, 0, 4]:
+			for s in [-6, 6]:
+				put.call("low_brick", a, top, s)
+				put.call("low_brick", s, top, a, 90.0)
+	return out
 
 
 static func _flat_color(c: Color) -> StandardMaterial3D:

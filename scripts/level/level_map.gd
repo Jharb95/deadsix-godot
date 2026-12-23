@@ -6,19 +6,7 @@ extends Node3D
 
 const EDGE_H := 6.0            # the brick wall around every map
 
-## The skies you can pick. Colors: sky above, sky at the horizon, fog, sun.
-const SKIES := {
-	"sunset": {"name": "Sunset", "top": Color(0.2, 0.25, 0.4), "low": Color(0.95, 0.62, 0.4), "fog": Color(0.78, 0.6, 0.5),
-		"sun": Color(1.0, 0.76, 0.54), "power": 1.5, "angle": Vector3(-28, -125, 0), "ambient": 0.7, "thick": 0.006},
-	"day": {"name": "Daytime", "top": Color(0.22, 0.42, 0.75), "low": Color(0.72, 0.8, 0.88), "fog": Color(0.7, 0.76, 0.82),
-		"sun": Color(1.0, 0.95, 0.86), "power": 1.8, "angle": Vector3(-52, -60, 0), "ambient": 0.8, "thick": 0.003},
-	"fog": {"name": "Foggy", "top": Color(0.42, 0.45, 0.48), "low": Color(0.6, 0.62, 0.63), "fog": Color(0.55, 0.58, 0.6),
-		"sun": Color(0.9, 0.93, 1.0), "power": 0.5, "angle": Vector3(-50, 40, 0), "ambient": 0.75, "thick": 0.045},
-	"night": {"name": "Night", "top": Color(0.03, 0.04, 0.1), "low": Color(0.12, 0.15, 0.27), "fog": Color(0.07, 0.09, 0.16),
-		"sun": Color(0.6, 0.7, 1.0), "power": 0.45, "angle": Vector3(-45, 150, 0), "ambient": 0.9, "thick": 0.01},
-	"blood": {"name": "Blood red", "top": Color(0.16, 0.02, 0.03), "low": Color(0.75, 0.16, 0.08), "fog": Color(0.42, 0.1, 0.07),
-		"sun": Color(1.0, 0.4, 0.25), "power": 1.1, "angle": Vector3(-20, -100, 0), "ambient": 0.8, "thick": 0.014},
-}
+const BARRIER := 1 << 12       # collision layer of the invisible wall above the edge: stops players, not bullets
 
 var data: Dictionary
 var check_only := false        # only looking for problems: skip the sky and the lights
@@ -34,6 +22,7 @@ func _init(p_data: Dictionary, p_check_only := false) -> void:
 	name = "CustomMap"
 	set_meta("minimap_center", Vector3.ZERO)
 	set_meta("minimap_size", data["size"] + 4.0)
+	set_meta("view", data["size"] * 1.5 + 700.0)      # how far you have to be able to see
 
 
 func _ready() -> void:
@@ -43,18 +32,22 @@ func _ready() -> void:
 	if not check_only:
 		var we := WorldEnvironment.new()
 		we.name = "WorldEnvironment"
-		we.environment = sky(data["sky"])
+		we.environment = LevelSky.environment(data["sky"])
 		add_child(we)
-		add_child(sun(data["sky"]))
-	ground(geo, data["size"], data["ground"])
+		var sun := LevelSky.sun(data["sky"])
+		add_child(sun)
+		add_child(LevelWeather.new(data["weather"], sun, we.environment, data["size"]))
+		add_child(LevelScenery.new(data["scenery"], data["size"], data["sky"]))
+	ground(geo, data)
 	var start := _holder(Marker3D.new(), "PlayerStart")
 	start.position.y = 0.2
 	var spawns := _holder(Node3D.new(), "ZombieSpawns")
 	var boxes := _holder(Node3D.new(), "BoxSpots")
 	var buys := _holder(Node3D.new(), "WallBuys")
+	var holes := LevelPieces.holes_in(data["items"])
 	for i in data["items"].size():
 		var it: Dictionary = data["items"][i]
-		var at := Transform3D(Basis(Vector3.UP, deg_to_rad(it["r"])), Vector3(it["x"], it["y"], it["z"]))
+		var at := LevelPieces.where(it)
 		var n: Node3D
 		match it["p"]:
 			"start":
@@ -68,7 +61,10 @@ func _ready() -> void:
 				at.origin.y += 0.02
 				boxes.add_child(n)
 			_:
-				n = LevelPieces.make(it["p"], LevelPieces.Mode.GAME, it.get("c", -1))
+				n = LevelPieces.make(it["p"], LevelPieces.Mode.GAME, it.get("c", -1), holes.get(i, []))
+				if it["y"] > 3.9:          # upstairs and roofs stay out of the minimap, so it shows the ground floor
+					for g: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+						g.layers = LevelPieces.ROOF_LAYER
 				(buys if LevelPieces.info(it["p"]).has("cost") else geo).add_child(n)
 		n.transform = at
 		n.set_meta("item", i)
@@ -82,54 +78,19 @@ func _holder(n: Node3D, nm: String) -> Node3D:
 	return n
 
 
-# ---------------------------------------------------------------- sky and ground (the builder uses these too)
-static func sky(id: String) -> Environment:
-	var s: Dictionary = SKIES[id]
-	var env: Environment = load("res://maps/downtown_env.tres").duplicate()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = s["top"]
-	sm.sky_horizon_color = s["low"]
-	sm.ground_horizon_color = (s["low"] as Color).darkened(0.4)
-	sm.ground_bottom_color = (s["top"] as Color).darkened(0.5)
-	sm.sun_angle_max = 20.0
-	sm.sun_curve = 0.08
-	env.sky = Sky.new()
-	env.sky.sky_material = sm
-	env.ambient_light_energy = s["ambient"]
-	env.fog_light_color = s["fog"]
-	env.fog_density = s["thick"]
-	env.volumetric_fog_albedo = s["fog"]
-	return env
-
-
-static func sun(id: String) -> DirectionalLight3D:
-	var s: Dictionary = SKIES[id]
-	var l := DirectionalLight3D.new()
-	l.name = "Sun"
-	l.light_color = s["sun"]
-	l.light_energy = s["power"]
-	l.shadow_enabled = true
-	l.shadow_bias = 0.04
-	l.directional_shadow_max_distance = 110.0
-	l.rotation_degrees = s["angle"]
-	return l
-
-
-## The floor and the wall around the map.
-static func ground(parent: Node3D, size: float, kind: String) -> void:
+# ---------------------------------------------------------------- the ground (the builder uses this too)
+## The floor and whatever stands around the edge.
+static func ground(parent: Node3D, look: Dictionary) -> void:
+	var size: float = look["size"]
 	var mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2.ONE * (size + 1.2)
 	mi.mesh = pm
-	mi.material_override = LevelPieces.material(kind)
+	mi.material_override = LevelPieces.material(look["ground"])
 	parent.add_child(mi)
 	var floor_body := LevelPieces._solid(parent, Vector3(0, -0.5, 0), Vector3(size + 4, 1, size + 4), {})
 	floor_body.collision_layer |= LevelPieces.STAND
-	var off := size / 2.0 + 0.3
-	var edge := {"make": "wall", "mat": "brick"}
-	for s in [-1.0, 1.0]:
-		LevelPieces._box(parent, LevelPieces.Mode.GAME, edge, Vector3(0, EDGE_H / 2, s * off), Vector3(size + 1.2, EDGE_H, 0.6))
-		LevelPieces._box(parent, LevelPieces.Mode.GAME, edge, Vector3(s * off, EDGE_H / 2, 0), Vector3(0.6, EDGE_H, size))
+	LevelScenery.edge(parent, size, look["edge"])
 
 
 # ---------------------------------------------------------------- where zombies can walk
@@ -145,7 +106,7 @@ func _bake() -> NavigationMesh:
 	nm.cell_size = 0.25
 	nm.cell_height = 0.05
 	var half: float = data["size"] / 2.0
-	nm.filter_baking_aabb = AABB(Vector3(-half, -1, -half), Vector3(half * 2, 14, half * 2))
+	nm.filter_baking_aabb = AABB(Vector3(-half, -1, -half), Vector3(half * 2, LevelPieces.MAX_FLOORS * LevelPieces.STOREY + 6.0, half * 2))
 	var src := NavigationMeshSourceGeometryData3D.new()
 	NavigationServer3D.parse_source_geometry_data(nm, src, geo)
 	NavigationServer3D.bake_from_source_geometry_data(nm, src)
