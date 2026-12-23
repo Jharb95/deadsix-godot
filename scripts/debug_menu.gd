@@ -6,6 +6,9 @@ extends CanvasLayer
 ## it's hidden until you press Ctrl + Alt + Shift + D (then it stays unlocked on that computer).
 ## In online games only the host can use it.
 
+## Everything else here makes the game stop counting for best scores.
+const HARMLESS := ["Reset all to 1x", "Copy my numbers", "Third person", "Show FPS", "Normal", "Close"]
+
 var game: Node
 var _panel: PanelContainer
 var _status: Label
@@ -144,6 +147,8 @@ func _build() -> void:
 	tl.custom_minimum_size.x = 170
 	_speed.value_changed.connect(func(v):
 		if _allowed():
+			if v != 1.0:
+				game.debug_used()
 			Engine.time_scale = v
 			tl.text = "Game speed %sx" % String.num(v, 2))
 	var tr := HBoxContainer.new()
@@ -223,6 +228,8 @@ func _btn(text: String, fn: Callable) -> Button:
 		if not _allowed():
 			return
 		Sfx.ui_click()
+		if not text in HARMLESS:
+			game.debug_used()
 		fn.call()
 		_refresh())
 	return b
@@ -246,6 +253,8 @@ func _toggle(box: Node, text: String, fn: Callable, on := false) -> void:
 		if not _allowed():
 			c.set_pressed_no_signal(not v)
 			return
+		if not text in HARMLESS:
+			game.debug_used()
 		fn.call(v)
 		_refresh())
 	box.add_child(c)
@@ -274,6 +283,7 @@ func _tuner(box: Node, id: String) -> void:
 	_show_tuning()
 	s.value_changed.connect(func(v):
 		if _allowed():
+			game.debug_used()
 			game.debug_tune(id, v)
 		_show_tuning())
 	var r := HBoxContainer.new()
@@ -302,6 +312,7 @@ func _refresh() -> void:
 		_status.text = "Only the host can use this in an online game."
 		return
 	_status.text = "Round %d · zombies alive %d · points %d" % [game.round_num, game.alive_count, game.player.points]
+	_status.text += "\n" + (game.scores.off if game.scores.off != "" else "Changing things here stops this game counting for best scores.")
 
 
 func _process(_d: float) -> void:

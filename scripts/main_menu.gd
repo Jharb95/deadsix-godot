@@ -186,7 +186,7 @@ func _open_maps() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	scroll.custom_minimum_size = Vector2(580, minf(maps.size() * 126.0, 440.0))
+	scroll.custom_minimum_size = Vector2(580, minf(maps.size() * 220.0, 440.0))
 	box.add_child(scroll)
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 12)
@@ -212,6 +212,12 @@ func _open_maps() -> void:
 		d.add_theme_font_size_override("font_size", 18)
 		d.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
 		list.add_child(d)
+		var best := Records.best(id)
+		var r := Label.new()
+		r.text = "Your best:  " + Records.text(best) if best["round"] > 0 else "No best score yet"
+		r.add_theme_font_size_override("font_size", 18)
+		r.add_theme_color_override("font_color", HUD.GOLD if best["round"] > 0 else Color(1, 1, 1, 0.4))
+		list.add_child(r)
 		if id == Settings.map_id or first == null:
 			first = b
 	var back := Button.new()

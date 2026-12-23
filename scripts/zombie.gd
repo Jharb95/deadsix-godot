@@ -29,10 +29,10 @@ const SWIPES := [
 const SWIPE_HIT := [0.32, 0.26]    # seconds into the swing when the hand reaches you
 const SWIPE_LEN := [0.8, 0.7]      # when it can walk again; after that the animation just sways
 const ATTACK_EVERY := 1.4          # seconds from the start of one swing to the next
-## Zombies take turns making noise, so a crowd doesn't turn into a wall of sound.
-## These gaps are for ALL zombies together, in seconds (a random time between the two numbers).
+## Zombies take turns groaning, so a crowd doesn't turn into a wall of sound.
+## This gap is for ALL zombies together, in seconds (a random time between the two numbers).
+## Swipes don't take turns: every swing is heard (Sfx.swipe_at keeps a crowd of them bearable).
 const VOICE_GAP := [0.9, 1.8]      # between any two groans, growls or screams
-const ATTACK_VOICE_GAP := [2.5, 4.5]   # between attack snarls, however many are swinging
 const VOICE_REACH := 45.0          # metres: further away than this they don't use up a turn
 
 var kind := "walker"
@@ -63,6 +63,7 @@ var _repath := 0.0
 var _attack_t := -1.0
 var _attack_cd := 0.0
 var _attack_len := 1.0
+var _snarl := randi() % 3      # which attack snarl it made last
 var _swipe := 0                # which of the SWIPES it's doing (or did last)
 var _stagger := 0.0
 var _groan := 0.0
@@ -538,7 +539,6 @@ func _play(anim_name: String, blend := 0.2, spd := 1.0) -> void:
 
 
 static var _next_voice := 0.0          # when the next zombie may make a sound
-static var _next_attack_voice := 0.0
 
 
 static func _now() -> float:
@@ -558,15 +558,15 @@ func _ear_distance() -> float:
 	return global_position.distance_to(cam.global_position) if cam else 999.0
 
 
-## A snarl to go with a swing, but only now and then: see ATTACK_VOICE_GAP.
+## The snarl that goes with a swing: every swing, right as it starts.
 func _attack_voice() -> void:
-	var now := _now()
-	if now < _next_attack_voice:
-		return
-	_next_attack_voice = now + randf_range(ATTACK_VOICE_GAP[0], ATTACK_VOICE_GAP[1])
-	_next_voice = maxf(_next_voice, now + randf_range(VOICE_GAP[0], VOICE_GAP[1]))
-	_groan = maxf(_groan, 2.0)
-	_say("zombie_attack%d" % randi_range(1, 3), -2.0, randf_range(0.9, 1.1))
+	_groan = maxf(_groan, 1.0)      # don't groan over your own snarl
+	_snarl = (_snarl + randi_range(1, 2)) % 3      # never the same one twice in a row
+	var sound := "zombie_attack%d" % (_snarl + 1)
+	var pitch := randf_range(0.9, 1.1)
+	Sfx.swipe_at(sound, global_position + Vector3.UP * 1.6, pitch)
+	if _jaw:
+		_jaw.say(sound, pitch)
 
 
 ## What this zombie says right now, if it's its turn: sprinters scream, close ones growl, the rest moan or wheeze.
@@ -808,6 +808,8 @@ func net_anim() -> int:
 func net_target(pos: Vector3, yaw: float, anim: int) -> void:
 	_net_pos = pos
 	_net_yaw = yaw
+	if anim != _net_anim and alive and ANIMS[clampi(anim, 0, ANIMS.size() - 1)].begins_with("swipes/"):
+		_attack_voice()      # a new swing: it's never the same one twice in a row
 	_net_anim = anim
 
 
