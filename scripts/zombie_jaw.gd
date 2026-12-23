@@ -3,7 +3,9 @@ extends SkeletonModifier3D
 ## The mouth is a real one: lower lip, teeth and tongue hang on the "jaw" bone.
 
 const WIDE := 24.0            # degrees the loudest part of a scream adds
-const MOST := 38.0            # the jaw never opens further than this, animation included
+
+var most := 38.0              # the jaw never opens further than this, animation included
+var slack := 2.0              # how far it hangs open when quiet
 
 var _bone := -1
 var _axis := Vector3.RIGHT    # the hinge, in the jaw bone's own space
@@ -39,14 +41,14 @@ func _process_modification() -> void:
 		var i := int(_t * ZombieMouths.RATE)
 		if i < _shape.length():
 			want = _shape.unicode_at(i) - 48
-			want = want / 9.0 * WIDE
+			want = maxf(want / 9.0 * WIDE, 0.0) + maxf(slack - 2.0, 0.0)
 		else:
 			_shape = ""
 	if _shape == "":
 		# in between: slack, with a slow chewing twitch now and then
-		want = 2.0 + 2.0 * sin(_clock * 1.7) + 6.0 * maxf(0.0, sin(_clock * 0.9)) * maxf(0.0, sin(_clock * 9.0))
+		want = slack + 2.0 * sin(_clock * 1.7) + 6.0 * maxf(0.0, sin(_clock * 0.9)) * maxf(0.0, sin(_clock * 9.0))
 	_open = lerpf(_open, want, 1.0 - exp(-dt * 22.0))
 	var now := sk.get_bone_pose_rotation(_bone)
 	var already := rad_to_deg(sk.get_bone_rest(_bone).basis.get_rotation_quaternion().angle_to(now))
-	var add := clampf(_open, 0.0, maxf(0.0, MOST - already))
+	var add := clampf(_open, 0.0, maxf(0.0, most - already))
 	sk.set_bone_pose_rotation(_bone, now * Quaternion(_axis, deg_to_rad(add)))

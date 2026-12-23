@@ -33,9 +33,9 @@ def make(ctx, want):
     bpy.data.objects.remove(form)
     # pull the covered skin in a little, so a knee never pokes through
     ob = ctx["ob"]
-    for i in ctx.get("covered", ()):
+    for i, amount in ctx.get("covered", {}).items():
         v = ob.data.vertices[i]
-        v.co -= V(ctx["no"][i]) * 0.009
+        v.co -= V(ctx["no"][i]) * ctx["looks"].get("tuck", 0.009) * amount
     return made
 
 
@@ -72,7 +72,7 @@ def garment(ctx, name, under):
 
     def in_shirt(i):
         b, z = dom[i], co[i, 2]
-        if z < H * (S["hem"] - 0.03) or b.startswith("upperleg"):
+        if z < H * (S["hem"] - 0.03) or b.startswith("upperleg") or z > H * S.get("top", 1):
             return False
         if b.startswith("lowerarm"):
             return False
@@ -86,8 +86,15 @@ def garment(ctx, name, under):
     bm = bmesh.new()
     bm.from_mesh(me)
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index != 1 or not all(v.index in keep for v in f.verts)], context="FACES")
-    ctx.setdefault("covered", set()).update(keep)
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True, smooth=0.6)
+    covered = ctx.setdefault("covered", {})
+    for i in keep:
+        amount = 1.0
+        if "tuck" in ctx["looks"]:                     # bare skin below a torn edge keeps its size
+            low = S["cuffs"]["L" if co[i, 0] > 0 else "R"] if "cuffs" in S else S["hem"]
+            amount = float(step(low, low + 0.04, co[i, 2] / H))
+        covered[i] = max(covered.get(i, 0.0), amount)
+    if "build" not in ctx["looks"]:                     # the brute's body is fine enough already
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True, smooth=0.6)
     bm.normal_update()
     bvhs = [BVHTree.FromObject(o, bpy.context.evaluated_depsgraph_get()) for o in under]
     while len(bvhs) < 2:
@@ -121,9 +128,9 @@ def garment(ctx, name, under):
         ob2.vertex_groups.new(name=vg.name)
     rest = kit.arr(v.co for v in g.vertices)
     pin = ob2.vertex_groups.new(name="pin")
-    top = rest[:, 2].max() if name == "Pants" else H * 0.80
+    top = rest[:, 2].max() if name == "Pants" or "top" in S else H * 0.80
     for i, p in enumerate(rest):
-        w = float(np.clip((p[2] - (top - 0.05)) / 0.04, 0, 1)) if name == "Pants" else float(np.clip((p[2] - top) / 0.025, 0, 1))
+        w = float(np.clip((p[2] - (top - 0.05)) / 0.04, 0, 1)) if name == "Pants" or "top" in S else float(np.clip((p[2] - top) / 0.025, 0, 1))
         if w > 0:
             pin.add([i], w, "REPLACE")
     drape(ob2, under, S)
@@ -149,7 +156,7 @@ def garment(ctx, name, under):
     ul = bm.loops.layers.uv.active
     uv = np.array([l[ul].uv[:] for f in bm.faces for l in f.loops])
     lo, hi = uv.min(0), uv.max(0)
-    foot = 0.085 if name == "Shirt" else 0.0
+    foot = 0.085 if S.get("collar") else 0.0
     sc = min(0.98 / (hi - lo)[0], (0.98 - foot) / (hi - lo)[1])
     for f in bm.faces:
         f.smooth = True
@@ -160,7 +167,7 @@ def garment(ctx, name, under):
     bm.verts.ensure_lookup_table()
     for v, p in zip(bm.verts, rest):
         v[rl] = p
-    if name == "Shirt":
+    if S.get("collar"):
         collar(bm, ul, rl, H, S["collar"], ctx["bvh"])
     bm.normal_update()
     bm.to_mesh(g)
@@ -335,7 +342,7 @@ def recipe(ctx, name, S, rest):
             c = blend(c, col, (band(a) + band(b)) * 0.42)
             return blend(c, (0.5, 0.45, 0.36), np.maximum(thin(a), thin(b)) * 0.4)
         spec["pattern"] = check
-    if name == "Shirt":
+    if S.get("collar"):
         spec["collar"] = 0.08
     if name == "Pants":
         hip, knee, ank = {}, {}, {}
@@ -402,6 +409,8 @@ def recipe(ctx, name, S, rest):
         sp = np.abs(noise(p, 13.0, seed + 30)) * 1.5 + noise(p, 30.0, seed + 31) * 0.4
         z = (S["hem"] - 0.012 + sp * 0.045) * H
         out = (z - q[:, 2]) / 0.02 + rag * 0.35
+        if "top" in S:                                        # torn off all around, only the bottom is left
+            out = np.maximum(out, (q[:, 2] - (S["top"] - 0.016 - np.abs(noise(p, 11.0, seed + 35)) * 0.035) * H) / 0.02 + rag * 0.35)
         t = arm(q)
         lim = S["sleeve"] - np.abs(noise(q, (20, 20, 20), seed + 32)) * 0.4
         out = np.maximum(out, (t - lim) * 9 + rag * 0.35)

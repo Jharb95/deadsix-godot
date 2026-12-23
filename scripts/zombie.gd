@@ -6,7 +6,7 @@ extends CharacterBody3D
 
 const TYPES := {
 	"walker": {"model": "res://assets/zombies/Zombie_walker.glb", "hp": 1.0, "speed": 1.0, "height": 1.78},
-	"brute": {"model": "res://assets/zombies/Zombie_brute.glb", "hp": 1.6, "speed": 0.85, "height": 1.95},
+	"brute": {"model": "res://assets/zombies/Zombie_brute.glb", "hp": 1.6, "speed": 0.85, "height": 2.1},
 	"runner": {"model": "res://assets/zombies/Zombie_runner.glb", "hp": 0.8, "speed": 1.15, "height": 1.7},
 }
 ## Health before the type's multiplier: starts at 150 and grows by 100 a round, then stops.
@@ -137,6 +137,9 @@ func _ready() -> void:
 		skel.add_child(_twitch)
 		_jaw = SkeletonModifier3D.new()
 		_jaw.set_script(load("res://scripts/zombie_jaw.gd"))
+		if kind == "brute":          # his mouth hangs open and he screams wider
+			_jaw.slack = 9.0
+			_jaw.most = 48.0
 		skel.add_child(_jaw)
 	if _hitboxes.is_empty():
 		var top := aabb.end.y * s

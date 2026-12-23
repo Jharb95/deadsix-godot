@@ -172,6 +172,118 @@ def wound(p, c, h, rough, center, r, seed, deep=0.004):
     c[near], h[near], rough[near] = cc, hh, rr
 
 
+def flay_shape(p, w, seed):
+    """How far a point is from the middle of a big wound: under 1 = no skin left. w: at, size (x, y, z), ragged."""
+    d = np.linalg.norm((p - np.asarray(w["at"], F)) / np.asarray(w["size"], F), axis=1)
+    far = d > 2.6
+    out = d.astype(F)
+    q = p[~far].astype(F)
+    if len(q):
+        out[~far] += fbm(q, 0.75 / min(w["size"]), 3, seed, 0.6) * 0.34 * w.get("ragged", 1.0)
+    return out
+
+
+def flayed(p, g, c, h, rough, w, seed):
+    """Skin torn off a whole area: strings of wet muscle, white sinew, a curled edge of skin with
+    fat under it, and small holes eaten into the skin around it."""
+    d = flay_shape(p, w, seed)
+    near = d < 2.5
+    if not near.any():
+        return
+    q, dd, gg = p[near], d[near], g[near]
+    cc, hh, rr = c[near], h[near], rough[near]
+    fine = fbm(q, 55.0, 4, seed + 1, 0.62)
+    dd = dd + fine * 0.075
+    # holes around the wound, fewer further out
+    hole = noise(q, 34.0, seed + 2) + 0.35 * noise(q, 90.0, seed + 3)
+    dd = np.minimum(dd, 1.0 + (0.62 - hole) * 1.1 + np.clip(dd - 1.0, 0, 9) * 0.75)
+    # skin that is still hanging on, in strips
+    strip = lines(q - gg * ((q * gg).sum(1) * 0.6)[:, None], 17.0, 0.13, seed + 4, 0.02) * step(0.25, 0.6, dd)
+    dd = np.maximum(dd, strip * 1.25)
+    halo = step(2.1, 1.0, dd)
+    cc = blend(cc, cc * np.array([0.74, 0.40, 0.40], F), halo * 0.75)
+    cc = blend(cc, np.asarray(OLD, F), step(1.45, 1.02, dd + fine * 0.3) * 0.75)
+    meat = step(1.0, 0.93, dd)
+    # fibres: noise pulled long along the muscle
+    al = (q * gg).sum(1)
+    s = q - gg * (al * 0.93)[:, None]
+    warp = np.stack([noise(q, 22.0, seed + 5 + i) for i in range(3)], 1) * 0.004
+    fk = float(np.clip(0.16 / min(w["size"]), 1.5, 3.2))                          # small wounds have finer strings
+    f1 = noise(s + warp / fk, 150.0 * fk, seed + 8)
+    f2 = noise(s + warp / fk, 330.0 * fk, seed + 9)
+    bundle = 1 - np.abs(noise(s + warp * 1.5 / fk, 58.0 * fk, seed + 10))                    # thick cords, dark gaps between them
+    gap = step(0.86, 0.98, bundle)
+    deep = step(0.9, 0.2, dd)
+    tone = np.clip(0.40 + f1 * 0.42 + f2 * 0.30 + fbm(q, 14.0, 3, seed + 11) * 0.30, 0, 1)
+    red = np.array([0.13, 0.024, 0.022], F) + (np.array([0.46, 0.105, 0.075], F) - np.array([0.13, 0.024, 0.022], F)) * tone[:, None]
+    red = blend(red, (0.56, 0.38, 0.29), step(0.55, 1.1, f1 + fbm(q, 9.0, 3, seed + 12) * 0.6) * 0.42)       # sinew
+    red = blend(red, (0.060, 0.012, 0.012), gap * 0.85)
+    clot = step(0.25, 0.9, fbm(q, 19.0, 4, seed + 13, 0.6))
+    red = blend(red, (0.13, 0.022, 0.022), clot * (0.45 + 0.4 * deep))
+    cc = blend(cc, red, meat)
+    fat = np.exp(-((dd - 0.955) / 0.035) ** 2) * step(-0.5, 0.5, noise(q, 30.0, seed + 14))
+    cc = blend(cc, (0.58, 0.46, 0.30), fat * 0.6)
+    lip = np.exp(-((dd - 1.05) / 0.045) ** 2)
+    cc = blend(cc, cc * 0.6 + np.array([0.12, 0.09, 0.06], F), lip * 0.5)
+    k = w["deep"]
+    hh = hh * (1 - meat) + lip * 0.0016 - step(1.02, 0.9, dd) * min(k * 0.35, 0.0028)
+    hh = hh + meat * (f1 * 0.0007 + f2 * 0.00025 - gap * 0.0019 + clot * 0.0006)
+    rr = rr * (1 - meat) + (0.43 + 0.12 * np.clip(f2, 0, 1) + 0.12 * clot) * meat
+    c[near], h[near], rough[near] = cc, hh, rr
+    # what ran out of it
+    ro = p - np.asarray(w["at"], F)
+    S = w["size"]
+    dr = drips(p, w["at"][2] - S[2] * 0.55, S[2] * 2.2, seed + 15, 34.0) * step(S[0], S[0] * 0.7, np.abs(ro[:, 0])) * step(S[1] * 1.5, S[1], np.abs(ro[:, 1])) * step(0.98, 1.05, d)
+    c[:] = blend(c, np.asarray(OLD, F) * 0.85, dr * 0.85)
+    rough[:] = rough * (1 - dr) + 0.38 * dr
+
+
+def strong(p, n, c, h, rough, tone, m, seed, spec):
+    """The brute's skin: thin and tight over the muscles, with thick veins standing out of it."""
+    g = np.stack([m["gx"], m["gy"], m["gz"]], 1)
+    cav = m["cav"]
+    # blood pooled in the valleys between the muscles, stretched pale skin on top of them
+    v = step(-0.05, -0.9, cav + fbm(p, 16.0, 3, seed + 70) * 0.25)
+    c = blend(c, tone * (0.50, 0.36, 0.40), v * 0.62)
+    c = blend(c, tone * (1.22, 1.17, 1.08), step(0.15, 1.0, cav) * 0.55)
+    # bruises, purple turning yellow at the edge
+    b = fbm(p, 4.2, 4, seed + 71, 0.6)
+    c = blend(c, tone * (1.15, 0.98, 0.62), np.exp(-((b - 0.42) / 0.16) ** 2) * 0.45)
+    c = blend(c, tone * (0.72, 0.42, 0.55), step(0.5, 1.15, b) * 0.7)
+    # dead skin: grey-black, dry and cracked
+    dead = step(0.55, 1.0, fbm(p, 6.5, 5, seed + 76, 0.65))
+    dry = lines(p, 48.0, 0.16, seed + 77, 0.012) * dead
+    c = blend(c, tone * (0.46, 0.38, 0.40), dead * 0.6)
+    c = blend(c, (0.12, 0.045, 0.04), dry * 0.7)
+    h = h - dry * 0.0007
+    # broken little blood vessels
+    web = lines(p, 75.0, 0.13, seed + 72, 0.006) * step(0.1, 0.9, fbm(p, 8.0, 3, seed + 73))
+    c = blend(c, (0.33, 0.10, 0.12), web * 0.5)
+    # stringy muscle showing through the skin
+    s = p - g * ((p * g).sum(1) * 0.94)[:, None]
+    fib = noise(s, 95.0, seed + 74)
+    h = h + fib * 0.00042 * step(-0.4, 0.5, cav + 0.2)
+    c = c * (1 + fib * 0.05)[:, None]
+    # the veins
+    tree, R = spec["veins"]
+    d, i = tree.query(p, distance_upper_bound=0.016, workers=-1)
+    ok = np.isfinite(d)
+    r = np.where(ok, R[np.minimum(i, len(R) - 1)], 1.0)
+    x = np.where(ok, d / r, 9.0).astype(F)
+    x = x * (1 + noise(p, 150.0, seed + 75) * 0.10)
+    up = np.sqrt(np.clip(1 - x * x, 0, 1))
+    size = np.clip(r / 0.004, 0, 1.2)
+    c = blend(c, c * np.array([0.70, 0.56, 0.66], F), np.exp(-(x / 2.4) ** 2) * 0.60 * np.clip(size * 1.6, 0, 1) * ok)
+    c = blend(c, tone * (0.60, 0.52, 0.72), up * (0.40 + 0.25 * size))
+    c = blend(c, tone * (0.95, 0.90, 1.10), step(0.75, 1.0, up) * 0.28)
+    h = h + up * r * 0.52 - np.exp(-((x - 1.25) / 0.3) ** 2) * r * 0.14 * ok
+    # splashes of old blood
+    spl = noise(p, 42.0, seed + 78) * 0.75 + noise(p, 115.0, seed + 79) * 0.45 + fbm(p, 3.5, 2, seed + 80) * 0.38
+    spl = step(0.80, 0.92, spl)
+    c = blend(c, np.asarray(OLD, F) * (0.8 + 0.3 * noise(p, 60.0, seed + 81)[:, None]), spl * 0.85)
+    return c, h + spl * 0.0003, rough - up * 0.08 - spl * 0.15
+
+
 def skin(p, n, tone, m, seed, spec, head):
     """Colour, height (metres) and roughness of the skin at the points p (normals n).
     m: masks per point (shade, hand, foot, scalp, mouth). spec: this zombie's face points and wounds."""
@@ -203,6 +315,9 @@ def skin(p, n, tone, m, seed, spec, head):
     c = blend(c, tone * (0.52, 0.4, 0.36), crack * 0.55)
     h += fbm(p, 28.0, 3, seed + 13) * 0.0005
     rough = 0.62 + fbm(p, 20.0, 3, seed + 14) * 0.08 + crack * 0.1
+
+    if "veins" in spec:
+        c, h, rough = strong(p, n, c, h, rough, tone, m, seed, spec)
 
     if head:
         L, R, M, hs = spec["eyeL"], spec["eyeR"], spec["mouth"], spec["scale"]
@@ -284,12 +399,16 @@ def skin(p, n, tone, m, seed, spec, head):
         c = blend(c, np.asarray(OLD, F) * (1 + noise(p, 60.0, seed + 42)[:, None] * 0.35), gl * 0.85)
         rough = rough + dirt * 0.12 - gl * 0.2
         c = blend(c, (0.1, 0.07, 0.05), m["nail"] * 0.9)
+    for i, w in enumerate(spec.get("flayed", ())):
+        flayed(p, np.stack([m["gx"], m["gy"], m["gz"]], 1), c, h, rough, w, spec["seed"] + 200 + i * 9)
     for i, (pos, r) in enumerate(spec["wounds"]):
         wound(p, c, h, rough, pos, r, seed + 50 + i * 7, min(0.005, r * 0.16))
         ro = p - np.asarray(pos, F)
         dr = drips(p, pos[2] - r * 0.4, r * 4.5, seed + 90 + i, 2.6 / r) * step(r, r * 0.6, np.abs(ro[:, 0])) * step(r * 1.6, r, np.abs(ro[:, 1]))
         c[:] = blend(c, np.asarray(OLD, F), dr * 0.85)
         rough[:] = rough * (1 - dr) + 0.42 * dr
+    if "veins" in spec:
+        rough = np.maximum(rough, 0.47)                    # damp, not varnished
     # dirt settles where the light doesn't reach
     sh = m["shade"]
     c = c * (0.42 + 0.58 * sh[:, None]) + np.array([0.02, 0.012, 0.008], F) * (1 - sh[:, None])
