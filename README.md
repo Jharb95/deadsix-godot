@@ -52,6 +52,7 @@ Press **F1** in a game, or pick **Debug menu** in the pause menu. It has:
 - **Rounds:** skip one round or five, jump to any round, and slow down or fast forward the game.
 - **Zombies:** spawn, despawn, kill, freeze, or stop new ones coming.
 - **AI teammates:** up to 3 (single player only). They follow you, shoot, and revive you.
+- Power-ups: drop any of the four in front of you.
 - Mystery Box controls, teleports and an FPS counter.
 
 It's always there when you run the game from Godot. In an exported copy it's hidden until
@@ -69,6 +70,10 @@ someone presses **Ctrl + Alt + Shift + D**. Online, only the host can use it.
   press **G** to put one in. Three fit in the vest and each soaks up 50 damage before your health is
   touched. You can carry 5 spares. Armor doesn't grow back, so keep buying plates.
 - Get hit and the screen goes red. Get out of there and your health comes back.
+- **Power-ups**: zombies sometimes drop one (at most 4 a round). Walk over it within 30 seconds and
+  everyone gets it: **Max Ammo**, **Double Points** (30 s), **Instant Kill** (30 s) or a **Nuke** (kills
+  every zombie, 400 points each). They show as gold dots on the minimap. How often they drop and how
+  long they last: the numbers at the top of `scripts/power_ups.gd`.
 - **Mystery Box** (the blue light, and the blue ? on the minimap): 950 points for a
   random gun. If the teddy bear comes out, you get your points back and the box
   moves somewhere else.

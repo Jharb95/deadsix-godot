@@ -252,10 +252,10 @@ func _shoot(delta: float) -> void:
 		return
 	FX.tracer(game, from, at)
 	if _foe.take_hit(float(s["dmg"]) * (float(s["head"]) if head else 1.0), head, at, dir, self):
-		points += game.PTS_HEADSHOT if head else game.PTS_KILL
+		points += game.power_ups.earned(game.PTS_HEADSHOT if head else game.PTS_KILL)
 		_foe = null
 	else:
-		points += game.PTS_HIT
+		points += game.power_ups.earned(game.PTS_HIT)
 
 
 # ---------------------------------------------------------------- health

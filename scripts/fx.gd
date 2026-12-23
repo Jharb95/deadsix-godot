@@ -226,6 +226,54 @@ static func _decal(parent: Node, pos: Vector3, normal: Vector3, tex: Texture2D, 
 		d.queue_free())
 
 
+## The glowing dots power-ups give off.
+static func spark_material() -> StandardMaterial3D:
+	if _spark_mat == null:
+		_spark_mat = _simple_mat(Color.WHITE, true)
+	return _spark_mat
+
+
+## A power-up being picked up: green light bursting out of it.
+static func power_burst(parent: Node, pos: Vector3) -> void:
+	var g := Gradient.new()
+	g.set_color(0, Color(0.85, 1.0, 0.5, 1))
+	g.set_color(1, Color(0.15, 0.9, 0.05, 0))
+	_burst(parent, pos, Vector3.UP, spark_material(), 34, 5.0, 0.06, g, 4.0, 0.8)
+	_burst(parent, pos, Vector3.UP, spark_material(), 9, 1.0, 1.5, g, 0.0, 0.35)
+	_light_pulse(parent, pos, Color(0.5, 1.0, 0.25), 6.0, 9.0, 0.6)
+
+
+## The nuke: a wave of light rolling over the ground from where it was picked up.
+static func blast(parent: Node, pos: Vector3, reach: float, secs: float) -> void:
+	var m := MeshInstance3D.new()
+	var quad := PlaneMesh.new()
+	quad.size = Vector2.ONE * 2.0
+	m.mesh = quad
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/power_ups/blast.gdshader")
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(m)
+	m.global_position = pos + Vector3.UP * 0.25
+	var tw := m.create_tween().set_parallel()
+	tw.tween_property(m, "scale", Vector3(reach, 1.0, reach), secs).from(Vector3(0.5, 1.0, 0.5))
+	tw.tween_method(func(v: float): mat.set_shader_parameter("life", v), 0.0, 1.0, secs)
+	tw.chain().tween_callback(m.queue_free)
+	_light_pulse(parent, pos + Vector3.UP * 2.0, Color(1.0, 0.75, 0.35), 14.0, 30.0, 1.4)
+
+
+static func _light_pulse(parent: Node, pos: Vector3, color: Color, energy: float, reach: float, secs: float) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = color
+	l.light_energy = energy
+	l.omni_range = reach
+	parent.add_child(l)
+	l.global_position = pos
+	var tw := l.create_tween()
+	tw.tween_property(l, "light_energy", 0.0, secs).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(l.queue_free)
+
+
 ## Called when a new game starts: the old map's bullet holes and blood are gone.
 static func reset() -> void:
 	_decals.clear()
