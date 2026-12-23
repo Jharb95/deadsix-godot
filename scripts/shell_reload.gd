@@ -24,16 +24,17 @@ const SHELL := 0.058               # length of a shell, in metres
 const LIFTER_AT := Vector3(0, -0.039, -0.021)      # the flap's hinge, in the gun's space
 const LIFTER_UP := 0.30            # how far it swings up, in radians
 
-# Where the shell is on its way into the tube: [when, place in the gun's space, nose up in degrees]
+# Where the shell is on its way into the tube, passing in front of the trigger guard: [when, place in the gun's space, nose up in degrees]
 const TUBE_PATH := [
-	[0.60, Vector3(-0.012, -0.100, -0.030), 26.0],
-	[0.69, Vector3(-0.002, -0.062, -0.052), 20.0],
-	[0.77, Vector3(0.0, -0.042, -0.078), 8.0],
-	[TUBE_IN, Vector3(0.0, -0.036, -0.098), 2.0],
+	[0.48, Vector3(-0.095, -0.165, -0.085), 24.0],
+	[0.59, Vector3(-0.045, -0.108, -0.100), 30.0],
+	[0.69, Vector3(-0.012, -0.074, -0.090), 32.0],
+	[0.77, Vector3(0.0, -0.050, -0.088), 20.0],
+	[TUBE_IN, Vector3(0.0, -0.036, -0.108), 2.0],
 ]
 const TUBE_FETCH := 0.36           # hand is at the belt
 const TUBE_DEEP := Vector3(0, -0.027, -0.185)      # out of sight inside the tube
-const AWAY := Vector3(-0.030, -0.062, 0.035)       # from its last push, the hand drops back and down this far
+const AWAY := Vector3(-0.045, -0.080, -0.010)       # from its last push, the hand drops down and away this far
 
 # and over the top into the open side
 const PORT_FETCH := 0.33

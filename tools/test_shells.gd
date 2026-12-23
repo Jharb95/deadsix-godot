@@ -8,6 +8,7 @@ extends Node3D
 
 const POUCH := ArmRig.POUCH
 var _bad := 0
+var _apart := {}          # how far the hand is from where it should hold the shell
 
 
 func _ready() -> void:
@@ -135,6 +136,7 @@ func _check() -> void:
 		p._update_weapon(1.0 / 60)
 	p.give_weapon("mp5")
 	_say(not p.reloading and g.mag == 3, "swapping guns keeps the %d shells already in" % (g.mag - 1))
+	await _check_touching()
 	print("ALL GOOD" if _bad == 0 else "%d PROBLEMS" % _bad)
 
 
@@ -155,3 +157,101 @@ func _play(p: Player) -> Dictionary:
 				out.jump = maxf(out.jump, was.distance_to(hand))
 			was = hand
 	return out
+
+
+## Does the shell or the left hand go through the trigger, its guard, the grip or the right hand?
+## Looks at every moment of the reload, in your own view and on the soldier others see.
+func _check_touching() -> void:
+	var model: Node3D = (load("res://assets/guns/m870.gltf") as PackedScene).instantiate()
+	var cells := {}                            # points, 4 mm apart, all over the guard, the trigger and the grip
+	var faces: PackedVector3Array = (model.find_child("Body") as MeshInstance3D).mesh.get_faces()
+	for i in range(0, faces.size(), 3):
+		var a := faces[i]
+		var b := faces[i + 1]
+		var c := faces[i + 2]
+		if minf(a.y, minf(b.y, c.y)) > -0.043 or minf(a.z, minf(b.z, c.z)) < -0.060:
+			continue
+		var n := ceili(maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a))) / 0.004)
+		for u in n + 1:
+			for v in n + 1 - u:
+				var q := a + (b - a) * (float(u) / n) + (c - a) * (float(v) / n)
+				if q.y < -0.043 and q.y > -0.15 and q.z < 0.09:
+					cells[Vector3i((q / 0.004).round())] = q
+	model.free()
+	var near := PackedVector3Array(cells.values())
+	var holder := Node3D.new()
+	add_child(holder)
+	var arms := ArmRig.new()
+	holder.add_child(arms)
+	var root := Node3D.new()
+	holder.add_child(root)
+	var gun: Node3D = (load("res://assets/guns/m870.gltf") as PackedScene).instantiate()
+	root.add_child(gun)
+	gun.position = Player.GRIP_POINT - (gun.find_child("Grip_R") as Node3D).position
+	ArmRig.bind_gun(root, gun)
+	var mate := RemotePlayer.new()
+	add_child(mate)
+	mate.set_process(false)
+	mate.apply_state(Vector3.ZERO, 0, 0, 0, "m870", true, false, 0, 0, RemotePlayer.RELOADING | RemotePlayer.EMPTY, 4.0)
+	for i in 60:
+		mate._process(0.05)
+		await get_tree().process_frame
+	var worst := {}
+	var skel := mate._model.find_child("Skeleton3D", true, false) as Skeleton3D
+	mate._hold.modification_processed.connect(func() -> void:
+		_measure(worst, "teammate", mate._reload, near, mate._gun.get_child(0), mate._hold._shell, skel, mate._hold._arms["L"]["fingers"], mate._hold._arms["R"]["fingers"]))
+	for i in range(100, 500, 3):
+		var t := i * 0.01
+		if ShellReload.step(t) in [ShellReload.CLOSE, ShellReload.REACH]:
+			continue
+		var lean := ShellReload.lean(t)
+		root.position = Player.hip_position(gun, false) + Player.SHELL_POS * lean.x + Player.PORT_POS * lean.y + Player.LONG_GUN_OUT
+		root.rotation = Player.SHELL_ROT * lean.x + Player.PORT_ROT * lean.y
+		arms.pose("m870", root, t, 1.0, 0.0, null, 0.0, null, 0.0, true)
+		_measure(worst, "your view", t, near, gun, root.get_meta("shell"), arms._skel, arms._arm_l["fingers"], arms._arm_r["fingers"])
+		mate._progress = t
+		mate._reload = t
+		mate._process(0.0001)
+		await get_tree().process_frame             # its skeleton is posed at the end of a frame
+		await get_tree().process_frame
+	for k in worst:
+		_say(worst[k][0] > -0.001, "%s: closest %.1f mm, at %.2f" % [k, worst[k][0] * 1000.0, worst[k][1]])
+	for k in _apart:
+		_say(_apart[k][0] < 0.006, "%s: hand and shell at most %.1f mm out of place, at %.2f" % [k, _apart[k][0] * 1000.0, _apart[k][1]])
+
+
+func _measure(worst: Dictionary, who: String, t: float, near: PackedVector3Array, gun: Node3D, shell: Node3D, skel: Skeleton3D, left: Dictionary, right: Dictionary) -> void:
+	var note := func(what: String, d: float) -> void:
+		var k := "%s, %s, %s" % [who, "side" if t < 3.0 else "tube", what]
+		if not worst.has(k) or d < worst[k][0]:
+			worst[k] = [d, t]
+	var to_gun := gun.global_transform.affine_inverse()
+	if shell.visible and fposmod(t, 1.0) < 0.76:
+		var held := to_gun * shell.global_transform * (ArmIK.grip("shell", "L_port" if t < 3.0 else "L_tube")["wrist"] as Transform3D)
+		var is_at := to_gun * skel.global_transform * skel.get_bone_global_pose(skel.find_bone("wrist.L"))
+		var off := held.origin.distance_to(is_at.origin)
+		var name_it := "%s, %s" % [who, "side" if t < 3.0 else "tube"]
+		if not _apart.has(name_it) or off > _apart[name_it][0]:
+			_apart[name_it] = [off, t]
+	if shell.visible:
+		var into := (to_gun * shell.global_transform).affine_inverse()
+		var d := 1.0
+		for q in near:
+			var l := into * q
+			var side := Vector2(l.x, l.y).length() - 0.0105
+			var end := absf(l.z) - ShellReload.SHELL * 0.5
+			d = minf(d, maxf(side, end))
+		note.call("shell to trigger and grip", d)
+	var hand := func(ids: Dictionary) -> Array:
+		var out := []
+		for n in ids:
+			out.append(to_gun * skel.global_transform * skel.get_bone_global_pose(ids[n]).origin)
+		return out
+	var l_at: Array = hand.call(left)
+	for p in l_at:
+		var d := 1.0
+		for q in near:
+			d = minf(d, (p as Vector3).distance_squared_to(q))
+		note.call("hand to trigger and grip", sqrt(d) - 0.008)
+		for r in hand.call(right):
+			note.call("hand to right hand", (p as Vector3).distance_to(r) - 0.016)
