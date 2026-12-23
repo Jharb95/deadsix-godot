@@ -178,12 +178,17 @@ func start_game(map_id: String) -> void:
 		return
 	in_game = true
 	loaded = {}
-	_start.rpc(map_id)
+	# a map from the level builder only exists on this computer, so send it along
+	var custom := LevelData.load_map(map_id) if LevelData.is_custom(map_id) else {}
+	_start.rpc(map_id, LevelData.to_text(custom).to_utf8_buffer().compress(FileAccess.COMPRESSION_DEFLATE) if not custom.is_empty() else PackedByteArray())
 
 
 @rpc("authority", "call_local", "reliable")
-func _start(map_id: String) -> void:
+func _start(map_id: String, custom: PackedByteArray) -> void:
 	in_game = true
+	if not custom.is_empty() and not multiplayer.is_server():
+		var text := custom.decompress_dynamic(4 << 20, FileAccess.COMPRESSION_DEFLATE).get_string_from_utf8()
+		LevelData.received[map_id] = LevelData.parse(text)
 	Settings.map_id = map_id
 	get_tree().change_scene_to_file("res://scenes/zombies.tscn")
 

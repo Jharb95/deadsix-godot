@@ -5,7 +5,7 @@ earn points, buy guns off the walls. Built with [Godot 4.8](https://godotengine.
 
 This is the Godot version of the browser game. Right now it has **Zombies** on two
 maps, **Downtown** and **Lab Zeta**, with wall-buys, the Mystery Box, a minimap,
-and **online co-op for up to 4 players**.
+**online co-op for up to 4 players**, and a **level builder** to make your own maps.
 
 ---
 
@@ -73,6 +73,26 @@ someone presses **Ctrl + Alt + Shift + D**. Online, only the host can use it.
   random gun. If the teddy bear comes out, you get your points back and the box
   moves somewhere else.
 
+### Build your own maps
+Click **Build a map** in the main menu. Start with an empty map or with the example, pick a piece on the
+left and click in the world to put it down. Hold and drag to pull out a row of walls or fill in a floor.
+**F1** in the builder lists everything it can do; the ones you'll use most:
+
+| Key | Does |
+|---|---|
+| Left click | Put a piece down, or select and drag one |
+| R | Turn it |
+| Right click | Stop placing (hold it to look around) |
+| W A S D, Q / E, scroll wheel | Move the camera |
+| T / H | See the map from above / hide the roofs |
+| Delete, Ctrl + D, Ctrl + Z | Delete, copy, undo |
+| F5 | Play your map. The pause menu takes you back to the builder |
+
+- Your map saves by itself, and it's in the map picker for **Play Zombies** and **Play Online**.
+  Online, the host's map is sent to everyone when the game starts.
+- When you press Play it checks the map first and tells you if, for example, a zombie spawn is walled in.
+- Maps are small files. **Open maps folder** shows them, so you can back them up or give one to a friend.
+
 ### Playing with friends (online co-op)
 
 One person **hosts** and everyone else **joins** with a code. Up to 4 players.
@@ -128,6 +148,9 @@ Where things live:
   Scene panel, click one and drag the arrows. In the Inspector you can change
   which gun it sells (**Weapon Id**) and the **Cost**.
 
+- **Level builder pieces**: every piece is one line in the list at the top of `scripts/level/level_pieces.gd`.
+  To add a model from `assets/`, copy a line and change the name and the file. The skies are at the top of
+  `scripts/level/level_map.gd`.
 - **Gun sounds**: swap any file in `assets/sounds/guns/` for your own `.wav` with the same name. They were cut
   by `tools/make_gun_sounds.py`, where every gun has a line for length, bass and loudness.
 - **Gun models**: each gun is a short drawing in millimetres in `tools/guns/` (`ak47.py`, `ak.py`,

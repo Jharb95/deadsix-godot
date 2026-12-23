@@ -11,6 +11,8 @@ var _settings: SettingsPanel
 func _ready() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	LevelData.testing = ""
+	LevelData.received.clear()
 	var map: Node3D = (load("res://maps/downtown.tscn") as PackedScene).instantiate()
 	add_child(map)
 	var env := map.get_node_or_null("WorldEnvironment") as WorldEnvironment
@@ -103,6 +105,7 @@ func _build_ui() -> void:
 	_menu.add_child(gap)
 	var play := _button("Play Zombies", _open_maps)
 	_button("Play Online", _open_online)
+	_button("Build a map", _open_levels)
 	_button("Settings", _open_settings)
 	_button("Quit", func(): get_tree().quit())
 	play.grab_focus()
@@ -136,6 +139,21 @@ func _button(text: String, fn: Callable) -> Button:
 
 var _maps: PanelContainer
 var _online: OnlinePanel
+var _levels: LevelList
+
+
+func _open_levels() -> void:
+	_menu.visible = false
+	_levels = LevelList.new()
+	_ui.add_child(_levels)
+	UI.place(_levels, 0.0, 0.5, 110, -330)
+	_levels.closed.connect(_close_levels)
+
+
+func _close_levels() -> void:
+	_levels.queue_free()
+	_levels = null
+	_menu.visible = true
 
 
 func _open_online() -> void:
@@ -164,8 +182,18 @@ func _open_maps() -> void:
 	t.add_theme_font_size_override("font_size", 40)
 	box.add_child(t)
 	var first: Button = null
-	for id in Maps.LIST:
-		var m: Dictionary = Maps.LIST[id]
+	var maps := Maps.choices()
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	scroll.custom_minimum_size = Vector2(580, minf(maps.size() * 126.0, 440.0))
+	box.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 12)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for m in maps:
+		var id: String = m["id"]
 		var b := Button.new()
 		b.text = m["name"] + ("   ✓ last played" if id == Settings.map_id else "")
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -176,14 +204,14 @@ func _open_maps() -> void:
 			Settings.save_settings()
 			get_tree().change_scene_to_file("res://scenes/zombies.tscn"))
 		b.mouse_entered.connect(func(): Sfx.play("ui_hover", -10.0))
-		box.add_child(b)
+		list.add_child(b)
 		var d := Label.new()
 		d.text = m["desc"]
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD
 		d.custom_minimum_size = Vector2(560, 0)
 		d.add_theme_font_size_override("font_size", 18)
 		d.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
-		box.add_child(d)
+		list.add_child(d)
 		if id == Settings.map_id or first == null:
 			first = b
 	var back := Button.new()
@@ -215,3 +243,5 @@ func _unhandled_input(event: InputEvent) -> void:
 		_settings.closed.emit()
 	elif event.is_action_pressed("pause") and _maps:
 		_close_maps()
+	elif event.is_action_pressed("pause") and _levels:
+		_close_levels()

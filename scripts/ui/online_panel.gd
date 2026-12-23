@@ -101,10 +101,10 @@ func _show_start() -> void:
 	ml.custom_minimum_size.x = 160
 	map_row.add_child(ml)
 	_map_pick = OptionButton.new()
-	for id in Maps.LIST:
-		_map_pick.add_item(Maps.LIST[id]["name"])
-		_map_pick.set_item_metadata(_map_pick.item_count - 1, id)
-		if id == Settings.map_id:
+	for m in Maps.choices():
+		_map_pick.add_item(m["name"])
+		_map_pick.set_item_metadata(_map_pick.item_count - 1, m["id"])
+		if m["id"] == Settings.map_id:
 			_map_pick.selected = _map_pick.item_count - 1
 	_map_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_row.add_child(_map_pick)
