@@ -27,15 +27,14 @@ class Body extends RemotePlayer:
 		var gun := p.current_gun()
 		var down: bool = p.downed or (not p.alive and p.game != null and p.game.game_over)
 		apply_state(p.global_position, p.global_rotation.y, Vector2(p.velocity.x, p.velocity.z).length(),
-			p.crouch, gun.id if not gun.is_empty() else "", p.alive, down, p.points)
+			p.crouch, gun.id if not gun.is_empty() else "", p.alive, down, p.points,
+			p.pitch, p.doing(), p.doing_progress())
 		global_position = _target_pos      # no smoothing needed, it's your own computer
 		rotation.y = _target_yaw
 		super(delta)
 
-	func muzzle() -> Vector3:
-		if _gun == null:
-			return global_position + Vector3.UP * 1.4
-		return _gun.global_transform * GunSights.marker(_gun.get_child(0), "Attach_Muzzle")
+	func _travel(_delta: float) -> Vector3:
+		return Vector3(player.velocity.x, 0, player.velocity.z)
 
 
 var player: Player
@@ -101,4 +100,4 @@ func _place_camera() -> void:
 
 
 func _on_fired(_gun: String) -> void:
-	body._flash_t = 0.06
+	body._show_shot()

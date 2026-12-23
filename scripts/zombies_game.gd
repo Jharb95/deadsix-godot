@@ -370,7 +370,8 @@ func _net_process(delta: float) -> void:
 		_send_t = 0.05
 		var g := player.current_gun()
 		_pstate.rpc(player.global_position, player.global_rotation.y, Vector2(player.velocity.x, player.velocity.z).length(),
-			player.crouch, g.id if not g.is_empty() else "", player.alive, player.downed, player.points)
+			player.crouch, g.id if not g.is_empty() else "", player.alive, player.downed, player.points,
+			player.pitch, player.doing(), player.doing_progress())
 	# host: send where every zombie is ~15x a second
 	if is_host:
 		_snap_t -= delta
@@ -408,10 +409,11 @@ func _begin(list: Dictionary) -> void:
 
 
 @rpc("any_peer", "unreliable_ordered")
-func _pstate(pos: Vector3, yaw: float, speed: float, crouch: float, gun: String, is_alive: bool, is_downed: bool, pts: int) -> void:
+func _pstate(pos: Vector3, yaw: float, speed: float, crouch: float, gun: String, is_alive: bool, is_downed: bool, pts: int,
+		pitch: float, doing: int, progress: float) -> void:
 	var r: RemotePlayer = remotes.get(multiplayer.get_remote_sender_id())
 	if r:
-		r.apply_state(pos, yaw, speed, crouch, gun, is_alive, is_downed, pts)
+		r.apply_state(pos, yaw, speed, crouch, gun, is_alive, is_downed, pts, pitch, doing, progress)
 
 
 func _on_player_fired(gun: String) -> void:

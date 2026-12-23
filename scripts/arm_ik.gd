@@ -4,7 +4,7 @@ class_name ArmIK
 ## The hand positions come from assets/characters/grips.json, which is made in Blender by
 ## tools/soldier/solve_grips.py: for every gun, where each wrist goes and how far each
 ## finger closes until the glove touches the metal. Used by the first-person arms
-## (arm_rig.gd) and by other players' soldiers (soldier_hold.gd).
+## (arm_rig.gd) and by other players' soldiers (soldier_body.gd).
 
 const GRIPS := "res://assets/characters/grips.json"
 ## How far the first-person hand may bend away from its forearm (radians). A real wrist looks broken past about 40 degrees.
@@ -12,6 +12,7 @@ const WRIST_MOST := deg_to_rad(38.0)
 const ARM := ["upperarm01", "upperarm02", "lowerarm01", "lowerarm02", "wrist"]
 
 static var _grips := {}
+static var _mag_length := {}
 
 
 ## A pose is {"wrist": Transform3D (in the gun's space), "fingers": {bone name: Quaternion}}
@@ -19,6 +20,13 @@ static func grip(gun_id: String, which: String) -> Dictionary:
 	if _grips.is_empty():
 		_load()
 	return (_grips.get(gun_id, {}) as Dictionary).get(which, {})
+
+
+## How far down a gun's magazine reaches from its top, in metres.
+static func mag_length(gun_id: String) -> float:
+	if _grips.is_empty():
+		_load()
+	return _mag_length.get(gun_id, 0.15)
 
 
 static func _load() -> void:
@@ -37,6 +45,8 @@ static func _load() -> void:
 				fingers[b] = Quaternion(q[0], q[1], q[2], q[3]).normalized()
 			out[which] = {"wrist": t, "fingers": fingers}
 		_grips[id] = out
+		if data[id].has("mag_len"):
+			_mag_length[id] = float(data[id]["mag_len"])
 
 
 ## Halfway between two poses. `open` relaxes the fingers on the way (0..1).
