@@ -13,6 +13,7 @@ var _round_spin: SpinBox
 var _gun_pick: OptionButton
 var _count_spin: SpinBox
 var _speed: HSlider
+var _tuners := {}               # Tuning id -> [slider, value label]
 var _hitboxes_on := false
 var _freeze := false
 
@@ -86,6 +87,13 @@ func _build() -> void:
 	_status.add_theme_color_override("font_color", Color(1, 0.85, 0.4))
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	box.add_child(_status)
+
+	_section(box, "Tuning  (1x = normal)")
+	for id in Tuning.SLIDERS:
+		_tuner(box, id)
+	_row(box, [["Reset all to 1x", func(): game.debug_tune()], ["Copy my numbers", func():
+		DisplayServer.clipboard_set(Tuning.as_text())
+		game.hud.show_message("", "Copied. Paste it in the chat to keep these numbers.", 2.5)]])
 
 	_section(box, "Player")
 	_row(box, [["+5,000 points", func(): game.player.add_points(5000)], ["+50,000", func(): game.player.add_points(50000)]])
@@ -235,9 +243,53 @@ func _toggle(box: Node, text: String, fn: Callable, on := false) -> void:
 	box.add_child(c)
 
 
+## One Tuning slider. _refresh keeps it showing the real value.
+func _tuner(box: Node, id: String) -> void:
+	var info: Array = Tuning.SLIDERS[id]
+	var l := Label.new()
+	l.text = info[0]
+	l.add_theme_font_size_override("font_size", 18)
+	l.custom_minimum_size.x = 175
+	var s := HSlider.new()
+	s.name = id
+	s.min_value = info[1]
+	s.max_value = info[2]
+	s.step = 0.05
+	s.scrollable = false          # the mouse wheel scrolls the menu instead of moving sliders
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var val := Label.new()
+	val.add_theme_font_size_override("font_size", 18)
+	val.custom_minimum_size.x = 52
+	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_tuners[id] = [s, val]
+	_show_tuning()
+	s.value_changed.connect(func(v):
+		if _allowed():
+			game.debug_tune(id, v)
+		_show_tuning())
+	var r := HBoxContainer.new()
+	r.add_child(l)
+	r.add_child(s)
+	r.add_child(val)
+	r.add_child(VSeparator.new())     # keeps the numbers off the scroll bar
+	r.get_child(-1).modulate.a = 0.0
+	box.add_child(r)
+
+
+func _show_tuning() -> void:
+	for id in _tuners:
+		var v := Tuning.of(id)
+		_tuners[id][0].set_value_no_signal(v)
+		var val: Label = _tuners[id][1]
+		val.text = Tuning.number(v)
+		val.modulate = Color.WHITE if v == 1.0 else Color(1, 0.85, 0.4)
+
+
 func _refresh() -> void:
 	if game == null or game.player == null:
 		return
+	_show_tuning()
 	if not game.is_admin():
 		_status.text = "Only the host can use this in an online game."
 		return

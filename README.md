@@ -45,6 +45,9 @@ and **online co-op for up to 4 players**.
 
 ### Debug menu (for testing)
 Press **F1** in a game, or pick **Debug menu** in the pause menu. It has:
+- **Tuning:** sliders for recoil, weapon kick, player speed, jump height, zombie speed, zombie swipe
+  speed, time between swipes and zombie damage. 1x is normal. They go back to 1x when you close the
+  game; **Copy my numbers** copies what you changed so it can be made permanent.
 - **Player:** infinite points, god mode, infinite ammo, noclip (fly through walls), third person, full armor, any gun.
 - **Rounds:** skip one round or five, jump to any round, and slow down or fast forward the game.
 - **Zombies:** spawn, despawn, kill, freeze, or stop new ones coming.

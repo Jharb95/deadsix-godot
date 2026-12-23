@@ -43,6 +43,7 @@ class Driver extends Node:
 				break
 			await wait(0.5)
 		note("players in lobby: " + str(Net.players.values().map(func(x): return x.name)))
+		Tuning.put("swipe_gap", 2.0)       # set before the game: the joiner should get it at the start
 		Net.start_game("downtown")
 		for i in 160:
 			if game() and game().started:
@@ -51,6 +52,7 @@ class Driver extends Node:
 		var g := game()
 		note("game started=%s, remotes=%d" % [g.started, g.remotes.size()])
 		g.player.god = true
+		g.debug_tune("jump", 1.5)
 		g.set_paused(false)
 		var r: RemotePlayer = g.remotes.values()[0]
 		r.tree_exiting.connect(func(): note("REMOTE PLAYER REMOVED, peers=%s online=%s scene=%s" % [str(Net.players.keys()), Net.online, get_tree().current_scene.name]))
@@ -152,6 +154,7 @@ class Driver extends Node:
 				was_down = true
 				break
 			await wait(0.25)
+		note("tuning from the host: " + str(Tuning.changed()))
 		note("downed=%s health=%.0f" % [was_down, g.player.health])
 		for i in 40:
 			if not g.player.downed:
@@ -165,6 +168,7 @@ class Driver extends Node:
 				break
 			await wait(0.25)
 		await wait(1.0)
+		note("tuning after leaving: " + str(Tuning.changed()))
 		note("online=%s, scene now %s" % [Net.online, get_tree().current_scene.name if get_tree().current_scene else "?"])
 		get_tree().quit()
 

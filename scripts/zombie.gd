@@ -150,7 +150,7 @@ func _ready() -> void:
 	_agent.avoidance_enabled = true
 	_agent.neighbor_distance = 3.0
 	_agent.max_neighbors = 6
-	_agent.max_speed = 6.0
+	_agent.max_speed = 6.0 * float(Tuning.SLIDERS["zombie_speed"][2])
 	_agent.velocity_computed.connect(_on_velocity)
 	_agent.link_reached.connect(_on_link)
 	add_child(_agent)
@@ -588,18 +588,21 @@ func _physics_process(delta: float) -> void:
 
 	# attacking: stand still, swing, hit if we're still close
 	if _attack_t >= 0.0:
-		_attack_t += delta
-		var brake := 60.0 if dist < ARMS_LENGTH else 10.0
+		var swing_step := delta * Tuning.of("swipe_speed")
+		_attack_t += swing_step
+		var brake := (60.0 if dist < ARMS_LENGTH else 10.0) * maxf(1.0, pow(Tuning.of("zombie_speed"), 2.0))
 		velocity.x = move_toward(velocity.x, 0, delta * brake)
 		velocity.z = move_toward(velocity.z, 0, delta * brake)
 		if target_alive:
 			_face(to_target, delta * 6.0)
 		var hit_at: float = SWIPE_HIT[int(runs)]
-		if _attack_t >= hit_at and _attack_t - delta < hit_at and target_alive and dist < HIT_RANGE:
-			target.take_damage(DAMAGE, global_position)
+		if _attack_t >= hit_at and _attack_t - swing_step < hit_at and target_alive and dist < HIT_RANGE:
+			target.take_damage(DAMAGE * Tuning.of("zombie_damage"), global_position)
 		if _attack_t >= _attack_len:
 			_attack_t = -1.0
-			_attack_cd = ATTACK_EVERY - _attack_len
+			_attack_cd = maxf(ATTACK_EVERY * Tuning.of("swipe_gap") - _attack_len / Tuning.of("swipe_speed"), 0.0)
+			if _attack_cd > 0.0 and _anim:      # sway for exactly as long as the wait
+				_anim.speed_scale = (ATTACK_EVERY - _attack_len) / _attack_cd
 		_apply_gravity_and_move(delta)
 		return
 
@@ -609,7 +612,7 @@ func _physics_process(delta: float) -> void:
 		_swipe = (_swipe + randi_range(1, 2)) % 3      # never the same swing twice in a row
 		var swing := _swipe_anim()
 		_attack_len = SWIPE_LEN[int(runs)] if swing.begins_with("swipes/") else 1.0
-		_play(swing, 0.1)
+		_play(swing, 0.1, Tuning.of("swipe_speed"))
 		_attack_voice()
 		return
 
@@ -630,7 +633,7 @@ func _physics_process(delta: float) -> void:
 			move_dir = nxt - global_position
 			move_dir.y = 0
 			move_dir = move_dir.normalized()
-	var spd := speed * (0.25 if _stagger > 0.0 else 1.0)
+	var spd := speed * Tuning.of("zombie_speed") * (0.25 if _stagger > 0.0 else 1.0)
 	var want := move_dir * spd
 	if _agent.avoidance_enabled:
 		_agent.velocity = want
@@ -650,7 +653,7 @@ func _physics_process(delta: float) -> void:
 	# stuck for a long time far from the player? the game moves us to a better spawn
 	_progress_t += delta
 	if _progress_t > 6.0:
-		if global_position.distance_to(_progress_pos) < 1.0 and dist > 6.0 and game:
+		if global_position.distance_to(_progress_pos) < minf(1.0, Tuning.of("zombie_speed")) and dist > 6.0 and game:
 			game.respawn_zombie(self)
 		_progress_t = 0.0
 		_progress_pos = global_position
@@ -749,15 +752,17 @@ func _puppet_step(delta: float) -> void:
 	var a: String = ANIMS[clampi(_net_anim, 0, ANIMS.size() - 1)]
 	var spd := 1.0
 	if a == "Walk":
-		spd = speed / 1.05
+		spd = speed * Tuning.of("zombie_speed") / 1.05
 	elif a == "Run":
-		spd = speed / 3.4
+		spd = speed * Tuning.of("zombie_speed") / 3.4
 	elif a.begins_with("swipes/") and _anim and not _anim.has_animation(a):
 		a = "Run_Attack" if a.contains("Run") else "Punch"
 	if _anim and not _anim.has_animation(a):
 		a = "Walk"
 	if a == "Walk":
 		a = _walk
+	if a.begins_with("swipes/"):
+		spd = Tuning.of("swipe_speed")
 	_play(a, 0.2, spd)
 	_groan -= delta
 	if _groan <= 0.0:

@@ -1,7 +1,7 @@
 extends Node
 ## Dev tool: presses the debug menu's buttons and checks what they do.
 ##   godot --headless --fixed-fps 60 --path . res://tools/test_debug.tscn -- <part>
-##   parts: player, third, rounds, bots, revive, menu     (or: shots / shots3 <out_dir>, needs a screen)
+##   parts: tuning, player, third, rounds, bots, revive, menu     (or: shots / shots3 <out_dir>, needs a screen)
 var g: Node
 var p: Player
 var fails := 0
@@ -54,6 +54,124 @@ func _go() -> void:
 	await call("_" + part)
 	print("TEST %s DONE, %d failed" % [part, fails])
 	get_tree().quit(1 if fails else 0)
+
+func tune(id: String, v: float) -> void:
+	(g.debug._panel.find_child(id, true, false) as HSlider).value = v
+
+## How far you walk in a second.
+func _walked() -> float:
+	p.velocity = Vector3.ZERO
+	var from := p.global_position
+	Input.action_press("move_forward")
+	await wait(1.0)
+	Input.action_release("move_forward")
+	var d := p.global_position.distance_to(from)
+	p.global_position = from
+	return d
+
+func _jumped() -> float:
+	await wait(0.6)
+	var from := p.global_position.y
+	var top := 0.0
+	Input.action_press("jump")
+	for i in 90:
+		await get_tree().physics_frame
+		top = maxf(top, p.global_position.y - from)
+	Input.action_release("jump")
+	return top
+
+## One shot with the shotgun, from the hip: [view climb, how far the gun is pushed back].
+func _shot_felt() -> Array:
+	p.pitch = 0.0
+	p.recoil_offset = Vector2.ZERO
+	p._fire(p.current_gun(), WeaponData.get_stats("m870"))
+	var climb := p.pitch + p.recoil_offset.y
+	var push := 0.0
+	for i in 60:
+		await get_tree().process_frame
+		push = maxf(push, p.shove_gun.value)
+	await wait(1.5)
+	return [climb, push]
+
+## One walking zombie right in front: [first hit after, time between swings, damage].
+func _swung() -> Array:
+	var z: Zombie = g._make_zombie("walker", p.global_position - p.global_basis.z * 1.2, p.rotation.y + PI)
+	z.runs = false
+	z.rising = 0.01
+	var starts := []
+	var hit := [-1.0, 0.0]
+	var t := [0.0]
+	var on_hit := func(amount: float, _from: Vector3):
+		if hit[0] < 0.0:
+			hit[0] = t[0] - starts[0]
+			hit[1] = amount
+	p.damaged.connect(on_hit)
+	var before := -1.0
+	while starts.size() < 2 and t[0] < 9.0:
+		await get_tree().physics_frame
+		t[0] += get_physics_process_delta_time()
+		p.health = 100.0
+		if z._attack_t >= 0.0 and (before < 0.0 or z._attack_t < before):
+			starts.append(t[0])
+		before = z._attack_t
+	p.damaged.disconnect(on_hit)
+	g.debug_despawn_zombies()
+	return [hit[0], (starts[1] - starts[0]) if starts.size() > 1 else -1.0, hit[1]]
+
+func _came() -> float:
+	var z: Zombie = g._make_zombie("walker", g._walkable(p.global_position - p.global_basis.z * 9.0), p.rotation.y + PI)
+	z.runs = true
+	z.speed = 3.0
+	z.rising = 0.01
+	await wait(0.3)
+	var from := z.global_position
+	await wait(0.8)
+	var d := z.global_position.distance_to(from)
+	g.debug_despawn_zombies()
+	return d
+
+func near(a: float, b: float, slack := 0.1) -> bool:
+	return absf(a - b) <= absf(b) * slack
+
+func _tuning() -> void:
+	g.set_process(false)       # no rounds
+	p.infinite_ammo = true
+	p.give_weapon("m870")
+	await wait(1.0)
+	var walk := await _walked()
+	var jump := await _jumped()
+	var shot := await _shot_felt()
+	var swing := await _swung()
+	var came := await _came()
+	print("TEST at 1x: walk %.2f m, jump %.2f m, shot %s, swing %s, zombie %.2f m" % [walk, jump, shot, swing, came])
+	check("1x swing is as before", near(swing[0], 0.32, 0.15) and near(swing[1], 1.4) and swing[2] == 40.0)
+	tune("player_speed", 1.5)
+	var v := await _walked()
+	check("player speed 1.5x", near(v, walk * 1.5), v)
+	tune("jump", 2.0)
+	v = await _jumped()
+	check("jump 2x as high", near(v, jump * 2.0), v)
+	tune("recoil", 2.0)
+	var s := await _shot_felt()
+	check("recoil 2x, kick unchanged", near(s[0], shot[0] * 2.0) and near(s[1], shot[1]), s)
+	tune("recoil", 0.0)
+	tune("kick", 3.0)
+	s = await _shot_felt()
+	check("no recoil, kick 3x", absf(s[0]) < 0.001 and near(s[1], shot[1] * 3.0), s)
+	tune("swipe_speed", 2.0)
+	tune("zombie_damage", 0.5)
+	s = await _swung()
+	check("swipe 2x: hits in half the time, same gap, half damage", near(s[0], 0.16, 0.2) and near(s[1], 1.4) and s[2] == 20.0, s)
+	tune("swipe_speed", 0.4)
+	tune("swipe_gap", 0.5)
+	s = await _swung()
+	check("swipe 0.4x: hits late, next one right after", near(s[0], 0.8, 0.1) and near(s[1], 2.0), s)
+	tune("zombie_speed", 2.0)
+	v = await _came()
+	check("zombie speed 2x", near(v, came * 2.0, 0.15), v)
+	check("numbers as text", Tuning.as_text().contains("Weapon kick 3x"), Tuning.as_text())
+	press("Reset all")
+	check("reset", Tuning.changed().is_empty() and (g.debug._panel.find_child("kick", true, false) as HSlider).value == 1.0)
 
 func _player() -> void:
 	p.points = 700

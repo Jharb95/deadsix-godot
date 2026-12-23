@@ -62,6 +62,7 @@ const SHOVE_FULL := 0.045       # the "recoil" that counts as one full shove
 const SHOVE_GUN := 0.085        # gun slides back into the shoulder, in meters
 const SHOVE_GUN_ADS := 0.5      # share of that while aiming, so the sight doesn't hit your eye
 const SHOVE_GLASS := 0.25       # most of the way from sight glass to eye that one aimed shot may use up
+const SHOVE_GLASS_MOST := 0.4   # and the most that any number of shots together may use up
 const SHOVE_TIP := 0.15         # barrel jumps up (from the hip only), in radians
 const SHOVE_HEAD := 0.04        # your head is pushed back, in meters
 const SHOVE_VIEW := 0.028       # the view snaps up and comes straight back, in radians
@@ -225,7 +226,7 @@ func _move(delta: float) -> void:
 	if sprinting:
 		speed = SPRINT_SPEED
 	speed = lerpf(speed, CROUCH_SPEED, crouch)
-	speed *= lerpf(1.0, ADS_SPEED_MUL, ads)
+	speed *= lerpf(1.0, ADS_SPEED_MUL, ads) * Tuning.of("player_speed")
 	if not guns.is_empty():
 		speed *= WeaponData.get_stats(guns[current].id)["speed"]
 	if not alive:
@@ -243,7 +244,7 @@ func _move(delta: float) -> void:
 			Sfx.play("land", -6.0)
 		air_time = 0.0
 		if jump and crouch < 0.5:
-			velocity.y = JUMP_VELOCITY
+			velocity.y = JUMP_VELOCITY * sqrt(Tuning.of("jump"))      # height grows with speed squared
 	else:
 		air_time += delta
 		velocity.y -= GRAVITY * delta
@@ -470,9 +471,11 @@ func _make_gun(id: String) -> Dictionary:
 	var lens := GunSights.setup(model, s)
 	# a sniper scope sits very close to the eye, so those get less room to slide back while aiming
 	var slide_ads := SHOVE_GUN * SHOVE_GUN_ADS
+	var slide_most := INF
 	if lens:
 		var glass := GunSights.marker(model, "Lens") + lens.transform.basis * lens.get_aabb().get_center()
 		var room := GunSights.marker(model, "Eye").z - glass.z
+		slide_most = room * SHOVE_GLASS_MOST
 		slide_ads = minf(slide_ads, room * SHOVE_GLASS * SHOVE_FULL / float(s["recoil"]))
 	_add_hands(root, model, pistol)
 	var muzzle := Node3D.new()
@@ -496,7 +499,7 @@ func _make_gun(id: String) -> Dictionary:
 	root.visible = false
 	return {"id": id, "mag": s["mag"], "reserve": s["reserve"], "node": root, "muzzle": muzzle, "flash": flash, "flash_ads": flash_ads,
 		"sight_y": eye.y, "ads_z": -eye.z, "pistol": pistol, "hip": hip_position(model, pistol), "lens": lens, "model": model,
-		"held_pos": Vector3.ZERO, "held_rot": Vector3.ZERO, "slide_ads": slide_ads}
+		"held_pos": Vector3.ZERO, "held_rot": Vector3.ZERO, "slide_ads": slide_ads, "slide_most": slide_most}
 
 
 var arms: ArmRig
@@ -691,9 +694,10 @@ func _fire(g: Dictionary, s: Dictionary) -> void:
 
 	# recoil: part of it recovers by itself, the rest stays (pull down to control it)
 	var r: float = float(s["recoil"]) * lerpf(1.0, 0.55, ads) * lerpf(1.0, 0.8, crouch)
-	recoil_offset += Vector2(randf_range(-r, r) * 0.35, r * RECOIL_RECOVERS)
-	rotate_y(randf_range(-r, r) * RECOIL_DRIFT)
-	pitch = clampf(pitch + r * RECOIL_STAYS, deg_to_rad(-88), deg_to_rad(88))
+	var climb := r * Tuning.of("recoil")
+	recoil_offset += Vector2(randf_range(-climb, climb) * 0.35, climb * RECOIL_RECOVERS)
+	rotate_y(randf_range(-climb, climb) * RECOIL_DRIFT)
+	pitch = clampf(pitch + climb * RECOIL_STAYS, deg_to_rad(-88), deg_to_rad(88))
 	gun_kick = minf(gun_kick + 0.6 + r * 10.0, 1.6)
 	gun_roll = randf_range(-1, 1)
 	_shove(float(s["recoil"]) / SHOVE_FULL)
@@ -703,12 +707,13 @@ func _fire(g: Dictionary, s: Dictionary) -> void:
 ## The push of a shot: gun into the shoulder, head and view knocked back, and for the big
 ## guns your whole body too. All of it springs back; the climb you control is separate.
 func _shove(power: float) -> void:
-	shove_gun.hit(power)
-	shove_tip.hit(power)
-	shove_view.hit(power)
-	shove_roll.hit(power * randf_range(0.5, 1.0) * (1.0 if randf() < 0.5 else -1.0))
+	var kick := Tuning.of("kick")
+	shove_gun.hit(power * kick)
+	shove_tip.hit(power * kick)
+	shove_view.hit(power * kick)
+	shove_roll.hit(power * kick * randf_range(0.5, 1.0) * (1.0 if randf() < 0.5 else -1.0))
 	var back := global_basis.z
-	velocity += back * SHOVE_BODY * power * power      # squared: you only notice it on big guns
+	velocity += back * SHOVE_BODY * power * power * kick      # squared: you only notice it on big guns
 
 
 func _spread_dir(forward: Vector3, spread: float) -> Vector3:
@@ -883,7 +888,10 @@ func _update_viewmodel(delta: float) -> void:
 	# where the hands want the gun is smoothed; the shove goes on top, so it keeps its snap
 	g.held_pos = (g.held_pos as Vector3).lerp(pos, clampf(delta * 22.0, 0, 1))
 	g.held_rot = (g.held_rot as Vector3).lerp(rot, clampf(delta * 18.0, 0, 1))
-	g.node.position = g.held_pos + Vector3(0, 0, shove_gun.value * lerpf(SHOVE_GUN, g.slide_ads, ads))
+	var slide := shove_gun.value * lerpf(SHOVE_GUN, g.slide_ads, ads)
+	if ads > 0.5:
+		slide = minf(slide, g.slide_most)
+	g.node.position = g.held_pos + Vector3(0, 0, slide)
 	g.node.rotation = g.held_rot + Vector3(shove_tip.value * SHOVE_TIP * loose, 0, 0)
 	if arms:
 		var on_knife := clampf(minf(kt / 0.10, (1.0 - kt) / 0.22), 0, 1) if kt < 1.0 else 0.0
