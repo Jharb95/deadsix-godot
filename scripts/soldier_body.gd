@@ -95,6 +95,7 @@ var _last := {}
 var _hip_drop := 0.0
 var _parts := {}                 # the gun's moving parts and where they belong
 var _shell: Node3D
+var _lifter: Node3D             # the flap over a shotgun's loading port
 var _things := {}                # the knife and the armor plate, once they've been used
 var _model: Node3D
 
@@ -133,12 +134,13 @@ func set_model(model: Node3D) -> void:
 		_shell = null
 	if model == null:
 		return
+	_lifter = model.find_child("Lifter", true, false) as Node3D
 	for part in ["Mag", "Bolt", "Pump"]:
 		var n := model.find_child(part, true, false) as Node3D
 		if n:
 			_parts[part] = [n, n.position]
 	if _parts.has("Pump"):
-		_shell = ReloadMoves.make_shell()
+		_shell = ShellReload.make_shell()
 		_shell.visible = false
 		model.add_child(_shell)
 
@@ -540,6 +542,7 @@ func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 	var right := ArmIK.grip(gun_id, "R")
 	var moved := {"Mag": Vector3.ZERO, "Bolt": Vector3.ZERO, "Pump": Vector3.ZERO}
 	var shell = null
+	var lifter := 0.0
 	var mag_seen := true
 	if _parts.has("Pump"):
 		var back := Vector3(0, 0, 0.075) * sin(clampf((_pump - 0.12) / 0.62, 0.0, 1.0) * PI)
@@ -558,6 +561,7 @@ func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 		mag_seen = r["mag_seen"]
 		moved["Bolt"] = Vector3(0, 0, r["bolt"])
 		shell = r["shell"]
+		lifter = r["lifter"]
 		if _parts.has("Pump"):
 			moved["Pump"] = Vector3(0, 0, 0.075) * float(r["pump"])
 			left = ReloadMoves.shift(left, moved["Pump"])
@@ -568,10 +572,12 @@ func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 	if _parts.has("Mag"):
 		(_parts["Mag"][0] as Node3D).visible = mag_seen
 		ReloadMoves.show_rounds(_parts["Mag"][0], empty, reload)
+	if _lifter:
+		_lifter.transform = ShellReload.lifter(lifter)
 	if _shell:
 		_shell.visible = shell != null
 		if shell != null:
-			_shell.position = GunSights.marker(_model, "Grip_L") + (shell as Vector3)
+			_shell.transform = shell
 
 	var one_hand := sprint if pistol else 0.0       # pistols: run with the arms swinging
 	var wl := g * (left["wrist"] as Transform3D)

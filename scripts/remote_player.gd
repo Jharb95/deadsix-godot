@@ -32,6 +32,7 @@ var _pitch := 0.0
 var _progress := -1.0        # 0..1 through a reload, armor plate or knife swing
 var _since_shot := 99.0
 var _reload := -1.0          # how far the reload you see is
+var _heard := -1.0           # the last thing their computer said about it
 var _moved := Vector3.ZERO   # smoothed direction of travel
 var _was_at := Vector3.ZERO
 var _spark: MeshInstance3D   # muzzle flash
@@ -195,16 +196,31 @@ func _update_reload(delta: float) -> void:
 	var before := _reload
 	if _doing & RELOADING == 0 or downed:
 		_reload = -1.0
+	elif ShellReload.uses(gun_id):
+		_update_shells(delta)
 	else:
 		_reload += delta / float(WeaponData.get_stats(gun_id)["reload"])
 		if before < 0.0 or absf(_reload - _progress) > 0.08:
 			_reload = _progress
 		_reload = clampf(_reload, 0.0, 1.0)
 	_hold.reload = _reload
+	if ShellReload.uses(gun_id):
+		return
 	if before < ReloadMoves.DROP and _reload >= ReloadMoves.DROP and _reload < ReloadMoves.IN and _gun:
 		var mag := _gun.find_child("Mag", true, false) as MeshInstance3D
 		if mag:
 			DroppedMag.spawn(game if game else get_parent(), mag, mag.global_transform, _travel(0.0) * 0.6 + Vector3.DOWN * 0.6)
+
+
+## One shell at a time: carry on through the step they're in, and go to the next when they do.
+func _update_shells(delta: float) -> void:
+	var s := ShellReload.step(_reload)
+	if _reload >= 0.0:
+		_reload = minf(_reload + delta / float(ShellReload.TIME[s]), s + 0.999)
+	if _progress != _heard or _reload < 0.0:
+		_heard = _progress
+		if _reload < 0.0 or ShellReload.step(_progress) != s or absf(_reload - _progress) > 0.2:
+			_reload = maxf(_progress, 0.0)
 
 
 ## Zombies (on the host) hit a remote player: tell that player's computer.

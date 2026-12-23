@@ -10,6 +10,8 @@ class_name WeaponData
 ##  recoil   how far the view kicks up per shot (radians)
 ##  ads_fov  zoom while aiming; scope = you look through the scope on the gun
 ##  speed    movement speed multiplier while holding it
+##  reload   seconds for a full reload
+##  shells   loaded one shell at a time; the timing is in shell_reload.gd ("reload" is then only a note)
 ##  reticle  red dot style: "dot" (default) or "ring" (holographic ring + dot)
 ##  model    file in assets/guns (built in Blender by tools/guns)
 ##  sounds   assets/sounds/guns/<gun>_*.wav (cut from real recordings by tools/make_gun_sounds.py)
@@ -41,8 +43,8 @@ const WEAPONS := {
 		"mag": 75, "reserve": 225, "reload": 3.8, "spread": 0.05, "ads_spread": 0.01, "recoil": 0.011,
 		"ads_fov": 54, "speed": 0.87, "model": "rpk"},
 	"m870": {"name": "M870", "cls": "Shotgun", "dmg": 20, "pellets": 10, "head": 1.5, "rpm": 75, "auto": false,
-		"mag": 6, "reserve": 36, "reload": 3.0, "spread": 0.075, "ads_spread": 0.055, "recoil": 0.045,
-		"ads_fov": 66, "speed": 0.98, "model": "m870", "pump": true},
+		"mag": 6, "reserve": 36, "reload": 4.3, "spread": 0.075, "ads_spread": 0.055, "recoil": 0.045,
+		"ads_fov": 66, "speed": 0.98, "model": "m870", "pump": true, "shells": true},
 	"saiga": {"name": "Saiga-12", "cls": "Shotgun", "dmg": 17, "pellets": 9, "head": 1.5, "rpm": 200, "auto": false,
 		"mag": 8, "reserve": 48, "reload": 2.6, "spread": 0.085, "ads_spread": 0.06, "recoil": 0.04,
 		"ads_fov": 66, "speed": 0.96, "model": "saiga"},

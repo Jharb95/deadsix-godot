@@ -7,6 +7,7 @@ class_name ArmIK
 ## (arm_rig.gd) and by other players' soldiers (soldier_body.gd).
 
 const GRIPS := "res://assets/characters/grips.json"
+const SHELL_GRIPS := "res://assets/characters/shell_grips.json"      # made by tools/soldier/shell_hand.gd
 ## How far the first-person hand may bend away from its forearm (radians). A real wrist looks broken past about 40 degrees.
 const WRIST_MOST := deg_to_rad(38.0)
 const ARM := ["upperarm01", "upperarm02", "lowerarm01", "lowerarm02", "wrist"]
@@ -30,7 +31,8 @@ static func mag_length(gun_id: String) -> float:
 
 
 static func _load() -> void:
-	var data: Dictionary = (load(GRIPS) as JSON).data
+	var data: Dictionary = (load(GRIPS) as JSON).data.duplicate()
+	data.merge((load(SHELL_GRIPS) as JSON).data)
 	for id in data:
 		var out := {}
 		for which in data[id]:

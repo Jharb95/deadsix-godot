@@ -65,7 +65,7 @@ func _load_guns() -> void:
 			parts.append("shot%d" % (i + 1))
 		for i in FAR_SHOTS:
 			parts.append("far%d" % (i + 1))
-		parts.append_array(["shell1", "shell2", "pump"] if WeaponData.WEAPONS[id].get("pump", false) else ["out", "in", "bolt"])
+		parts.append_array(["shell1", "shell2", "pump", "open", "close"] if WeaponData.WEAPONS[id].get("pump", false) else ["out", "in", "bolt"])
 		for part in parts:
 			var n := "%s_%s" % [id, part]
 			streams[n] = load("res://assets/sounds/guns/%s.wav" % n)
