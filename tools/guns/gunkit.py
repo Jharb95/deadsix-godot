@@ -324,9 +324,13 @@ def cut(ob, *cutters, keep=False):
     return ob
 
 
-def move(obs, x=0, u=0, v=0, rot=0.0, about=(0, 0), roll=0.0):
-    """Shift pieces (mm); rot tips them on the side view about (u, v); roll turns about the barrel axis at v."""
+def move(obs, x=0, u=0, v=0, rot=0.0, about=(0, 0), roll=0.0, yaw=0.0):
+    """Shift pieces (mm); rot tips them on the side view about (u, v); roll turns about the barrel axis at v;
+    yaw turns about the upright axis at u (90 = what faced right now faces the muzzle)."""
     M = Matrix.Translation(P(x, u, v))
+    if yaw:
+        c = P(0, about[0], 0)
+        M = M @ Matrix.Translation(c) @ Matrix.Rotation(math.radians(yaw), 4, "Z") @ Matrix.Translation(-c)
     if rot:
         c = P(0, *about)
         M = M @ Matrix.Translation(c) @ Matrix.Rotation(math.radians(rot), 4, "X") @ Matrix.Translation(-c)

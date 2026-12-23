@@ -3,7 +3,7 @@
   "generator": "Khronos glTF Blender I/O v5.3.43",
   "version": "2.0",
   "extras": {
-   "geometry": "b6b9b780d34c6cb20920d24eb392fbd8"
+   "geometry": "fbaea13b1d5a3508f7d74ecb7d03b7d5"
   }
  },
  "scene": 0,
@@ -228,7 +228,7 @@
   {
    "bufferView": 0,
    "componentType": 5126,
-   "count": 70830,
+   "count": 70568,
    "max": [
     0.029584376141428947,
     0.09228396415710449,
@@ -244,13 +244,13 @@
   {
    "bufferView": 1,
    "componentType": 5126,
-   "count": 70830,
+   "count": 70568,
    "type": "VEC3"
   },
   {
    "bufferView": 2,
    "componentType": 5126,
-   "count": 70830,
+   "count": 70568,
    "type": "VEC2"
   },
   {
@@ -262,7 +262,7 @@
   {
    "bufferView": 4,
    "componentType": 5126,
-   "count": 1086,
+   "count": 1087,
    "max": [
     0.04467000067234039,
     0.0215000007301569,
@@ -278,13 +278,13 @@
   {
    "bufferView": 5,
    "componentType": 5126,
-   "count": 1086,
+   "count": 1087,
    "type": "VEC3"
   },
   {
    "bufferView": 6,
    "componentType": 5126,
-   "count": 1086,
+   "count": 1087,
    "type": "VEC2"
   },
   {
@@ -324,127 +324,127 @@
   {
    "bufferView": 11,
    "componentType": 5126,
-   "count": 13659,
+   "count": 20217,
    "max": [
-    0.03448419272899628,
-    -0.017544865608215332,
-    -0.012800008058547974
+    0.07890000194311142,
+    -0.013544866815209389,
+    -0.04019999876618385
    ],
    "min": [
-    -0.038200002163648605,
-    -0.1972000002861023,
-    -0.1632000058889389
+    -0.07889999449253082,
+    -0.19659999012947083,
+    -0.12280000746250153
    ],
    "type": "VEC3"
   },
   {
    "bufferView": 12,
    "componentType": 5126,
-   "count": 13659,
+   "count": 20217,
    "type": "VEC3"
   },
   {
    "bufferView": 13,
    "componentType": 5126,
-   "count": 13659,
+   "count": 20217,
    "type": "VEC2"
   },
   {
    "bufferView": 14,
    "componentType": 5123,
-   "count": 54690,
+   "count": 71484,
    "type": "SCALAR"
   }
  ],
  "bufferViews": [
   {
    "buffer": 0,
-   "byteLength": 849960,
+   "byteLength": 846816,
    "byteOffset": 0,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 849960,
-   "byteOffset": 849960,
+   "byteLength": 846816,
+   "byteOffset": 846816,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 566640,
-   "byteOffset": 1699920,
+   "byteLength": 564544,
+   "byteOffset": 1693632,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 1070928,
-   "byteOffset": 2266560,
+   "byteOffset": 2258176,
    "target": 34963
   },
   {
    "buffer": 0,
-   "byteLength": 13032,
-   "byteOffset": 3337488,
+   "byteLength": 13044,
+   "byteOffset": 3329104,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 13032,
-   "byteOffset": 3350520,
+   "byteLength": 13044,
+   "byteOffset": 3342148,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 8688,
-   "byteOffset": 3363552,
+   "byteLength": 8696,
+   "byteOffset": 3355192,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 8352,
-   "byteOffset": 3372240,
+   "byteOffset": 3363888,
    "target": 34963
   },
   {
    "buffer": 0,
    "byteLength": 1920,
-   "byteOffset": 3380592,
+   "byteOffset": 3372240,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 1920,
-   "byteOffset": 3382512,
+   "byteOffset": 3374160,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 936,
-   "byteOffset": 3384432,
+   "byteOffset": 3376080,
    "target": 34963
   },
   {
    "buffer": 0,
-   "byteLength": 163908,
-   "byteOffset": 3385368,
+   "byteLength": 242604,
+   "byteOffset": 3377016,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 163908,
-   "byteOffset": 3549276,
+   "byteLength": 242604,
+   "byteOffset": 3619620,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 109272,
-   "byteOffset": 3713184,
+   "byteLength": 161736,
+   "byteOffset": 3862224,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 109380,
-   "byteOffset": 3822456,
+   "byteLength": 142968,
+   "byteOffset": 4023960,
    "target": 34963
   }
  ],
@@ -456,7 +456,7 @@
  ],
  "buffers": [
   {
-   "byteLength": 3931836,
+   "byteLength": 4166928,
    "uri": "rpk.bin"
   }
  ]

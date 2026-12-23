@@ -8,29 +8,68 @@ def rpk_marks(side, text, line):
     A.engravings(side, lambda s, *a, **k: text({"1968": "1974", "ДС 4718": "РС 0926", "4718": "0926"}.get(s, s), *a, **k), line)
 
 
-def drum(cu=88, cv=-122, r=73):
-    """75-round steel drum: two pressed halves, spokes, winding key."""
-    M = "gunmetal"
+def drum(cu=84, cv=-113, r=75):
+    """75-round drum from Muzz's photos: one deep pressed can, tight under the receiver. The
+    cartridges lie along the barrel, so the ringed face looks at the muzzle and the back cover, with its rolled
+    rim and winding key, at the trigger. Drawn facing right, then turned."""
+    M, W = "black", 36.0
     set_part("Mag")
-    loft([(82, -26, 0, 24, 58, 12), (84, -50, 0, 24, 59, 12)][::-1], M, 48, .8)
-    plate([(50, -46, 3), (116, -44, 3), (128, -66, 6), (132, -92, 6), (40, -92, 6), (46, -66, 6)], 34, M, 2.4, res=3)
-    lathe([(-30, 0), (-30, r - 9), (-28.5, r - 5), (-24, r - 1), (-20, r), (-1.6, r), (-1.6, r + 2.2), (1.6, r + 2.2), (1.6, r), (20, r), (24, r - 1), (28.5, r - 5), (30, r - 9), (30, 0)], M, (0, cu, cv), "x", 96)
-    for s in (-1, 1):
-        lathe([(-.5 * s, r - 14), (1.4 * s, r - 14), (2.0 * s, r - 15), (2.0 * s, r - 18), (1.4 * s, r - 19), (-.5 * s, r - 19)], M, (s * 30, cu, cv), "x", 80, closed=True)
-        for i in range(8):
-            with group() as g:
-                plate([(cu + 23, cv - 3.4, 2.5), (cu + r - 22, cv - 4.6, 3), (cu + r - 22, cv + 4.6, 3), (cu + 23, cv + 3.4, 2.5)], 4.4, M, 1.9, x=s * 30, res=3)
-            move(g.obs, rot=45 * i + 11, about=(cu, cv))
-        lathe([(-1 * s, 19), (2.6 * s, 19), (3.6 * s, 17.5), (3.6 * s, 0)], M, (s * 30, cu, cv), "x", 56)
-        rivet_ring = [(cu + (r - 7) * math.cos(a), cv + (r - 7) * math.sin(a)) for a in (2 * math.pi * k / 12 for k in range(12))]
-        for u, v in rivet_ring:
-            lathe([(-.5 * s, 2.0), (.8 * s, 1.8), (1.3 * s, 1.0), (1.4 * s, 0)], M, (s * 27.6, u, v), "x", 14)
-    # folding winding key on the left, latch on the right
-    lathe([(0, 6), (-3.4, 6), (-4.2, 5), (-4.2, 0)], "brushed", (-33.4, cu, cv), "x", 28)
-    plate([(cu - 15, cv - 4, 4), (cu + 15, cv - 4, 4), (cu + 15, cv + 4, 4), (cu - 15, cv + 4, 4)], 2.4, "brushed", .9, x=-37, res=3)
-    screw((33.4, cu, cv), "x", 5.0, .8, turn=30)
-    plate([(cu + 40, cv + r - 14, 2), (cu + 56, cv + r - 24, 2), (cu + 60, cv + r - 18, 2), (cu + 44, cv + r - 6, 2)], 12, "brushed", 1)
-    rounds(54.5, -24, 56, 5.2, 1)
+    # short feed tower, hidden in the well, with the collar that the magazine catch holds
+    loft([(83, -22, 0, 24, 58, 12), (84, -48, 0, 24, 60, 12)][::-1], M, 48, .8)
+    plate([(48, -34, 2), (119, -34, 2), (119, -60, 4), (49, -60, 4)], 40, M, 2.4, res=4)
+
+    turned = group().__enter__()
+
+    def rings(x, h, radii, w):
+        """Face profile from the rim to the hub: pressed ridges, each a soft half-round."""
+        out = []
+        for q in radii:
+            out += [(x, q + w), (x + h * .55, q + w * .72), (x + h, q + w * .28), (x + h, q - w * .28), (x + h * .55, q - w * .72), (x, q - w)]
+        return out
+    face = rings(W, 2.8, (62, 51, 40, 29), 3.6)
+    back = rings(W + 1, 2.0, (58, 44), 3.4)
+    can = [(-W - 1, 0)] + [(-x, q) for x, q in reversed(back)] + [(-W - 1, r - 6), (-W + .6, r - 1.6), (-W + 2.6, r)]
+    can += [(W - 7, r), (W - 3.6, r - 1), (W - 1, r - 3.6), (W, r - 7)] + face + [(W, 18.4), (W - 1.6, 17), (W - 1.6, 0)]
+    lathe(can, M, (0, cu, cv), "x", 128)
+    # rolled rim where the hinged back cover closes over the can
+    lathe([(-W - .6, r - 3), (-W - .8, r + 1.6), (-W + .4, r + 3.6), (-W + 2.4, r + 3.9), (-W + 4.2, r + 2.8), (-W + 4.8, r - 1)], M, (0, cu, cv), "x", 128, closed=True)
+    lathe([(-W + 9, r - 1), (-W + 9.4, r + .7), (-W + 11.6, r + .7), (-W + 12, r - 1)], M, (0, cu, cv), "x", 128, closed=True)
+    # slotted hub in the middle of the ringed face
+    lathe([(W - 2, 11.5), (W + 1.6, 11.5), (W + 2.4, 10.6), (W + 2.4, 0)], M, (0, cu, cv), "x", 56)
+    cut(parts[-1], box(cu - 6.5, cu + 6.5, cv - 3, cv + 3, 8, "hole", 0, x=W + 3))
+    box(cu - 1.6, cu + 6, cv - 1.8, cv + 1.8, 3, "brushed", .5, x=W + .6)
+    # winding key folded flat on the back cover
+    lathe([(-W, 13), (-W - 2.6, 13), (-W - 3.6, 12), (-W - 3.6, 0)], M, (0, cu, cv), "x", 56)
+    lathe([(0, 6), (-3.4, 6), (-4.2, 5), (-4.2, 0)], "brushed", (-W - 3.4, cu, cv), "x", 32)
+    plate([(cu - 17, cv - 4.4, 4.2), (cu + 17, cv - 4.4, 4.2), (cu + 17, cv + 4.4, 4.2), (cu - 17, cv + 4.4, 4.2)], 2.4, "brushed", .9, x=-W - 6.6, res=3)
+
+    def on_wall(angle):
+        """Turn pieces drawn at the front of the can round to another place on its wall."""
+        return lambda g: move(g.obs, rot=angle, about=(cu, cv))
+    e = cu + r
+    # spring latches: a bent plate frame standing off the wall, hinged on the can, hooked on the rim
+    for angle in (200, 340):
+        with group() as g:
+            for x0 in (-12, 14):
+                plate([(e - 1, cv - 11, 1), (e + 4.6, cv - 11, 2.4), (e + 4.6, cv + 11, 2.4), (e - 1, cv + 11, 1)], 3.4, M, .9, x=x0, res=3)
+            for dv in (-9.4, 9.4):
+                box(e + 1.4, e + 4.8, cv + dv - 1.9, cv + dv + 1.9, 29, M, .9, x=1)
+            plate([(e - 1.4, cv - 13.5, 1.4), (e + 1.6, cv - 13.5, 1.4), (e + 1.6, cv + 13.5, 1.4), (e - 1.4, cv + 13.5, 1.4)], 9, M, .8, x=18, res=3)
+            for dv in (-10.6, 10.6):
+                rivet_at = (18, e + 1.2, cv + dv)
+                lathe([(0, 2.2), (.8, 2), (1.4, 1), (1.5, 0)], M, rivet_at, "u", 16)
+            plate([(e + 1.6, cv - 7, 1.4), (e + 6.2, cv - 7, 1.8), (e + 6.2, cv + 7, 1.8), (e + 1.6, cv + 7, 1.4)], 13, M, 1.1, x=-W + 7.6, res=3)
+        on_wall(angle)(g)
+    # hinge of the back cover at the bottom, with its pin
+    with group() as g:
+        plate([(e - 1.4, cv - 8, 1.4), (e + 2, cv - 8, 1.4), (e + 2, cv + 8, 1.4), (e - 1.4, cv + 8, 1.4)], 22, M, .8, x=-W + 14, res=3)
+        cyl(cv - 10.5, cv + 10.5, 3.2, M, (-W + 2.5, e + 5.4, 0), "v", .5, 24)
+        cyl(cv - 13, cv + 13, 1.5, "brushed", (-W + 2.5, e + 5.4, 0), "v", .4, 16)
+        plate([(e, cv - 6, 1), (e + 6, cv - 6, 2), (e + 6, cv + 6, 2), (e, cv + 6, 1)], 7, M, .8, x=-W + 5.5, res=3)
+    on_wall(270)(g)
+    turned.__exit__()
+    move(turned.obs, about=(cu, 0), yaw=90)
+    rounds(54.5, -20, 56, 5.2, 1)
     set_part("Body")
 
 
