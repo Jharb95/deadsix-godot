@@ -74,7 +74,8 @@ var pitch := 0.0                 # looking up (+) or down (-), radians
 var reload := -1.0               # 0..1 while reloading, otherwise -1
 var empty := false               # the gun was shot dry
 var plate := -1.0                # 0..1 while putting in an armor plate
-var knife := 1.0                 # 0..1 while swinging the knife, 1 = done
+var knife := 1.0                 # 0..1 while using the knife, 1 = done
+var stabbing := false            # a stab, not a slash, see KnifeMoves
 var gun: Node3D                  # moved every frame
 var body: Node3D                 # what `gun` is a child of
 var gun_id := "": set = _set_gun_id
@@ -600,21 +601,26 @@ func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 		wl = wl.interpolate_with(swing_l, one_hand)
 		g = wr * (right["wrist"] as Transform3D).affine_inverse()
 		left = ArmIK.blend(left, left, 0.0, 0.45 * one_hand)
-	# knife in the right hand, armor plate in the left: the same moves as in first person, from the eyes
+	# knife or armor plate in the left hand: the same moves as in first person, from the eyes
 	var eyes := Transform3D(Basis(Vector3.RIGHT, -_shown_pitch) * Basis(Vector3.UP, PI), _eye_now(chest, chest_at))
 	var fr: Dictionary = right["fingers"]
 	var fl: Dictionary = left["fingers"]
-	var stab := clampf(minf(knife / 0.10, (1.0 - knife) / 0.22), 0.0, 1.0) if knife < 1.0 else 0.0
-	if stab > 0.0:
-		var b := _hold_thing("knife", eyes, Player.key_pose(Player.KNIFE_KEYS, knife), wr, right, smoothstep(0.0, 1.0, stab))
-		wr = b["wrist"]
-		fr = b["fingers"]
-	if plate >= 0.0:
-		var on := clampf(minf(plate / 0.10, (1.0 - plate) / 0.14), 0.0, 1.0)
-		var b := _hold_thing("plate", eyes, Player.key_pose(Player.PLATE_KEYS, plate), wl, left, smoothstep(0.0, 1.0, on))
+	if knife < 1.0:
+		# your own arms can stretch where nobody sees it, a soldier's can't: bring the knife within reach
+		var at := eyes * KnifeMoves.at(knife, stabbing)
+		var hand := at * (ArmIK.grip("knife", "L")["wrist"] as Transform3D).origin
+		var from := _shoulder(chest, chest_at, "L", hand)
+		at.origin -= (hand - from).normalized() * maxf(0.0, hand.distance_to(from) - ArmIK.reach(_arms["L"]) * 0.97)
+		var b := _hold_thing("knife", at, wl, left, KnifeMoves.in_hand(knife, stabbing))
 		wl = b["wrist"]
 		fl = b["fingers"]
-	_show_thing("knife", stab > 0.0)
+	if plate >= 0.0:
+		var key := Player.key_pose(Player.PLATE_KEYS, plate)
+		var on := clampf(minf(plate / 0.10, (1.0 - plate) / 0.14), 0.0, 1.0)
+		var b := _hold_thing("plate", eyes * Transform3D(Basis.from_euler((key[1] as Vector3) * PI / 180.0), key[0]), wl, left, smoothstep(0.0, 1.0, on))
+		wl = b["wrist"]
+		fl = b["fingers"]
+	_show_thing("knife", knife < 1.0 and KnifeMoves.seen(knife, stabbing))
 	_show_thing("plate", plate >= 0.0 and plate < Player.PLATE_LOCKS + 0.06)
 	var pole_r := Vector3(-0.62, -1.0, -0.15).lerp(Vector3(-0.75, -0.75, -0.55), sprint if not pistol else 0.0)
 	var pole_l := Vector3(0.45, -1.0, -0.05).lerp(Vector3(0.7, -0.9, -0.15), maxf(sprint, loading))
@@ -622,7 +628,7 @@ func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 		pole_r = pole_r.lerp(Vector3(-0.35, -0.4, -1.0), one_hand)
 		pole_l = pole_l.lerp(Vector3(0.35, -0.4, -1.0), one_hand)
 	_arm(skel, "R", wr, fr, chest * pole_r, chest, chest_at)
-	if reload < 0.0 and one_hand <= 0.0 and plate < 0.0:
+	if reload < 0.0 and one_hand <= 0.0 and plate < 0.0 and knife >= 1.0:
 		# too far away on a long gun? the hand slides back along the handguard
 		var s := _shoulder(chest, chest_at, "L", wl.origin)
 		var reach := ArmIK.reach(_arms["L"]) * 0.97
@@ -638,15 +644,14 @@ func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 
 
 ## A knife or an armor plate in the hand. Returns the hand's pose, `k` of the way there.
-func _hold_thing(what: String, eyes: Transform3D, key: Array, wrist: Transform3D, now: Dictionary, k: float) -> Dictionary:
-	var at := eyes * Transform3D(Basis.from_euler((key[1] as Vector3) * PI / 180.0), key[0])
+func _hold_thing(what: String, at: Transform3D, wrist: Transform3D, now: Dictionary, k: float) -> Dictionary:
 	var thing: Node3D = _things.get(what)
 	if thing == null:
 		thing = Player.make_knife() if what == "knife" else Player.make_plate()
 		body.add_child(thing)
 		_things[what] = thing
 	thing.transform = body.global_transform.affine_inverse() * get_skeleton().global_transform * at
-	var grip := ArmIK.grip("knife", "R") if what == "knife" else ArmIK.grip(ArmRig.PLATE_GRIP, "L_mag")
+	var grip := ArmIK.grip("knife", "L") if what == "knife" else ArmIK.grip(ArmRig.PLATE_GRIP, "L_mag")
 	return ArmIK.blend({"wrist": wrist, "fingers": now["fingers"]}, {"wrist": at * (grip["wrist"] as Transform3D), "fingers": grip["fingers"]}, k)
 
 

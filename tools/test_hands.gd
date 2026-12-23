@@ -37,13 +37,8 @@ func _go() -> void:
 	cam.add_child(holder)
 	var arms := ArmRig.new()
 	holder.add_child(arms)
-	var knife := Node3D.new()
+	var knife := Player.make_knife()
 	holder.add_child(knife)
-	var k: Node3D = load("res://assets/melee/Knife.gltf").instantiate()
-	k.scale = Vector3.ONE * 0.38
-	k.rotation_degrees = Vector3(0, 180, 0)
-	k.position = Vector3(0, 0, 0.04)
-	knife.add_child(k)
 	knife.visible = false
 	for id in ids:
 		var root := Node3D.new()
@@ -78,8 +73,7 @@ func _go() -> void:
 			var use_knife: bool = tag == "pump" and not root.has_meta("Pump")
 			knife.visible = use_knife
 			if use_knife:
-				knife.position = Vector3(0.17, -0.01, -0.35)
-				knife.rotation_degrees = Vector3(17, 37, -27)
+				knife.transform = KnifeMoves.at(0.33, false)
 				root.position += Vector3(0.06, -0.28, 0.05)
 			arms.pose(id, root, r, shots[tag][1], 0.0, knife, 1.0 if use_knife else 0.0, null, 0.0, film)
 			await get_tree().process_frame

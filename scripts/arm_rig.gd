@@ -24,6 +24,9 @@ const PLATE_IN_HAND := Transform3D(Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vec
 var _skel: Skeleton3D
 var _arm_r: Dictionary
 var _arm_l: Dictionary
+var _left_now := {}              # the left hand as last posed, seen from the camera
+var _left_from := {}             # and as it was when it let go to take the knife
+var _knife_was := 0.0
 
 
 func _ready() -> void:
@@ -116,12 +119,6 @@ func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, kni
 	var to_skel := _skel.global_transform.affine_inverse() * get_parent_node_3d().global_transform
 	var wr: Transform3D = gun * (right["wrist"] as Transform3D)
 	var fr: Dictionary = right["fingers"]
-	if knife and knife_in > 0.0:
-		var kg := ArmIK.grip("knife", "R")
-		var there := {"wrist": knife.transform * (kg["wrist"] as Transform3D), "fingers": kg["fingers"]}
-		var b := ArmIK.blend({"wrist": wr, "fingers": fr}, there, knife_in)
-		wr = b["wrist"]
-		fr = b["fingers"]
 	_place(_arm_r, to_skel, SHOULDER_R, wr, ELBOW_R, fr)
 	var wl: Transform3D = gun * (left["wrist"] as Transform3D)
 	var fl: Dictionary = left["fingers"]
@@ -131,6 +128,19 @@ func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, kni
 		var c := ArmIK.blend({"wrist": wl, "fingers": fl}, held, plate_in)
 		wl = c["wrist"]
 		fl = c["fingers"]
+	if knife and knife_in > 0.0:
+		var kg := ArmIK.grip("knife", "L")
+		var there := {"wrist": knife.transform * (kg["wrist"] as Transform3D), "fingers": kg["fingers"]}
+		if _knife_was <= 0.0 or knife_in < _knife_was - 0.5:      # a new attack: leave from wherever the hand is, even halfway through a reload
+			_left_from = _left_now
+		elif knife_in < _knife_was:
+			_left_from = {}
+		var from := _left_from if not _left_from.is_empty() else {"wrist": wl, "fingers": fl}
+		var c := ArmIK.blend(from, there, knife_in)
+		wl = c["wrist"]
+		fl = c["fingers"]
+	_knife_was = knife_in if knife else 0.0
+	_left_now = {"wrist": wl, "fingers": fl}
 	_place(_arm_l, to_skel, SHOULDER_L, wl, ELBOW_L, fl)
 
 

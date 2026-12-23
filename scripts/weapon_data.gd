@@ -74,7 +74,7 @@ const TOP_LEVEL := 3
 static var _upgraded := {}
 
 ## The knife (V / F): always with you, kills early zombies in one hit.
-const KNIFE := {"dmg": 150, "range": 1.9, "cooldown": 0.55}
+const KNIFE := {"dmg": 150, "range": 1.9}      # how long it takes: KnifeMoves
 
 
 static func get_stats(id: String) -> Dictionary:

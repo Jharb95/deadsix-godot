@@ -144,7 +144,8 @@ var shove_roll := RecoilSpring.new(4.0, 0.4)
 var gun_roll := 0.0
 var sway := Vector2.ZERO
 var knife_cd := 0.0
-var knife_t := 1.0
+var knife_t := 1.0              # 0..1 through an attack, 1 = done
+var knife_stab := false         # it hit something: a stab instead of a slash
 var knife_node: Node3D = null
 var plate_node: Node3D = null
 var pump_t := 1.0
@@ -644,7 +645,7 @@ func _update_weapon(delta: float) -> void:
 	knife_cd -= delta
 	flash_t -= delta
 	raise_t = minf(1.0, raise_t + delta * 3.2)
-	knife_t = minf(1.0, knife_t + delta / WeaponData.KNIFE["cooldown"])
+	knife_t = minf(1.0, knife_t + delta / KnifeMoves.length(knife_stab))
 	pump_t = minf(1.0, pump_t + delta * 1.6)
 	spread_bloom = move_toward(spread_bloom, 0.0, delta * 0.12)
 	muzzle_light.light_energy = 2.5 if flash_t > 0.0 else 0.0
@@ -887,7 +888,7 @@ func _trace(origin: Vector3, dir: Vector3, pierce: int, dmg: float, head_mul: fl
 func knife() -> void:
 	if knife_cd > 0.0 or not alive or not input_enabled:
 		return
-	knife_cd = WeaponData.KNIFE["cooldown"]
+	knife_cd = KnifeMoves.AGAIN
 	knife_t = 0.0
 	reloading = false
 	plate_t = -1.0            # drops what you were doing; you keep the plate
@@ -909,9 +910,11 @@ func knife() -> void:
 		if d < best_d:
 			best_d = d
 			best = z
-	get_tree().create_timer(0.2).timeout.connect(func(): recoil_offset += Vector2(0.025, -0.012))
+	knife_stab = best != null
+	shove_roll.hit(-0.5 if knife_stab else -0.9)      # your head leans into it
 	if best:
-		get_tree().create_timer(0.2).timeout.connect(func():
+		get_tree().create_timer(KnifeMoves.HIT).timeout.connect(func():
+			shove_view.hit(0.45)
 			if is_instance_valid(best) and best.alive:
 				var killed: bool = best.take_hit(WeaponData.KNIFE["dmg"], false, best.global_position + Vector3.UP * 1.2, -camera.global_basis.z, self, true)
 				Sfx.play("knife_hit", -2.0)
@@ -983,16 +986,14 @@ func _update_viewmodel(delta: float) -> void:
 	# dead: gun drops away
 	if not alive:
 		pos.y -= 0.5
-	# knife: gun drops out of the way, knife winds up on the right and slashes down-left
+	# knife: the right hand lowers the gun, the left one does the work
 	var kt := knife_t
-	knife_node.visible = kt < 1.0
+	knife_node.visible = kt < 1.0 and KnifeMoves.seen(kt, knife_stab)
 	if kt < 1.0:
-		var away := clampf(minf(kt / 0.12, (1.0 - kt) / 0.3), 0, 1)
-		pos += Vector3(0.06, -0.28, 0.05) * _ease(away)
-		rot += Vector3(-0.5, 0.2, 0.3) * _ease(away)
-		var pose := key_pose(KNIFE_KEYS, kt)
-		knife_node.position = pose[0]
-		knife_node.rotation_degrees = pose[1]
+		var away := KnifeMoves.gun_away(kt, knife_stab)
+		pos += Vector3(0.06, -0.28, 0.05) * away
+		rot += Vector3(-0.5, 0.2, 0.3) * away
+		knife_node.transform = KnifeMoves.at(kt, knife_stab)
 
 	# armor plate: gun drops away, the left hand brings a plate up and presses it into the vest
 	var pt := plate_t
@@ -1016,20 +1017,9 @@ func _update_viewmodel(delta: float) -> void:
 	g.node.position = g.held_pos + Vector3(0, 0, slide)
 	g.node.rotation = g.held_rot + Vector3(shove_tip.value * SHOVE_TIP * loose, 0, 0)
 	if arms:
-		var on_knife := clampf(minf(kt / 0.10, (1.0 - kt) / 0.22), 0, 1) if kt < 1.0 else 0.0
-		arms.pose(g.id, g.node, loading, pump_t, gun_kick, knife_node, _ease(on_knife), plate_node, on_plate,
+		var on_knife := KnifeMoves.in_hand(kt, knife_stab) if kt < 1.0 else 0.0
+		arms.pose(g.id, g.node, loading, pump_t, gun_kick, knife_node, on_knife, plate_node, on_plate,
 			reload_empty if reloading else g.mag <= 0)
-
-
-## Knife swing keyframes: [time, position, rotation in degrees]
-const KNIFE_KEYS := [
-	[0.0, Vector3(0.28, -0.34, -0.30), Vector3(-25, 30, -10)],
-	[0.16, Vector3(0.19, -0.03, -0.34), Vector3(14, 34, -24)],     # wound up on the right, tip forward
-	[0.24, Vector3(0.17, -0.01, -0.35), Vector3(17, 37, -27)],     # tiny pause before the slash
-	[0.42, Vector3(-0.13, -0.10, -0.40), Vector3(-8, 72, -42)],    # slashed across to the left
-	[0.6, Vector3(-0.12, -0.17, -0.38), Vector3(-22, 72, -46)],
-	[1.0, Vector3(0.0, -0.45, -0.32), Vector3(-50, 40, -30)],      # dropped away
-]
 
 
 ## Putting a plate in: up from the belt, a look at it, then down into the front of the vest.
@@ -1136,6 +1126,8 @@ func doing() -> int:
 		d |= RemotePlayer.SPRINTING
 	if knife_t < 1.0:
 		d |= RemotePlayer.KNIFING
+		if knife_stab:
+			d |= RemotePlayer.STABBING
 	elif plate_t >= 0.0:
 		d |= RemotePlayer.PLATING
 	elif reload_shown() >= 0.0:
