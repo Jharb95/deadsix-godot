@@ -79,6 +79,7 @@ static func add_map(data: Dictionary) -> String:
 	while FileAccess.file_exists(path_of(id)):
 		id = "%s%s_%d" % [PREFIX, base, n]
 		n += 1
+	Records.forget(id)     # left over from a deleted map with the same name
 	return id if save_map(id, data) == OK else ""
 
 

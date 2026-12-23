@@ -41,6 +41,7 @@ var debug: DebugMenu
 var debug_free_box := false
 var debug_no_spawns := false
 var debug_bots_god := false
+var scores: Records.Run         # this game against your best on this map
 
 # online
 var online := false
@@ -68,6 +69,7 @@ func _ready() -> void:
 	FX.reset()
 	online = Net.online
 	is_host = Net.is_host()
+	scores = Records.Run.new(Settings.map_id)
 	map = Maps.make(Settings.map_id)
 	add_child(map)
 	for m in map.get_node("ZombieSpawns").get_children():
@@ -92,6 +94,7 @@ func _ready() -> void:
 	hud = HUD.new()
 	add_child(hud)
 	hud.setup(player, self)
+	hud.show_best(scores.hud_text(0))
 
 	_setup_box()
 	debug = DebugMenu.new()
@@ -117,6 +120,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	scores.bank(round_num, player.kills)     # leaving halfway still counts
 	if _ambience:
 		_ambience.stop()
 	Engine.time_scale = 1.0
@@ -232,6 +236,10 @@ func _round_started(n: int) -> void:
 	round_num = n
 	in_round = true
 	hud.show_round(n, n == 1)
+	scores.bank(n, player.kills)
+	hud.show_best(scores.hud_text(n))
+	if scores.just_beaten(n):
+		hud.show_message("NEW BEST ROUND", "Your old best was round %d" % scores.before["round"], 3.0)
 	Sfx.play("round_start", -2.0)
 	# out of the last round? back in
 	if _out:
@@ -363,6 +371,8 @@ func _net_process(delta: float) -> void:
 		if is_host and (Net.all_loaded() or _wait_t > 25.0):
 			_begin.rpc(Net.players)
 			_tuned.rpc(Tuning.changed())
+			if scores.off != "":
+				_scores_off.rpc(scores.off)
 		return
 	# send where I am ~20x a second
 	_send_t -= delta
@@ -605,6 +615,25 @@ func on_box_teddy(by: int, paid: int) -> void:
 # ---------------------------------------------------------------- debug menu (host only online)
 func is_admin() -> bool:
 	return is_host
+
+
+## The debug menu changed something. What you did up to now still counts, the rest of this game doesn't.
+func debug_used() -> void:
+	if scores.off != "" or game_over:
+		return
+	var why := "The debug menu was used, so this game stopped counting for best scores."
+	_scores_off(why)
+	if online:
+		_scores_off.rpc(why)
+
+
+@rpc("authority", "reliable")
+func _scores_off(why: String) -> void:
+	if scores.off != "":
+		return
+	scores.bank(round_num, player.kills)
+	scores.off = why
+	hud.show_best("")
 
 
 func debug_set_round(n: int) -> void:
@@ -949,6 +978,7 @@ func _show_game_over(rounds: int) -> void:
 	if game_over:
 		return
 	game_over = true
+	scores.bank(rounds, player.kills)
 	Engine.time_scale = 0.35
 	Sfx.play("game_over", 0.0)
 	await get_tree().create_timer(2.2 * 0.35).timeout
@@ -983,6 +1013,12 @@ func _show_game_over(rounds: int) -> void:
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	s.add_theme_font_size_override("font_size", 26)
 	vbox.add_child(s)
+	var best := Label.new()
+	best.text = scores.summary()
+	best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	best.add_theme_font_size_override("font_size", 26)
+	best.add_theme_color_override("font_color", HUD.GOLD if scores.beaten() else Color(1, 1, 1, 0.6))
+	vbox.add_child(best)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 16)
