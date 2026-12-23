@@ -1,7 +1,7 @@
 class_name WeaponData
 ## Every gun's stats, in one place, so they're easy to tune.
 ##
-##  dmg      damage per bullet (zombie health starts at 150)
+##  dmg      damage per bullet (zombie health starts at 150, see zombie.gd)
 ##  head     headshot multiplier
 ##  rpm      rounds per minute
 ##  auto     hold to fire (false = click per shot)

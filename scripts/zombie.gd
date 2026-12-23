@@ -9,12 +9,16 @@ const TYPES := {
 	"brute": {"model": "res://assets/zombies/Zombie_brute.glb", "hp": 1.6, "speed": 0.85, "height": 2.1},
 	"runner": {"model": "res://assets/zombies/Zombie_runner.glb", "hp": 0.8, "speed": 1.15, "height": 1.7},
 }
-## Health before the type's multiplier: starts at 150 and grows by 100 a round, then stops.
-## Guns can't be upgraded, so later rounds get harder with more zombies instead
-## (see _zombie_count in zombies_game.gd).
+## Health before the type's multiplier: starts at 150 and grows by 100 a round up to round 5.
+## It stays there while you save up for gun upgrades, then climbs slowly from round 11. It stops where a
+## fully upgraded gun (4x damage) needs as many shots as a plain one does in rounds 5 to 10.
+## Every round also brings more zombies (see _zombie_count in zombies_game.gd).
 const HEALTH_START := 150.0
 const HEALTH_PER_ROUND := 100.0
-const HEALTH_MAX := 550.0      # reached in round 5
+const HEALTH_PLAIN := 550.0    # reached in round 5
+const LATE_ROUND := 10         # the slow climb starts after this round
+const HEALTH_PER_LATE := 50.0
+const HEALTH_MAX := 2200.0     # reached in round 43
 const ATTACK_RANGE := 1.35
 const HIT_RANGE := 1.75
 const ARMS_LENGTH := 1.05     # it comes no closer than this, so you can see the swing coming
@@ -84,7 +88,8 @@ var _pace := 0.0                      # how fast it's really going, smoothed
 
 
 static func base_health(round_num: int) -> float:
-	return minf(HEALTH_START + HEALTH_PER_ROUND * (round_num - 1), HEALTH_MAX)
+	var early := minf(HEALTH_START + HEALTH_PER_ROUND * (round_num - 1), HEALTH_PLAIN)
+	return minf(early + HEALTH_PER_LATE * maxi(round_num - LATE_ROUND, 0), HEALTH_MAX)
 
 
 func setup(p_kind: String, round_num: int, p_target: Node3D, p_game: Node) -> void:

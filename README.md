@@ -65,8 +65,8 @@ someone presses **Ctrl + Alt + Shift + D**. Online, only the host can use it.
 - Chalk outlines on the walls are guns for sale. Walk up and press **E**.
   If you already have that gun, E buys a full refill of ammo for 500 points.
 - You can carry 2 guns. Buying a third replaces the one in your hands.
-- Zombies get tougher every round up to round 5, then their health stops growing. After that each
-  round just brings more of them. From round 3 some of them run.
+- Zombies get tougher every round up to round 5. From round 11 their health climbs again, slowly,
+  so upgrade your guns by then. Every round also brings more of them. From round 3 some of them run.
 - **Body armor** (blue shield on the minimap) costs 1000 and comes empty. **Armor plates** cost 250 each:
   press **G** to put one in. Three fit in the vest and each soaks up 50 damage before your health is
   touched. You can carry 5 spares. Armor doesn't grow back, so keep buying plates.
