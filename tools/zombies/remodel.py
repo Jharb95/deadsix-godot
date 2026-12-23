@@ -10,6 +10,7 @@ Builds the zombies that are in the game: body, real mouth, hair, ripped clothes 
 
 The skeleton and the animations come from the .glb that is in the game now and are not changed, so
 bake_swipes.gd doesn't need to run again. Only the meshes and textures are new.
+The brute is the exception: brute.py moves his bones, so run bake_swipes.gd after changing his build.
 The painting is in paint.py; this file makes the shapes.
 """
 import json, math, os, sys
@@ -27,8 +28,9 @@ sys.path.insert(0, HERE)
 import bpy, bmesh
 from mathutils import Vector as V, Matrix
 from mathutils.bvhtree import BVHTree
+from scipy.spatial import cKDTree
 import build_zombie as bz
-import clothes, hair, paint
+import brute, clothes, hair, paint
 import remodel_kit as kit
 from remodel_kit import arr, dominant, image, material, unroll
 from looks import LOOKS
@@ -36,6 +38,7 @@ from looks import LOOKS
 L = LOOKS[KIND]
 BIG = 1024 if DRAFT else 2048
 kit.BIG, kit.OUT, kit.KIND = BIG, OUT, KIND
+bz.S.update(L.get("macro", {}))
 
 
 # ================================================================ body
@@ -52,7 +55,7 @@ def body():
     # keep the height exactly as it was: the face shapes must not move the feet or the top of the head
     for i in (max(range(len(raw)), key=lambda k: raw[k][1]), min(range(len(raw)), key=lambda k: raw[k][1])):
         vs[i][1] = raw[i][1]
-    ob, remap, scale, _ = bz.build_mesh(vs, vts, faces)
+    ob, remap, scale, zmin = bz.build_mesh(vs, vts, faces)
     bpy.ops.import_scene.gltf(filepath=GLB)
     rig = next(o for o in bpy.data.objects if o.type == "ARMATURE")
     for o in list(bpy.data.objects):
@@ -77,6 +80,10 @@ def body():
         for i, w in lst:
             if i in remap:
                 g.add([remap[i]], w, "ADD")
+    if "build" in L:
+        L["height"] = brute.reshape(ob, rig, raw, bz.MH, scale, zmin, L["build"])
+        scale *= L["build"]["size"]["head"][0]
+        brute.posture(rig, L["posture"])
     parts = {}
     for g, idx, _ in faces:
         if g in bz.KEEP:
@@ -127,7 +134,9 @@ def finish_skin(ob, rig, pts, scale):
         u = sum((l[ul].uv for l in f.loops), V((0, 0))) / len(f.loops)
         hd = all(dom[v.index] in headish for v in f.verts)
         f[mouth_tag] = int(u.x > 0.755 and u.y < 0.145 and hd)
-        f[head_tag] = int(f[mouth_tag] or (u.x > 0.64 and u.y > 0.145) or (u.x < 0.155 and 0.5 < u.y < 0.66 and hd))
+        # on MakeHuman's texture map the left arm reaches into the head's corner
+        arm = any(dom[v.index].startswith(("upperarm", "lowerarm", "wrist", "metacarpal", "finger", "shoulder", "clavicle")) for v in f.verts)
+        f[head_tag] = int(f[mouth_tag] or (u.x > 0.64 and u.y > 0.145 and not arm) or (u.x < 0.155 and 0.5 < u.y < 0.66 and hd))
     eye_z = pts["helper-l-eye"][:, 2].mean()
     skull = {e for f in bm.faces if f[head_tag] and not f[mouth_tag] and f.calc_center_median().z > eye_z + 0.035 for e in f.edges}
     bmesh.ops.subdivide_edges(bm, edges=list(skull), cuts=1, use_grid_fill=True, smooth=1.0)
@@ -265,11 +274,16 @@ def parts(rig, pts, old_tongue):
                 size = abs(zg - zt) * (1.12 if i == 2 else 1.0 if i < 3 else 0.86) * rng.uniform(0.86, 1.05)
                 if rng.random() < 0.09:
                     size *= rng.uniform(0.45, 0.75)            # broken off
+                fang = L.get("fangs")
+                if fang:
+                    size *= fang[i] * rng.uniform(0.8, 1.25)
                 deep = 0.0056 if i < 2 else 0.0066 if i == 2 else 0.0085
                 rows = []
                 u0 = rng.random() * 0.75
                 for q, (h, sx, sy, off) in enumerate(((-0.25, 0.68, 0.8, -0.0006), (0.08, 0.86, 1.0, 0.0002), (0.45, 0.98, 0.95, 0.0005),
                                                       (0.8, 0.95, 0.66 if i < 3 else 0.95, 0.0002), (1.0, (0.45 if i == 2 else 0.84), 0.3 if i < 3 else 0.7, -0.0004))):
+                    if fang:                                   # pointed, and a little apart
+                        sx, sy = sx * (0.92, 0.92, 0.80, 0.42, 0.06)[q], sy * (1, 1, 0.95, 0.65, 0.15)[q]
                     ring = []
                     cz = zg + (zt - zg) / abs(zt - zg) * size * h
                     for k in range(8):
@@ -279,7 +293,7 @@ def parts(rig, pts, old_tongue):
                         base = V((m[0], m[1], cz)) + tilt * 0 + (tan * tilt.dot(tan) + out * tilt.dot(out)) * (cz - zg)
                         ring.append(base + tan * cx * wide * 0.49 * sx + out * (cy * deep * 0.5 * sy + off))
                     rows.append(ring)
-                R = grid(rows, "tooth", bone, uvf=lambda a_, b_: (u0 + 0.22 * abs((b_ % 8) / 4 - 1), a_ / 4 * 1.0))
+                R = grid(rows, "tooth", bone, uvf=lambda a_, b_: (u0 + 0.22 * abs((b_ % 8) / 4 - 1), 1 - a_ / 4 if fang else a_ / 4))
                 cap(R[-1], "tooth", (u0 + 0.1, 0.99))
         # gums: a lumpy band the teeth sit in
         rows = []
@@ -340,7 +354,7 @@ def parts(rig, pts, old_tongue):
 def paint_skin(ob, co, no, m, spec):
     old = L["tone"]
     for slot, name in ((0, "head"), (1, "body")):
-        keys = ("shade", "hand", "foot", "nail", "scalp", "mouth")
+        keys = ("shade", "hand", "foot", "nail", "scalp", "mouth") + (("gx", "gy", "gz", "cav") if "veins" in spec else ())
         maps, mask = unroll(ob, np.concatenate([co, no, np.stack([m[k] for k in keys], 1)], 1), BIG, slot)
         px = maps[mask]
         c, h, r = paint.skin(px[:, :3], px[:, 3:6], old, {k: px[:, 6 + i] for i, k in enumerate(keys)}, L["seed"], spec, slot == 0)
@@ -376,6 +390,7 @@ def look(rig, objs):
     h = L["height"]
     bz.shoot(cam, (1.1, -3.4, 1.1), (0, -0.1, h * 0.5), 50, f"{OUT}/look_front.png")
     bz.shoot(cam, (-1.3, 3.2, 1.3), (0, -0.1, h * 0.5), 50, f"{OUT}/look_back.png")
+    bz.shoot(cam, (3.4, -0.9, 1.2), (0, -0.1, h * 0.5), 50, f"{OUT}/look_side.png")
     scn.render.resolution_x, scn.render.resolution_y = 760, 800
     B = rig.pose.bones["head"]
     R = B.matrix.to_3x3() @ rig.data.bones["head"].matrix_local.to_3x3().inverted()
@@ -398,6 +413,10 @@ def main():
     where = {v: i for i, v in enumerate(ids)}
     old_tongue = (arr(ob.data.vertices[i].co for i in ids), [[where[i] for i in p.vertices] for p in tongue])
     mouth_ob = parts(rig, pts, old_tongue)
+    if "flayed" in L:
+        flay = [dict(at=(np.array(pts["helper-upper-teeth"]).mean(0) * (0, 1, 1) if b == "mouth" else np.array(rig.data.bones[b].head_local)) + np.array(p), size=s, deep=d, ragged=r)
+                for b, p, s, d, r in L["flayed"]]
+        brute.dig(ob, dict(flayed=flay, seed=L["seed"]))
     co, no, m, bvh = finish_skin(ob, rig, pts, scale)
     eye = lambda k: (pts[k].min(0) + pts[k].max(0)) / 2
     up, lo = pts["helper-upper-teeth"], pts["helper-lower-teeth"]
@@ -407,6 +426,15 @@ def main():
     spec = dict(eyeL=eye("helper-l-eye"), eyeR=eye("helper-r-eye"), mouth=mouth, scale=scale, height=H, gore=L["gore"], hair=L["hair_dark"],
                 ribs=L.get("ribs"), brow=L.get("brow", 0.7),
                 wounds=[((np.array(p) * scale + mouth) if where_ == "face" else np.array(p) * H, r) for where_, p, r in L["wounds"]])
+    spec["seed"] = L["seed"]
+    if "veins" in L:
+        P, R = brute.veins(ob, rig, co, no, H, L["seed"], L["veins"])
+        spec["veins"] = (cKDTree(P), R)
+        spec["flayed"] = flay
+        m["gx"], m["gy"], m["gz"] = brute.grain(ob, rig).T
+        m["shade"] = 0.3 + 0.7 * m["shade"]
+        m["cav"] = clothes.creases(ob.data, co, no)
+        brute.claws(rig, ob, mouth_ob, atlas_uv, L["claws"], L["seed"])
     m["scalp"] = L["scalp"](co, m["scalp"], paint)
     ctx = dict(looks=L, ob=ob, rig=rig, co=co, no=no, m=m, bvh=bvh, spec=spec, scale=scale, pts=pts)
     want = lambda k: PARTS is None or k in PARTS
@@ -415,7 +443,7 @@ def main():
         paint_skin(ob, co, no, m, spec)
     a, r, n = paint.parts_atlas(512 if DRAFT else 1024, L["seed"], L["iris"])
     mouth_ob.data.materials.append(material("Zombie_mouth", image("mouth_albedo", a), image("mouth_orm", paint.orm(r), True), image("mouth_normal", n, True)))
-    if want("hair"):
+    if want("hair") and "cards" in L:
         objs += hair.make(ctx)
     if want("pants") or want("shirt"):
         objs += clothes.make(ctx, want)
@@ -454,7 +482,7 @@ def export(rig, objs):
     for m in keep:
         m.name = clean(m)
     bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", export_animation_mode="NLA_TRACKS", export_image_format="AUTO",
-                              export_skins=True, export_yup=True, export_optimize_animation_size=True, export_vertex_color="MATERIAL")
+                              export_skins=True, export_yup=True, export_extras="posture" in L, export_optimize_animation_size=True, export_vertex_color="MATERIAL")
     print("EXPORTED", GLB)
 
 

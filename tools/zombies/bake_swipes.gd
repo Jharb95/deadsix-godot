@@ -13,9 +13,10 @@ extends SceneTree
 
 const FPS := 60.0
 const KINDS := {
-	# lean: how hunched it is, heavy: how much the body dips into the swing
+	# lean: how hunched it is, heavy: how much the body dips into the swing,
+	# wide: how much further out the hands stay, to clear a big chest
 	"walker": {"lean": 23.0, "heavy": 1.0},
-	"brute": {"lean": 18.0, "heavy": 1.3},
+	"brute": {"lean": 12.0, "heavy": 1.3, "wide": 0.16},
 	"runner": {"lean": 25.0, "heavy": 0.8},
 }
 
@@ -147,7 +148,7 @@ func _pose(t: float, side: String, tm: Dictionary) -> void:
 			var grope: float = wind * (1.0 - hit)
 			hand = REST + Vector3(0.12, 0.26 * grope - 0.05, 0.12 * grope - 0.22 * strike)
 		hand += Vector3(0.05, 0.14 if s == main else 0.07, 0.03) * sway
-		hand.x *= out
+		hand.x = (hand.x + float(style.get("wide", 0.0))) * out
 		var sh := _pos("upperarm01." + s)
 		var up := wind * (1.0 - hit) if swings else 0.0
 		_arm(s, sh + hand * float(arm_len[s]), Vector3(out, -0.25 + 0.35 * up, -0.55))
