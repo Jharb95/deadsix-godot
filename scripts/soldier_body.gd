@@ -571,6 +571,7 @@ func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 		(_parts[part][0] as Node3D).position = (_parts[part][1] as Vector3) + moved[part]
 	if _parts.has("Mag"):
 		(_parts["Mag"][0] as Node3D).visible = mag_seen
+		ReloadMoves.show_rounds(_parts["Mag"][0], empty, reload)
 	if _lifter:
 		_lifter.transform = ShellReload.lifter(lifter)
 	if _shell:
