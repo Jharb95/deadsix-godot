@@ -4,11 +4,14 @@ extends Node
 ##   godot --path . res://tools/test_mp.tscn -- join <out_dir>
 ## Add "custom" at the end of the host's line to play a map from the level builder. Give the joiner
 ## another save folder (XDG_DATA_HOME on Linux) to be sure the map really comes from the host.
+## Add "press" at the end of both lines to only check the gun upgrade machine with two players.
 
 class Driver extends Node:
 	var role := "host"
 	var out := "/tmp"
 	var custom := false
+	var press := false
+	var fails := 0
 	func note(s: String) -> void:
 		print("TEST[%s] %s" % [role, s])
 	func wait(sec: float) -> void:
@@ -55,6 +58,9 @@ class Driver extends Node:
 			await wait(0.5)
 		var g := game()
 		note("game started=%s, remotes=%d, map %s with %d wall-buys" % [g.started, g.remotes.size(), g.map.name, g.map.get_node("WallBuys").get_child_count()])
+		if press:
+			await _host_press(g)
+			return
 		if custom:
 			DirAccess.remove_absolute(LevelData.path_of(Settings.map_id))
 		g.player.god = true
@@ -72,6 +78,12 @@ class Driver extends Node:
 		await shot("sees_joiner")
 		await wait(14.0)
 		note("joiner points now %d (shooting zombies), round %d, zombies alive %d" % [r.points, g.round_num, g.alive_count])
+		# power-ups the joiner walks over: both get them
+		g.power_ups._drop("double", r.global_position)
+		g.power_ups._drop("nuke", r.global_position)
+		var pts: int = g.player.points
+		await wait(2.6)
+		note("joiner picked up double points: running here %s, zombies left after the nuke %d, my points +%d" % [g.power_ups.active, g.alive_count, g.player.points - pts])
 		# knock the joiner down, then revive them
 		g.hurt_remote(r.peer_id, 500.0, r.global_position)
 		await wait(1.5)
@@ -109,6 +121,9 @@ class Driver extends Node:
 			await wait(0.5)
 		var g := game()
 		note("game started=%s, remotes=%d, map %s with %d wall-buys" % [g.started, g.remotes.size(), g.map.name, g.map.get_node("WallBuys").get_child_count()])
+		if press:
+			await _join_press(g)
+			return
 		g.player.god = false
 		var fired := [0]
 		var hits := [0]
@@ -153,7 +168,13 @@ class Driver extends Node:
 				note("fps %d, copies %d, group %d (rising %d), my pos %s alive %s" % [Engine.get_frames_per_second(), g.zombies.size(), get_tree().get_nodes_in_group("zombies").size(), rising, g.player.global_position.snapped(Vector3.ONE * 0.1), g.player.alive])
 		note("player fired signal %d, hit_confirmed %d" % [fired[0], hits[0]])
 		note("fired %d times, mag now %d, points %d, kills %d, zombie copies seen %d" % [shots, g.player.current_gun().mag, g.player.points, g.player.kills, g.zombies.size()])
+		g.power_ups.child_entered_tree.connect(func(n): note("power-up here: " + (n as PowerUp).kind if n is PowerUp else "blast"))
 		await shot("view")
+		for i in 40:
+			if g.power_ups.on("double"):
+				break
+			await wait(0.1)
+		note("power-ups running here: %s, waiting: %d, points %d" % [g.power_ups.active, g.power_ups.drops.size(), g.player.points])
 		var was_down := false
 		for i in 60:
 			if g.player.downed:
@@ -178,6 +199,80 @@ class Driver extends Node:
 		note("online=%s, scene now %s" % [Net.online, get_tree().current_scene.name if get_tree().current_scene else "?"])
 		get_tree().quit()
 
+	func check(what: String, ok: bool, info = "") -> void:
+		if not ok:
+			fails += 1
+		note("%s: %s %s" % ["ok  " if ok else "FAIL", what, info])
+
+	func until(what: String, f: Callable, sec := 12.0) -> void:
+		var end := Time.get_ticks_msec() + int(sec * 1000)
+		while not f.call() and Time.get_ticks_msec() < end:
+			await wait(0.05)
+		check(what, f.call())
+
+	func ready_player(g: Node) -> void:
+		g.set_paused(false)
+		g.debug_no_spawns = true
+		g.player.god = true
+		g.player.add_points(40000 - g.player.points)
+
+	## The host uses the machine first; the joiner has to wait, then has a turn.
+	func _host_press(g: Node) -> void:
+		ready_player(g)
+		var p: GunPress = g.presses[0]
+		var r: RemotePlayer = g.remotes.values()[0]
+		await wait(2.0)
+		p.interact(g.player)
+		check("the host's gun is in the machine", p.state == "work" and p.gun == "jericho" and g.player.points == 35000, g.player.points)
+		await until("it's finished", func(): return p.state == "ready")
+		await wait(1.5)
+		check("the joiner couldn't take the host's gun", p.state == "ready")
+		p.interact(g.player)
+		check("the host has a Mk II", g.player.current_gun().level == 1 and p.state == "idle")
+		await until("the host sees the joiner's gun go in", func(): return p.state != "idle" and p.owner_id == r.peer_id)
+		check("the host can't take it", p.prompt_text(g.player) == "", p.prompt_text(g.player))
+		await until("the host sees it taken out", func(): return p.state == "idle")
+		await until("the host sees the joiner's Mk II", func(): return r.gun_level == 1)
+		await until("the machine is freed when the joiner leaves with a gun inside", func(): return p.state != "idle")
+		await until("it's free again", func(): return p.state == "idle", 20.0)
+		check("the joiner is gone", g.remotes.is_empty())
+		p.interact(g.player)
+		check("the host can use it again", p.state == "work")
+		note("DONE, %d failed" % fails)
+		get_tree().quit(1 if fails else 0)
+
+	func _join_press(g: Node) -> void:
+		ready_player(g)
+		var p: GunPress = g.presses[0]
+		var r: RemotePlayer = g.remotes.values()[0]
+		await until("the joiner sees the host's gun go in", func(): return p.state == "work" and p.owner_id == r.peer_id)
+		# as if both pressed E at the same moment: the joiner has paid, but the host was first
+		g.player.spend(5000)
+		g.press_request(p, "jericho", 1)
+		check("the joiner paid", g.player.points == 35000, g.player.points)
+		await until("and gets the points back", func(): return g.player.points == 40000)
+		check("and keeps the gun", g.player.guns.size() == 1 and not g.player.current_gun().loan)
+		await until("the joiner sees it finished", func(): return p.state == "ready")
+		p.interact(g.player)
+		check("the joiner can't take it or pay", p.state == "ready" and g.player.points == 40000 and g.player.current_gun().level == 0)
+		await until("the joiner sees it taken out", func(): return p.state == "idle")
+		await until("the joiner sees the host's Mk II", func(): return r.gun_level == 1)
+		p.interact(g.player)
+		await until("the joiner's gun goes in", func(): return p.state == "work" and p.owner_id == g.player.net_id)
+		check("the joiner has a borrowed gun", g.player.current_gun().loan and g.player.points == 35000)
+		await until("it's ready", func(): return p.state == "ready")
+		p.interact(g.player)
+		await until("the joiner has a Mk II", func(): return g.player.current_gun().level == 1 and p.state == "idle")
+		check("and only that one", g.player.guns.size() == 1, g.player.guns.size())
+		await wait(2.0)
+		p.interact(g.player)
+		await until("the next upgrade starts", func(): return p.state == "work" and p.level == 2)
+		await wait(0.5)
+		note("DONE, %d failed; leaving with a gun in the machine" % fails)
+		Net.leave()
+		await wait(1.0)
+		get_tree().quit(1 if fails else 0)
+
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -185,4 +280,5 @@ func _ready() -> void:
 	d.role = args[0]
 	d.out = args[1] if args.size() > 1 else "/tmp"
 	d.custom = args.size() > 2 and args[2] == "custom"
+	d.press = args.size() > 2 and args[2] == "press"
 	get_tree().root.add_child.call_deferred(d)

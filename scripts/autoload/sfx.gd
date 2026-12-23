@@ -12,6 +12,7 @@ const SOUNDS := [
 	"brute_step1", "brute_step2", "brute_step3", "brute_step4",
 	"press_start", "press_hit", "press_done",
 	"plate_out", "plate_in", "armor_hit", "armor_break",
+	"power_drop", "power_hum", "power_ammo", "power_double", "power_skull", "power_nuke", "power_tick", "power_tock", "power_end",
 	"ambience_wind", "ambience_rain", "thunder1", "thunder2", "thunder3",
 ]
 

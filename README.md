@@ -34,7 +34,7 @@ maps, **Downtown** and **Lab Zeta**, with wall-buys, the Mystery Box, a minimap,
 | Right click | Aim down sights |
 | R | Reload |
 | V or F | Knife |
-| E | Buy a gun off the wall (or its ammo), use the Mystery Box, hold to revive a teammate |
+| E | Buy a gun off the wall (or its ammo), use the Mystery Box or the Temper Press, hold to revive a teammate |
 | G | Put an armor plate in your body armor (hold to keep going) |
 | Shift | Sprint |
 | Space | Jump |
@@ -52,6 +52,8 @@ Press **F1** in a game, or pick **Debug menu** in the pause menu. It has:
 - **Rounds:** skip one round or five, jump to any round, and slow down or fast forward the game.
 - **Zombies:** spawn, despawn, kill, freeze, or stop new ones coming.
 - **AI teammates:** up to 3 (single player only). They follow you, shoot, and revive you.
+- Power-ups: drop any of the four in front of you.
+- Temper Press: go to it, or upgrade the gun in your hands for free.
 - Mystery Box controls, teleports and an FPS counter.
 
 It's always there when you run the game from Godot. In an exported copy it's hidden until
@@ -68,7 +70,16 @@ someone presses **Ctrl + Alt + Shift + D**. Online, only the host can use it.
 - **Body armor** (blue shield on the minimap) costs 1000 and comes empty. **Armor plates** cost 250 each:
   press **G** to put one in. Three fit in the vest and each soaks up 50 damage before your health is
   touched. You can carry 5 spares. Armor doesn't grow back, so keep buying plates.
+- **Temper Press** (the workshop press with the glowing hearth, and the orange double arrow on the minimap):
+  upgrades the gun in your hands three times, for **5,000**, **10,000** and **20,000** points. It does 2x, 3x and
+  then 4x damage, holds more bullets, and turns gold, then blue and purple, then Damascus. Press **E**, wait a few seconds and
+  press **E** again to take it. If it was your only gun you get a pistol to borrow meanwhile. Buying ammo keeps
+  the upgrade; swapping the gun for another one loses it.
 - Get hit and the screen goes red. Get out of there and your health comes back.
+- **Power-ups**: zombies sometimes drop one (at most 4 a round). Walk over it within 30 seconds and
+  everyone gets it: **Max Ammo**, **Double Points** (30 s), **Instant Kill** (30 s) or a **Nuke** (kills
+  every zombie, 400 points each). They show as gold dots on the minimap. How often they drop and how
+  long they last: the numbers at the top of `scripts/power_ups.gd`.
 - **Mystery Box** (the blue light, and the blue ? on the minimap): 950 points for a
   random gun. If the teddy bear comes out, you get your points back and the box
   moves somewhere else.
@@ -147,6 +158,10 @@ Where things live:
 
 ### Easy things to change
 - **Gun stats** (damage, fire rate, magazine size…): open `scripts/weapon_data.gd`.
+- **Gun upgrades** (prices, damage, magazines): `LEVELS` in `scripts/weapon_data.gd`. The colors and the Damascus
+  pattern are in `scripts/gun_temper.gd`, and the machine is built by `tools/press/build.py`.
+  If you move the machine in Downtown or Lab Zeta, run `godot --headless --path . res://tools/rebake_nav.tscn -- downtown lab`
+  afterwards so zombies walk around it.
 - **Armor** (damage per plate, how many fit, how long one takes): the body armor block at the top of
   `scripts/player.gd`. The vest and plate models are built by `tools/armor/build.py`.
 - **Zombie health (and where it stops), speed, damage**: top of `scripts/zombie.gd`.
@@ -207,6 +222,7 @@ mouse wheel zooms. Press **F** to jump to whatever you have selected.
   [mocap.cs.cmu.edu](http://mocap.cs.cmu.edu). The database was created with funding from NSF EIA-0196217. Free for any use.
 - Body armor and plates: made for DEAD SIX in Blender (`tools/armor/`)
 - Guns, red dots and scopes: made for DEAD SIX in Blender at real-life size (`tools/guns/`). Real gun names belong to their makers, who have nothing to do with this game
+- Temper Press: made for DEAD SIX in Blender (`tools/press/`)
 - Fonts: Oswald (SIL Open Font License), Permanent Marker (Apache 2.0)
 - Gun sounds: recordings of real guns from The Free Firearm Sound Library by Ben Jaszczak, Brian Nelson,
   Kevin Heras and Matthew Nanney (CC0, public domain). Which gun is which: `assets/sounds/guns/CREDITS.md`

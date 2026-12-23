@@ -44,6 +44,11 @@ const SPRINT_AT := Vector3(-0.245, 1.17, 0.215)
 const SPRINT_TO := Vector2(66.0, 20.0)
 const RELOAD_AT := Vector3(-0.150, 1.345, 0.205)
 const RELOAD_TO := Vector2(22.0, 14.0)
+# shells go in from underneath: the gun comes further across, so the left hand gets under it
+const SHELLS_AT := Vector3(-0.120, 1.300, 0.250)
+const SHELLS_TO := Vector2(65.0, 12.0)
+const SHELLS_ROLL := 30.0
+const SHELLS_TURN := -0.35       # how far the chest turns with it (other guns: -0.12)
 ## Pistols have no stock, so these are where the right palm goes.
 const PISTOL_AIM := Vector3(-0.015, 1.50, 0.50)      # y and x are fitted to the eye
 const PISTOL_CARRY := Vector3(-0.03, 1.25, 0.36)
@@ -387,7 +392,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	var sway := _curve("chest", _phase, mix) * move * steady * (PI / 180.0)
 	var cyaw := lerpf(lerpf(-0.16, -0.10, move), -deg_to_rad(side), aim)
 	cyaw = lerpf(cyaw, 0.0, sprint)
-	cyaw = lerpf(cyaw, -0.12, loading) + _axis() * 0.12 * move * (1.0 - aim)
+	cyaw = lerpf(cyaw, SHELLS_TURN if ShellReload.uses(gun_id) else -0.12, loading) + _axis() * 0.12 * move * (1.0 - aim)
 	var forward := _vel.y / 7.0
 	var lean := 0.05 + 0.10 * aim + 0.16 * forward * move + 0.10 * sprint + crouch * lerpf(0.20, 0.36, move) + 0.05 * loading
 	lean -= _shown_pitch * lerpf(0.25, 0.42, aim) - 0.05 * air + 0.05 * _kick
@@ -468,6 +473,9 @@ func _place_gun(chest: Basis, chest_at: Vector3, pistol: bool, aim: float, sprin
 		aim_at = _on_chest(chest, chest_at, POCKET) + aimed * (fit + Vector3(0, 0, -0.06 * maxf(_shown_pitch, 0.0)))
 	var load_at := _on_chest(chest, chest_at, PISTOL_RELOAD if pistol else RELOAD_AT)
 	var loads := chest * _pointing(RELOAD_TO, 14.0)
+	if ShellReload.uses(gun_id):
+		load_at = _on_chest(chest, chest_at, SHELLS_AT)
+		loads = chest * _pointing(SHELLS_TO, SHELLS_ROLL)
 	var where := carry_at.lerp(aim_at, aim).lerp(load_at, loading)
 	var turned := _mix(_mix(carry, aimed, aim), loads, loading)
 	# a new gun comes up from the hip

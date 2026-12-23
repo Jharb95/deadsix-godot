@@ -156,6 +156,12 @@ func _draw_markers(o: Control) -> void:
 		o.draw_circle(m[0], 10.0, Color(0.1, 0.3, 0.6, 0.9 * pulse))
 		o.draw_arc(m[0], 10.0, 0, TAU, 24, Color(0.5, 0.85, 1.0, pulse), 2.0)
 		o.draw_string(_font, m[0] + Vector2(-4.5, 6.5), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.9, 0.97, 1.0))
+	# power-ups waiting to be picked up
+	if game and game.power_ups:
+		for d in game.power_ups.drops.values():
+			var m: Array = _to_map(d.global_position)
+			o.draw_circle(m[0], 7.0 + sin(t * 6.0), Color(0.2, 0.9, 0.15, 0.45))
+			o.draw_circle(m[0], 4.0, Color(1.0, 0.8, 0.25))
 	# teammates
 	if game and game.has_method("teammates"):
 		for mate in game.teammates():

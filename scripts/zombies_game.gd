@@ -38,10 +38,12 @@ var time_alive := 0.0
 
 var box: MysteryBox
 var presses: Array[GunPress] = []      # the gun upgrade machines on this map
+var power_ups: PowerUps
 var debug: DebugMenu
 var debug_free_box := false
 var debug_no_spawns := false
 var debug_bots_god := false
+var scores: Records.Run         # this game against your best on this map
 
 # online
 var online := false
@@ -69,6 +71,7 @@ func _ready() -> void:
 	FX.reset()
 	online = Net.online
 	is_host = Net.is_host()
+	scores = Records.Run.new(Settings.map_id)
 	map = Maps.make(Settings.map_id)
 	add_child(map)
 	for m in map.get_node("ZombieSpawns").get_children():
@@ -93,11 +96,15 @@ func _ready() -> void:
 	hud = HUD.new()
 	add_child(hud)
 	hud.setup(player, self)
+	hud.show_best(scores.hud_text(0))
 
 	_setup_box()
 	for p: GunPress in map.find_children("*", "GunPress", true, false):
 		p.game = self
 		presses.append(p)
+	power_ups = PowerUps.new()
+	power_ups.game = self
+	add_child(power_ups)
 	debug = DebugMenu.new()
 	debug.game = self
 	add_child(debug)
@@ -121,6 +128,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	scores.bank(round_num, player.kills)     # leaving halfway still counts
 	if _ambience:
 		_ambience.stop()
 	Engine.time_scale = 1.0
@@ -235,7 +243,12 @@ func _begin_round(n: int) -> void:
 func _round_started(n: int) -> void:
 	round_num = n
 	in_round = true
+	power_ups.new_round()
 	hud.show_round(n, n == 1)
+	scores.bank(n, player.kills)
+	hud.show_best(scores.hud_text(n))
+	if scores.just_beaten(n):
+		hud.show_message("NEW BEST ROUND", "Your old best was round %d" % scores.before["round"], 3.0)
 	Sfx.play("round_start", -2.0)
 	# out of the last round? back in
 	if _out:
@@ -367,6 +380,8 @@ func _net_process(delta: float) -> void:
 		if is_host and (Net.all_loaded() or _wait_t > 25.0):
 			_begin.rpc(Net.players)
 			_tuned.rpc(Tuning.changed())
+			if scores.off != "":
+				_scores_off.rpc(scores.off)
 		return
 	# send where I am ~20x a second
 	_send_t -= delta
@@ -671,6 +686,25 @@ func is_admin() -> bool:
 	return is_host
 
 
+## The debug menu changed something. What you did up to now still counts, the rest of this game doesn't.
+func debug_used() -> void:
+	if scores.off != "" or game_over:
+		return
+	var why := "The debug menu was used, so this game stopped counting for best scores."
+	_scores_off(why)
+	if online:
+		_scores_off.rpc(why)
+
+
+@rpc("authority", "reliable")
+func _scores_off(why: String) -> void:
+	if scores.off != "":
+		return
+	scores.bank(round_num, player.kills)
+	scores.off = why
+	hud.show_best("")
+
+
 func debug_set_round(n: int) -> void:
 	debug_kill_all()
 	to_spawn = 0
@@ -695,9 +729,11 @@ func _tuned(values: Dictionary) -> void:
 
 
 func debug_kill_all() -> void:
+	power_ups.dropping = false
 	for z in get_tree().get_nodes_in_group("zombies"):
 		if z.alive and not z.puppet:
 			z.take_hit(1e9, false, z.global_position + Vector3.UP, Vector3.FORWARD, player)
+	power_ups.dropping = true
 	to_spawn = 0
 
 
@@ -845,9 +881,9 @@ func debug_goto_start() -> void:
 # ---------------------------------------------------------------- points
 func on_zombie_hit(p: Player, z: Node, head: bool, killed: bool, melee: bool, first: bool) -> void:
 	if killed:
-		p.add_points(PTS_MELEE if melee else (PTS_HEADSHOT if head else PTS_KILL))
+		p.add_points(power_ups.earned(PTS_MELEE if melee else (PTS_HEADSHOT if head else PTS_KILL)))
 	elif first:
-		p.add_points(PTS_HIT)
+		p.add_points(power_ups.earned(PTS_HIT))
 
 
 ## Runs on the host when one of its zombies dies; tells everyone.
@@ -858,6 +894,7 @@ func on_zombie_died(z: Node) -> void:
 	zombies.erase(z.zid)
 	if online:
 		_zombie_died.rpc(z.zid, z.last_hitter, z.last_head, z.last_melee)
+	power_ups.zombie_died(z)
 
 
 @rpc("authority", "reliable")
@@ -868,7 +905,7 @@ func _zombie_died(zid: int, killer: int, head: bool, melee: bool) -> void:
 		z.net_die()
 	# my kill: I get the kill points
 	if killer == player.net_id:
-		player.add_points(PTS_MELEE if melee else (PTS_HEADSHOT if head else PTS_KILL))
+		player.add_points(power_ups.earned(PTS_MELEE if melee else (PTS_HEADSHOT if head else PTS_KILL)))
 		player.kills += 1
 		if head:
 			player.headshots += 1
@@ -1013,6 +1050,7 @@ func _show_game_over(rounds: int) -> void:
 	if game_over:
 		return
 	game_over = true
+	scores.bank(rounds, player.kills)
 	Engine.time_scale = 0.35
 	Sfx.play("game_over", 0.0)
 	await get_tree().create_timer(2.2 * 0.35).timeout
@@ -1047,6 +1085,12 @@ func _show_game_over(rounds: int) -> void:
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	s.add_theme_font_size_override("font_size", 26)
 	vbox.add_child(s)
+	var best := Label.new()
+	best.text = scores.summary()
+	best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	best.add_theme_font_size_override("font_size", 26)
+	best.add_theme_color_override("font_color", HUD.GOLD if scores.beaten() else Color(1, 1, 1, 0.6))
+	vbox.add_child(best)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 16)

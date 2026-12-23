@@ -858,6 +858,8 @@ func take_hit(dmg: float, headshot: bool, pos: Vector3, dir: Vector3, _from: Nod
 		last_hitter = (_from as Player).net_id
 	last_head = headshot
 	last_melee = melee
+	if game and game.power_ups.on("skull"):
+		dmg = maxf(dmg, hp)
 	hp -= dmg
 	FX.blood(get_parent(), pos, dir, headshot or melee)
 	if hp <= 0.0:
