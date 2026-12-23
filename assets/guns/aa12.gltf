@@ -3,7 +3,7 @@
   "generator": "Khronos glTF Blender I/O v5.3.43",
   "version": "2.0",
   "extras": {
-   "geometry": "6f42e33c325ba369e3e61e49ca960544"
+   "geometry": "bfa30e45fb1d951c7276220bdab19a2c"
   }
  },
  "scene": 0,
@@ -196,7 +196,7 @@
   {
    "bufferView": 0,
    "componentType": 5126,
-   "count": 21991,
+   "count": 22646,
    "max": [
     0.028400003910064697,
     0.13260000944137573,
@@ -212,25 +212,25 @@
   {
    "bufferView": 1,
    "componentType": 5126,
-   "count": 21991,
+   "count": 22646,
    "type": "VEC3"
   },
   {
    "bufferView": 2,
    "componentType": 5126,
-   "count": 21991,
+   "count": 22646,
    "type": "VEC2"
   },
   {
    "bufferView": 3,
    "componentType": 5123,
-   "count": 88722,
+   "count": 92514,
    "type": "SCALAR"
   },
   {
    "bufferView": 4,
    "componentType": 5126,
-   "count": 1426,
+   "count": 1412,
    "max": [
     0.024400001391768456,
     0.08525753021240234,
@@ -246,13 +246,13 @@
   {
    "bufferView": 5,
    "componentType": 5126,
-   "count": 1426,
+   "count": 1412,
    "type": "VEC3"
   },
   {
    "bufferView": 6,
    "componentType": 5126,
-   "count": 1426,
+   "count": 1412,
    "type": "VEC2"
   },
   {
@@ -264,7 +264,7 @@
   {
    "bufferView": 8,
    "componentType": 5126,
-   "count": 22402,
+   "count": 22416,
    "max": [
     0.08960000425577164,
     0.0027920175343751907,
@@ -280,13 +280,13 @@
   {
    "bufferView": 9,
    "componentType": 5126,
-   "count": 22402,
+   "count": 22416,
    "type": "VEC3"
   },
   {
    "bufferView": 10,
    "componentType": 5126,
-   "count": 22402,
+   "count": 22416,
    "type": "VEC2"
   },
   {
@@ -299,74 +299,74 @@
  "bufferViews": [
   {
    "buffer": 0,
-   "byteLength": 263892,
+   "byteLength": 271752,
    "byteOffset": 0,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 263892,
-   "byteOffset": 263892,
+   "byteLength": 271752,
+   "byteOffset": 271752,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 175928,
-   "byteOffset": 527784,
+   "byteLength": 181168,
+   "byteOffset": 543504,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 177444,
-   "byteOffset": 703712,
+   "byteLength": 185028,
+   "byteOffset": 724672,
    "target": 34963
   },
   {
    "buffer": 0,
-   "byteLength": 17112,
-   "byteOffset": 881156,
+   "byteLength": 16944,
+   "byteOffset": 909700,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 17112,
-   "byteOffset": 898268,
+   "byteLength": 16944,
+   "byteOffset": 926644,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 11408,
-   "byteOffset": 915380,
+   "byteLength": 11296,
+   "byteOffset": 943588,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 13080,
-   "byteOffset": 926788,
+   "byteOffset": 954884,
    "target": 34963
   },
   {
    "buffer": 0,
-   "byteLength": 268824,
-   "byteOffset": 939868,
+   "byteLength": 268992,
+   "byteOffset": 967964,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 268824,
-   "byteOffset": 1208692,
+   "byteLength": 268992,
+   "byteOffset": 1236956,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 179216,
-   "byteOffset": 1477516,
+   "byteLength": 179328,
+   "byteOffset": 1505948,
    "target": 34962
   },
   {
    "buffer": 0,
    "byteLength": 137988,
-   "byteOffset": 1656732,
+   "byteOffset": 1685276,
    "target": 34963
   }
  ],
@@ -378,7 +378,7 @@
  ],
  "buffers": [
   {
-   "byteLength": 1794720,
+   "byteLength": 1823264,
    "uri": "aa12.bin"
   }
  ]
