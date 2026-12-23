@@ -42,7 +42,6 @@ static func flash_material() -> StandardMaterial3D:
 	_flash_mat.albedo_texture = tex
 	_flash_mat.albedo_color = Color(1, 0.9, 0.7)
 	_flash_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_flash_mat.no_depth_test = true
 	return _flash_mat
 
 
