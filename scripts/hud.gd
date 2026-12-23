@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const RED := Color(0.72, 0.08, 0.06)
 const ARMOR := Color(0.22, 0.55, 1.0)
+const GOLD := Color(1.0, 0.86, 0.35)
 const CHALK := Color(0.93, 0.92, 0.88)
 
 var player: Player
@@ -14,6 +15,7 @@ var _cross: Control
 var _vignette: ColorRect
 var _round_label: Label
 var _round_shadow: Label
+var _best: Label
 var _points_label: Label
 var _points_box: Control
 var _ammo_mag: Label
@@ -70,6 +72,10 @@ void fragment() {
 	_round_shadow.position = Vector2(40, 18)
 	_round_label = _label(root, "", _marker, 110, RED)
 	_round_label.position = Vector2(36, 12)
+	_best = _label(root, "", _oswald_bold, 24, GOLD)
+	_best.position = Vector2(42, 158)
+	_best.add_theme_constant_override("outline_size", 6)
+	_best.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 
 	# points (bottom left)
 	_points_box = Control.new()
@@ -218,6 +224,11 @@ func show_round(n: int, first := false) -> void:
 	_round_shadow.text = _round_label.text
 	if first:
 		show_message("ROUND %d" % n, "Survive.", 3.0)
+
+
+## Your best round on this map, under the round number.
+func show_best(text: String) -> void:
+	_best.text = text
 
 
 ## Old-school tally marks for rounds 1-4, then numbers.
