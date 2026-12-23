@@ -7,6 +7,8 @@ class_name ArmIK
 ## (arm_rig.gd) and by other players' soldiers (soldier_hold.gd).
 
 const GRIPS := "res://assets/characters/grips.json"
+## How far the first-person hand may bend away from its forearm (radians). A real wrist looks broken past about 40 degrees.
+const WRIST_MOST := deg_to_rad(38.0)
 const ARM := ["upperarm01", "upperarm02", "lowerarm01", "lowerarm02", "wrist"]
 
 static var _grips := {}
@@ -79,7 +81,8 @@ static func reach(arm: Dictionary) -> float:
 
 
 ## Put the wrist at `wrist` (skeleton space). The elbow points towards `pole`.
-## With `slide_shoulder` the shoulder comes along when the target is out of reach.
+## With `slide_shoulder` (your own arms, whose shoulders are never seen) the shoulder comes along when the
+## target is out of reach, and the elbow swings in behind the hand so the wrist never bends too sharply.
 static func solve(skel: Skeleton3D, arm: Dictionary, shoulder: Vector3, wrist: Transform3D, pole: Vector3, slide_shoulder := false) -> void:
 	var ids: Array[int] = arm["ids"]
 	var rests: Array[Transform3D] = arm["rests"]
@@ -98,12 +101,19 @@ static func solve(skel: Skeleton3D, arm: Dictionary, shoulder: Vector3, wrist: T
 	var end := shoulder + u * d
 	var up := elbow - shoulder
 	var fore := end - elbow
+	var hand_turn := wrist.basis * rests[4].basis.inverse()
+	var bent := hand_turn * (rests[4].origin - rests[2].origin)
+	if slide_shoulder:
+		var hand := bent.normalized()
+		var angle := hand.angle_to(fore)
+		if angle > WRIST_MOST:
+			fore = hand.slerp(fore.normalized(), WRIST_MOST / angle) * fore.length()
+			elbow = end - fore
+			shoulder = elbow - up
 	var hinge := up.cross(fore)
 	var r_up: Basis = _frame(up, hinge) * (arm["up_frame"] as Basis).inverse()
 	var r_fore: Basis = _frame(fore, hinge) * (arm["fore_frame"] as Basis).inverse()
 	# the forearm twists gradually towards the hand, like a real one, instead of all at the wrist
-	var hand_turn := wrist.basis * rests[4].basis.inverse()
-	var bent := hand_turn * (rests[4].origin - rests[2].origin)
 	var twisted := Basis(Quaternion(bent.normalized(), fore.normalized())) * hand_turn
 	var q0 := r_fore.get_rotation_quaternion()
 	var q1 := twisted.get_rotation_quaternion()

@@ -407,14 +407,15 @@ def grip_right(H, solid, grip, trig, rng, pistol):
 
 
 def grip_fore(H, solid, grip, rng):
-    """Support hand cradling a handguard: palm under and to the left, thumb forward."""
+    """Support hand cradling a handguard: palm under and to the left, thumb forward.
+    The hand points well along the barrel, so the forearm can come up from below without bending the wrist hard."""
     f = (grip.to_3x3() @ V((0, 1, 0))).normalized()
     c = grip.translation
     r = f.cross(UP).normalized()
     u = r.cross(f)
     best = None
-    for turn in (38, 48, 58):
-        for roll in (22, 36, 50):
+    for turn in (52, 60, 68):
+        for roll in (6, 14, 22):
             P = (u * math.cos(math.radians(roll)) + r * math.sin(math.radians(roll))).normalized()
             s = f.cross(P).normalized()                             # across the gun, over the palm
             F = (s * math.cos(math.radians(turn)) + f * math.sin(math.radians(turn))).normalized()
@@ -426,7 +427,7 @@ def grip_fore(H, solid, grip, rng):
                 rr, a = curl(H, k, pose, solid)
                 rot.update(rr)
                 tot += abs(a[0] - 45) * 0.3 + abs(a[1] - 50) * 0.3
-            fore = V((0.42, 0.62, 0.66)).normalized()
+            fore = V((0.45, 0.86, 0.25)).normalized()
             cost = tot + (1 - F.dot(fore)) * 70
             if best is None or cost < best[0]:
                 best = (cost, Wp, rot, turn, roll)

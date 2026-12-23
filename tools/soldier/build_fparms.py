@@ -64,6 +64,17 @@ for o in (s, g):
     activate(o)
     bpy.ops.object.vertex_group_limit_total(group_select_mode="ALL", limit=4)
     bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
+# seen this close, the jacket's wide cuffs make the wrists look broken: draw them in to just clear the glove
+for side in "LR":
+    e, w = rig.data.bones[f"lowerarm01.{side}"].head_local, rig.data.bones[f"wrist.{side}"].head_local
+    d, reach = (w - e).normalized(), (w - e).length
+    for v in s.data.vertices:
+        t = (v.co - e).dot(d)
+        off = v.co - e - d * t
+        if (v.co.x > 0) == (w.x > 0) and t > reach - 0.14 and 0.0295 < off.length < 0.12:
+            k = max(0.0, min(1.0, (t - reach + 0.13) / 0.09))
+            k = 1 - 0.65 * k * k * (3 - 2 * k)
+            v.co = e + d * t + off * ((0.0295 + (off.length - 0.0295) * k) / off.length)
 bpy.ops.wm.save_as_mainfile(filepath=f"{OUT}/fp_arms.blend")
 bpy.ops.export_scene.gltf(filepath=DEST, export_format="GLTF_SEPARATE", export_image_format="JPEG", export_jpeg_quality=90,
                           export_yup=True, export_animations=False, export_skins=True, export_tangents=False)

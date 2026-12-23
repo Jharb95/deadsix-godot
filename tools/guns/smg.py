@@ -52,17 +52,17 @@ def mp5():
         plate([(70, -18, 5), (103, -18, 5), (101, -50, 5), (72, -50, 5)], 2.2, S, 1.0, x=s * 14.0, res=3)
     plate([(54, -42, 3), (62, -42, 2), (64, -64, 3), (60, -74, 4), (54, -72, 3), (56, -60, 4)], 13, "phosphate", 1.5, res=3)
     cyl(-17, 17, 3.0, "phosphate", (0, 60, -36), "x", .5, 24)
-    # curved steel magazine
+    # steel magazine, only slightly curved (the AK bends far more)
     set_part("Mag")
-    arc = (328, -50, 243, 176, 219.5)
-    at = curved_mag(arc, 21.5, 16.2, M, ((0, 6.5, 186, 216.5), (-9.5, 2.6, 184, 217), (9.5, 2.6, 184, 217)), spine=0, seg=48, square=11)
+    arc = (425, -48, 340, 177, 205)
+    at = curved_mag(arc, 21.5, 16.2, M, ((0, 6.5, 184.5, 202.6), (-9.5, 2.6, 183, 203), (9.5, 2.6, 183, 203)), spine=0, seg=48, square=11)
     for s in (-1, 1):
         for i in range(6):
-            p = at(189.5 + i * 5, 5.6)
+            p = at(186.5 + i * 3.1, 5.6)
             cyl(-.4, .45, 1.5, "hole", (s * 10.7, *p), "x", 0, 16)
-    e = at(219.5)
-    floor_plate(*e, 39.5, 16.2, 25, M, 5, 2.4)
-    rounds(*at(174.5, 14), 28, 4.6, 2)
+    e = at(205)
+    floor_plate(*e, 25, 16.2, 25, M, 5, 2.4)
+    rounds(*at(175.8, 14), 28, 4.6, 2)
     set_part("Body")
     # polymer trigger housing with the grip moulded in
     plate([(-122, -13, 3), (62, -13, 3), (62, -46, 3), (55, -64, 4), (28, -64, 4), (-24, -64, 4), (-66, -60, 14), (-94, -38, 14), (-122, -31, 5)], 30, Y, 2.8, res=4)
