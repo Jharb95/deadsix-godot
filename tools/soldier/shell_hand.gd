@@ -7,9 +7,10 @@ extends SceneTree
 ## dir: which way the fingers point.  palm: which way the palm faces.
 ## thumb: where the tip of the thumb goes, in the shell's space.
 ## tips: how far along the shell the index, middle, ring finger tips touch it (- = towards the nose).
+## A finger with no place on the shell stays nearly straight, which keeps it clear of the trigger guard.
 const POSES := {
 	# under the gun: the shell lies on the fingers with the thumb behind the brass
-	"L_tube": {"dir": Vector3(0.62, 0.30, -0.72), "palm": Vector3(-0.62, 0.78, 0.0), "thumb": Vector3(-0.006, 0.004, 0.037), "tips": [-0.012, 0.004, 0.018]},
+	"L_tube": {"dir": Vector3(0.62, 0.30, -0.72), "palm": Vector3(-0.62, 0.78, 0.0), "thumb": Vector3(-0.006, 0.004, 0.037), "tips": [-0.012, 0.006]},
 	# over the top of the gun: pinched between the thumb and the fingertips, along the barrel
 	"L_port": {"dir": Vector3(0.80, -0.55, -0.25), "palm": Vector3(-0.50, -0.86, 0.10), "thumb": Vector3(-0.0175, -0.004, 0.014), "tips": [0.006, -0.012, -0.026]},
 }
@@ -140,7 +141,7 @@ func _fit(o: Dictionary, turn: Basis, at: Vector3) -> Array:
 	var angles := [thumb[1]]
 	var over := (turn * _f) * Vector3(1, 1, 0)          # the fingertips are on the far side of the shell
 	over = over.normalized()
-	for i in 3:
+	for i in (o["tips"] as Array).size():
 		var along: float = o["tips"][i]
 		var r := _bend(i + 2, func(tip: Vector3, a: Array) -> float:
 			var q := turn * (tip - at)
@@ -149,6 +150,8 @@ func _fit(o: Dictionary, turn: Basis, at: Vector3) -> Array:
 			return pow(flat.length() - TOUCH, 2) + pow(q.z - along, 2) + wrong * wrong + _effort(a))
 		total += r[0]
 		angles.append(r[1])
+	if angles.size() == 3:
+		angles.append([0.0, 8.0, 10.0, 8.0])
 	angles.append([0.0, minf(angles[3][1] + 8.0, 70.0), angles[3][2], angles[3][3]])
 	return [total, angles]
 
