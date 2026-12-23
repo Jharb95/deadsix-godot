@@ -15,11 +15,15 @@ const SOUNDS := [
 ]
 
 const SHOTS := 3         # takes per gun, so a burst doesn't sound like one sound repeating
+const SWIPES := 24       # zombie swipes that can sound at once: as many as there can be zombies
+const SWIPE_DB := 3.0    # how loud one swipe is right next to you
 const FAR_SHOTS := 2     # takes from further away, for teammates
 
 var streams := {}
 var _guns2d: Array[AudioStreamPlayer] = []      # guns get their own players: the boom of one
 var _guns3d: Array[AudioStreamPlayer3D] = []    # shot is still going when the next ones start
+var _swipes: Array[AudioStreamPlayer3D] = []    # swipes too, so that none is ever skipped
+var _next_swipe := 0
 var _next2d := 0
 var _next3d := 0
 var _take := 0
@@ -48,6 +52,13 @@ func _ready() -> void:
 		p.attenuation_filter_cutoff_hz = 8000.0
 		add_child(p)
 		_pool3d.append(p)
+	for i in SWIPES:
+		var p := AudioStreamPlayer3D.new()
+		p.unit_size = 6.0
+		p.max_distance = 60.0
+		p.attenuation_filter_cutoff_hz = 8000.0
+		add_child(p)
+		_swipes.append(p)
 
 
 func _load_guns() -> void:
@@ -145,6 +156,25 @@ func play_at(sound: String, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> voi
 	p.stream = streams[sound]
 	p.global_position = pos
 	p.volume_db = _vol(volume_db)
+	p.pitch_scale = pitch
+	p.play()
+
+
+## A zombie swinging at someone. Always plays. The more swipes near this one are already
+## sounding, the quieter it is, so a whole crowd together is about as loud as one or two.
+func swipe_at(sound: String, pos: Vector3, pitch := 1.0) -> void:
+	if not streams.has(sound):
+		return
+	var crowd := 1
+	for q in _swipes:
+		if q.playing and q.global_position.distance_to(pos) < 6.0:
+			crowd += 1
+	var p := _swipes[_next_swipe]
+	_next_swipe = (_next_swipe + 1) % _swipes.size()      # the oldest one, which is over by now
+	p.stream = streams[sound]
+	p.global_position = pos
+	p.volume_db = _vol(SWIPE_DB - 10.0 * log(crowd) / log(10.0))
+	p.max_db = clampf(p.volume_db, -24.0, 6.0)      # or up close they'd all be equally loud
 	p.pitch_scale = pitch
 	p.play()
 
