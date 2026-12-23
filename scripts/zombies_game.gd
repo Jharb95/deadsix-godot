@@ -37,6 +37,7 @@ var spawns: Array[Marker3D] = []
 var time_alive := 0.0
 
 var box: MysteryBox
+var power_ups: PowerUps
 var debug: DebugMenu
 var debug_free_box := false
 var debug_no_spawns := false
@@ -94,6 +95,9 @@ func _ready() -> void:
 	hud.setup(player, self)
 
 	_setup_box()
+	power_ups = PowerUps.new()
+	power_ups.game = self
+	add_child(power_ups)
 	debug = DebugMenu.new()
 	debug.game = self
 	add_child(debug)
@@ -231,6 +235,7 @@ func _begin_round(n: int) -> void:
 func _round_started(n: int) -> void:
 	round_num = n
 	in_round = true
+	power_ups.new_round()
 	hud.show_round(n, n == 1)
 	Sfx.play("round_start", -2.0)
 	# out of the last round? back in
@@ -631,9 +636,11 @@ func _tuned(values: Dictionary) -> void:
 
 
 func debug_kill_all() -> void:
+	power_ups.dropping = false
 	for z in get_tree().get_nodes_in_group("zombies"):
 		if z.alive and not z.puppet:
 			z.take_hit(1e9, false, z.global_position + Vector3.UP, Vector3.FORWARD, player)
+	power_ups.dropping = true
 	to_spawn = 0
 
 
@@ -781,9 +788,9 @@ func debug_goto_start() -> void:
 # ---------------------------------------------------------------- points
 func on_zombie_hit(p: Player, z: Node, head: bool, killed: bool, melee: bool, first: bool) -> void:
 	if killed:
-		p.add_points(PTS_MELEE if melee else (PTS_HEADSHOT if head else PTS_KILL))
+		p.add_points(power_ups.earned(PTS_MELEE if melee else (PTS_HEADSHOT if head else PTS_KILL)))
 	elif first:
-		p.add_points(PTS_HIT)
+		p.add_points(power_ups.earned(PTS_HIT))
 
 
 ## Runs on the host when one of its zombies dies; tells everyone.
@@ -794,6 +801,7 @@ func on_zombie_died(z: Node) -> void:
 	zombies.erase(z.zid)
 	if online:
 		_zombie_died.rpc(z.zid, z.last_hitter, z.last_head, z.last_melee)
+	power_ups.zombie_died(z)
 
 
 @rpc("authority", "reliable")
@@ -804,7 +812,7 @@ func _zombie_died(zid: int, killer: int, head: bool, melee: bool) -> void:
 		z.net_die()
 	# my kill: I get the kill points
 	if killer == player.net_id:
-		player.add_points(PTS_MELEE if melee else (PTS_HEADSHOT if head else PTS_KILL))
+		player.add_points(power_ups.earned(PTS_MELEE if melee else (PTS_HEADSHOT if head else PTS_KILL)))
 		player.kills += 1
 		if head:
 			player.headshots += 1

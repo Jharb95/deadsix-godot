@@ -72,6 +72,12 @@ class Driver extends Node:
 		await shot("sees_joiner")
 		await wait(14.0)
 		note("joiner points now %d (shooting zombies), round %d, zombies alive %d" % [r.points, g.round_num, g.alive_count])
+		# power-ups the joiner walks over: both get them
+		g.power_ups._drop("double", r.global_position)
+		g.power_ups._drop("nuke", r.global_position)
+		var pts: int = g.player.points
+		await wait(2.6)
+		note("joiner picked up double points: running here %s, zombies left after the nuke %d, my points +%d" % [g.power_ups.active, g.alive_count, g.player.points - pts])
 		# knock the joiner down, then revive them
 		g.hurt_remote(r.peer_id, 500.0, r.global_position)
 		await wait(1.5)
@@ -153,7 +159,13 @@ class Driver extends Node:
 				note("fps %d, copies %d, group %d (rising %d), my pos %s alive %s" % [Engine.get_frames_per_second(), g.zombies.size(), get_tree().get_nodes_in_group("zombies").size(), rising, g.player.global_position.snapped(Vector3.ONE * 0.1), g.player.alive])
 		note("player fired signal %d, hit_confirmed %d" % [fired[0], hits[0]])
 		note("fired %d times, mag now %d, points %d, kills %d, zombie copies seen %d" % [shots, g.player.current_gun().mag, g.player.points, g.player.kills, g.zombies.size()])
+		g.power_ups.child_entered_tree.connect(func(n): note("power-up here: " + (n as PowerUp).kind if n is PowerUp else "blast"))
 		await shot("view")
+		for i in 40:
+			if g.power_ups.on("double"):
+				break
+			await wait(0.1)
+		note("power-ups running here: %s, waiting: %d, points %d" % [g.power_ups.active, g.power_ups.drops.size(), g.player.points])
 		var was_down := false
 		for i in 60:
 			if g.player.downed:

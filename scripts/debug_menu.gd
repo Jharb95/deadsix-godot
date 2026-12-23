@@ -175,6 +175,10 @@ func _build() -> void:
 		_hitboxes_on = v
 		_show_hitboxes(v))
 
+	_section(box, "Power-ups  (dropped in front of you)")
+	_row(box, [["Max ammo", _drop.bind("ammo")], ["Double points", _drop.bind("double")]])
+	_row(box, [["Instant kill", _drop.bind("skull")], ["Nuke", _drop.bind("nuke")]])
+
 	_section(box, "AI teammates")
 	_row(box, [["Add teammate", _add_bot], ["Remove all", func(): game.debug_remove_bots()]])
 	_toggle(box, "Teammates can't be hurt", func(v): game.debug_set_bots_god(v))
@@ -190,6 +194,10 @@ func _build() -> void:
 
 func _spawn(kind: String) -> void:
 	game.debug_spawn(kind, int(_count_spin.value))
+
+
+func _drop(kind: String) -> void:
+	game.power_ups.debug_drop(kind)
 
 
 func _add_bot() -> void:
