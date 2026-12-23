@@ -28,6 +28,11 @@ const SWIPES := [
 const SWIPE_HIT := [0.32, 0.26]    # seconds into the swing when the hand reaches you
 const SWIPE_LEN := [0.8, 0.7]      # when it can walk again; after that the animation just sways
 const ATTACK_EVERY := 1.4          # seconds from the start of one swing to the next
+## Zombies take turns making noise, so a crowd doesn't turn into a wall of sound.
+## These gaps are for ALL zombies together, in seconds (a random time between the two numbers).
+const VOICE_GAP := [0.9, 1.8]      # between any two groans, growls or screams
+const ATTACK_VOICE_GAP := [2.5, 4.5]   # between attack snarls, however many are swinging
+const VOICE_REACH := 45.0          # metres: further away than this they don't use up a turn
 
 var kind := "walker"
 var max_hp := 150.0
@@ -68,6 +73,7 @@ var _vault := 0.0              # > 0 while climbing through a window
 var _vault_from := Vector3.ZERO
 var _vault_to := Vector3.ZERO
 var _twitch: SkeletonModifier3D      # head twitches while it closes in on you
+var _jaw: SkeletonModifier3D         # opens the mouth along with the voice
 var _walk := "Walk"                   # each zombie gets one of several walks
 
 
@@ -118,15 +124,20 @@ func _ready() -> void:
 	_add_swipes()
 	for m in _model.find_children("*", "GeometryInstance3D", true, false):
 		(m as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_tune_materials()
 
 	# hitboxes: one shape per body part, stuck to the bones so they follow every animation
 	var skel := _model.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skel:
 		_build_hitboxes(skel)
 		_add_shirt_physics(skel)
+		_add_hair_physics(skel)
 		_twitch = SkeletonModifier3D.new()
 		_twitch.set_script(load("res://scripts/head_twitch.gd"))
 		skel.add_child(_twitch)
+		_jaw = SkeletonModifier3D.new()
+		_jaw.set_script(load("res://scripts/zombie_jaw.gd"))
+		skel.add_child(_jaw)
 	if _hitboxes.is_empty():
 		var top := aabb.end.y * s
 		_fallback_hitboxes(top if top > 1.0 else float(t["height"]))
@@ -208,7 +219,7 @@ static func _part_of(b: String) -> String:
 		return "lowerleg01" + side
 	if b.begins_with("foot") or b.begins_with("toe"):
 		return "foot" + side
-	return ""     # shirt flaps and anything else: no hitbox
+	return ""     # shirt flaps, hanging hair and anything else: no hitbox
 
 
 # Which damage zone each hitbox is. The upper neck counts as a headshot; anything not listed is a limb.
@@ -341,6 +352,64 @@ func _add_shirt_physics(skel: Skeleton3D) -> void:
 	skel.add_child(sim)
 
 
+## Long hair hangs on bone chains of its own ("hair0_1", "hair0_2", ...), so it falls straight
+## down when the zombie leans over and sways when it runs.
+func _add_hair_physics(skel: Skeleton3D) -> void:
+	var count := 0
+	while skel.find_bone("hair%d_2" % count) >= 0:
+		count += 1
+	if count == 0:
+		return
+	var sim := SpringBoneSimulator3D.new()
+	sim.setting_count = count
+	for i in count:
+		sim.set_root_bone_name(i, "hair%d_1" % i)
+		sim.set_end_bone_name(i, "hair%d_2" % i)
+		sim.set_extend_end_bone(i, true)
+		sim.set_end_bone_length(i, 0.1)
+		sim.set_stiffness(i, 0.9)
+		sim.set_drag(i, 0.55)
+		sim.set_gravity(i, 1.6)
+		sim.set_radius(i, 0.02)
+	skel.add_child(sim)
+	# so the hair rests on the shoulders and neck instead of sinking in
+	for part in [["neck01", 0.055, 0.0], ["spine01", 0.12, 0.02], ["clavicle.L", 0.06, 0.05], ["clavicle.R", 0.06, 0.05]]:
+		if skel.find_bone(part[0]) < 0:
+			continue
+		var ball := SpringBoneCollisionSphere3D.new()
+		ball.bone_name = part[0]
+		ball.radius = part[1]
+		ball.position_offset = Vector3(0, part[2], 0)
+		sim.add_child(ball)
+
+
+static var _tuned := {}      # model paths whose materials are done (every zombie of a type shares them)
+
+
+## Things a .glb file can't say: soft edges on hair and torn cloth, and light shining through both.
+func _tune_materials() -> void:
+	var path: String = TYPES[kind]["model"]
+	if _tuned.has(path):
+		return
+	_tuned[path] = true
+	for m in _model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (m as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		for i in mesh.get_surface_count():
+			var mat := mesh.surface_get_material(i) as BaseMaterial3D
+			if mat == null or mat.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+				continue
+			var hair := "hair" in mat.resource_name.to_lower()
+			mat.alpha_scissor_threshold = 0.35 if hair else 0.45
+			mat.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+			mat.alpha_antialiasing_edge = 0.3
+			mat.backlight_enabled = true
+			mat.backlight = Color(0.10, 0.07, 0.05) if hair else Color(0.12, 0.11, 0.1)
+			if hair:
+				mat.metallic_specular = 0.25
+
+
 func _first_child(skel: Skeleton3D, bi: int) -> int:
 	var kids := skel.get_bone_children(bi)
 	for k in kids:
@@ -422,22 +491,57 @@ func _play(anim_name: String, blend := 0.2, spd := 1.0) -> void:
 	_anim.play(anim_name, blend)
 
 
-## What this zombie says right now: sprinters scream, close ones growl, the rest moan or wheeze.
-func _voice() -> void:
-	var near := 999.0                 # how close the listener (this computer's camera) is
+static var _next_voice := 0.0          # when the next zombie may make a sound
+static var _next_attack_voice := 0.0
+
+
+static func _now() -> float:
+	return float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
+
+
+## Plays a voice and moves the mouth with it.
+func _say(sound: String, volume_db: float, pitch: float) -> void:
+	Sfx.play_at(sound, global_position + Vector3.UP * 1.6, volume_db, pitch)
+	if _jaw:
+		_jaw.say(sound, pitch)
+
+
+## How far the listener (this computer's camera) is.
+func _ear_distance() -> float:
 	var cam := get_viewport().get_camera_3d()
-	if cam:
-		near = global_position.distance_to(cam.global_position)
-	var at := global_position + Vector3.UP * 1.6
+	return global_position.distance_to(cam.global_position) if cam else 999.0
+
+
+## A snarl to go with a swing, but only now and then: see ATTACK_VOICE_GAP.
+func _attack_voice() -> void:
+	var now := _now()
+	if now < _next_attack_voice:
+		return
+	_next_attack_voice = now + randf_range(ATTACK_VOICE_GAP[0], ATTACK_VOICE_GAP[1])
+	_next_voice = maxf(_next_voice, now + randf_range(VOICE_GAP[0], VOICE_GAP[1]))
+	_groan = maxf(_groan, 2.0)
+	_say("zombie_attack%d" % randi_range(1, 3), -2.0, randf_range(0.9, 1.1))
+
+
+## What this zombie says right now, if it's its turn: sprinters scream, close ones growl, the rest moan or wheeze.
+func _voice() -> void:
+	var near := _ear_distance()
+	if near > VOICE_REACH:
+		return
+	var now := _now()
+	if now < _next_voice:
+		_groan = randf_range(0.8, 3.0)      # somebody else is at it: try again in a moment
+		return
+	_next_voice = now + randf_range(VOICE_GAP[0], VOICE_GAP[1])
 	var pitch := randf_range(0.9, 1.1) * (0.9 if kind == "brute" else (1.08 if kind == "runner" else 1.0))
 	if runs and randf() < 0.55:
-		Sfx.play_at("zombie_scream%d" % randi_range(1, 4), at, -3.0, pitch)
+		_say("zombie_scream%d" % randi_range(1, 4), -3.0, pitch)
 	elif near < 7.0:
-		Sfx.play_at("zombie_growl%d" % randi_range(1, 5), at, -3.0, pitch)
+		_say("zombie_growl%d" % randi_range(1, 5), -3.0, pitch)
 	elif _anim_now == "Idle" and randf() < 0.5:
-		Sfx.play_at("zombie_breath%d" % randi_range(1, 3), at, -6.0, pitch)
+		_say("zombie_breath%d" % randi_range(1, 3), -6.0, pitch)
 	else:
-		Sfx.play_at("zombie_groan%d" % randi_range(1, 8), at, -4.0, pitch)
+		_say("zombie_groan%d" % randi_range(1, 8), -4.0, pitch)
 
 
 # ---------------------------------------------------------------- update
@@ -506,7 +610,7 @@ func _physics_process(delta: float) -> void:
 		var swing := _swipe_anim()
 		_attack_len = SWIPE_LEN[int(runs)] if swing.begins_with("swipes/") else 1.0
 		_play(swing, 0.1)
-		Sfx.play_at("zombie_attack%d" % randi_range(1, 3), global_position + Vector3.UP * 1.5, -2.0, randf_range(0.9, 1.1))
+		_attack_voice()
 		return
 
 	# move: follow the nav path, or walk straight at the player when close and nothing's in the way
@@ -563,7 +667,7 @@ func _on_link(details: Dictionary) -> void:
 	collision_mask = 0
 	_anim_now = ""
 	_play("Crawl" if _anim and _anim.has_animation("Crawl") else "Walk", 0.15, 1.3)
-	Sfx.play_at("zombie_growl%d" % randi_range(1, 5), global_position + Vector3.UP * 1.4, -3.0, randf_range(0.9, 1.1))
+	_voice()
 
 
 func _do_vault(delta: float) -> void:
@@ -706,7 +810,7 @@ func _die(dir: Vector3) -> void:
 		h.collision_layer = 0
 	_anim_now = ""
 	_play("Death", 0.1, 1.0)
-	Sfx.play_at("zombie_death%d" % randi_range(1, 3), global_position + Vector3.UP * 1.4, -1.0, randf_range(0.85, 1.1))
+	_say("zombie_death%d" % randi_range(1, 3), -1.0, randf_range(0.85, 1.1))
 	velocity = dir * 1.5
 	if game:
 		game.on_zombie_died(self)

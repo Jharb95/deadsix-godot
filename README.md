@@ -134,6 +134,13 @@ Where things live:
   picture, or `python tools/guns/build.py ak47` to rebuild it into the game (about 6 minutes).
   The realistic steel, wood and plastic surfaces are in `tools/guns/realmat.py`.
 
+- **How often zombies make noise**: `VOICE_GAP` and `ATTACK_VOICE_GAP` at the top of `scripts/zombie.gd`.
+  Bigger numbers = quieter crowds.
+- **How the zombies look**: shirt and skin colours, rips, blood, wounds, faces and hair are all numbers in
+  `tools/zombies/looks.py`. The top of `tools/zombies/remodel.py` says how to build them (about 7 minutes).
+  After Godot has imported new models, run `tools/zombies/texture_settings.py` once.
+  If you change a zombie voice, run `tools/make_mouth_shapes.py` so the mouth matches it.
+
 - **Soldier and hands**: built by the scripts in `tools/soldier/`. Run them in this order:
   `build_soldier.py` (the character), `tools/zombies/animate.py soldier` (movement),
   `export_soldier.py`, `build_fparms.py` (your own arms), then `solve_grips.py`, which works
