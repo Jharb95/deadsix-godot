@@ -120,7 +120,7 @@ var step_dist := 0.0
 var bob_time := 0.0
 var land_dip := 0.0
 
-# guns: [{id, mag, reserve, node, model, sight_y, ads_z, lens, muzzle(Node3D)}]
+# guns: [{id, level, loan, mag, reserve, node, model, sight_y, ads_z, lens, muzzle(Node3D)}]
 var guns: Array[Dictionary] = []
 var current := 0
 var fire_cd := 0.0
@@ -409,36 +409,67 @@ func _update_plate(delta: float) -> void:
 
 # ================================================================= guns
 func give_weapon(id: String) -> void:
+	var i := _find_gun(id)
+	if i < 0:
+		_take_gun(_make_gun(id))
+		return
+	refill_ammo(id)
+	switch_to(i)
+
+
+## Where this gun is in `guns`, or -1. The pistol the Temper Press lends you isn't yours.
+func _find_gun(id: String) -> int:
 	for i in guns.size():
-		if guns[i].id == id:
-			var s := WeaponData.get_stats(id)
-			guns[i].mag = s["mag"]
-			guns[i].reserve = s["reserve"]
-			switch_to(i)
-			weapons_changed.emit()
-			return
-	var g := _make_gun(id)
-	if guns.size() < 2:
+		if guns[i].id == id and not guns[i].loan:
+			return i
+	return -1
+
+
+## Puts a new gun in your hands: in place of number `at`, or of a borrowed pistol, or in a
+## free spot, or otherwise in place of the gun you're holding.
+func _take_gun(g: Dictionary, at := -1) -> void:
+	for i in guns.size():
+		if at < 0 and guns[i].loan:
+			at = i
+	if at < 0 and guns.size() < 2:
 		guns.append(g)
 		_show_gun(guns.size() - 1)
-	else:
-		guns[current].node.queue_free()
-		guns[current] = g
-		_show_gun(current)
-	weapons_changed.emit()
+		return
+	if at < 0:
+		at = current
+	guns[at].node.queue_free()
+	guns[at] = g
+	_show_gun(at)
+
+
+## The Temper Press has this gun now. If it was your only one, you get a pistol to hold on to.
+func lend_gun(id: String) -> void:
+	var i := _find_gun(id)
+	if i < 0:
+		return
+	if guns.size() == 1:
+		var pistol := _make_gun("jericho")
+		pistol.loan = true
+		_take_gun(pistol, i)
+		return
+	guns[i].node.queue_free()
+	guns.remove_at(i)
+	_show_gun(0)
+
+
+## And here it is back, a level higher and full of ammo.
+func give_upgraded(id: String, level: int) -> void:
+	_take_gun(_make_gun(id, level), _find_gun(id))
 
 
 func has_weapon(id: String) -> bool:
-	for g in guns:
-		if g.id == id:
-			return true
-	return false
+	return _find_gun(id) >= 0
 
 
 func refill_ammo(id: String) -> void:
 	for g in guns:
 		if g.id == id:
-			var s := WeaponData.get_stats(id)
+			var s := WeaponData.of(g)
 			g.mag = s["mag"]
 			g.reserve = s["reserve"]
 	weapons_changed.emit()
@@ -477,14 +508,15 @@ static func hip_position(model: Node3D, pistol: bool) -> Vector3:
 	return HIP_POS - Vector3(0, maxf(eye - 0.15, 0.0), maxf(0.33 - reach, 0.0) * 0.45)
 
 
-func _make_gun(id: String) -> Dictionary:
-	var s := WeaponData.get_stats(id)
+func _make_gun(id: String, level := 0) -> Dictionary:
+	var s := WeaponData.upgraded(id, level)
 	var root := Node3D.new()
 	root.name = id
 	gun_holder.add_child(root)
 	var model: Node3D = load(WeaponData.model_path(id)).instantiate()
 	root.add_child(model)
 	_set_view_layer(model)
+	GunTemper.paint(model, id, level)
 	# every gun file carries markers: Grip_R (right palm), Grip_L (support hand),
 	# Eye (where your eye goes when aiming), Attach_Muzzle and Trigger
 	var offset := GRIP_POINT - GunSights.marker(model, "Grip_R")
@@ -520,7 +552,7 @@ func _make_gun(id: String) -> Dictionary:
 	var under_sight := maxf(eye.y - muzzle.position.y, 0.0) * 0.8
 	var flash_ads := clampf(under_sight * 2.0 / FLASH_SIZE, 0.05, FLASH_ADS_MOST)
 	root.visible = false
-	return {"id": id, "mag": s["mag"], "reserve": s["reserve"], "node": root, "muzzle": muzzle, "flash": flash, "flash_ads": flash_ads,
+	return {"id": id, "level": level, "loan": false, "mag": s["mag"], "reserve": s["reserve"], "node": root, "muzzle": muzzle, "flash": flash, "flash_ads": flash_ads,
 		"sight_y": eye.y, "ads_z": -eye.z, "pistol": pistol, "hip": hip_position(model, pistol), "lens": lens, "model": model,
 		"held_pos": Vector3.ZERO, "held_rot": Vector3.ZERO, "slide_ads": slide_ads, "slide_most": slide_most}
 
@@ -619,7 +651,7 @@ func _update_weapon(delta: float) -> void:
 	if guns.is_empty():
 		return
 	var g := guns[current]
-	var s := WeaponData.get_stats(g.id)
+	var s := WeaponData.of(g)
 	g.flash.visible = flash_t > 0.0
 	if flash_t > 0.0:
 		g.flash.rotation.z = randf() * TAU
@@ -667,7 +699,7 @@ func start_reload() -> void:
 	if guns.is_empty() or reloading or knife_t < 1.0 or plate_t >= 0.0:
 		return
 	var g := guns[current]
-	var s := WeaponData.get_stats(g.id)
+	var s := WeaponData.of(g)
 	if g.mag >= s["mag"] or g.reserve <= 0:
 		return
 	reloading = true

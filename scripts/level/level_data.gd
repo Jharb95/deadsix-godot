@@ -183,6 +183,7 @@ static func example() -> Dictionary:
 	it.append(piece("door_concrete", -14, -8, 90))
 	it.append(piece("window_concrete", -14, 4, 90))
 	it.append(piece("box", 23.5, -14, 270))
+	it.append(piece("press", 6, 23.6, 180))
 	# cover and lights
 	for e in [["container_red", 10, -17, 20], ["container_green", -8, 16, 80], ["barrier_2", 4, 4, 30], ["barrier_plastic", -4, 5, 0],
 			["barrel", 8, 12, 0], ["barrel", 8.8, 12.6, 45], ["tires", -18, -8, 0], ["planter", 7.5, -2.5, 0], ["trash_1", -7, -13, 0],

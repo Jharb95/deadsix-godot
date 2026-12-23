@@ -155,6 +155,10 @@ func _check(start: Node3D, spawns: Node3D, boxes: Node3D, buys: Node3D) -> void:
 	for b: Node3D in boxes.get_children():
 		if not _reaches(nav, home, b.position + b.basis.z * 1.3, 1.2):
 			_problem(b, "You can't get to one of the Mystery Box spots.")
+	for p: GunPress in geo.find_children("*", "GunPress", true, false):
+		var piece := p.get_parent() as Node3D
+		if not _reaches(nav, home, piece.position + piece.basis.z * 1.3, 1.2):
+			_problem(piece, "You can't get to the Temper Press.")
 	for w: Node3D in buys.get_children():
 		if not _reaches(nav, home, w.position + w.basis.z * 1.0 + Vector3.DOWN * 1.45, 1.2):
 			_problem(w, "You can't get to the %s." % LevelPieces.info(data["items"][w.get_meta("item")]["p"])["name"])

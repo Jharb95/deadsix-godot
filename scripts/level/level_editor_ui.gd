@@ -406,7 +406,8 @@ func refresh() -> void:
 		_side_note.text = {"start": "Where you begin. The blue circles are where friends stand online, so keep all four clear.",
 			"spawn": "Zombies climb out of the ground here. They use the spots about 10 to 40 meters from you.",
 			"stairs": "Goes up one floor. The floor above opens around it by itself, also if you put that down later.",
-			"box": "The Mystery Box starts at one of these and moves to another after the teddy bear. Put down two or more."}.get(it["p"], "Drag it to move it.")
+			"box": "The Mystery Box starts at one of these and moves to another after the teddy bear. Put down two or more.",
+			"press": "Makes a gun stronger for points. It needs a free spot in front, on the side the arrow points to."}.get(it["p"], "Drag it to move it.")
 		_price_row.visible = p.has("cost")
 		if p.has("cost"):
 			_price.set_value_no_signal(it.get("c", p["cost"]))

@@ -10,6 +10,7 @@ const SOUNDS := [
 	"player_hurt", "step1", "step2", "step3", "step4", "land", "knife_swing", "knife_hit",
 	"buy", "deny", "points", "round_start", "round_end", "game_over", "ui_click", "ui_hover",
 	"brute_step1", "brute_step2", "brute_step3", "brute_step4",
+	"press_start", "press_hit", "press_done",
 	"plate_out", "plate_in", "armor_hit", "armor_break",
 	"power_drop", "power_hum", "power_ammo", "power_double", "power_skull", "power_nuke", "power_tick", "power_tock", "power_end",
 	"ambience_wind", "ambience_rain", "thunder1", "thunder2", "thunder3",

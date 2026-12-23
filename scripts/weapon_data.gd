@@ -59,12 +59,53 @@ const WEAPONS := {
 		"ads_fov": 20, "scope": true, "speed": 0.86, "model": "barrett", "pierce": 3},
 }
 
+## What the Temper Press does to a gun, one line per level (see gun_press.gd). The first is a gun as you buy it.
+##   dmg, mag, reserve   times the gun's own numbers
+##   cost                what that level costs
+##   color               its name on the screen, and the color the steel turns (gun_temper.gd)
+const LEVELS := [
+	{"mark": "", "dmg": 1.0, "mag": 1.0, "reserve": 1.0, "cost": 0, "color": Color(1, 1, 1)},
+	{"mark": " Mk II", "dmg": 2.0, "mag": 1.25, "reserve": 1.5, "cost": 5000, "color": Color(1.0, 0.78, 0.36)},
+	{"mark": " Mk III", "dmg": 3.0, "mag": 1.5, "reserve": 1.75, "cost": 10000, "color": Color(0.86, 0.55, 1.0)},
+	{"mark": " Mk IV", "dmg": 4.0, "mag": 1.75, "reserve": 2.0, "cost": 20000, "color": Color(0.35, 0.80, 1.0)},
+]
+const TOP_LEVEL := 3
+
+static var _upgraded := {}
+
 ## The knife (V / F): always with you, kills early zombies in one hit.
 const KNIFE := {"dmg": 150, "range": 1.9, "cooldown": 0.55}
 
 
 static func get_stats(id: String) -> Dictionary:
 	return WEAPONS.get(id, WEAPONS["jericho"])
+
+
+## The same, for a gun that has been through the Temper Press.
+static func upgraded(id: String, level: int) -> Dictionary:
+	if level <= 0:
+		return get_stats(id)
+	level = mini(level, TOP_LEVEL)
+	var key := tag(id, level)
+	if not _upgraded.has(key):
+		var up: Dictionary = LEVELS[level]
+		var s := get_stats(id).duplicate()
+		s["name"] += up["mark"]
+		s["dmg"] *= up["dmg"]
+		s["mag"] = ceili(s["mag"] * up["mag"])
+		s["reserve"] = ceili(s["reserve"] * up["reserve"])
+		_upgraded[key] = s
+	return _upgraded[key]
+
+
+## The stats of a gun you're carrying (one of Player.guns).
+static func of(gun: Dictionary) -> Dictionary:
+	return upgraded(gun.id, gun.get("level", 0))
+
+
+## A gun and its level in one word, for the network: "m4", or "m4+2".
+static func tag(id: String, level: int) -> String:
+	return id if level <= 0 else "%s+%d" % [id, level]
 
 
 static func model_path(id: String) -> String:
