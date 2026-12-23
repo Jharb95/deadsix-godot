@@ -55,6 +55,9 @@ func _go() -> void:
 			var who: String = id + (" in third person" if third else "")
 			var there := mags()
 			check(who + " dropped its magazine", there.size() == 1, there.size())
+			var bullets: bool = gun.model.find_child("Rounds", true, false) != null
+			check(who + "'s dropped magazine is empty", there.size() == 1 and there[0].find_child("Rounds", true, false) == null)
+			check(who + (" has bullets to show" if bullets else " never shows bullets"), bullets or gun.node.has_meta("Mag") and id in ["glock", "jericho"])
 			await wait(long * 0.62 + 0.3)
 			check(who + " is loaded and whole", gun.mag == WeaponData.get_stats(id)["mag"] and not p.reloading and whole(gun.node))
 			if there.size() == 1 and is_instance_valid(there[0]):
@@ -70,6 +73,7 @@ func _go() -> void:
 	gun.mag = 3
 	p.start_reload()
 	await wait(0.9)
+	check("a magazine with bullets left still shows them", mags().size() == 1 and mags()[0].find_child("Rounds", true, false) != null)
 	p.knife()
 	await wait(0.8)
 	check("a reload cut short leaves the gun whole", whole(gun.node) and gun.mag == 3)
