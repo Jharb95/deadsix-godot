@@ -13,6 +13,9 @@ const ELBOW_L := Vector3(-0.45, -1.0, 0.0)
 # where the left hand goes for a full magazine, in the gun's space: down off the screen
 const POUCH := Vector3(-0.16, -0.50, 0.10)
 
+# and for a shell, seen from the camera, because the gun is tipped far over for those
+const BELT := Vector3(-0.17, -0.42, -0.30)
+
 # an armor plate is held by its edge, the same way the M4's magazine is (a bit thinner than
 # a plate). This is where the plate sits in that hand.
 const PLATE_GRIP := "m4"
@@ -45,12 +48,15 @@ static func bind_gun(root: Node3D, model: Node3D) -> void:
 			root.set_meta(part, n)
 			root.set_meta(part + "_home", n.position)
 	if root.has_meta("Pump"):
-		var shell := ReloadMoves.make_shell()
+		var shell := ShellReload.make_shell()
 		for m in shell.get_children():
 			(m as MeshInstance3D).layers = 2
 		shell.visible = false
 		model.add_child(shell)
 		root.set_meta("shell", shell)
+		var lifter := model.find_child("Lifter", true, false) as Node3D
+		if lifter:
+			root.set_meta("lifter", lifter)
 
 
 ## Pose both arms for this frame.
@@ -80,25 +86,29 @@ func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, kni
 			moved["Bolt"] = Vector3(0, 0, ReloadMoves.BOLTS[id]["back"])
 	var mag_seen := true
 	var shell = null
+	var lifter := 0.0
 	if reload >= 0.0:
-		var r := ReloadMoves.at(id, model, reload, empty, POUCH)
+		var r := ReloadMoves.at(id, model, reload, empty, gun.affine_inverse() * BELT if ShellReload.uses(id) else POUCH)
 		left = r["left"]
 		right = r["right"]
 		moved["Mag"] = r["mag"]
 		moved["Bolt"] = Vector3(0, 0, r["bolt"])
 		mag_seen = r["mag_seen"]
 		shell = r["shell"]
+		lifter = r["lifter"]
 		if root.has_meta("Pump"):
 			moved["Pump"] = Vector3(0, 0, 0.075) * float(r["pump"])
 			moved["Bolt"] = (moved["Pump"] as Vector3) * 0.8
 			left = ReloadMoves.shift(left, moved["Pump"])
 	if root.has_meta("Mag"):
 		(root.get_meta("Mag") as Node3D).visible = mag_seen
+	if root.has_meta("lifter"):
+		(root.get_meta("lifter") as Node3D).transform = ShellReload.lifter(lifter)
 	if root.has_meta("shell"):
 		var held := root.get_meta("shell") as Node3D
 		held.visible = shell != null
 		if shell != null:
-			held.position = GunSights.marker(model, "Grip_L") + (shell as Vector3)
+			held.transform = shell
 	for part in moved:
 		if root.has_meta(part):
 			(root.get_meta(part) as Node3D).position = root.get_meta(part + "_home") + moved[part]

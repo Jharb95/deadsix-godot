@@ -26,7 +26,9 @@ def m870():
     plate([(88, -7, 2), (110, -7, 2), (110, 3, 2), (88, 3, 2)], 3, "brushed", .8, x=13.0)
     cyl(-1, .5, 1.8, "hole", (13.2, 62, -1), "x", 0, 18)
     set_part("Body")
+    set_part("Lifter")
     plate([(20, -37.5, 2), (103, -37.5, 2), (103, -41, 2), (20, -40.5, 2)], 21, "brushed", .8)                 # shell lifter
+    set_part("Body")
     for s in (-1, 1):
         axle(s * 16.6, -26, -26, 3.0, "phosphate"); axle(s * 16.6, 22, -30, 3.0, "phosphate")
         rivet(s * 16.7, 134, -30, 2.4, .5)

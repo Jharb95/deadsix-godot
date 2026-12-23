@@ -3,7 +3,7 @@
   "generator": "Khronos glTF Blender I/O v5.3.43",
   "version": "2.0",
   "extras": {
-   "geometry": "3215096f475cf52e0c2efeebb86f1ff9"
+   "geometry": "ef712f89c0d409360eeadcdc99e66d03"
   }
  },
  "scene": 0,
@@ -19,7 +19,8 @@
     5,
     6,
     7,
-    8
+    8,
+    9
    ]
   }
  ],
@@ -89,6 +90,10 @@
     -0.06200000271201134,
     -0.0010000000474974513
    ]
+  },
+  {
+   "mesh": 3,
+   "name": "Lifter"
   }
  ],
  "materials": [
@@ -159,6 +164,20 @@
      "material": 0
     }
    ]
+  },
+  {
+   "name": "Lifter",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 12,
+      "NORMAL": 13,
+      "TEXCOORD_0": 14
+     },
+     "indices": 15,
+     "material": 0
+    }
+   ]
   }
  ],
  "textures": [
@@ -224,7 +243,7 @@
   {
    "bufferView": 3,
    "componentType": 5123,
-   "count": 96318,
+   "count": 95034,
    "type": "SCALAR"
   },
   {
@@ -294,6 +313,40 @@
    "componentType": 5123,
    "count": 72984,
    "type": "SCALAR"
+  },
+  {
+   "bufferView": 12,
+   "componentType": 5126,
+   "count": 314,
+   "type": "VEC3",
+   "min": [
+    -0.010500000789761543,
+    -0.040989670902490616,
+    -0.10300000756978989
+   ],
+   "max": [
+    0.010500000789761543,
+    -0.03750000149011612,
+    -0.020000001415610313
+   ]
+  },
+  {
+   "bufferView": 13,
+   "componentType": 5126,
+   "count": 314,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 14,
+   "componentType": 5126,
+   "count": 314,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 15,
+   "componentType": 5125,
+   "count": 1284,
+   "type": "SCALAR"
   }
  ],
  "bufferViews": [
@@ -317,7 +370,7 @@
   },
   {
    "buffer": 0,
-   "byteLength": 192636,
+   "byteLength": 190068,
    "byteOffset": 804896,
    "target": 34963
   },
@@ -368,6 +421,30 @@
    "byteLength": 145968,
    "byteOffset": 1702660,
    "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 1848628,
+   "byteLength": 3768,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 1852396,
+   "byteLength": 3768,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 1856164,
+   "byteLength": 2512,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 1858676,
+   "byteLength": 5136,
+   "target": 34963
   }
  ],
  "samplers": [
@@ -378,7 +455,7 @@
  ],
  "buffers": [
   {
-   "byteLength": 1848628,
+   "byteLength": 1863812,
    "uri": "m870.bin"
   }
  ]

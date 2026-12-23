@@ -26,6 +26,7 @@ var _foe: Zombie = null
 var _look_t := 0.0
 var _fire_cd := 0.0
 var _reload_t := 0.0
+var _shell_t := -1.0           # the same for a gun loaded one shell at a time, see ShellReload
 var _revive_t := 0.0
 var _following := false
 var _path := PackedVector3Array()
@@ -82,7 +83,10 @@ func _physics_process(delta: float) -> void:
 	_doing = 0
 	_pitch = 0.0
 	_progress = -1.0
-	if _reload_t > 0.0:
+	if _shell_t >= 0.0:
+		_doing = RELOADING | EMPTY
+		_progress = _shell_t
+	elif _reload_t > 0.0:
 		_doing = RELOADING | EMPTY
 		_progress = 1.0 - _reload_t / float(WeaponData.get_stats(gun_id)["reload"])
 	elif _speed >= RUN * Tuning.of("player_speed"):
@@ -201,18 +205,33 @@ func _eye() -> Vector3:
 
 
 # ---------------------------------------------------------------- shooting
+func _load_shells(delta: float, full: int) -> void:
+	var before := _shell_t
+	_shell_t = ShellReload.advance(before, delta, full - mag)
+	if ShellReload.went_in(before, _shell_t):
+		mag += 1
+		Sfx.play_at("%s_shell%d" % [gun_id, mag % 2 + 1], _eye(), -8.0)
+
+
 func _shoot(delta: float) -> void:
 	var s := WeaponData.get_stats(gun_id)
 	_fire_cd -= delta
+	if _shell_t >= 0.0:
+		_load_shells(delta, int(s["mag"]))
+		return
 	if _reload_t > 0.0:
 		_reload_t -= delta
 		if _reload_t <= 0.0:
 			mag = s["mag"]
-			Sfx.play_at(gun_id + ("_shell2" if s.get("pump", false) else "_in"), _eye(), -8.0)
+			Sfx.play_at(gun_id + "_in", _eye(), -8.0)
+		return
+	if mag <= 0 and ShellReload.uses(gun_id):
+		if _fire_cd <= 0.0:            # the last shot has been pumped out
+			_shell_t = ShellReload.OPEN
 		return
 	if mag <= 0:
 		_reload_t = s["reload"]
-		Sfx.play_at(gun_id + ("_shell1" if s.get("pump", false) else "_out"), _eye(), -8.0)
+		Sfx.play_at(gun_id + "_out", _eye(), -8.0)
 		return
 	if _foe == null or _revive_t > 0.0 or _speed >= RUN * Tuning.of("player_speed"):
 		return
@@ -251,6 +270,7 @@ func take_damage(amount: float, _from_pos: Vector3) -> void:
 		downed = true
 		_bleed = game.BLEED_OUT
 		_reload_t = 0.0
+		_shell_t = -1.0
 		_revive_t = 0.0
 
 

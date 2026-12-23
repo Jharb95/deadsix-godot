@@ -74,7 +74,7 @@ func _go() -> void:
 		await _wait(0.1)
 		Input.action_release("fire")
 		await _wait(float(s["reload"]) + 0.3)
-		_expect(id, ["dry"] + (["shell1", "shell2", "pump"] if s.get("pump", false) else ["out", "in", "bolt"]))
+		_expect(id, ["dry"] + (["shell1", "shell2", "open", "close"] if s.get("pump", false) else ["out", "in", "bolt"]))
 		if p.reloading or p.current_gun().mag != s["mag"]:
 			_bad += 1
 			print("FAIL  %s didn't reload" % id)

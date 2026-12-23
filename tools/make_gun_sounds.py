@@ -10,7 +10,7 @@
 #   <gun>_shot1..3    your own shots (stereo)
 #   <gun>_far1..2     the same gun from the mics further away, for teammates (mono)
 #   <gun>_out, _in    magazine out, magazine in (m870: _shell1.._shell2 instead)
-#   <gun>_bolt        bolt or slide, when you reload an empty gun (m870: _pump)
+#   <gun>_bolt        bolt or slide, when you reload an empty gun (m870: _pump, and its two halves _open, _close)
 #   <gun>_dry         trigger pull on an empty gun
 import os, sys, wave
 import numpy as np
@@ -186,6 +186,17 @@ def save(name, x):
         w.writeframes((x * 32767).astype('<i2').tobytes())
 
 
+def save_halves(gun, pump):
+    """The pump going back and the pump going forward, cut in the silence between them."""
+    cut = int(SR * 0.15)
+    fade = np.linspace(0, 1, 240)[:, None]
+    back, forward = pump[:cut].copy(), pump[cut:].copy()
+    back[-240:] *= fade[::-1]
+    forward[:240] *= fade
+    save(f'{gun}_open', back)
+    save(f'{gun}_close', forward)
+
+
 def make(gun):
     g = GUNS[gun]
     for i, (near, behind, which) in enumerate(g['shots']):
@@ -195,7 +206,9 @@ def make(gun):
     if 'shells' in g:
         for i, (name, which) in enumerate(g['shells']):
             save(f'{gun}_shell{i + 1}', make_mech(gun, g, name, which, 0.36))
-        save(f'{gun}_pump', make_mech(gun, g, g['pump'], None, 0.55))
+        pump = make_mech(gun, g, g['pump'], None, 0.55)
+        save(f'{gun}_pump', pump)
+        save_halves(gun, pump)
     else:
         save(f'{gun}_out', make_mech(gun, g, g['out'], None, 0.45, 0.7))
         save(f'{gun}_in', make_mech(gun, g, g['into']))

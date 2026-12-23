@@ -49,13 +49,14 @@ static func way_out(id: String, model: Node3D) -> Vector3:
 ## pouch: where the left wrist goes for a full magazine. empty: the gun was shot dry.
 ## Returns left, right: hand poses. mag: how far the magazine has moved. mag_seen: is there one to
 ## show. bolt: how far the bolt is back, in metres. shell: where the shell in the hand is, or null.
+## lifter: how far the flap over the loading port is turned up. (Pump shotguns count t differently, see ShellReload.)
 static func at(id: String, model: Node3D, t: float, empty: bool, pouch: Vector3) -> Dictionary:
 	var left := ArmIK.grip(id, "L")
 	var right := ArmIK.grip(id, "R")
 	var mag := ArmIK.grip(id, "L_mag")
-	var out := {"left": left, "right": right, "mag": Vector3.ZERO, "mag_seen": true, "bolt": 0.0, "pump": 0.0, "shell": null}
+	var out := {"left": left, "right": right, "mag": Vector3.ZERO, "mag_seen": true, "bolt": 0.0, "pump": 0.0, "shell": null, "lifter": 0.0}
 	if mag.is_empty():
-		_shells(out, left, t, empty, pouch)
+		ShellReload.pose(out, left, t, pouch)
 		return out
 	var way := way_out(id, model)
 	var to_pouch := pouch - (mag["wrist"] as Transform3D).origin
@@ -115,47 +116,9 @@ static func at(id: String, model: Node3D, t: float, empty: bool, pouch: Vector3)
 	return out
 
 
-## Pump shotgun: shells go in under the receiver one after another, then the pump if it was empty.
-static func _shells(out: Dictionary, hold: Dictionary, t: float, empty: bool, pouch: Vector3) -> void:
-	var k := smoothstep(0.03, 0.15, t) * (1.0 - smoothstep(0.82, 0.90, t))
-	var n := clampf((t - 0.15) / 0.7, 0.0, 0.9999) * 4.0
-	var c := n - floorf(n)
-	var push := smoothstep(0.30, 0.55, c) * (1.0 - smoothstep(0.75, 1.0, c))
-	var port := Vector3(-0.012, -0.045, 0.20 - 0.055 * smoothstep(0.35, 0.6, c))
-	var away := (pouch - (hold["wrist"] as Transform3D).origin - port) * 0.55
-	var off := port + away * (1.0 - push)
-	out["left"] = ArmIK.blend(hold, shift(hold, off), k, 0.25 * k)
-	if t > 0.15 and t < 0.85 and c > 0.12 and c < 0.62:
-		out["shell"] = off + Vector3(0.0, 0.0, -0.05)
-	if empty:
-		out["pump"] = sin(clampf((t - 0.89) / 0.10, 0.0, 1.0) * PI)
-
-
 static func shift(p: Dictionary, by: Vector3) -> Dictionary:
 	return {"wrist": Transform3D(Basis.IDENTITY, by) * (p["wrist"] as Transform3D), "fingers": p["fingers"]}
 
 
 static func _go(from: float, to: float, t: float) -> float:
 	return smoothstep(from, to, t)
-
-
-## A shotgun shell to hold between the fingers.
-static func make_shell() -> Node3D:
-	var root := Node3D.new()
-	for part in [[0.0100, 0.052, Color(0.55, 0.05, 0.04), 0.0, 0.0], [0.0104, 0.014, Color(0.75, 0.58, 0.25), 1.0, 0.031]]:
-		var m := CylinderMesh.new()
-		m.top_radius = part[0]
-		m.bottom_radius = part[0]
-		m.height = part[1]
-		m.radial_segments = 12
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = part[2]
-		mat.metallic = part[3]
-		mat.roughness = 0.4
-		var mi := MeshInstance3D.new()
-		mi.mesh = m
-		mi.material_override = mat
-		mi.rotation.x = PI / 2.0
-		mi.position.z = part[4]
-		root.add_child(mi)
-	return root
