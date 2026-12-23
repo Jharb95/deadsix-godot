@@ -49,6 +49,11 @@ const HIP_POS_PISTOL := Vector3(0.1, -0.10, -0.40)
 const PISTOL_ARMS_OUT := 0.13                 # pistols are aimed with the arms stretched further out
 const GRIP_POINT := Vector3(0, -0.07, 0.03)   # where the right palm is, inside the gun's node
 const VIEW_FOV := 58.0
+# how hard recoil is to control, for every gun (each gun's own strength is in weapon_data.gd).
+# These are shares of the gun's recoil, added to your aim with every shot.
+const RECOIL_RECOVERS := 0.85   # upward kick that settles back down by itself
+const RECOIL_STAYS := 0.6       # upward kick you have to pull back down with the mouse
+const RECOIL_DRIFT := 0.3       # most it can wander left or right, which stays too
 const FLASH_SIZE := 0.12        # muzzle flash from the hip, in meters
 const FLASH_ADS_MOST := 0.45    # and how much of that is left while aiming, at most
 # how the gun dips and tips over halfway through a reload
@@ -658,10 +663,11 @@ func _fire(g: Dictionary, s: Dictionary) -> void:
 	if hit_any:
 		hit_confirmed.emit(head_any, killed_any)
 
-	# recoil: most of it recovers, a bit stays (pull down to control it)
+	# recoil: part of it recovers by itself, the rest stays (pull down to control it)
 	var r: float = float(s["recoil"]) * lerpf(1.0, 0.55, ads) * lerpf(1.0, 0.8, crouch)
-	recoil_offset += Vector2(randf_range(-r, r) * 0.35, r * 0.75)
-	pitch = clampf(pitch + r * 0.3, deg_to_rad(-88), deg_to_rad(88))
+	recoil_offset += Vector2(randf_range(-r, r) * 0.35, r * RECOIL_RECOVERS)
+	rotate_y(randf_range(-r, r) * RECOIL_DRIFT)
+	pitch = clampf(pitch + r * RECOIL_STAYS, deg_to_rad(-88), deg_to_rad(88))
 	gun_kick = minf(gun_kick + 0.6 + r * 10.0, 1.6)
 	gun_roll = randf_range(-1, 1)
 	weapons_changed.emit()
