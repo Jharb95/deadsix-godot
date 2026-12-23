@@ -22,6 +22,7 @@ const LOCKS_OPEN := ["glock", "jericho", "m4", "scar", "svd", "barrett"]
 ## Working the bolt. hand: which one does it. at: where the wrist is, in the gun's space.
 ## turn: how the hand is turned from the way it holds the grip (R) or the magazine (L), in degrees.
 ## back: how far the bolt goes, in metres. "slap": the hand only hits the release button.
+## "thumb": the slide is let go with a thumb once both hands are back on the pistol.
 const BOLTS := {
 	"ak47": {"hand": "R", "at": Vector3(0.105, -0.035, 0.03), "turn": Vector3(0, 0, -25), "back": 0.075},
 	"rpk": {"hand": "R", "at": Vector3(0.105, -0.035, 0.03), "turn": Vector3(0, 0, -25), "back": 0.075},
@@ -33,8 +34,8 @@ const BOLTS := {
 	"uzi": {"hand": "L", "at": Vector3(-0.08, 0.03, 0.09), "turn": Vector3(0, 0, -60), "back": 0.05},
 	"aa12": {"hand": "L", "at": Vector3(-0.08, 0.05, -0.03), "turn": Vector3(0, 0, -60), "back": 0.07},
 	"m4": {"hand": "L", "at": Vector3(-0.095, -0.05, 0.03), "turn": Vector3(0, 0, -10), "back": 0.034, "slap": true},
-	"glock": {"hand": "L", "at": Vector3(-0.075, 0.03, 0.13), "turn": Vector3(0, 0, -60), "back": 0.034},
-	"jericho": {"hand": "L", "at": Vector3(-0.075, 0.03, 0.13), "turn": Vector3(0, 0, -60), "back": 0.034},
+	"glock": {"hand": "thumb", "back": 0.034},
+	"jericho": {"hand": "thumb", "back": 0.034},
 }
 
 
@@ -70,11 +71,10 @@ static func at(id: String, model: Node3D, t: float, empty: bool, pouch: Vector3)
 	var open := smoothstep(DROP - 0.015, DROP + 0.03, t) * (1.0 - smoothstep(FRESH - 0.04, FRESH, t))
 	var held := shift(ArmIK.blend(mag, mag, 0.0, open * 0.7), off)
 
-	var racks := empty and BOLTS.has(id)
 	var b: Dictionary = BOLTS.get(id, {})
+	var racks: bool = empty and not b.is_empty() and b["hand"] != "thumb"
 	var with_left: bool = racks and b["hand"] == "L"
-	var leaves := 0.68
-	var k := smoothstep(0.03, REACH, t) * (1.0 - smoothstep(leaves, 0.88, t))
+	var k := smoothstep(0.03, REACH, t) * (1.0 - smoothstep(0.68, 0.83 if id in ["glock", "jericho"] else 0.88, t))
 	if not with_left:
 		var arc := sin(k * PI)
 		out["left"] = shift(ArmIK.blend(left, held, k, arc * 0.5), Vector3(-0.045, -0.035, 0.0) * arc)
@@ -82,7 +82,7 @@ static func at(id: String, model: Node3D, t: float, empty: bool, pouch: Vector3)
 		out["left"] = shift(ArmIK.blend(left, held, smoothstep(0.03, REACH, t), 0.5 * sin(smoothstep(0.03, REACH, t) * PI)),
 			Vector3(-0.045, -0.035, 0.0) * sin(smoothstep(0.03, REACH, t) * PI))
 	if empty and id in LOCKS_OPEN:
-		out["bolt"] = b["back"]
+		out["bolt"] = float(b["back"]) * (1.0 - smoothstep(0.84, 0.855, t) if not racks else 1.0)
 	if not racks:
 		return out
 	# working the bolt

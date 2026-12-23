@@ -20,21 +20,23 @@ const NECK := ["neck01", "neck02", "neck03", "head"]
 
 ## How each gun is stood behind. yaw: how far the body turns side-on while aiming, in degrees.
 ## butt: middle of the end of the stock, in the gun's space.
+## fit: nudges the gun while aiming so the stock touches the shoulder, vest and cheek without going in.
+## Found with "tools/test_soldier.tscn -- check".
 const STOCKS := {
-	"mp5": {"yaw": 24.0, "butt": Vector3(0, -0.035, 0.360)},
-	"uzi": {"yaw": 20.0, "butt": Vector3(0, -0.046, 0.406)},
-	"m4": {"yaw": 28.0, "butt": Vector3(0, -0.059, 0.290)},
-	"ak47": {"yaw": 28.0, "butt": Vector3(0, -0.051, 0.334)},
-	"scar": {"yaw": 30.0, "butt": Vector3(0, -0.052, 0.352)},
-	"rpk": {"yaw": 30.0, "butt": Vector3(0, -0.056, 0.334)},
-	"m870": {"yaw": 34.0, "butt": Vector3(0, -0.056, 0.366)},
-	"saiga": {"yaw": 30.0, "butt": Vector3(0, -0.049, 0.340)},
-	"aa12": {"yaw": 30.0, "butt": Vector3(0, -0.011, 0.374)},
-	"svd": {"yaw": 36.0, "butt": Vector3(0, -0.066, 0.363)},
-	"barrett": {"yaw": 38.0, "butt": Vector3(0, -0.023, 0.372)},
+	"mp5": {"yaw": 24.0, "butt": Vector3(0, -0.035, 0.360), "fit": Vector3(0.022, 0, 0.02)},
+	"uzi": {"yaw": 20.0, "butt": Vector3(0, -0.046, 0.406), "fit": Vector3(0.012, 0, 0.02)},
+	"m4": {"yaw": 28.0, "butt": Vector3(0, -0.059, 0.290), "fit": Vector3(0.03, 0, 0.02)},
+	"ak47": {"yaw": 28.0, "butt": Vector3(0, -0.051, 0.334), "fit": Vector3(0.02, 0, 0.02)},
+	"scar": {"yaw": 30.0, "butt": Vector3(0, -0.052, 0.352), "fit": Vector3(0.02, 0, 0.02)},
+	"rpk": {"yaw": 30.0, "butt": Vector3(0, -0.056, 0.334), "fit": Vector3(0.02, 0, 0.02)},
+	"m870": {"yaw": 34.0, "butt": Vector3(0, -0.056, 0.366), "fit": Vector3(0.03, -0.01, 0.02)},
+	"saiga": {"yaw": 30.0, "butt": Vector3(0, -0.049, 0.340), "fit": Vector3(0.02, 0, 0.02)},
+	"aa12": {"yaw": 30.0, "butt": Vector3(0, -0.011, 0.374), "fit": Vector3(0.03, 0, 0.02)},
+	"svd": {"yaw": 36.0, "butt": Vector3(0, -0.066, 0.363), "fit": Vector3(0.036, 0, 0)},
+	"barrett": {"yaw": 38.0, "butt": Vector3(0, -0.023, 0.372), "fit": Vector3(0.03, 0, 0.02)},
 }
 ## Where the stock goes on the body while aiming, measured on the soldier standing straight.
-const POCKET := Vector3(-0.128, 1.425, 0.178)
+const POCKET := Vector3(-0.150, 1.462, 0.108)
 ## Carried across the chest: where the stock is, and where the barrel points (degrees to the left, degrees up).
 const CARRY_AT := Vector3(-0.17, 1.375, 0.215)
 const CARRY_TO := Vector2(48.0, -36.0)
@@ -52,9 +54,9 @@ const POUCH := Vector3(0.13, 1.10, 0.235)            # full magazines are on the
 const SHELL_BELT := Vector3(0.12, 1.02, 0.22)
 
 const SHOULDER_GIVE := 0.055     # how far a shoulder can come forward to reach, in metres
-const HAND_SLIDE := 0.11         # how far the left hand may slide back on a long gun
+const HAND_SLIDE := 0.13         # how far the left hand may slide back on a long gun
 const STEP_TIME := 0.26          # one small step while turning or stopping
-const STEP_AT := 0.15            # a foot this far from where it should be takes a step
+const STEP_AT := 0.09            # a foot this far from where it should be takes a step
 const STEP_TURN := deg_to_rad(38.0)
 
 # ---- what the soldier is doing. Set these, then call update() once a frame.
@@ -80,6 +82,7 @@ var _arms := {}
 var _leg_len := 0.9
 var _phase := 0.0
 var _vel := Vector2.ZERO
+var _line := 0.0                 # the line the legs move along, see _axis()
 var _back := false               # legs run in reverse
 var _w := {"aim": 0.0, "sprint": 0.0, "reload": 0.0, "air": 0.0, "move": 0.0, "raise": 1.0}
 var _shown_pitch := 0.0
@@ -174,6 +177,9 @@ func update(delta: float) -> void:
 				_jump[s] += (_last[s] as Vector3) - _foot_now(s)[0]
 	for s in ["L", "R"]:
 		_jump[s] = (_jump[s] as Vector3) * exp(-delta * 9.0)
+	if speed > 0.3:
+		var to := wrapf(angle + PI, -PI, PI) if _back else angle
+		_line = lerpf(_line, to, 1.0 - exp(-delta * 10.0)) if _w["move"] > 0.2 else to
 	_phase = fposmod(_phase + (-1.0 if _back else 1.0) * speed * delta / _stride(speed), 1.0)
 	_step_feet(delta)
 
@@ -199,10 +205,7 @@ func _stride(speed: float) -> float:
 
 ## The line the legs move along, away from straight ahead (radians, -112..112 degrees).
 func _axis() -> float:
-	if _vel.length() < 0.05:
-		return 0.0
-	var a := atan2(_vel.x, _vel.y)
-	return wrapf(a + PI, -PI, PI) if _back else a
+	return _line
 
 
 func _gait_mix() -> Array:
@@ -247,7 +250,7 @@ func _foot_now(s: String) -> Array:
 	var stretch := 0.0
 	for i in 3:
 		stretch += mix[i] / (float(_moves[GAITS[i]]["stride"]) * _leg_len)
-	stretch *= _stride(_vel.length())
+	stretch *= _stride(_vel.length()) * lerpf(1.0, 1.1, mix[0])      # the walk's feet land a touch short
 	var yaw := _pelvis_yaw()
 	var along := _axis()
 	var side := Basis(Vector3.UP, yaw) * Vector3(out * clampf(a.x * _leg_len, 0.035, 0.11) + out * 0.03 * crouch, 0, 0)
@@ -265,7 +268,7 @@ func _ankle_height() -> float:
 func _foot_stance(s: String) -> Array:
 	var out := 1.0 if s == "L" else -1.0
 	var yaw := _stance_yaw()
-	var spread := lerpf(0.135, 0.155, _s("aim"))
+	var spread := lerpf(0.165, 0.185, _s("aim"))
 	var ahead := (0.06 + 0.09 * _s("aim")) * out
 	var stand := Vector3(out * spread, 0, ahead)
 	var kneel := Vector3(0.13, 0, 0.27) if s == "L" else Vector3(-0.13, 0, -0.36)
@@ -360,7 +363,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	var turn := _curve("pelvis", _phase, mix) * move * (PI / 180.0)
 	var pelvis := Basis(Vector3.UP, pyaw + turn.y * 0.8) * Basis(Vector3.RIGHT, turn.x * 0.6 + crouch * 0.12 + sprint * 0.08) * Basis(Vector3.BACK, turn.z * 0.8)
 	var h := _curve("hips", _phase, mix)
-	var stand_at := Vector3(0, _leg_len * lerpf(0.985, 0.965, aim) + 0.003 * breath, 0).lerp(Vector3(0, 0.40, -0.05), crouch)
+	var stand_at := Vector3(0, _leg_len * lerpf(0.978, 0.955, aim) + 0.003 * breath, 0).lerp(Vector3(0, 0.40, -0.05), crouch)
 	var move_at := (Vector3(h.x, h.y, 0) * _leg_len - Vector3(0, 0.02, 0)).lerp(Vector3(h.x * 0.7, 0.62 + (h.y - 0.96) * 0.5, 0) * _leg_len, crouch)
 	var hip := stand_at.lerp(Basis(Vector3.UP, pyaw) * move_at, move) + Vector3(0, _ankle_height(), 0)
 	hip += Vector3(0, 0, -0.012 * _kick)
@@ -386,7 +389,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	var forward := _vel.y / 7.0
 	var lean := 0.05 + 0.10 * aim + 0.16 * forward * move + 0.10 * sprint + crouch * lerpf(0.20, 0.36, move) + 0.05 * loading
 	lean -= _shown_pitch * lerpf(0.25, 0.42, aim) - 0.05 * air + 0.05 * _kick
-	var tilt := -0.10 * aim * (0.0 if pistol else 1.0) - _axis() * 0.05 * move
+	var tilt := -0.10 * aim * (0.0 if pistol else 1.0) - _axis() * 0.05 * move * (1.0 - aim)
 	var chest := Basis(Vector3.UP, cyaw + sway.y) * Basis(Vector3.RIGHT, lean + (sway.x - 0.12 * move) * 0.4 + 0.010 * breath) * Basis(Vector3.BACK, -tilt + sway.z * 0.5)
 	var qp := pelvis.get_rotation_quaternion()
 	var qc := chest.get_rotation_quaternion()
@@ -441,6 +444,10 @@ func _place_gun(chest: Basis, chest_at: Vector3, pistol: bool, aim: float, sprin
 	var look := Basis(Vector3.RIGHT, -_shown_pitch)
 	# each pose: where the hold point is, and how the gun is turned
 	var carry_at := _on_chest(chest, chest_at, PISTOL_CARRY if pistol else CARRY_AT)
+	if not pistol:
+		# guns with a long reach sit further back, past the shoulder, so the left hand gets there
+		var reach := hold.z - (ArmIK.grip(gun_id, "L")["wrist"] as Transform3D).origin.z
+		carry_at -= chest * _toward(CARRY_TO) * clampf(reach - 0.52, 0.0, 0.14)
 	var carry := chest * _pointing(PISTOL_CARRY_TO if pistol else CARRY_TO, 0.0 if pistol else -12.0)
 	if not pistol:
 		var run_at := _on_chest(chest, chest_at, SPRINT_AT)
@@ -454,7 +461,9 @@ func _place_gun(chest: Basis, chest_at: Vector3, pistol: bool, aim: float, sprin
 		var sight := GunSights.marker(_model, "Eye")
 		aim_at = eye + look * Vector3(0.0, hold.y - sight.y, PISTOL_AIM.z - EYE.z + 0.02)
 	else:
-		aim_at = _on_chest(chest, chest_at, POCKET)
+		var fit: Vector3 = STOCKS[gun_id].get("fit", Vector3.ZERO)
+		# looking up, the chest leans back into the stock, so it moves out a little
+		aim_at = _on_chest(chest, chest_at, POCKET) + aimed * (fit + Vector3(0, 0, -0.06 * maxf(_shown_pitch, 0.0)))
 	var load_at := _on_chest(chest, chest_at, PISTOL_RELOAD if pistol else RELOAD_AT)
 	var loads := chest * _pointing(RELOAD_TO, 14.0)
 	var where := carry_at.lerp(aim_at, aim).lerp(load_at, loading)
@@ -491,11 +500,12 @@ func _pose_head(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 	var neck := _on_chest(chest, chest_at, neck0)
 	var weld := aim * (1.0 - loading) * (1.0 if long_gun else 0.0)
 	var down := lerpf(0.0, 0.22, loading) + 0.05 * _s("sprint")
-	var head := Basis(Vector3.UP, 0.10 * loading) * Basis(Vector3.RIGHT, -_shown_pitch * 0.95 + down) * Basis(Vector3.BACK, 0.20 * weld)
+	var head := Basis(Vector3.UP, 0.10 * loading) * Basis(Vector3.RIGHT, -_shown_pitch * 0.95 + down + 0.20 * weld) * Basis(Vector3.BACK, 0.26 * weld)
 	var half := chest.get_rotation_quaternion().slerp(head.get_rotation_quaternion(), 0.5)
 	var bend := Basis(half)
 	if weld > 0.0:
-		var sight := g * GunSights.marker(_model, "Eye")
+		# the cheek rests beside the stock, so the eye ends up a touch left of the sights
+		var sight := g * (GunSights.marker(_model, "Eye") - Vector3((STOCKS[gun_id].get("fit", Vector3.ZERO) as Vector3).x, 0, 0))
 		var ahead := -g.basis.z
 		for again in 3:
 			var eye := neck + bend * (head0 - neck0) + head * (EYE - head0)
@@ -511,7 +521,7 @@ func _pose_head(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 		var left_over := sight - (neck + bend * (head0 - neck0) + head * (EYE - head0))
 		left_over -= ahead * left_over.dot(ahead)
 		miss_now = left_over
-		g.origin -= left_over.limit_length(0.045) * weld
+		g.origin -= left_over.limit_length(0.05) * weld
 	var q := bend.get_rotation_quaternion()
 	var at := neck
 	for i in 3:
@@ -602,10 +612,12 @@ func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 		var s := _shoulder(chest, chest_at, "L", wl.origin)
 		var reach := ArmIK.reach(_arms["L"]) * 0.97
 		var toward_me := g.basis.z
+		var slid := 0.0
 		for again in 4:
 			var over := s.distance_to(wl.origin) - reach
-			if over > 0.0:
-				wl.origin += toward_me * minf(over * 1.25, HAND_SLIDE)
+			var by := clampf(over * 1.25, 0.0, HAND_SLIDE - slid)
+			wl.origin += toward_me * by
+			slid += by
 	_arm(skel, "L", wl, fl, chest * pole_l, chest, chest_at)
 	gun.transform = body.global_transform.affine_inverse() * skel.global_transform * g
 

@@ -270,7 +270,7 @@ func _third() -> void:
 	check("you can shoot zombies", p.kills == 1, p.kills)
 	Input.action_press("crouch")
 	await wait(0.5)
-	check("crouches", p.third_person.body._anim_now == "Crouch", p.third_person.body._anim_now)
+	check("crouches", p.third_person.body._hold.crouch > 0.9, p.third_person.body._hold.crouch)
 	Input.action_release("crouch")
 	flip("Fly / noclip", true)
 	Input.action_press("move_forward")
@@ -286,9 +286,9 @@ func _third() -> void:
 	await wait(0.3)
 	p.take_damage(500, Vector3.ZERO)
 	await wait(0.5)
-	check("shows you down", p.third_person.body.downed and p.third_person.body._anim_now == "Down")
+	check("shows you down", p.third_person.body.downed and p.third_person.body._hold.influence < 0.1)
 	await wait(7.0)
-	check("and back up", p.alive and p.third_person.body._anim_now != "Down")
+	check("and back up", p.alive and p.third_person.body._hold.influence > 0.9)
 
 func _shots3() -> void:
 	var out: String = OS.get_cmdline_user_args()[1]
