@@ -78,6 +78,19 @@ func _physics_process(delta: float) -> void:
 		else:
 			_follow(delta)
 	_shoot(delta)
+	# what the soldier shows
+	_doing = 0
+	_pitch = 0.0
+	_progress = -1.0
+	if _reload_t > 0.0:
+		_doing = RELOADING | EMPTY
+		_progress = 1.0 - _reload_t / float(WeaponData.get_stats(gun_id)["reload"])
+	elif _speed >= RUN * Tuning.of("player_speed"):
+		_doing = SPRINTING
+	elif _foe:
+		_doing = AIMING
+		var to := _foe.global_position + Vector3.UP * 1.2 - _eye()
+		_pitch = atan2(to.y, Vector2(to.x, to.z).length())
 
 
 # ---------------------------------------------------------------- what to do
@@ -204,13 +217,13 @@ func _shoot(delta: float) -> void:
 	if _foe == null or _revive_t > 0.0 or _speed >= RUN * Tuning.of("player_speed"):
 		return
 	_turn_to(_foe.global_position)
-	if absf(angle_difference(rotation.y, _target_yaw)) > 0.2 or _fire_cd > 0.0 or not _can_see(_foe):
+	if absf(angle_difference(rotation.y, _target_yaw)) > 0.2 or _fire_cd > 0.0 or not _hold.ready_to_shoot() or not _can_see(_foe):
 		return
 	# a bit slower than you can fire, and less accurate the further away the zombie is
 	_fire_cd = 60.0 / float(s["rpm"]) * randf_range(1.4, 2.2)
 	mag -= 1
 	shot_fx(gun_id)
-	var from: Vector3 = _gun.global_position if _gun else _eye()
+	var from := muzzle()
 	var head := randf() < 0.15
 	var at := _foe.global_position + Vector3.UP * (1.6 if head else 1.15)
 	var dir := (at - from).normalized()

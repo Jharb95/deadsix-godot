@@ -122,6 +122,7 @@ var trigger_down := false
 var trigger_was_down := false
 var reloading := false
 var reload_t := 0.0
+var reload_empty := false       # this reload started with an empty gun
 var reload_cues := []          # [when (0..1), sound] still to play in this reload
 var raise_t := 1.0              # 0..1 gun coming up after a swap
 var ads := 0.0
@@ -546,26 +547,36 @@ func _set_view_layer(n: Node) -> void:
 
 
 func _build_knife() -> void:
-	knife_node = Node3D.new()
+	knife_node = make_knife()
 	gun_holder.add_child(knife_node)
+	_set_view_layer(knife_node)
+	knife_node.visible = false
+
+
+static func make_knife() -> Node3D:
+	var root := Node3D.new()
 	var k: Node3D = load("res://assets/melee/Knife.gltf").instantiate()
 	k.scale = Vector3.ONE * 0.38
 	k.rotation_degrees = Vector3(0, 180, 0)     # blade points away from the camera
 	k.position = Vector3(0, 0, 0.04)
-	knife_node.add_child(k)
-	_set_view_layer(k)
-	knife_node.visible = false
+	root.add_child(k)
+	return root
 
 
 ## The armor plate your left hand holds while you put it in the vest.
 func _build_plate() -> void:
-	plate_node = Node3D.new()
+	plate_node = make_plate()
 	gun_holder.add_child(plate_node)
+	_set_view_layer(plate_node)
+	plate_node.visible = false
+
+
+static func make_plate() -> Node3D:
+	var root := Node3D.new()
 	var m: Node3D = load("res://assets/armor/plate.gltf").instantiate()
 	m.transform = ArmRig.PLATE_IN_HAND
-	plate_node.add_child(m)
-	_set_view_layer(m)
-	plate_node.visible = false
+	root.add_child(m)
+	return root
 
 
 func _cur_ads_fov() -> float:
@@ -600,7 +611,10 @@ func _update_weapon(delta: float) -> void:
 		sprinting = false
 
 	if reloading:
+		var before := reload_t
 		reload_t += delta / float(s["reload"])
+		if before < ReloadMoves.DROP and reload_t >= ReloadMoves.DROP:
+			_drop_mag(g)
 		while not reload_cues.is_empty() and reload_t > reload_cues[0][0]:
 			Sfx.play(reload_cues.pop_front()[1], -5.0, randf_range(0.97, 1.03))
 		if reload_t >= 1.0:
@@ -633,8 +647,21 @@ func start_reload() -> void:
 		return
 	reloading = true
 	reload_t = 0.0
-	reload_cues = _reload_sounds(g.id, s, g.mag <= 0)
+	reload_empty = g.mag <= 0
+	reload_cues = _reload_sounds(g.id, s, reload_empty)
 	sprinting = false
+
+
+## The old magazine falls to the floor. The gun is drawn by its own camera with a narrower view, so
+## the falling copy starts a little closer to your eyes: that makes it the same size and in the same
+## place on screen.
+func _drop_mag(g: Dictionary) -> void:
+	if third_person or not g.node.has_meta("Mag"):
+		return                      # in third person your soldier drops it
+	var mag := g.node.get_meta("Mag") as MeshInstance3D
+	var at := view_camera.global_transform.affine_inverse() * mag.global_transform
+	at.origin *= tan(deg_to_rad(view_camera.fov) * 0.5) / tan(deg_to_rad(camera.fov) * 0.5)
+	DroppedMag.spawn(_fx_parent(), mag, camera.global_transform * at, velocity * 0.7 + Vector3.DOWN * 0.9)
 
 
 ## What a reload sounds like, in time with the hands (see ArmRig). The bolt or slide only
@@ -845,10 +872,13 @@ func _update_viewmodel(delta: float) -> void:
 
 	# reload: dip, tilt, mag out / in
 	if reloading:
-		var k := sin(clampf(reload_t, 0, 1) * PI)
+		var k := reload_tilt(reload_t)
 		pos += RELOAD_POS * k
 		rot += RELOAD_ROT * k
 		out = maxf(out, k)
+		var bump := reload_bump(reload_t, reload_empty)
+		pos += Vector3(0, bump.x, bump.y)
+		rot.x += bump.x * 2.0
 	if not g.pistol:
 		pos += LONG_GUN_OUT * out
 	# raise after a swap
@@ -868,7 +898,7 @@ func _update_viewmodel(delta: float) -> void:
 		var away := clampf(minf(kt / 0.12, (1.0 - kt) / 0.3), 0, 1)
 		pos += Vector3(0.06, -0.28, 0.05) * _ease(away)
 		rot += Vector3(-0.5, 0.2, 0.3) * _ease(away)
-		var pose := _knife_pose(kt)
+		var pose := key_pose(KNIFE_KEYS, kt)
 		knife_node.position = pose[0]
 		knife_node.rotation_degrees = pose[1]
 
@@ -881,7 +911,7 @@ func _update_viewmodel(delta: float) -> void:
 		pos += Vector3(0.05, -0.20, 0.05) * away
 		rot += Vector3(-0.45, 0.25, 0.3) * away
 		on_plate = _ease(clampf(minf(pt / 0.10, (1.0 - pt) / 0.14), 0, 1))
-		var pose := _key_pose(PLATE_KEYS, pt)
+		var pose := key_pose(PLATE_KEYS, pt)
 		plate_node.position = pose[0]
 		plate_node.rotation_degrees = pose[1]
 
@@ -895,7 +925,8 @@ func _update_viewmodel(delta: float) -> void:
 	g.node.rotation = g.held_rot + Vector3(shove_tip.value * SHOVE_TIP * loose, 0, 0)
 	if arms:
 		var on_knife := clampf(minf(kt / 0.10, (1.0 - kt) / 0.22), 0, 1) if kt < 1.0 else 0.0
-		arms.pose(g.id, g.node, clampf(reload_t, 0, 1) if reloading else -1.0, pump_t, gun_kick, knife_node, _ease(on_knife), plate_node, on_plate)
+		arms.pose(g.id, g.node, clampf(reload_t, 0, 1) if reloading else -1.0, pump_t, gun_kick, knife_node, _ease(on_knife), plate_node, on_plate,
+			reload_empty if reloading else g.mag <= 0)
 
 
 ## Knife swing keyframes: [time, position, rotation in degrees]
@@ -920,11 +951,7 @@ const PLATE_KEYS := [
 ]
 
 
-func _knife_pose(t: float) -> Array:
-	return _key_pose(KNIFE_KEYS, t)
-
-
-func _key_pose(keys: Array, t: float) -> Array:
+static func key_pose(keys: Array, t: float) -> Array:
 	for i in keys.size() - 1:
 		var a: Array = keys[i]
 		var b: Array = keys[i + 1]
@@ -935,7 +962,22 @@ func _key_pose(keys: Array, t: float) -> Array:
 	return [last[1], last[2]]
 
 
-func _ease(t: float) -> float:
+## How far the gun is tipped over during a reload: over quickly, held there, and back at the end.
+static func reload_tilt(t: float) -> float:
+	return smoothstep(0.0, 0.18, t) * (1.0 - smoothstep(0.80, 1.0, t))
+
+
+## The gun jolts when the magazine is torn out, pushed in, and when the bolt slams home.
+## x: up, y: back towards you, in metres.
+static func reload_bump(t: float, empty: bool) -> Vector2:
+	var hit := func(at: float, long: float) -> float: return sin(clampf((t - at) / long, 0.0, 1.0) * PI)
+	var b := Vector2(-0.010 * hit.call(ReloadMoves.OUT, 0.08) + 0.014 * hit.call(ReloadMoves.IN - 0.02, 0.07), 0.0)
+	if empty:
+		b.y = 0.014 * hit.call(ReloadMoves.RACK, 0.07) - 0.010 * hit.call(ReloadMoves.RACKED, 0.05)
+	return b
+
+
+static func _ease(t: float) -> float:
 	return t * t * (3.0 - 2.0 * t)
 
 
@@ -989,6 +1031,35 @@ func set_infinite_points(on: bool) -> void:
 	else:
 		points = _real_points
 	points_changed.emit(points, 0)
+
+
+## What other players need to know to draw you, see RemotePlayer.
+func doing() -> int:
+	var d := 0
+	if ads > 0.3:
+		d |= RemotePlayer.AIMING
+	if not is_on_floor() and air_time > 0.12 and not noclip:
+		d |= RemotePlayer.IN_AIR
+	if sprinting:
+		d |= RemotePlayer.SPRINTING
+	if knife_t < 1.0:
+		d |= RemotePlayer.KNIFING
+	elif plate_t >= 0.0:
+		d |= RemotePlayer.PLATING
+	elif reloading:
+		d |= RemotePlayer.RELOADING
+	if reload_empty if reloading else (not guns.is_empty() and guns[current].mag <= 0):
+		d |= RemotePlayer.EMPTY
+	return d
+
+
+## How far along that is, 0..1.
+func doing_progress() -> float:
+	if knife_t < 1.0:
+		return knife_t
+	if plate_t >= 0.0:
+		return plate_t
+	return clampf(reload_t, 0.0, 1.0) if reloading else -1.0
 
 
 func _fx_parent() -> Node:

@@ -171,4 +171,5 @@ def main():
     json.dump(clips, open(out, "w"), separators=(",", ":"))
 
 
-main()
+if __name__ == "__main__":
+    main()

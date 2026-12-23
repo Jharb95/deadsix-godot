@@ -5,6 +5,10 @@ extends Node3D
 ## updates their computer sends (about 20 a second).
 
 const SOLE := 0.02          # thickness of the boot soles
+const LOWERS_AFTER := 1.1   # seconds after the last shot before the gun goes back across the chest
+
+# what else a player is doing, packed into one number for the network
+enum {AIMING = 1, IN_AIR = 2, EMPTY = 4, RELOADING = 8, PLATING = 16, KNIFING = 32, SPRINTING = 64}
 
 var peer_id := 0
 var player_name := "Player"
@@ -16,14 +20,21 @@ var game: Node
 
 var _model: Node3D
 var _anim: AnimationPlayer
-var _hold: SoldierHold
+var _hold: SoldierBody
 var _gun: Node3D
 var _label: Label3D
 var _target_pos := Vector3.ZERO
 var _target_yaw := 0.0
 var _speed := 0.0
 var _crouch := 0.0
-var _anim_now := ""
+var _doing := 0              # the numbers above, added up
+var _pitch := 0.0
+var _progress := -1.0        # 0..1 through a reload, armor plate or knife swing
+var _since_shot := 99.0
+var _reload := -1.0          # how far the reload you see is
+var _moved := Vector3.ZERO   # smoothed direction of travel
+var _was_at := Vector3.ZERO
+var _spark: MeshInstance3D   # muzzle flash
 var _flash: OmniLight3D
 var _flash_t := 0.0
 
@@ -35,12 +46,12 @@ func _ready() -> void:
 	_model.rotation.y = PI       # the model faces +Z, forward is -Z
 	_model.position.y = SOLE     # stand on the soles, not on the feet inside the boots
 	_anim = _model.find_child("AnimationPlayer", true, false)
-	for n in ["Idle", "Walk", "Run", "Crouch", "CrouchWalk", "Down"]:
-		if _anim and _anim.has_animation(n):
-			_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	_anim.get_animation("Down").loop_mode = Animation.LOOP_LINEAR      # the only pose that is a finished animation
+	_anim.play("Down")
+	_anim.active = false
 	var skel := _model.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skel:
-		_hold = SoldierHold.new()
+		_hold = SoldierBody.new()
 		skel.add_child(_hold)
 		_hold.setup(skel)
 		_hold.body = self
@@ -60,11 +71,21 @@ func _ready() -> void:
 	_flash.omni_range = 5.0
 	_flash.position = Vector3(0.2, 1.4, -0.6)
 	add_child(_flash)
+	_spark = MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * 0.20
+	_spark.mesh = quad
+	_spark.material_override = FX.flash_material()
+	_spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_spark.visible = false
+	add_child(_spark)
 	_target_pos = global_position
+	_was_at = global_position
 
 
 ## Called with each update from that player's computer.
-func apply_state(pos: Vector3, yaw: float, speed: float, crouch: float, gun: String, is_alive: bool, is_downed: bool, pts: int) -> void:
+func apply_state(pos: Vector3, yaw: float, speed: float, crouch: float, gun: String, is_alive: bool, is_downed: bool, pts: int,
+		pitch := 0.0, doing := 0, progress := -1.0) -> void:
 	_target_pos = pos
 	_target_yaw = yaw
 	_speed = speed
@@ -72,6 +93,9 @@ func apply_state(pos: Vector3, yaw: float, speed: float, crouch: float, gun: Str
 	alive = is_alive
 	downed = is_downed
 	points = pts
+	_pitch = pitch
+	_doing = doing
+	_progress = progress
 	if gun != gun_id:
 		_set_gun(gun)
 
@@ -83,18 +107,48 @@ func _set_gun(id: String) -> void:
 		_gun = null
 	if _hold:
 		_hold.gun = null
+		_hold.set_model(null)
 	if id == "" or _hold == null:
 		return
 	_gun = Node3D.new()
 	add_child(_gun)
-	_gun.add_child((load(WeaponData.model_path(id)) as PackedScene).instantiate())
+	var model: Node3D = (load(WeaponData.model_path(id)) as PackedScene).instantiate()
+	_gun.add_child(model)
 	_hold.gun_id = id
+	_hold.set_model(model)
 	_hold.gun = _gun
 
 
+## The end of the barrel.
+func muzzle() -> Vector3:
+	if _gun == null:
+		return global_position + Vector3.UP * 1.4
+	return _gun.global_transform * GunSights.marker(_gun.get_child(0), "Attach_Muzzle")
+
+
 func shot_fx(gun: String) -> void:
-	_flash_t = 0.06
+	_show_shot()
 	Sfx.shot_at(gun, global_position + Vector3.UP * 1.4)
+
+
+func _show_shot() -> void:
+	_flash_t = 0.06
+	_since_shot = 0.0
+	_spark.rotation.z = randf() * TAU
+	if _hold:
+		_hold.shot()
+
+
+## Which way they are moving over the ground, in the world, metres a second.
+func _travel(delta: float) -> Vector3:
+	if _speed < 0.3:
+		_was_at = global_position
+		return Vector3.ZERO
+	# the speed comes from their computer, the direction from where they're going
+	_moved = _moved.lerp((global_position - _was_at) / maxf(delta, 0.001), clampf(delta * 12.0, 0, 1))
+	_was_at = global_position
+	var flat := Vector3(_moved.x, 0, _moved.z)
+	return (flat.normalized() if flat.length() > 0.2 else -global_basis.z) * _speed
 
 
 func _process(delta: float) -> void:
@@ -105,40 +159,52 @@ func _process(delta: float) -> void:
 	_label.text = player_name + ("  (DOWN)" if downed else "")
 	_label.modulate = Color(1, 0.4, 0.3) if downed else Color(0.55, 0.85, 1.0)
 	_label.position.y = lerpf(_label.position.y, 1.35 if downed else lerpf(2.15, 1.75, _crouch), clampf(delta * 6.0, 0, 1))
-	# downed: on their knees with the gun put away, otherwise idle / walk / run / crouch
-	var a := "Idle"
-	var spd := 1.0
-	var sprint := false
-	if downed:
-		a = "Down"
-	elif _crouch > 0.5:
-		a = "Crouch"
-		if _speed > 0.5:
-			a = "CrouchWalk"
-			spd = _speed / 2.5
-	elif _speed > 5.8:
-		a = "Run"
-		spd = _speed / 7.0
-		sprint = true
-	elif _speed > 0.6:
-		a = "Walk"
-		spd = _speed / 4.6
-	if _gun:
-		_gun.visible = not downed
-	if _hold:
-		_hold.active = not downed
-		_hold.low = move_toward(_hold.low, 1.0 if sprint else 0.0, delta * 4.0)
-	_play(a, spd)
+	_animate(delta)
 	visible = alive or downed
 
 
-func _play(n: String, spd: float) -> void:
-	if _anim == null or not _anim.has_animation(n):
+func _animate(delta: float) -> void:
+	if _hold == null:
 		return
-	_anim.speed_scale = clampf(spd, 0.3, 2.5)
-	if _anim_now != n:
-		_anim_now = n
-		_anim.play(n, 0.2)
+	# downed: on their knees with the gun put away
+	if _gun:
+		_gun.visible = not downed
+	_hold.influence = move_toward(_hold.influence, 0.0 if downed else 1.0, delta * 3.5)
+	_anim.active = _hold.influence < 1.0
+	_since_shot += delta
+	var go := _travel(delta)
+	_hold.velocity = Vector2(-go.dot(global_basis.x), -go.dot(global_basis.z)) if not downed else Vector2.ZERO
+	_hold.crouch = _crouch
+	_hold.pitch = _pitch
+	_hold.aiming = _doing & AIMING != 0 or _since_shot < LOWERS_AFTER
+	_hold.sprinting = _doing & SPRINTING != 0
+	_hold.airborne = _doing & IN_AIR != 0
+	_hold.empty = _doing & EMPTY != 0
+	_hold.plate = _progress if _doing & PLATING else -1.0
+	_hold.knife = _progress if _doing & KNIFING else 1.0
+	_update_reload(delta)
+	_hold.update(delta)
+	var end := muzzle()
+	_flash.global_position = end
+	_spark.global_position = end
+	_spark.visible = _flash_t > 0.0 and not downed
+
+
+## The reload runs by itself between updates, and is nudged if it drifts from what they're really doing.
+func _update_reload(delta: float) -> void:
+	var before := _reload
+	if _doing & RELOADING == 0 or downed:
+		_reload = -1.0
+	else:
+		_reload += delta / float(WeaponData.get_stats(gun_id)["reload"])
+		if before < 0.0 or absf(_reload - _progress) > 0.08:
+			_reload = _progress
+		_reload = clampf(_reload, 0.0, 1.0)
+	_hold.reload = _reload
+	if before < ReloadMoves.DROP and _reload >= ReloadMoves.DROP and _reload < ReloadMoves.IN and _gun:
+		var mag := _gun.find_child("Mag", true, false) as MeshInstance3D
+		if mag:
+			DroppedMag.spawn(game if game else get_parent(), mag, mag.global_transform, _travel(0.0) * 0.6 + Vector3.DOWN * 0.6)
 
 
 ## Zombies (on the host) hit a remote player: tell that player's computer.
