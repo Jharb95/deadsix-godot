@@ -8,6 +8,8 @@ import numpy as np
 import bpy, bmesh
 from mathutils import Vector as V
 from mathutils.bvhtree import BVHTree
+from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
 import paint
 from paint import F, blend, fbm, lines, noise, step
 import remodel_kit as kit
@@ -36,7 +38,43 @@ def make(ctx, want):
     for i, amount in ctx.get("covered", {}).items():
         v = ob.data.vertices[i]
         v.co -= V(ctx["no"][i]) * ctx["looks"].get("tuck", 0.009) * amount
+    bare(ctx)
     return made
+
+
+def bare(ctx):
+    """Takes away the skin that nobody can see under whole cloth, so it can't poke through when he bends."""
+    ob, co, H = ctx["ob"], ctx["co"], ctx["spec"]["height"]
+    gone = np.zeros(len(co), bool)
+    for pos, safe in ctx["cloth"]:
+        if not safe.any() or safe.all():
+            continue
+        near_edge, near_cloth = cKDTree(pos[~safe]).query(co)[0], cKDTree(pos[safe]).query(co)[0]
+        gone |= (near_cloth < 0.05) & (near_edge > np.where(co[:, 2] < 0.42 * H, 0.016, 0.05))
+    gone &= np.isin(np.arange(len(co)), list(ctx["covered"]))
+    gone &= co[:, 2] < 0.47 * H                                 # only the legs: the shirts have too many holes to look into
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.verts.ensure_lookup_table()
+    dead = {f for f in bm.faces if all(gone[v.index] for v in f.verts)}
+    seen = set(dead)
+    for first in [f for f in bm.faces if gone[[v.index for v in f.verts]].any()]:      # scraps left over in between go too
+        if first in seen:
+            continue
+        scrap, todo = {first}, [first]
+        while todo:
+            for e in todo.pop().edges:
+                for f in e.link_faces:
+                    if f not in scrap and f not in dead:
+                        scrap.add(f)
+                        todo.append(f)
+        seen |= scrap
+        if len(scrap) < 40:
+            dead |= scrap
+    print("HIDDEN SKIN", len(dead), "of", len(bm.faces))
+    bmesh.ops.delete(bm, geom=list(dead), context="FACES")
+    bm.to_mesh(ob.data)
+    bm.free()
 
 
 def tailors_dummy(ctx):
@@ -88,10 +126,17 @@ def garment(ctx, name, under):
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index != 1 or not all(v.index in keep for v in f.verts)], context="FACES")
     covered = ctx.setdefault("covered", {})
     for i in keep:
-        amount = 1.0
-        if "tuck" in ctx["looks"]:                     # bare skin below a torn edge keeps its size
-            low = S["cuffs"]["L" if co[i, 0] > 0 else "R"] if "cuffs" in S else S["hem"]
-            amount = float(step(low, low + 0.04, co[i, 2] / H))
+        # bare skin below a torn edge keeps its size
+        s = "L" if co[i, 0] > 0 else "R"
+        low = S["cuffs"][s] if "cuffs" in S else S["hem"]
+        amount = float(step(low, low + 0.04, co[i, 2] / H))
+        if name == "Shirt" and dom[i].startswith("upperarm"):
+            a, b = (np.array(rig.data.bones[f"{k}arm01.{s}"].head_local) for k in ("upper", "lower"))
+            t = (co[i] - a) @ (b - a) / ((b - a) @ (b - a))
+            amount *= float(step(S["sleeve"] - 0.05, S["sleeve"] - 0.35, t))
+        knee = np.array(rig.data.bones[f"lowerleg01.{s}"].head_local)
+        if name == "Pants" and co[i, 1] > knee[1]:                                    # the hollow of the knee folds outward
+            amount *= 1 + 1.6 * float(step(0.11, 0.05, abs(co[i, 2] - knee[2])))
         covered[i] = max(covered.get(i, 0.0), amount)
     if "build" not in ctx["looks"]:                     # the brute's body is fine enough already
         bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True, smooth=0.6)
@@ -189,6 +234,22 @@ def garment(ctx, name, under):
                                     kit.image(f"{low}_normal", n, True), cutout=True))
     # throw away the triangles that are nothing but hole
     A8 = A > 0.4
+    # and remember where the cloth is whole: 8 mm away from any hole
+    px = float(np.median(np.linalg.norm(np.diff(paint.spread(maps[:, :, 3:6], mask), axis=1), axis=2)[mask[:, 1:]]))
+    room = ndi.distance_transform_edt(A8 | ~mask) * px
+    uv = np.empty(len(g.loops) * 2, F)
+    g.uv_layers[0].data.foreach_get("uv", uv)
+    vi = np.empty(len(g.loops), np.int32)
+    g.loops.foreach_get("vertex_index", vi)
+    at = np.clip((np.stack([1 - uv[1::2], uv[0::2]], 1) * kit.BIG).astype(int), 0, kit.BIG - 1)
+    safe = np.full(len(pos), 9.0, F)
+    np.minimum.at(safe, vi, room[at[:, 0], at[:, 1]])
+    count = {}
+    for p in g.polygons:
+        for ed in p.edge_keys:
+            count[ed] = count.get(ed, 0) + 1
+    safe[[v for ed, n_ in count.items() if n_ == 1 for v in ed]] = 0                # the rim of the garment
+    ctx.setdefault("cloth", []).append((pos, safe > 0.008))
     grid = np.add.reduceat(np.add.reduceat(A8.astype(int), np.arange(0, kit.BIG, 4), 0), np.arange(0, kit.BIG, 4), 1)
     k = grid.shape[0]
     bm = bmesh.new()
@@ -201,7 +262,7 @@ def garment(ctx, name, under):
         y0, y1 = (np.clip([1 - u[:, 1].max(), 1 - u[:, 1].min()], 0, 0.9999) * k).astype(int)
         if not grid[y0:y1 + 1, x0:x1 + 1].any():
             dead.append(f)
-    bmesh.ops.delete(bm, geom=dead, context="FACES")
+    bmesh.ops.delete(bm, geom=list(dead), context="FACES")
     bm.verts.layers.float_vector.remove(bm.verts.layers.float_vector["rest"])
     bm.to_mesh(g)
     bm.free()

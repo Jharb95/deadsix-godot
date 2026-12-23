@@ -91,6 +91,14 @@ MUSCLES = [
 ]
 
 
+def fill_pits(co, no, e, deepest=0.0022):
+    """Where two muscles meet the skin spans the gap: no holes, and no knife cuts."""
+    for _ in range(14):
+        up = ((smooth(co, e, 2) - co) * no).sum(1)
+        co = co + no * smooth(np.clip(up - deepest, 0, 0.01), e, 1)[:, None]
+    return co
+
+
 def muscles(co, no, J, e, build):
     """Lays the big muscles on the body as soft ridges; the valleys between them do the rest."""
     k = build["muscle"]
@@ -255,6 +263,17 @@ def reshape(ob, rig, raw, mh, scale, zmin, build):
     for v, p in zip(me.vertices, out):
         v.co = p
     me.update()
+    body = np.zeros(len(out), F)                        # not the hands, the feet or the face
+    for f in me.polygons:
+        if f.material_index == 0:
+            body[list(f.vertices)] = 1
+    dom = [base(d) for d in dominant(ob)]
+    body *= np.array([d.startswith(("spine", "breast", "clavicle", "shoulder", "upperarm", "lowerarm", "upperleg", "lowerleg")) for d in dom])
+    filled = fill_pits(out, arr(v.normal for v in me.vertices), e)
+    out = out + (filled - out) * smooth(body, e, 3)[:, None]
+    for v, p in zip(me.vertices, out):
+        v.co = p
+    me.update()
     # ------------------------------------------------ the skeleton follows
     bpy.context.view_layer.objects.active = rig
     for o in bpy.context.scene.objects:
@@ -389,6 +408,10 @@ def grain(ob, rig):
             g[i] = t / np.linalg.norm(t)
     e = edges_of(ob.data)
     g = smooth(g, e, 10)
+    n = arr(v.normal for v in ob.data.vertices)
+    g -= n * (g * n).sum(1, keepdims=True)              # fibres lie in the surface, they don't dive into it
+    g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-5)
+    g = smooth(g, e, 14)
     return g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-5)
 
 

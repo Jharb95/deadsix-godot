@@ -198,15 +198,16 @@ def flayed(p, g, c, h, rough, w, seed):
     hole = noise(q, 34.0, seed + 2) + 0.35 * noise(q, 90.0, seed + 3)
     dd = np.minimum(dd, 1.0 + (0.62 - hole) * 1.1 + np.clip(dd - 1.0, 0, 9) * 0.75)
     # skin that is still hanging on, in strips
-    strip = lines(q - gg * ((q * gg).sum(1) * 0.6)[:, None], 17.0, 0.13, seed + 4, 0.02) * step(0.25, 0.6, dd)
+    oq = q - np.asarray(w["at"], F)
+    strip = lines(oq - gg * ((oq * gg).sum(1) * 0.6)[:, None], 17.0, 0.13, seed + 4, 0.02) * step(0.25, 0.6, dd)
     dd = np.maximum(dd, strip * 1.25)
     halo = step(2.1, 1.0, dd)
     cc = blend(cc, cc * np.array([0.74, 0.40, 0.40], F), halo * 0.75)
     cc = blend(cc, np.asarray(OLD, F), step(1.45, 1.02, dd + fine * 0.3) * 0.75)
     meat = step(1.0, 0.93, dd)
     # fibres: noise pulled long along the muscle
-    al = (q * gg).sum(1)
-    s = q - gg * (al * 0.93)[:, None]
+    o = q - np.asarray(w["at"], F)                      # measured from the wound, or a small turn of the fibres shifts them far
+    s = o - gg * ((o * gg).sum(1) * 0.94)[:, None]
     warp = np.stack([noise(q, 22.0, seed + 5 + i) for i in range(3)], 1) * 0.004
     fk = float(np.clip(0.16 / min(w["size"]), 1.5, 3.2))                          # small wounds have finer strings
     f1 = noise(s + warp / fk, 150.0 * fk, seed + 8)
@@ -233,7 +234,7 @@ def flayed(p, g, c, h, rough, w, seed):
     # what ran out of it
     ro = p - np.asarray(w["at"], F)
     S = w["size"]
-    dr = drips(p, w["at"][2] - S[2] * 0.55, S[2] * 2.2, seed + 15, 34.0) * step(S[0], S[0] * 0.7, np.abs(ro[:, 0])) * step(S[1] * 1.5, S[1], np.abs(ro[:, 1])) * step(0.98, 1.05, d)
+    dr = drips(p, w["at"][2] - S[2] * 0.55, S[2] * 2.2, seed + 15, max(34.0, 7.0 / S[0])) * step(S[0], S[0] * 0.7, np.abs(ro[:, 0])) * step(S[1] * 1.5, S[1], np.abs(ro[:, 1])) * step(0.98, 1.05, d)
     c[:] = blend(c, np.asarray(OLD, F) * 0.85, dr * 0.85)
     rough[:] = rough * (1 - dr) + 0.38 * dr
 
@@ -244,7 +245,7 @@ def strong(p, n, c, h, rough, tone, m, seed, spec):
     cav = m["cav"]
     # blood pooled in the valleys between the muscles, stretched pale skin on top of them
     v = step(-0.05, -0.9, cav + fbm(p, 16.0, 3, seed + 70) * 0.25)
-    c = blend(c, tone * (0.50, 0.36, 0.40), v * 0.62)
+    c = blend(c, tone * (0.50, 0.36, 0.40), v * 0.45)
     c = blend(c, tone * (1.22, 1.17, 1.08), step(0.15, 1.0, cav) * 0.55)
     # bruises, purple turning yellow at the edge
     b = fbm(p, 4.2, 4, seed + 71, 0.6)
@@ -572,12 +573,15 @@ def cloth(size, pos, rest, nrm, cav, mask, spec, seed):
         stain = np.maximum(stain, step(1.2, 0.55, d + fbm(q, 12.0, 6, seed + 18, 0.65) * 0.42))
         o = np.abs(q[:, 0] - at[0]) < r * 0.9
         stain = np.maximum(stain, drips(q, at[2] - r * 0.3, r * 2.6, seed + 19, 3.2 / r) * o * (np.abs(q[:, 1] - at[1]) < 0.12))
-    spat = step(0.98, 1.08, noise(q, 48.0, seed + 20) + 0.35 * noise(q, 130.0, seed + 21) + 0.4 * noise(q, 5.0, seed + 22))
-    stain = np.maximum(stain, spat * 0.9)
+    # splashes: many small drops, a few bigger ones, ragged and thinner toward the edge
+    many = 0.55 * noise(q, 5.0, seed + 22) + 0.25 * noise(q, 260.0, seed + 21)
+    spat = np.maximum(step(1.02, 1.30, noise(q, 125.0, seed + 20) + many), step(1.12, 1.45, noise(q, 60.0, seed + 26) + many) * 0.9)
+    stain = np.maximum(stain, spat)
     old = np.array([0.225, 0.07, 0.05], F) * (0.8 + 0.4 * base.mean())
     soak = np.clip(stain * (0.72 + 0.35 * fbm(q, 16.0, 5, seed + 24, 0.6)), 0, 1)                      # soaked through in places, a smear in others
-    c = c * (1 - soak[:, None] * np.array([0.35, 0.62, 0.68], F))
+    c = c * (1 - soak[:, None] * np.array([0.52, 0.76, 0.80], F))                                       # dried blood is brown, not pink
     c = blend(c, old * (1 + fbm(q, 30.0, 4, seed + 23)[:, None] * 0.3), step(0.25, 0.9, soak) * 0.88)
+    c = blend(c, old * 0.62, spat * 0.75)
     ring = np.exp(-((stain - 0.45) / 0.22) ** 2) * (stain > 0.04)
     c = blend(c, (0.1, 0.035, 0.025), ring * 0.3)                                                        # dark dried edge
     rough = rough - step(0.7, 1.0, stain) * 0.2
