@@ -73,8 +73,12 @@ var _vault := 0.0              # > 0 while climbing through a window
 var _vault_from := Vector3.ZERO
 var _vault_to := Vector3.ZERO
 var _twitch: SkeletonModifier3D      # head twitches while it closes in on you
+var _ragdoll: SkeletonModifier3D      # once it's dead
 var _jaw: SkeletonModifier3D         # opens the mouth along with the voice
-var _walk := "Walk"                   # each zombie gets one of several walks
+var _gaits := ["", ""]                # its own walk and run, picked from several (see _gait)
+var _step_t := -1.0                   # the brute's footsteps: where the animation was last frame
+var _foot := 0                        # and which thud it made last
+var _pace := 0.0                      # how fast it's really going, smoothed
 
 
 static func base_health(round_num: int) -> float:
@@ -118,10 +122,8 @@ func _ready() -> void:
 	for n in ["Walk", "Walk2", "Walk3", "Walk4", "Run", "Idle", "Crawl"]:
 		if _anim and _anim.has_animation(n):
 			_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
-	var walks := ["Walk", "Walk2", "Walk3", "Walk4"].filter(func(w): return _anim != null and _anim.has_animation(w))
-	if not walks.is_empty():
-		_walk = walks.pick_random()
-	_add_swipes()
+	_add_animations("swipes")
+	_add_animations("gaits")
 	for m in _model.find_children("*", "GeometryInstance3D", true, false):
 		(m as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_tune_materials()
@@ -167,18 +169,58 @@ func _ready() -> void:
 	_rise_fx.call_deferred()     # after the game has moved us to the spawn point
 
 
-## Gives the model its attack swings. A re-exported model with a renamed skeleton can't use
-## them; it keeps the old attacks that are inside the .glb.
-func _add_swipes() -> void:
-	var path := "res://assets/zombies/swipes_%s.res" % kind
+## Gives the model its attack swings ("swipes") or its walks and runs ("gaits"), which are kept
+## next to the model. A re-exported model with a renamed skeleton can't use them; it keeps the
+## old animations that are inside the .glb.
+func _add_animations(what: String) -> void:
+	var path := "res://assets/zombies/%s_%s.res" % [what, kind]
 	if _anim == null or not ResourceLoader.exists(path):
 		return
 	var lib := load(path) as AnimationLibrary
-	var bone := lib.get_animation("Swipe_R").track_get_path(0)
+	var bone := lib.get_animation(lib.get_animation_list()[0]).track_get_path(0)
 	if _anim.get_node(_anim.root_node).get_node_or_null(NodePath(bone.get_concatenated_names())):
-		_anim.add_animation_library("swipes", lib)
+		_anim.add_animation_library(what, lib)
 	else:
-		push_warning("%s: skeleton not found at %s, using the old attack animations" % [kind, bone])
+		push_warning("%s: skeleton not found at %s, using the old animations" % [kind, bone])
+
+
+## This zombie's own walk (or run). Picked once, from the ones that suit its speed.
+func _gait(run: bool) -> String:
+	var i := int(run)
+	if _gaits[i] == "":
+		var fits := []
+		var nearest := "Run" if run else "Walk"
+		var off := INF
+		for n in _anim.get_animation_list():
+			if not n.begins_with("gaits/Run_" if run else "gaits/Walk_"):
+				continue
+			var hurry := speed / (_gait_speed(n) * _model.scale.x)
+			if hurry > 0.7 and hurry < 1.45:
+				fits.append(n)
+			if absf(log(hurry)) < off:
+				off = absf(log(hurry))
+				nearest = n
+		_gaits[i] = fits.pick_random() if not fits.is_empty() else nearest
+	return _gaits[i]
+
+
+## How fast a walk or run goes at normal size and playing speed, in metres a second.
+func _gait_speed(n: String) -> float:
+	return _anim.get_animation(n).get_meta("speed", 3.4 if n.contains("Run") else 1.05)
+
+
+## Walks or runs, with the steps matched to how fast it's really moving so the feet don't slide.
+func _move_anim(run: bool, spd: float, delta: float) -> void:
+	if _anim == null:
+		return
+	var n := _gait(run)
+	if not _anim.has_animation(n):
+		return
+	_pace = lerpf(_pace, spd, 1.0 - exp(-delta * 8.0))
+	var fresh := _anim_now != n
+	_play(n, 0.25, clampf(_pace / (_gait_speed(n) * _model.scale.x), 0.35, 3.0))
+	if fresh:              # not everybody in step
+		_anim.seek(randf() * _anim.current_animation_length)
 
 
 func _swipe_anim() -> String:
@@ -550,7 +592,27 @@ func _voice() -> void:
 # ---------------------------------------------------------------- update
 func _process(_delta: float) -> void:
 	if _twitch:
-		_twitch.set("twitching", alive and rising <= 0.0 and _vault <= 0.0 and (_anim_now.begins_with("Walk") or _anim_now == "Run"))
+		_twitch.set("twitching", alive and rising <= 0.0 and _vault <= 0.0 and (_anim_now.begins_with("gaits/") or _anim_now.begins_with("Walk") or _anim_now == "Run"))
+
+
+	if kind == "brute":
+		_heavy_steps()
+
+
+## A deep thud every time one of the brute's feet comes down. The walks and runs know when that is.
+func _heavy_steps() -> void:
+	if not alive or _anim == null or not _anim_now.begins_with("gaits/") or not _anim.is_playing():
+		_step_t = -1.0
+		return
+	var now := _anim.current_animation_position
+	if _step_t >= 0.0:
+		for at in _anim.get_animation(_anim_now).get_meta("steps", []):
+			var landed: bool = (at > _step_t and at <= now) if now >= _step_t else (at > _step_t or at <= now)
+			if landed:
+				_foot = (_foot + randi_range(1, 3)) % 4        # never the same thud twice in a row
+				Sfx.play_at("brute_step%d" % (_foot + 1), global_position, 5.0 if runs else 3.0, randf_range(0.92, 1.05))
+				break
+	_step_t = now
 
 
 func _physics_process(delta: float) -> void:
@@ -648,10 +710,8 @@ func _physics_process(delta: float) -> void:
 		if target_alive and dist <= ARMS_LENGTH and move_dir == Vector3.ZERO:
 			if not _anim_now.begins_with("swipes/"):      # those already sway until the next swing
 				_play("Idle", 0.25)
-		elif runs:
-			_play("Run", 0.25, spd / 3.4)
 		else:
-			_play(_walk, 0.25, spd / 1.05)
+			_move_anim(runs, Vector2(velocity.x, velocity.z).length(), delta)
 
 	# stuck for a long time far from the player? the game moves us to a better spawn
 	_progress_t += delta
@@ -754,19 +814,16 @@ func _puppet_step(delta: float) -> void:
 	rotation.y = lerp_angle(rotation.y, _net_yaw, clampf(delta * 12.0, 0, 1))
 	var a: String = ANIMS[clampi(_net_anim, 0, ANIMS.size() - 1)]
 	var spd := 1.0
-	if a == "Walk":
-		spd = speed * Tuning.of("zombie_speed") / 1.05
-	elif a == "Run":
-		spd = speed * Tuning.of("zombie_speed") / 3.4
-	elif a.begins_with("swipes/") and _anim and not _anim.has_animation(a):
+	if a.begins_with("swipes/") and _anim and not _anim.has_animation(a):
 		a = "Run_Attack" if a.contains("Run") else "Punch"
 	if _anim and not _anim.has_animation(a):
 		a = "Walk"
-	if a == "Walk":
-		a = _walk
 	if a.begins_with("swipes/"):
 		spd = Tuning.of("swipe_speed")
-	_play(a, 0.2, spd)
+	if a == "Walk" or a == "Run":
+		_move_anim(a == "Run", speed * Tuning.of("zombie_speed"), delta)
+	else:
+		_play(a, 0.2, spd)
 	_groan -= delta
 	if _groan <= 0.0:
 		_groan = randf_range(3.0, 8.0)
@@ -816,13 +873,35 @@ func _die(dir: Vector3) -> void:
 	_agent.avoidance_enabled = false     # living zombies walk over the body, not around it
 	for h in _hitboxes:
 		h.collision_layer = 0
-	_anim_now = ""
-	_play("Death", 0.1, 1.0)
+	if not _drop(dir):
+		_anim_now = ""
+		_play("Death", 0.1, 1.0)
 	_say("zombie_death%d" % randi_range(1, 3), -1.0, randf_range(0.85, 1.1))
 	velocity = dir * 1.5
 	if game:
 		game.on_zombie_died(self)
 	var tw := create_tween()
 	tw.tween_interval(5.0)
+	tw.tween_callback(func() -> void:
+		if _ragdoll:
+			_ragdoll.freeze())
 	tw.tween_property(_model, "position:y", -1.4, 1.6)
 	tw.tween_callback(queue_free)
+
+
+## Falls over backwards like a rag doll. False if it can't: still half in the ground, or a
+## model without the bones for it.
+func _drop(dir: Vector3) -> bool:
+	var skel := _model.find_child("Skeleton3D", true, false) as Skeleton3D
+	var shapes: Array = _shape_cache.get(TYPES[kind]["model"], [])
+	if skel == null or shapes.is_empty() or skel.find_bone("spine04") < 0 or _model.position.y < -0.1:
+		return false
+	_anim.pause()
+	_ragdoll = SkeletonModifier3D.new()
+	_ragdoll.set_script(load("res://scripts/zombie_ragdoll.gd"))
+	skel.add_child(_ragdoll)
+	skel.move_child(_ragdoll, 0)          # before the shirt and hair, so they hang on the falling body
+	var side := global_basis.x * dir.dot(global_basis.x)
+	_ragdoll.start(shapes, -global_basis.z, Vector3(velocity.x, 0, velocity.z), side * 0.6, last_head)
+	set_physics_process(false)            # the body parts do the falling now
+	return true
