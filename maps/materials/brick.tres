@@ -1,14 +1,18 @@
-[gd_resource type="ORMMaterial3D" format=3]
+[gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Texture2D" path="res://assets/downtown/T_RedBrick_BaseColor.png" id="1_8rwnj"]
-[ext_resource type="Texture2D" path="res://assets/downtown/T_RedBrick_Normal.png" id="2_70gxd"]
-[ext_resource type="Texture2D" path="res://assets/downtown/T_RedBrick_ORM.png" id="3_dpm7u"]
+[ext_resource type="Shader" path="res://maps/materials/surface.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/surfaces/brick_albedo.jpg" id="2"]
+[ext_resource type="Texture2D" path="res://assets/surfaces/brick_normal.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/surfaces/brick_orm.jpg" id="4"]
+[ext_resource type="Texture2D" path="res://assets/surfaces/patches.png" id="5"]
 
 [resource]
-albedo_texture = ExtResource("1_8rwnj")
-orm_texture = ExtResource("3_dpm7u")
-normal_enabled = true
-normal_texture = ExtResource("2_70gxd")
-uv1_scale = Vector3(0.25, 0.25, 0.25)
-uv1_triplanar = true
-uv1_world_triplanar = true
+shader = ExtResource("1")
+shader_parameter/albedo_tex = ExtResource("2")
+shader_parameter/normal_tex = ExtResource("3")
+shader_parameter/orm_tex = ExtResource("4")
+shader_parameter/patches = ExtResource("5")
+shader_parameter/meters = 2.03
+shader_parameter/uneven = 0.22
+shader_parameter/streaks = 0.35
+shader_parameter/splash = 0.6

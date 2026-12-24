@@ -1,1 +1,171 @@
-{"asset": {"generator": "Khronos glTF Blender I/O v4.0.44", "version": "2.0"}, "scene": 0, "scenes": [{"name": "Scene", "nodes": [0]}], "nodes": [{"mesh": 0, "name": "Prop_Crate3"}], "materials": [{"doubleSided": true, "name": "MI_Trim_02", "normalTexture": {"index": 0}, "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}, "metallicRoughnessTexture": {"index": 2}}}], "meshes": [{"name": "Cube.023", "primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0}]}], "textures": [{"sampler": 0, "source": 0}, {"sampler": 0, "source": 1}, {"sampler": 0, "source": 2}], "images": [{"mimeType": "image/png", "name": "T_Trim_02_Normal", "uri": "T_Trim_02_Normal.png"}, {"mimeType": "image/png", "name": "T_Trim_02_BaseColor_Red", "uri": "T_Trim_02_BaseColor_Red.png"}, {"mimeType": "image/png", "name": "T_Trim_02_ORM", "uri": "T_Trim_02_ORM.png"}], "accessors": [{"bufferView": 0, "componentType": 5126, "count": 360, "max": [0.5, 0.5, 0.5], "min": [-0.5, -0.5, -0.5], "type": "VEC3"}, {"bufferView": 1, "componentType": 5126, "count": 360, "type": "VEC3"}, {"bufferView": 2, "componentType": 5126, "count": 360, "type": "VEC2"}, {"bufferView": 3, "componentType": 5123, "count": 612, "type": "SCALAR"}], "bufferViews": [{"buffer": 0, "byteLength": 4320, "byteOffset": 0, "target": 34962}, {"buffer": 0, "byteLength": 4320, "byteOffset": 4320, "target": 34962}, {"buffer": 0, "byteLength": 2880, "byteOffset": 8640, "target": 34962}, {"buffer": 0, "byteLength": 1224, "byteOffset": 11520, "target": 34963}], "samplers": [{"magFilter": 9729, "minFilter": 9987}], "buffers": [{"byteLength": 12744, "uri": "Prop_Crate3.bin"}]}
+{
+ "asset": {
+  "generator": "Khronos glTF Blender I/O v5.3.43",
+  "version": "2.0",
+  "extras": {
+   "geometry": "0f940f80feca2aa63a816e11f3cf8dc2"
+  }
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "name": "Scene",
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "Body"
+  }
+ ],
+ "materials": [
+  {
+   "doubleSided": true,
+   "name": "Prop_Crate3",
+   "normalTexture": {
+    "index": 0
+   },
+   "occlusionTexture": {
+    "index": 1
+   },
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 2
+    },
+    "metallicRoughnessTexture": {
+     "index": 1
+    },
+    "baseColorFactor": [
+     1.0,
+     1.0,
+     1.0,
+     1
+    ]
+   }
+  }
+ ],
+ "meshes": [
+  {
+   "name": "Body",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "sampler": 0,
+   "source": 0
+  },
+  {
+   "sampler": 0,
+   "source": 1
+  },
+  {
+   "sampler": 0,
+   "source": 2
+  }
+ ],
+ "images": [
+  {
+   "mimeType": "image/jpeg",
+   "name": "Prop_Crate3_normal",
+   "uri": "Prop_Crate3_normal.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "Prop_Crate3_orm",
+   "uri": "Prop_Crate3_orm.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "Prop_Crate3_albedo",
+   "uri": "Prop_Crate3_albedo.jpg"
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 31246,
+   "max": [
+    0.5060000419616699,
+    0.5090000629425049,
+    0.5060000419616699
+   ],
+   "min": [
+    -0.5060000419616699,
+    -0.503000020980835,
+    -0.5060000419616699
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 31246,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 31246,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5123,
+   "count": 92964,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteLength": 374952,
+   "byteOffset": 0,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 374952,
+   "byteOffset": 374952,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 249968,
+   "byteOffset": 749904,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 185928,
+   "byteOffset": 999872,
+   "target": 34963
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 1185800,
+   "uri": "Prop_Crate3.bin"
+  }
+ ]
+}

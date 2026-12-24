@@ -1,15 +1,17 @@
-[gd_resource type="ORMMaterial3D" format=3]
+[gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Texture2D" path="res://assets/downtown/T_Concrete_Asphalt_BaseColor.png" id="1_ude4b"]
-[ext_resource type="Texture2D" path="res://assets/downtown/T_Concrete_Normal.png" id="2_3sr6r"]
-[ext_resource type="Texture2D" path="res://assets/downtown/T_Concrete_ORM.png" id="3_a6dat"]
+[ext_resource type="Shader" path="res://maps/materials/surface.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/surfaces/asphalt_albedo.jpg" id="2"]
+[ext_resource type="Texture2D" path="res://assets/surfaces/asphalt_normal.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/surfaces/asphalt_orm.jpg" id="4"]
+[ext_resource type="Texture2D" path="res://assets/surfaces/patches.png" id="5"]
 
 [resource]
-albedo_color = Color(0.75, 0.75, 0.75, 1)
-albedo_texture = ExtResource("1_ude4b")
-orm_texture = ExtResource("3_a6dat")
-normal_enabled = true
-normal_texture = ExtResource("2_3sr6r")
-uv1_scale = Vector3(0.1, 0.1, 0.1)
-uv1_triplanar = true
-uv1_world_triplanar = true
+shader = ExtResource("1")
+shader_parameter/albedo_tex = ExtResource("2")
+shader_parameter/normal_tex = ExtResource("3")
+shader_parameter/orm_tex = ExtResource("4")
+shader_parameter/patches = ExtResource("5")
+shader_parameter/meters = 2.7
+shader_parameter/uneven = 0.35
+shader_parameter/break_up = true

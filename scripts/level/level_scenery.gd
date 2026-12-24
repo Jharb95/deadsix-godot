@@ -277,7 +277,7 @@ static func _fence(parent: Node3D, turn: Basis, at: Vector3, size: float) -> voi
 	quad.size = Vector2(size + 0.6, 2.8)
 	net.mesh = quad
 	var m: StandardMaterial3D = _chain_link().duplicate()
-	m.uv1_scale = Vector3(quad.size.x / 0.8, quad.size.y / 0.8, 1)
+	m.uv1_scale = Vector3(quad.size.x / 0.2, quad.size.y / 0.2, 1)
 	net.material_override = m
 	net.position.y = 1.4
 	holder.add_child(net)
@@ -303,17 +303,8 @@ static func _fence(parent: Node3D, turn: Basis, at: Vector3, size: float) -> voi
 
 static func _chain_link() -> StandardMaterial3D:
 	if _fence_mat == null:
-		var n := 128
-		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-		for y in n:
-			for x in n:
-				var a := absf(fposmod((x + y) / 16.0, 2.0) - 1.0) * 16.0
-				var b := absf(fposmod((x - y) / 16.0, 2.0) - 1.0) * 16.0
-				var d := minf(a, b)
-				img.set_pixel(x, y, Color(0.5, 0.52, 0.54, clampf(2.3 - d, 0.0, 1.0)))
-		img.generate_mipmaps()
 		_fence_mat = StandardMaterial3D.new()
-		_fence_mat.albedo_texture = ImageTexture.create_from_image(img)
+		_fence_mat.albedo_texture = load("res://assets/surfaces/chain_link.png")
 		_fence_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_fence_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_fence_mat.metallic = 0.4
