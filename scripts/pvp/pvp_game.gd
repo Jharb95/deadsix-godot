@@ -465,9 +465,14 @@ func set_paused(p: bool) -> void:
 func _find_places() -> void:
 	var nav := get_world_3d().navigation_map
 	var home := (map.get_node("PlayerStart") as Marker3D).global_position
-	for i in 180:                                   # the walkable ground needs a moment to load
+	var grounds := map.find_children("*", "NavigationRegion3D", true, false).map(func(r): return r.get_rid())
+	if map is NavigationRegion3D:
+		grounds.append(map.get_rid())
+	var since := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - since < 15000:    # the walkable ground needs a moment to load, a big map's longer
 		await get_tree().physics_frame
-		if NavigationServer3D.map_get_iteration_id(nav) > 0 and NavigationServer3D.map_get_random_point(nav, 1, true) != Vector3.ZERO:
+		# its own ground, that is: the place you came from can still be there for a moment
+		if NavigationServer3D.map_get_iteration_id(nav) > 0 and NavigationServer3D.map_get_closest_point_owner(nav, home) in grounds:
 			break
 	var maybe: Array[Vector3] = [home]
 	for m: Node3D in map.get_node("ZombieSpawns").get_children():

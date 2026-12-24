@@ -341,7 +341,7 @@ class Driver extends Node:
 			for f in g.slots:
 				if f.bot and f.alive and f.body:
 					var b := f.body as RaidBot
-					if b.global_position.y < -3.0:
+					if b.global_position.y < -6.0:            # the canal is 3.4 deep
 						low += 1
 					if was.has([f.id, f.life]) and was[[f.id, f.life]].distance_to(b.global_position) < 0.2:
 						var k := ("cop " if f.team == RaidGame.COPS else "") + ("fighting" if b._sees else "searching" if b._crouch > 0.5 else "leaving" if b._way_out else "waiting")

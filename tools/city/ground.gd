@@ -310,7 +310,11 @@ func _along() -> void:
 
 
 ## Something you can bump into, but which doesn't block light.
+var put_down := []                  # [where, how much room it takes] of everything that stands around
+
+
 func small(name: String, t: Transform3D, far := 110.0, col := Color.WHITE) -> void:
+	put_down.append([Vector2(t.origin.x, t.origin.z), 4.2 if name.begins_with("container") else 1.9])
 	kit.group("things_%d_%d" % [floori(t.origin.x / 60.0), floori(t.origin.z / 60.0)], far)
 	kit.put(name, t, col)
 	if kit.sizes.has(name):
@@ -325,6 +329,7 @@ func car(t: Transform3D, kind := "") -> void:
 		kind = ["car_sedan", "car_sedan", "car_hatch", "car_suv", "car_van"][rng.randi() % 5]
 	if not kit.models.has(kind):
 		return
+	put_down.append([Vector2(t.origin.x, t.origin.z), 3.2])
 	kit.group("cars_%d_%d" % [floori(t.origin.x / 60.0), floori(t.origin.z / 60.0)], 220.0)
 	kit.put(kind, t, CAR_COLORS[rng.randi() % CAR_COLORS.size()])
 	for s: Array in kit.car_shapes[kind]:

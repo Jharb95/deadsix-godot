@@ -70,6 +70,7 @@ someone presses **Ctrl + Alt + Shift + D**. Online, only the host can use it.
   Small maps like Downtown get 13. Bots fill every spot nobody plays; friends join from the door with a code, also in the middle of a raid.
 - Loot and prices: `scripts/raid/loot.gd` and `items.gd`. Rules and times: the top of `scripts/raid/raid_game.gd`. Your things are saved in
   `user://home.json`. A map says where loot, exits and squads go with a `Raid` node (see `_make_world`); without one the game picks spots itself.
+- **Loot City** (`maps/city.scn`) is the big map for raids: 480 x 400 m at nightfall, made by the scripts in `tools/city` (its README says how).
 
 ### How PvP works
 - **Play PvP** in the main menu: two teams of four, IDF (blue) against PLO (red). First to 40 kills, or the most after 10 minutes.

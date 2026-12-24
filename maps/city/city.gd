@@ -2,7 +2,7 @@ extends Node3D
 ## The loot city. Built by tools/city (see tools/city/README.md); this only hands the light and sky to the materials.
 
 const MATERIALS := "res://maps/city/materials"
-const SKY_LIGHT := Vector4(0.16, 0.23, 0.42, 1.35)       # light from the sky, and how strong the lamps indoors are
+const SKY_LIGHT := Vector4(0.23, 0.32, 0.56, 1.5)       # light from the sky, and how strong the lamps indoors are
 
 static var _outside: ImageTexture3D
 static var _inside: ImageTexture3D

@@ -80,6 +80,8 @@ func w(x0: float, z0: float, x1: float, z1: float, doors := [], thick := 0.14, m
 	var t := Transform3D(Basis(d, Vector3.UP, d.cross(Vector3.UP)), a)
 	var h := top - y
 	var q := thick / 2
+	for o: Array in doors:
+		o[1] = maxf(o[1], 1.56)                     # narrower, and the bots can't get through
 	doors.sort_custom(func(i, j): return i[0] < j[0])
 	var x := 0.0
 	for o: Array in doors + [[long + 1.0, 0.0, ""]]:
@@ -232,6 +234,8 @@ func lights(x0: float, z0: float, x1: float, z1: float, kind := "lamp_panel", st
 				var drop: float = {"lamp_panel": 0.25, "lamp_tube": 0.25, "lamp_bulb": 0.85, "lamp_bay": 1.2}[kind]
 				var s: float = {"lamp_panel": 1.5, "lamp_tube": 1.4, "lamp_bulb": 1.3, "lamp_bay": 4.0}[kind]
 				kit.lamp(Vector3(x, top - drop, z), s * power, kind != "lamp_bulb", 14.0 if kind == "lamp_bay" else 8.0)
+			else:                                                # a little light all the same: nobody should have to feel their way
+				kit.lamp(Vector3(x, top - 0.9, z), 0.3 * power, true, 7.0)
 
 
 func neon(x: float, z: float, up: float, power := 1.0, white := false) -> void:
@@ -355,7 +359,7 @@ func police() -> void:
 	# ground floor
 	var brick := ["concrete", Color(0.95, 0.95, 0.92)]
 	w(-99, 1.94, 99, 1.94, [[5.0, 1.5, "d"], [21.7, 2.6, ""], [31.0, 1.5, "d"], [39.0, 1.5, "d"]])
-	w(-99, -1.94, 99, -1.94, [[13.7, 1.5, "d"], [20.0, 1.6, ""], [31.0, 1.5, "d"], [39.5, 1.5, "d"]], 0.2, brick)
+	w(-99, -1.94, 99, -1.94, [[13.7, 1.5, "d"], [20.0, 1.6, ""], [25.45, 1.6, ""], [31.0, 1.5, "d"], [39.5, 1.5, "d"]], 0.2, brick)
 	w(-5.89, 1.94, -5.89, 99, [[5.0, 1.5, "d"]])
 	w(5.89, 1.94, 5.89, 99, [[5.0, 1.5, "d"]])
 	# lobby
@@ -412,11 +416,11 @@ func police() -> void:
 			w(x, -99, x, -8.6, [], 0.2, brick)
 		p("bunk", x + 1.7, -13.2, 0)
 		p("toilet", x + 0.55, -10.6, 90)
-		for j in 3:                                         # bars, with the door slid open
-			if j == 1 and i != 2: continue
+		for c in [[0.6, 1.0], [3.03, 0.6]]:                  # bars, with the door slid open
 			grp("stuff", 62.0)
-			kit.put("bars", kit.at(x + 0.6 + j * 1.1, y, -8.6))
-			kit.solid(kit.at(x + 0.6 + j * 1.1, y, -8.6), Vector3(-0.55, 0, -0.03), Vector3(0.55, 2.6, 0.03), false)
+			var at: Transform3D = kit.at(x + c[0], y, -8.6) * Transform3D(Basis.from_scale(Vector3(c[1], 1, 1)), Vector3.ZERO)
+			kit.put("bars", at)
+			kit.solid(at.orthonormalized(), Vector3(-0.55 * c[1], 0, -0.03), Vector3(0.55 * c[1], 2.6, 0.03), false)
 		grp("walls", 130.0)
 		kit.box("concrete", kit.at(0, y, -8.6), Vector3(x, 2.55, -0.1), Vector3(x + 3.4, top - y, 0.1), Color(0.9, 0.9, 0.88))
 		kit.solid(kit.at(0, y, -8.6), Vector3(x, 2.55, -0.1), Vector3(x + 3.4, top - y, 0.1))
@@ -543,7 +547,7 @@ func bank() -> void:
 	var marble := ["terrazzo", Color(0.86, 0.82, 0.74)]
 	shell({0: [["D", 0.0, 2.6, 3.0], ["W", -14.9, 1.35], ["W", -11.6, 1.35], ["w", -8.3, 1.35], ["W", -5.0, 1.35], ["W", 5.0, 1.35], ["W", 8.3, 1.35], ["w", 11.6, 1.35], ["W", 14.9, 1.35]],
 			2: [["D", -8.0, 1.5]], 1: [["W", -8.5, 1.35], ["W", -5.1, 1.35], ["D", 6.2, 1.5]], 3: [["W", 8.5, 1.35], ["W", 5.1, 1.35]]},
-		[[[-17, -3.4, 17, 14] + marble, [-17, -14, 17, -3.4] + ["carpet", Color(0.30, 0.33, 0.38)]], [[-17, -14, 17, 14] + ["carpet", Color(0.33, 0.30, 0.27)]]],
+		[[[-17, -3.4, 17, 14] + marble, [-17, -14, 17, -3.4] + ["carpet", Color(0.48, 0.53, 0.61)]], [[-17, -14, 17, 14] + ["carpet", Color(0.53, 0.48, 0.43)]]],
 		[[9.96, -8.3, -1.0, 0, 1]], ["plaster", Color(0.93, 0.88, 0.76)], "", ["plaster", Color(0.95, 0.93, 0.88)])
 	var vault := ["slab", Color(0.72, 0.72, 0.70)]
 	# the hall
@@ -650,10 +654,10 @@ func bank() -> void:
 # ---------------------------------------------------------------- red zone: the strip club (stage, bar, booths; nobody in it)
 func club() -> void:
 	shell({0: [["D", 2.1, 1.8, 2.5]], 1: [["D", 8.0, 1.5]], 2: [["D", 10.0, 1.5]], 3: []},
-		[[[-17, -4.2, 17, 13] + ["oldwood", Color(0.42, 0.36, 0.34)], [-17, -13, 17, -4.2] + ["carpet", Color(0.22, 0.10, 0.13)]]], [],
+		[[[-17, -4.2, 17, 13] + ["oldwood", Color(0.42, 0.36, 0.34)], [-17, -13, 17, -4.2] + ["carpet", Color(0.35, 0.16, 0.21)]]], [],
 		["plaster", Color(0.42, 0.30, 0.38)], "", ["slab", Color(0.30, 0.28, 0.32)])
-	kit.rooms[-1]["warm"] = Vector3(3.0, 0.85, 1.7)
-	kit.rooms[-1]["white"] = Vector3(1.3, 1.3, 2.2)
+	kit.rooms[-1]["warm"] = Vector3(6.0, 1.9, 3.6)
+	kit.rooms[-1]["white"] = Vector3(2.4, 2.4, 4.0)
 	# entrance
 	w(-2.0, 8.4, 8.3, 8.4, [[3.0, 2.0, ""]])
 	w(-2.0, 8.4, -2.0, 99)
@@ -669,6 +673,8 @@ func club() -> void:
 	for r in [[-9.0, -4.0, 3.0, 0.2], [-4.6, 0.2, -1.4, 6.4]]:
 		kit.box("oak", Transform3D(), Vector3(r[0], 0, r[1]), Vector3(r[2], 0.75, r[3]), Color(0.16, 0.13, 0.13), "d")
 		kit.solid(Transform3D(), Vector3(r[0], 0, r[1]), Vector3(r[2], 0.75, r[3]))
+	for i in 2:                                             # steps up to it
+		kit.wall("oak", Transform3D(), Vector3(1.0, 0, 0.2), Vector3(2.8, 0.5 - i * 0.25, 0.55 + i * 0.35), Color(0.16, 0.13, 0.13), "db")
 	for e in [[-9.0, 0.2, -4.6, 0.2], [-1.4, 0.2, 3.0, 0.2], [-4.6, 0.2, -4.6, 6.4], [-1.4, 0.2, -1.4, 6.4], [-4.6, 6.4, -1.4, 6.4], [-9.0, -4.0, -9.0, 0.2], [3.0, -4.0, 3.0, 0.2]]:
 		kit.box("neon_pink", Transform3D(), Vector3(minf(e[0], e[2]) - 0.02, 0.66, minf(e[1], e[3]) - 0.02), Vector3(maxf(e[0], e[2]) + 0.02, 0.70, maxf(e[1], e[3]) + 0.02))
 	for q in [[-3.0, 4.6], [-3.0, -1.6]]:
@@ -701,7 +707,7 @@ func club() -> void:
 		p("booth", -16.1, z + 0.6, 90, Color(1, 1, 1))
 		p("table_cafe_round", -14.6, z + 0.6)
 		neon(-14.6, z + 0.6, 1.9, 0.5)
-	p("dj_desk", -13.6, -2.6, 25)
+	p("dj_desk", -12.0, -2.8, 10)
 	l("duffel", -16.3, 11.6, 90, true)
 	for q in [[-9.5, 6.6], [-9.2, 9.8], [-5.6, 9.4], [6.2, 3.2], [5.6, 6.0]]:
 		p("table_cafe_round", q[0], q[1])
@@ -710,7 +716,7 @@ func club() -> void:
 		else: fallen("chair_dining", q[0] + 1.1, q[1] + 0.4)
 	mess(-15, 1, 9, 12, 3)
 	# the back: office with the safe, dressing room, storage
-	w(-99, -4.2, 99, -4.2, [[3.0, 1.5, "d"], [23.5, 1.8, ""], [29.6, 1.5, "d"]], 0.2)
+	w(-99, -4.2, 99, -4.2, [[1.6, 1.5, "d"], [23.5, 1.8, ""], [29.6, 1.5, "d"]], 0.2)
 	w(-8.3, -99, -8.3, -4.2, [[5.6, 1.5, "d"]])
 	w(4.15, -99, 4.15, -4.2, [[5.6, 1.5, "d"]])
 	w(9.6, -99, 9.6, -4.2)
@@ -739,7 +745,7 @@ func club() -> void:
 	p("lamp_bulb", -12.6, -8.2, 0, Color.WHITE, top - y)
 	for i in 3:
 		p("barrel", 12.0 + i * 0.8, -12.0, 0)
-		p("boxes_%d" % i, 11.0 + i * 1.8, -8.6, i * 25)
+		p("boxes_%d" % i, 10.4 + i * 0.1, -8.0 - i * 1.2, i * 5)
 	l("crate", 16.2, -11.4, -90, true)
 	l("toolbox", 10.1, -6.2, 90, true)
 	p("lamp_tube", 13, -8.4, 0, Color.WHITE, top - y)
@@ -893,7 +899,7 @@ func apartments() -> void:
 			p("bed_home", e, 6.4, 180)
 			p("wardrobe", far - 0.45 * k, 2.4, -90 * k)
 			p("bed_home", e, -6.4, 0)
-			p("cabinet_wood_modern", mid + 0.5 * k, -2.0, 90 * k)
+			p("cabinet_wood_modern", mid + 0.5 * k, -1.0, 90 * k)
 			mess(minf(mid, x0), 0.5, maxf(mid, x0), 7, 1)
 			mess(minf(mid, far), -7, maxf(mid, far), -0.5, 1)
 			lights(minf(x0, mid) + 0.3, 0.4, maxf(x0, mid) - 0.3, 7.4, "lamp_bulb", 7.0, 0.65)
@@ -977,7 +983,7 @@ func warehouse() -> void:
 
 func hotel() -> void:
 	b["windows_down"] = true
-	var carpet := ["carpet", Color(0.36, 0.14, 0.13)]
+	var carpet := ["carpet", Color(0.58, 0.22, 0.21)]
 	shell({0: [["D", 0.0, 2.6, 2.9]], 2: [["D", -6.4, 1.5]], 1: [], 3: []}, [[[-18, 0, 18, 10] + ["terrazzo", Color(0.78, 0.70, 0.58)], [-18, -10, 18, 0] + carpet], [[-18, -10, 18, 10] + carpet]] + [[[-18, -10, 18, 10] + carpet], [[-18, -10, 18, 10] + carpet]],
 		[[-1.75, -4.7, -1.0, 0, 3]], ["plaster", Color(0.86, 0.79, 0.64)], "", ["plaster", Color(0.93, 0.9, 0.82)])
 	p("reception", -7.0, 2.6, 0)
@@ -1026,7 +1032,7 @@ func hotel() -> void:
 			if rng.randf() < 0.75: p("table_side_tall", x + 0.6, 9.0 * s)
 			if rng.randf() < 0.6: p("chair_lounge_midcentury", x + 1.8, 5.2 * s, -60)
 			if rng.randf() < 0.7: p("wardrobe", x - 2.6 if x > 0 else x + 2.55, 4.6 * s, 90 if x > 0 else -90)
-			if rng.randf() < 0.5: lights(x - 2.6, 1.4 if s > 0 else -9.2, x + 2.6, 9.2 if s > 0 else -1.6, "lamp_bulb", 8.0, 1.0)
+			lights(x - 2.6, 1.4 if s > 0 else -9.2, x + 2.6, 9.2 if s > 0 else -1.6, "lamp_bulb", 8.0, 1.0, [1.0, 0.8, 0.35][rng.randi() % 3])
 		if i == 1:
 			l("duffel", -17.2, 2.2, 90)
 			l("medical", 17.2, 3.2, -90)
@@ -1119,7 +1125,7 @@ func pharmacy() -> void:
 
 
 func electronics() -> void:
-	shell({0: [["S", -6.4, 7.6], ["S", 3.0, 8.0]], 2: [["D", 9.0, 1.4]], 1: [], 3: []}, [[[-12, -8, 12, 8] + ["carpet", Color(0.24, 0.26, 0.30)]], [[-12, -8, 12, 8] + ["carpet", Color(0.30, 0.28, 0.26)]]],
+	shell({0: [["S", -6.4, 7.6], ["S", 3.0, 8.0]], 2: [["D", 9.0, 1.4]], 1: [], 3: []}, [[[-12, -8, 12, 8] + ["carpet", Color(0.38, 0.42, 0.48)]], [[-12, -8, 12, 8] + ["carpet", Color(0.48, 0.45, 0.42)]]],
 		[[8.0, -3.0, -1.0, 0, 1]], ["plaster", Color(0.80, 0.82, 0.86)], "VOLT ELECTRONICS")
 	for i in 3:
 		for j in 2:
@@ -1204,7 +1210,7 @@ func small_shop() -> void:
 	var names := [["WASH & DRY", "COIN LAUNDRY", "LAUNDROMAT"], ["CORNER DELI", "MILL ST. GROCERY", "24H MARKET"], ["THRIFT STORE", "SECOND CHANCE CLOTHES", "TAILOR"], ["BARBER", "HAIR & NAILS", "CLEAN CUTS"],
 		["RIVERSIDE BOOKS", "OLD TOWN BOOKS", "COMICS & BOOKS"], ["KILN LANE HARDWARE", "PAINT & TOOLS", "HARDWARE"], ["THE ANCHOR", "KILN LANE PUB", "O'MALLEYS"], ["NOODLE HOUSE", "PIZZERIA", "GRILL HOUSE"], ["TRAVEL AGENCY", "TAX & NOTARY", "INSURANCE"]]
 	var floors := [["floortile", Color(0.74, 0.76, 0.76)], ["floortile", Color(0.72, 0.68, 0.6)], ["oak", Color(0.75, 0.66, 0.58)], ["tiles", Color(0.85, 0.85, 0.85)], ["oldwood", Color(0.7, 0.6, 0.5)], ["garagefloor", Color(0.75, 0.74, 0.7)],
-		["oldwood", Color(0.48, 0.40, 0.34)], ["tiles", Color(0.9, 0.82, 0.74)], ["carpet", Color(0.34, 0.36, 0.38)]]
+		["oldwood", Color(0.48, 0.40, 0.34)], ["tiles", Color(0.9, 0.82, 0.74)], ["carpet", Color(0.54, 0.58, 0.61)]]
 	var walls := [["tiles", Color(0.95, 0.97, 0.97)], ["plaster", Color(0.85, 0.84, 0.76)], ["plaster", Color(0.72, 0.70, 0.78)], ["plaster", Color(0.62, 0.74, 0.74)], ["plaster", Color(0.50, 0.56, 0.48)], ["plaster", Color(0.80, 0.78, 0.7)],
 		["veneer", Color(0.55, 0.48, 0.42)], ["plaster", Color(0.78, 0.52, 0.36)], ["plaster", Color(0.82, 0.82, 0.8)]]
 	var wide := minf(b["w"] - 3.6, 9.5)
@@ -1579,6 +1585,26 @@ func outside() -> void:
 		var name: String = ["container_red", "container_green", "dumpster", "jersey"][i % 4]
 		if free_at(a + off, 4.0):
 			ground.small(name, kit.at(a.x + off.x, ground.UP, a.y + off.y, turn))
+	# lamps on the squares, yards and parking lots
+	for n: String in plan["lots"]:
+		var shape := PackedVector2Array()
+		for q2: Array in plan["lots"][n]["shape"]:
+			shape.append(Vector2(q2[0], q2[1]))
+		var box := Rect2(shape[0], Vector2.ZERO)
+		for q2 in shape:
+			box = box.expand(q2)
+		var inside: Array = Geometry2D.offset_polygon(shape, -1.6)
+		var nx := maxi(1, roundi(box.size.x / 19.0))
+		var nz := maxi(1, roundi(box.size.y / 19.0))
+		for i in nx * nz:
+			var mid := box.position + box.size * Vector2((i % nx + 0.5) / nx, (i / nx + 0.5) / nz)
+			for k in 40:                                    # the nearest free place to where it should be
+				var a := mid + Vector2.from_angle(k * 2.4) * sqrt(k) * 1.1
+				if inside.any(func(s): return Geometry2D.is_point_in_polygon(a, s)) and free_at(a, 1.0) and not on_road(a, 1.0) and ground.put_down.all(func(o): return o[0].distance_to(a) > o[1]):
+					var t2: Transform3D = kit.at(a.x, ground.UP, a.y, rng.randf() * 360.0)
+					ground.small("canal_lamp", t2, 170.0)
+					real_light(t2 * Vector3(0, 3.5, 0), Color(1.0, 0.76, 0.48), 3.6, 13.0)
+					break
 	# lamps along the canal, so nobody walks into it
 	var line: Array = plan["canal"]["line"]
 	var next := 0.0

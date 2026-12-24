@@ -59,7 +59,6 @@ func _go() -> void:
 	kit.enter(Transform3D())
 	if not quick:
 		rooms.outside()
-		_markers()
 	kit.finish(FOLDER)
 	print("meshes ", Time.get_ticks_msec() - start, "  triangles drawn once: ", kit.tris)
 	if not kit.occluders.is_empty():
@@ -72,7 +71,12 @@ func _go() -> void:
 		o.occluder = a
 		_child(city, o, "Occluder")
 	if not quick:
-		_navigation()
+		await physics_frame
+		await physics_frame
+		var spots: RefCounted = load("res://tools/city/markers.gd").new()
+		var police: Dictionary = plan["buildings"].filter(func(q): return q["name"] == "police")[0]
+		spots.navigation(city, geo, facade.frame_of(police) * Vector3(0, 0, police["d"] / 2 + 8.0))
+		spots.place(plan, rooms.loot, rooms.cops)
 		print("navigation ", Time.get_ticks_msec() - start)
 	city.set_meta("minimap_center", Vector3.ZERO)
 	city.set_meta("minimap_size", 480.0)
@@ -140,10 +144,3 @@ func _environment() -> void:
 	_child(city, l, "Sun")
 	l.look_at_from_position(moon, Vector3.ZERO)
 
-
-func _markers() -> void:
-	pass
-
-
-func _navigation() -> void:
-	pass

@@ -26,7 +26,7 @@ void fragment() {
 	vec3 r = reflect(normalize(at - CAMERA_POSITION_WORLD), n);
 	vec2 suv = vec2(atan(r.x, -r.z) / TAU + 0.5, clamp(acos(clamp(r.y, 0.0, 1.0)) / (0.5 * PI), 0.0, 0.99));
 	float sky = dot(textureLod(sky_tex, suv, 3.0).rgb, vec3(0.3, 0.5, 0.2));
-	vec3 cells = cells_at(at, vec3(0.0, 1.0, 0.0));
+	vec3 cells = cells_at(at, vec3(0.0, 1.0, 0.0), CAMERA_POSITION_WORLD);
 	RADIANCE = vec4(city_sky_light.rgb * (0.3 + 2.0 * sky) * smoothstep(0.15, 0.55, r.y) * cells.r + 0.004, 1.0);
 	IRRADIANCE = vec4(city_light(cells, vec3(0.0, 1.0, 0.0)), 1.0);
 	ALPHA = mix(0.80, 0.97, pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0));

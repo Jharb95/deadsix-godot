@@ -48,7 +48,7 @@ void fragment() {
 	METALLIC = m;
 	CLEARCOAT = k;
 	CLEARCOAT_ROUGHNESS = 0.06;
-	vec3 cells = cells_at(at, n);
+	vec3 cells = cells_at(at, n, CAMERA_POSITION_WORLD);
 	SPECULAR = 0.5 * mix(0.12, 1.0, cells.r);
 	IRRADIANCE = vec4(city_light(cells, n), 1.0);
 }

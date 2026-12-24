@@ -80,7 +80,7 @@ void fragment() {
 			cloth *= 0.75 + 0.25 * sin(UV.x * 52.0 + sin(UV.y * 1.3) * 1.5);
 		}
 	}
-	vec3 cells = cells_at(at, n);
+	vec3 cells = cells_at(at, n, CAMERA_POSITION_WORLD);
 	vec3 daylight = city_light(cells, n);
 	vec3 cloth_lit = cloth * (daylight * 0.55 + (lit ? warm * 0.42 : vec3(0.0)));
 	inside = mix(inside, cloth_lit, cover);

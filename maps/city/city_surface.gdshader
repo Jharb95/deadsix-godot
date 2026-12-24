@@ -89,7 +89,7 @@ void fragment() {
 	vec2 b = (nm.rg * 2.0 - 1.0) * relief * (1.0 - pool * 0.96);
 	vec3 bent = normalize(turn * (right * b.x + cross(m, right) * b.y + m * sqrt(max(0.05, 1.0 - dot(b, b)))));
 	NORMAL = normalize((VIEW_MATRIX * vec4(bent, 0.0)).xyz);
-	vec3 cells = cells_at(at, n);
+	vec3 cells = cells_at(at, n, CAMERA_POSITION_WORLD);
 	AO = orm.r;
 	AO_LIGHT_AFFECT = 0.35;
 	IRRADIANCE = vec4(city_light(cells, bent), 1.0);

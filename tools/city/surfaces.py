@@ -62,7 +62,10 @@ def scan(name, folder, meters, keep=1.0, bright=1.0, flat=0.0, calm=1.0, **more)
         a = np.asarray(c).astype(np.float32); m = a.mean((0, 1)); c = Image.fromarray(np.uint8(np.clip(m + (a - m) * calm, 0, 255)))
     grey(c, keep, bright).save(f"{out}/{name}_albedo.jpg", quality=91)
     rgb(f"{FIT}/{folder}/normal_1.jpg", 1024).save(f"{out}/{name}_normal.jpg", quality=91)
-    rgb(f"{FIT}/{folder}/occlusion_1.jpg", 512).save(f"{out}/{name}_orm.jpg", quality=88)
+    o = rgb(f"{FIT}/{folder}/occlusion_1.jpg", 512)
+    if calm < 1:
+        o = np.asarray(o).astype(np.float32); o[..., 0] = 225 + (o[..., 0] - o[..., 0].mean()) * calm * .4; o = Image.fromarray(np.uint8(np.clip(o, 0, 255)))
+    o.save(f"{out}/{name}_orm.jpg", quality=88)
     material(name, meters, **more)
 
 
@@ -170,6 +173,8 @@ for name, kw in {"brick": dict(meters=2.03, uneven=.22, streaks=.4, splash=.6), 
                  "asphalt": dict(meters=2.7, uneven=.4, break_up=True), "sidewalk": dict(meters=4.0, uneven=.25),
                  "dirt": dict(meters=2.4, uneven=.35, break_up=True), "tiles": dict(meters=2.0, uneven=.15)}.items():
     material(name, at="surfaces", file=name, **kw)
+material("rolled_up", .9, file="rolled", upright=True)
+material("card", 3.0, file="plaster", uneven=.05, relief=.45)
 # only the sky, not the frozen lake under it
 sky = Image.open(f"{ENV}/backstops/winter_lake_01.jpg").convert("RGB")
 sky.crop((0, 0, 8192, 2048)).save(f"{out}/sky.jpg", quality=88)

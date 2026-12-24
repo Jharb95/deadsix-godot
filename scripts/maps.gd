@@ -6,6 +6,8 @@ const LIST := {
 		"desc": "Four-lane crossroads between tall brick buildings. Long sightlines, shops to fight in."},
 	"lab": {"name": "Lab Zeta", "scene": "res://maps/lab_zeta.tscn",
 		"desc": "Sealed sci-fi research lab. Tight corridors, a central hub, and vents the dead climb out of."},
+	"city": {"name": "Loot City", "scene": "res://maps/city.scn", "only_raids": true,
+		"desc": "A whole city at nightfall, half a kilometer across. The best loot is in the police station, the bank and the strip club."},
 }
 
 
@@ -27,9 +29,12 @@ static func display_name(id: String) -> String:
 
 
 ## Every map you can pick, yours at the end: [{"id", "name", "desc"}, ...]
-static func choices() -> Array:
+## The city is far too big for zombies and 4 against 4, so only raids offer it.
+static func choices(for_raids := false) -> Array:
 	var out := []
 	for id in LIST:
+		if LIST[id].has("only_raids") and not for_raids:
+			continue
 		out.append({"id": id, "name": LIST[id]["name"], "desc": LIST[id]["desc"]})
 	for m in LevelData.list():
 		out.append({"id": m["id"], "name": m["name"], "desc": "Made by you in the level builder."})

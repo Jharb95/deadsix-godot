@@ -23,5 +23,5 @@ void fragment() {
 	ALBEDO = COLOR.rgb * (0.62 + bump * 0.7);
 	ROUGHNESS = 0.55;
 	SPECULAR = 0.4;
-	IRRADIANCE = vec4(city_light(cells_at(at, vec3(0.0, 1.0, 0.0)), vec3(0.0, 1.0, 0.0)), 1.0);
+	IRRADIANCE = vec4(city_light(cells_at(at, vec3(0.0, 1.0, 0.0), CAMERA_POSITION_WORLD), vec3(0.0, 1.0, 0.0)), 1.0);
 }
