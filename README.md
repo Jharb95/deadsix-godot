@@ -212,7 +212,8 @@ Where things live:
   save its `plo.blend` as `soldier.blend` in an empty folder, then `tools/zombies/animate.py soldier`, `export_soldier.py`
   to `assets/characters/Plo.gltf`, `build_fparms.py --plo` for the arms, and `texture_settings.py`. His colors and cloth
   are in `plo_materials.py`, the camouflage in `woodland.py`, his angry face in `angry()` and `BROW` in `build_plo.py`.
-- **Blue armbands** of the IDF soldier: `build_armbands.py`.
+- **Blue armbands** of the IDF soldier: `build_armbands.py`. Godot only notices a rebuilt soldier when the `.gltf` text
+  changed; if he looks wrong afterwards, select the file in Godot and press Reimport.
 - **Which soldier a team wears**: `look` in `scripts/pvp/teams.gd`, one of the looks in `scripts/soldier_looks.gd`.
 - **How teammates move and hold their guns**: `scripts/soldier_body.gd`. The numbers at the top say where the
   gun is carried, where it points, and how far the body turns while aiming, for each gun. Standing and aiming follow photos
