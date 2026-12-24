@@ -2,9 +2,9 @@
 First-person arms: the soldier's own sleeves and gloves with sharper textures, skinned
 to just the arm bones.
 
-  python3 build_fparms.py <out_dir> <dest.gltf> [--fast]
+  python3 build_fparms.py <out_dir> <dest.gltf> [--fast] [--plo]
 
-Uses <out>/soldier_raw.blend from build_soldier.py. The poses are not in this file:
+Uses <out>/soldier_raw.blend from build_soldier.py, or with --plo <out>/plo_raw.blend from build_plo.py. The poses are not in this file:
 scripts/arm_rig.gd bends the arms in the game, using the grips from solve_grips.py.
 """
 import os, sys
@@ -17,7 +17,8 @@ import bpy, bmesh, math
 from mathutils import Vector as V
 import build_zombie as bz
 
-bpy.ops.wm.open_mainfile(filepath=f"{OUT}/soldier_raw.blend")
+PLO = "--plo" in ARGS
+bpy.ops.wm.open_mainfile(filepath=f"{OUT}/{'plo' if PLO else 'soldier'}_raw.blend")
 src = open(os.path.join(HERE, "build_soldier.py")).read()
 exec(src[src.index("# ------------------------------------------------------------------ small helpers"):src.index("# ------------------------------------------------------------------ garments")])
 exec(open(os.path.join(HERE, "soldier_materials.py")).read())
@@ -27,7 +28,7 @@ rig = bpy.data.objects["Armature"]
 sleeves, gloves = [], []
 for o in list(rig.children):
     base = o.name.split(".")[0]
-    if base in ("Jacket", "armpocket", "armpatch"):
+    if base in ("Jacket", "armpocket", "armpatch", "armbandL", "armbandR"):
         sleeves.append(o)
     elif base in ("GloveL", "GloveR") or o.get("glove"):
         if base.startswith(("strap", "tab")):        # the wrist straps cut into the glove when the wrist bends
@@ -44,14 +45,23 @@ bm.from_mesh(jacket.data)
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if min(arm_w[v.index] for v in f.verts) < 0.6], context="FACES")
 bm.to_mesh(jacket.data)
 bm.free()
-mats = make_materials(detail=True)
+if PLO:
+    sys.path.insert(0, HERE)
+    sys.argv = ["build_plo", OUT]
+    import build_plo
+    mats = build_plo.make_plo_materials(detail=True)
+else:
+    mats = make_materials(detail=True)
 for o in sleeves + gloves:
     k = o["mat"]
     o.data.materials.clear()
     o.data.materials.append(mats[k])
 size = 1024 if "--fast" in ARGS else 2048
-s = bake_group(sleeves, "Sleeves", size)
-g = bake_group(gloves, "Gloves", size)
+tag = "Plo" if PLO else ""
+s = bake_group(sleeves, tag + "Sleeves", size)
+g = bake_group(gloves, tag + "Gloves", size)
+if PLO:                                      # the uniform is made of far more triangles than arms need
+    apply_mod(s, "DECIMATE", ratio=0.5)
 # only the arm bones; the shoulders are placed by the game
 activate(rig)
 bpy.ops.object.mode_set(mode="EDIT")
@@ -78,7 +88,7 @@ for side in "LR":
             k = max(0.0, min(1.0, (t - reach + 0.13) / 0.09))
             k = 1 - 0.65 * k * k * (3 - 2 * k)
             v.co = e + d * t + off * ((0.0295 + (off.length - 0.0295) * k) / off.length)
-bpy.ops.wm.save_as_mainfile(filepath=f"{OUT}/fp_arms.blend")
+bpy.ops.wm.save_as_mainfile(filepath=f"{OUT}/{tag}fp_arms.blend")
 bpy.ops.export_scene.gltf(filepath=DEST, export_format="GLTF_SEPARATE", export_image_format="JPEG", export_jpeg_quality=90,
                           export_yup=True, export_animations=False, export_skins=True, export_tangents=False)
 print("EXPORTED", DEST)

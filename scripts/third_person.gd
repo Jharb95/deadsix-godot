@@ -18,6 +18,7 @@ class Body extends RemotePlayer:
 	var player: Player
 
 	func _ready() -> void:
+		look = player.look
 		super()
 		remove_from_group("teammates")
 		_label.visible = false
