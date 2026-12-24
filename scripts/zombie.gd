@@ -286,7 +286,7 @@ static var _shape_cache := {}   # model path -> [{bone, shape, part}]
 func _build_hitboxes(skel: Skeleton3D) -> void:
 	var path: String = TYPES[kind]["model"]
 	if not _shape_cache.has(path):
-		_shape_cache[path] = _measure(skel)
+		_shape_cache[path] = measure(_model, skel)
 	for d in _shape_cache[path]:
 		var att := BoneAttachment3D.new()
 		att.bone_name = d.bone
@@ -296,9 +296,10 @@ func _build_hitboxes(skel: Skeleton3D) -> void:
 		att.add_child(area)
 
 
-func _measure(skel: Skeleton3D) -> Array:
+## Works for the soldier too, which has the same bones.
+static func measure(model: Node3D, skel: Skeleton3D) -> Array:
 	var groups := {}   # hitbox bone -> PackedVector3Array (in that bone's own space, bind pose)
-	for m in _model.find_children("*", "MeshInstance3D", true, false):
+	for m in model.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
 		if mi.mesh == null or mi.skin == null:
 			continue

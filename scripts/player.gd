@@ -428,6 +428,16 @@ func give_weapon(id: String) -> void:
 	switch_to(i)
 
 
+## Swaps everything you carry for these guns, full of ammo. The first one is in your hands.
+func set_loadout(ids: Array) -> void:
+	for g in guns:
+		g.node.queue_free()
+	guns.clear()
+	for id in ids:
+		guns.append(_make_gun(id))
+	_show_gun(0)
+
+
 ## Where this gun is in `guns`, or -1. The pistol the Temper Press lends you isn't yours.
 func _find_gun(id: String) -> int:
 	for i in guns.size():
@@ -910,7 +920,7 @@ func knife() -> void:
 	# hit the closest zombie in front of us
 	var best: Node = null
 	var best_d := 99.0
-	for z in get_tree().get_nodes_in_group("zombies"):
+	for z in get_tree().get_nodes_in_group("zombies") + get_tree().get_nodes_in_group("foes"):      # foes: players in PvP
 		if not z.alive:
 			continue
 		var to: Vector3 = z.global_position + Vector3.UP * 1.0 - camera.global_position

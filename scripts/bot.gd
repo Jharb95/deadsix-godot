@@ -213,25 +213,32 @@ func _load_shells(delta: float, full: int) -> void:
 		Sfx.play_at("%s_shell%d" % [gun_id, mag % 2 + 1], _eye(), -8.0)
 
 
-func _shoot(delta: float) -> void:
-	var s := WeaponData.get_stats(gun_id)
+## Keeps the gun loaded. True while that keeps its hands busy.
+func _load_gun(delta: float, s: Dictionary) -> bool:
 	_fire_cd -= delta
 	if _shell_t >= 0.0:
 		_load_shells(delta, int(s["mag"]))
-		return
+		return true
 	if _reload_t > 0.0:
 		_reload_t -= delta
 		if _reload_t <= 0.0:
 			mag = s["mag"]
 			Sfx.play_at(gun_id + "_in", _eye(), -8.0)
-		return
+		return true
 	if mag <= 0 and ShellReload.uses(gun_id):
 		if _fire_cd <= 0.0:            # the last shot has been pumped out
 			_shell_t = ShellReload.OPEN
-		return
+		return true
 	if mag <= 0:
 		_reload_t = s["reload"]
 		Sfx.play_at(gun_id + "_out", _eye(), -8.0)
+		return true
+	return false
+
+
+func _shoot(delta: float) -> void:
+	var s := WeaponData.get_stats(gun_id)
+	if _load_gun(delta, s):
 		return
 	if _foe == null or _revive_t > 0.0 or _speed >= RUN * Tuning.of("player_speed"):
 		return

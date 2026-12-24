@@ -1,6 +1,6 @@
 class_name OnlinePanel
 extends PanelContainer
-## "Play Online" in the main menu: pick a name, then host a game or join one
+## "Zombies Online" in the main menu: pick a name, then host a game or join one
 ## with a code. The lobby shows the join code and who's in; the host presses Start.
 
 signal closed
@@ -77,7 +77,7 @@ func _set_status(text: String, bad := false) -> void:
 # ---------------------------------------------------------------- start screen
 func _show_start() -> void:
 	_clear()
-	_title("PLAY ONLINE")
+	_title("ZOMBIES ONLINE")
 	_note("Co-op Zombies with up to 4 players. One of you hosts, the others join with the host's code.")
 	var name_row := HBoxContainer.new()
 	var nl := Label.new()
