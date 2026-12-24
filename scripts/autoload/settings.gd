@@ -20,6 +20,8 @@ var motion_blur := true            # off = no smeared mist, and the camera glide
 var dev_unlocked := false          # debug menu unlocked (Ctrl+Alt+Shift+D)
 var map_id := "downtown"           # last map picked
 var player_name := ""              # your name in online games
+var pvp_gun := "m4"                # the gun you start with in PvP
+var pvp_skill := 1                 # how good the bots are: 0 easy, 1 normal, 2 hard
 
 var _env: Environment = null       # the map being shown
 
@@ -75,6 +77,8 @@ func load_settings() -> void:
 	dev_unlocked = cfg.get_value("dev", "unlocked", dev_unlocked)
 	map_id = cfg.get_value("game", "map", map_id)
 	player_name = cfg.get_value("game", "name", player_name)
+	pvp_gun = cfg.get_value("game", "pvp_gun", pvp_gun)
+	pvp_skill = clampi(cfg.get_value("game", "pvp_skill", pvp_skill), 0, 2)
 
 
 func save_settings() -> void:
@@ -93,6 +97,8 @@ func save_settings() -> void:
 	cfg.set_value("dev", "unlocked", dev_unlocked)
 	cfg.set_value("game", "map", map_id)
 	cfg.set_value("game", "name", player_name)
+	cfg.set_value("game", "pvp_gun", pvp_gun)
+	cfg.set_value("game", "pvp_skill", pvp_skill)
 	cfg.save(PATH)
 
 

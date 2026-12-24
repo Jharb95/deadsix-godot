@@ -1,5 +1,5 @@
 extends SkeletonModifier3D
-## Lets a zombie's body drop like a rag doll when it dies: the physics engine moves a handful of
+## Lets a zombie's body (or a soldier's in PvP) drop like a rag doll when it dies: the physics engine moves a handful of
 ## solid body parts, tied together at the joints, and the skeleton follows them.
 ## It's knocked over backwards first, so it lands on its back however it was moving.
 ## After a few seconds the pose is frozen, so the body can sink into the ground.
@@ -51,7 +51,7 @@ var _t := 0.0
 var _back := Vector3.BACK
 
 
-## shapes: what Zombie._measure gives. facing: where the zombie looks. moving: its speed.
+## shapes: what Zombie.measure gives. facing: where the zombie looks. moving: its speed.
 ## sideways: a shove to the side, from the shot. head_shot: the head snaps back first.
 func start(shapes: Array, facing: Vector3, moving: Vector3, sideways: Vector3, head_shot: bool) -> void:
 	var sk := get_skeleton()

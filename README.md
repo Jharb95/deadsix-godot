@@ -5,7 +5,7 @@ earn points, buy guns off the walls. Built with [Godot 4.8](https://godotengine.
 
 This is the Godot version of the browser game. Right now it has **Zombies** on two
 maps, **Downtown** and **Lab Zeta**, with wall-buys, the Mystery Box, a minimap,
-**online co-op for up to 4 players**, and a **level builder** to make your own maps.
+**online co-op for up to 4 players**, **PvP** for up to 8 with bots in the empty spots, and a **level builder** to make your own maps.
 
 ---
 
@@ -59,6 +59,16 @@ Press **F1** in a game, or pick **Debug menu** in the pause menu. It has:
 It's always there when you run the game from Godot. In an exported copy it's hidden until
 someone presses **Ctrl + Alt + Shift + D**. Online, only the host can use it.
 
+### How PvP works
+- **Play PvP** in the main menu: two teams of four, IDF (blue) against PLO (red). First to 40 kills, or the most after 10 minutes.
+  The next match starts by itself.
+- **Bots fill every empty spot.** *Play against bots* is just you and 7 bots. *Host for friends* starts right away and gives you
+  a join code; whoever joins takes over a bot's spot, even in the middle of a match, and a bot takes over again when they leave.
+- You bring one gun of your choice and a pistol. To change your gun or your team: **Esc**. A new gun comes with your next life.
+- You're back 4 seconds after dying. **Tab** shows the scoreboard. Enemies show on the minimap for a moment when they shoot.
+- Team names and colors: `scripts/pvp/teams.gd`. Match length, kills to win: the top of `scripts/pvp/pvp_game.gd`.
+  How good the bots are: the top of `scripts/pvp/pvp_bot.gd`.
+
 ### How Zombies works
 - You start with a pistol and **500 points**.
 - Shooting a zombie: **+10**. Killing one: **+60**. Headshot kill: **+100**. Knife kill: **+130**.
@@ -106,7 +116,7 @@ left and click in the world to put it down. Hold and drag to pull out a row of w
 - **Surroundings** (the button at the top) sets the sky (sunset, full moon, dark moon, blood moon, eclipse,
   thunderstorm and more), the weather, what you see in the distance, the edge, the ground and the map size,
   from 32 up to 256 meters.
-- Your map saves by itself, and it's in the map picker for **Play Zombies** and **Play Online**.
+- Your map saves by itself, and it's in the map picker for **Play Zombies** and **Zombies Online**.
   Online, the host's map is sent to everyone when the game starts.
 - When you press Play it checks the map first and tells you if, for example, a zombie spawn is walled in.
 - Maps are small files. **Open maps folder** shows them, so you can back them up or give one to a friend.
@@ -116,10 +126,10 @@ left and click in the world to put it down. Hold and drag to pull out a row of w
 One person **hosts** and everyone else **joins** with a code. Up to 4 players.
 
 1. Everyone plays the same version of the game (same download / same update).
-2. The host clicks **Play Online**, types a name, picks a map and clicks **Host a game**.
+2. The host clicks **Zombies Online**, types a name, picks a map and clicks **Host a game**.
    A join code shows up, something like `3Z7QK-02QZQ`. Click **Copy code** and send it
    to your friends (Discord, text, whatever).
-3. Friends click **Play Online**, paste the code and click **Join**.
+3. Friends click **Zombies Online**, paste the code and click **Join**.
 4. When everyone is in the lobby, the host clicks **Start game**.
 
 How it works in the game:

@@ -13,20 +13,25 @@ signal code_ready(code: String, local_code: String, upnp_ok: bool)
 signal joined
 signal failed(message: String)
 signal left(message: String)
+signal peer_loaded(id: int)         # host: this player's map has loaded
 
 const PORT := 24567
-const MAX_PLAYERS := 4
+const MAX_PLAYERS := 4            # in Zombies
+const MAX_PVP := 8
 const ALPHABET := "0123456789ABCDEFGHJKMNPQRSTVWXYZ"   # no I, L, O, U (easy to read out)
 
 var players := {}            # peer id -> {"name": String}
 var online := false
 var in_game := false
+var mode := "zombies"       # or "pvp", which people can join and leave at any time
+var max_players := MAX_PLAYERS
 var join_code := ""
 var local_code := ""
 var upnp_ok := false
 var loaded := {}             # peers that finished loading the map (host keeps track)
 
 var _upnp: UPNP
+var _packed_map := PackedByteArray()      # the map being played, if it's from the level builder
 var _thread: Thread
 
 
@@ -52,10 +57,11 @@ func my_name() -> String:
 
 
 # ---------------------------------------------------------------- hosting
-func host() -> Error:
+func host(most := MAX_PLAYERS) -> Error:
 	leave()
+	max_players = most
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(PORT, MAX_PLAYERS - 1)
+	var err := peer.create_server(PORT, most - 1)
 	if err != OK:
 		_fail("Couldn't open a game on port %d (is another copy of the game hosting?)." % PORT)
 		return err
@@ -128,12 +134,15 @@ func _register(player_name: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
-	if in_game or players.size() >= MAX_PLAYERS:
+	var late := in_game and mode == "pvp"
+	if (in_game and not late) or players.size() >= max_players:
 		_kick.rpc_id(id, "That game is full or already started.")
 		return
 	players[id] = {"name": player_name.strip_edges().left(16)}
 	_sync_players.rpc(players)
 	players_changed.emit()
+	if late:
+		_start.rpc_id(id, Settings.map_id, _packed_map, mode)
 
 
 @rpc("authority", "reliable")
@@ -154,7 +163,7 @@ func _on_peer_connected(id: int) -> void:
 ## Don't drop someone whose game freezes for a few seconds (loading a map, a slow PC).
 func _lenient(id: int) -> void:
 	var p := multiplayer.multiplayer_peer as ENetMultiplayerPeer
-	if p:
+	if p and (id == 1 or multiplayer.is_server()):      # friends only connect to the host, not to each other
 		var pp := p.get_peer(id)
 		if pp:
 			pp.set_timeout(64, 20000, 60000)
@@ -173,24 +182,26 @@ func _on_peer_disconnected(id: int) -> void:
 
 # ---------------------------------------------------------------- starting
 ## Host only: everyone loads the map and the game starts.
-func start_game(map_id: String) -> void:
+func start_game(map_id: String, p_mode := "zombies") -> void:
 	if not multiplayer.is_server():
 		return
 	in_game = true
 	loaded = {}
 	# a map from the level builder only exists on this computer, so send it along
 	var custom := LevelData.load_map(map_id) if LevelData.is_custom(map_id) else {}
-	_start.rpc(map_id, LevelData.to_text(custom).to_utf8_buffer().compress(FileAccess.COMPRESSION_DEFLATE) if not custom.is_empty() else PackedByteArray())
+	_packed_map = LevelData.to_text(custom).to_utf8_buffer().compress(FileAccess.COMPRESSION_DEFLATE) if not custom.is_empty() else PackedByteArray()
+	_start.rpc(map_id, _packed_map, p_mode)
 
 
 @rpc("authority", "call_local", "reliable")
-func _start(map_id: String, custom: PackedByteArray) -> void:
+func _start(map_id: String, custom: PackedByteArray, p_mode: String) -> void:
 	in_game = true
+	mode = p_mode
 	if not custom.is_empty() and not multiplayer.is_server():
 		var text := custom.decompress_dynamic(4 << 20, FileAccess.COMPRESSION_DEFLATE).get_string_from_utf8()
 		LevelData.received[map_id] = LevelData.parse(text)
 	Settings.map_id = map_id
-	get_tree().change_scene_to_file("res://scenes/zombies.tscn")
+	get_tree().change_scene_to_file("res://scenes/pvp.tscn" if mode == "pvp" else "res://scenes/zombies.tscn")
 
 
 ## Each player tells the host when their map has loaded.
@@ -205,7 +216,9 @@ func report_loaded() -> void:
 
 @rpc("any_peer", "reliable")
 func _loaded() -> void:
-	loaded[multiplayer.get_remote_sender_id()] = true
+	var id := multiplayer.get_remote_sender_id()
+	loaded[id] = true
+	peer_loaded.emit(id)
 
 
 func all_loaded() -> bool:
@@ -231,6 +244,8 @@ func leave() -> void:
 	players = {}
 	loaded = {}
 	join_code = ""
+	mode = "zombies"
+	max_players = MAX_PLAYERS
 
 
 func _fail(message: String) -> void:

@@ -154,6 +154,12 @@ func add_minimap(m: Minimap) -> void:
 	UI.place(m, 1.0, 0.0, -Minimap.SIZE - 24, 20, Minimap.SIZE, Minimap.SIZE)
 
 
+## PvP has no rounds, points or best scores. It draws its own scoreboard (pvp/pvp_hud.gd).
+func only_fighting() -> void:
+	for c: Control in [_round_label, _round_shadow, _best, _points_box, _team]:
+		c.visible = false
+
+
 func _label(parent: Node, text: String, font: Font, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -236,8 +242,9 @@ func _tally(n: int) -> String:
 	return "I".repeat(n) if n < 5 else str(n)
 
 
-func show_message(text: String, sub := "", secs := 3.0) -> void:
+func show_message(text: String, sub := "", secs := 3.0, color := RED) -> void:
 	_center.text = text
+	_center.add_theme_color_override("font_color", color)
 	_center.add_theme_font_size_override("font_size", 84 if text.length() <= 16 else 56)
 	_sub.text = sub
 	_center_t = secs

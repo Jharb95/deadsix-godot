@@ -14,6 +14,7 @@ var peer_id := 0
 var player_name := "Player"
 var alive := true            # false = downed (lying on the floor) or dead
 var downed := false
+var falling := false         # PvP: just died, the body stays (see PvpBody.fall)
 var points := 500
 var gun_id := ""
 var gun_level := 0           # how often it has been through the Temper Press
@@ -41,6 +42,7 @@ var _was_at := Vector3.ZERO
 var _spark: MeshInstance3D   # muzzle flash
 var _flash: OmniLight3D
 var _flash_t := 0.0
+var name_color := Color(0.55, 0.85, 1.0)
 
 
 func _ready() -> void:
@@ -65,7 +67,7 @@ func _ready() -> void:
 	_label.font_size = 48
 	_label.pixel_size = 0.004
 	_label.outline_size = 10
-	_label.modulate = Color(0.55, 0.85, 1.0)
+	_label.modulate = name_color
 	_label.position.y = 2.15
 	_label.text = player_name
 	add_child(_label)
@@ -163,10 +165,10 @@ func _process(delta: float) -> void:
 	_flash_t -= delta
 	_flash.light_energy = 2.0 if _flash_t > 0.0 else 0.0
 	_label.text = player_name + ("  (DOWN)" if downed else "")
-	_label.modulate = Color(1, 0.4, 0.3) if downed else Color(0.55, 0.85, 1.0)
+	_label.modulate = Color(1, 0.4, 0.3) if downed else name_color
 	_label.position.y = lerpf(_label.position.y, 1.35 if downed else lerpf(2.15, 1.75, _crouch), clampf(delta * 6.0, 0, 1))
 	_animate(delta)
-	visible = alive or downed
+	visible = alive or downed or falling
 
 
 func _animate(delta: float) -> void:

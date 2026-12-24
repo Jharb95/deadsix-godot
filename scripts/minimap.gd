@@ -168,6 +168,12 @@ func _draw_markers(o: Control) -> void:
 			var m: Array = _to_map(mate.global_position)
 			var col := Color(0.35, 0.75, 1.0) if mate.get("alive") != false else Color(0.5, 0.5, 0.5)
 			_arrow(o, m[0], player.global_rotation.y - mate.global_rotation.y, col, 7.0)
+	# PvP: enemies who fired a moment ago
+	if game and game.has_method("foes_heard"):
+		for at: Vector3 in game.foes_heard():
+			var m: Array = _to_map(at)
+			o.draw_circle(m[0], 6.5, Color(0, 0, 0, 0.6))
+			o.draw_circle(m[0], 5.0, Color(1.0, 0.2, 0.15))
 	# you
 	_arrow(o, Vector2(SIZE, SIZE) / 2.0, 0.0, Color.WHITE, 9.0)
 

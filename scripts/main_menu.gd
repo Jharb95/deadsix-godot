@@ -96,7 +96,7 @@ func _build_ui() -> void:
 		l.add_theme_color_override("font_color", part[1])
 		title.add_child(l)
 	var sub := Label.new()
-	sub.text = "ZOMBIES"
+	sub.text = "ZOMBIES  ·  PVP"
 	sub.add_theme_font_size_override("font_size", 24)
 	sub.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
 	_menu.add_child(sub)
@@ -104,7 +104,8 @@ func _build_ui() -> void:
 	gap.custom_minimum_size.y = 30
 	_menu.add_child(gap)
 	var play := _button("Play Zombies", _open_maps)
-	_button("Play Online", _open_online)
+	_button("Zombies Online", _open_online)
+	_button("Play PvP", _open_pvp)
 	_button("Build a map", _open_levels)
 	_button("Settings", _open_settings)
 	_button("Quit", func(): get_tree().quit())
@@ -140,6 +141,18 @@ func _button(text: String, fn: Callable) -> Button:
 var _maps: PanelContainer
 var _online: OnlinePanel
 var _levels: LevelList
+var _pvp: PvpPanel
+
+
+func _open_pvp() -> void:
+	_menu.visible = false
+	_pvp = PvpPanel.new()
+	_ui.add_child(_pvp)
+	UI.place(_pvp, 0.0, 0.5, 110, -330)
+	_pvp.closed.connect(func():
+		_pvp.queue_free()
+		_pvp = null
+		_menu.visible = true)
 
 
 func _open_levels() -> void:
