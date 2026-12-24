@@ -16,18 +16,12 @@ func _ready() -> void:
 	_fill()
 
 
-func _btn(parent: Node, text: String, fn: Callable, wide := false) -> Button:
-	var b := Button.new()
-	b.text = text
+func _btn(parent: Node, text: String, fn: Callable, wide := false, look := UI.PLAIN) -> Button:
+	var b := UI.button(parent, text, fn, look)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	if wide:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.clip_text = true
-	b.pressed.connect(func():
-		Sfx.ui_click()
-		fn.call())
-	b.mouse_entered.connect(func(): Sfx.play("ui_hover", -10.0))
-	parent.add_child(b)
 	return b
 
 
@@ -42,11 +36,7 @@ func _note(text: String) -> void:
 
 
 func _title(text: String) -> void:
-	var t := Label.new()
-	t.text = text
-	t.add_theme_font_override("font", load("res://assets/fonts/Oswald-Bold.woff2"))
-	t.add_theme_font_size_override("font_size", 40)
-	_box.add_child(t)
+	UI.title(_box, text)
 
 
 func _clear() -> void:
@@ -61,7 +51,7 @@ func _fill() -> void:
 	if _note_text != "":
 		_note(_note_text)
 		_note_text = ""
-	var first := _btn(_box, "New empty map", func(): _make(LevelData.blank("My map")))
+	var first := _btn(_box, "New empty map", func(): _make(LevelData.blank("My map")), false, UI.PLAY)
 	_btn(_box, "Start from the example map", func(): _make(LevelData.example()))
 	var maps := LevelData.list()
 	if maps.is_empty():
@@ -79,7 +69,7 @@ func _fill() -> void:
 			var row := HBoxContainer.new()
 			col.add_child(row)
 			_btn(row, m["name"], _open.bind(m["id"]), true)
-			_btn(row, "Delete", _ask_delete.bind(m))
+			_btn(row, "Delete", _ask_delete.bind(m), false, UI.RED)
 	_btn(_box, "Open maps folder", func():
 		DirAccess.make_dir_recursive_absolute(LevelData.DIR)
 		OS.shell_open(ProjectSettings.globalize_path(LevelData.DIR)))
@@ -96,7 +86,7 @@ func _ask_delete(m: Dictionary) -> void:
 		var err := LevelData.delete_map(m["id"])
 		if err != OK:
 			_note_text = "Couldn't delete it: %s." % error_string(err)
-		_fill())
+		_fill(), false, UI.RED)
 	_btn(_box, "Keep it", _fill).grab_focus()
 	reset_size()
 

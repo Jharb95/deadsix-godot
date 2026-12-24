@@ -143,22 +143,20 @@ func _build_pause_menu() -> void:
 	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause.add_child(dim)
+	var panel := PanelContainer.new()
+	_pause.add_child(panel)
+	UI.place(panel, 0.0, 0.5, 110, -270)
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
-	_pause.add_child(vbox)
-	UI.place(vbox, 0.0, 0.5, 110, -160)
-	var t := Label.new()
-	t.text = "PAUSED" if not online else "MENU"
-	t.add_theme_font_override("font", load("res://assets/fonts/Oswald-Bold.woff2"))
-	t.add_theme_font_size_override("font_size", 64)
-	vbox.add_child(t)
+	vbox.add_theme_constant_override("separation", 10)
+	panel.add_child(vbox)
+	UI.title(vbox, "PAUSED" if not online else "MENU")
 	if online:
 		var note := Label.new()
 		note.text = "The game keeps going while this is open."
 		note.add_theme_font_size_override("font_size", 18)
 		note.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
 		vbox.add_child(note)
-	_button(vbox, "Resume", func(): set_paused(false))
+	_button(vbox, "Resume", func(): set_paused(false), UI.PLAY)
 	_button(vbox, "Settings", _open_settings)
 	if debug:
 		_button(vbox, "Debug menu (F1)", func():
@@ -173,24 +171,17 @@ func _build_pause_menu() -> void:
 		get_tree().quit())
 
 
-func _button(parent: Node, text: String, fn: Callable) -> Button:
-	var b := Button.new()
+func _button(parent: Node, text: String, fn: Callable, look := UI.PLAIN) -> Button:
+	var b := UI.button(parent, text, fn, look)
 	b.name = text.replace(" ", "")
-	b.text = text
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.custom_minimum_size = Vector2(320, 0)
-	b.pressed.connect(func():
-		Sfx.ui_click()
-		fn.call())
-	b.mouse_entered.connect(func(): Sfx.play("ui_hover", -10.0))
-	parent.add_child(b)
 	return b
 
 
 func _open_settings() -> void:
 	_settings = SettingsPanel.new()
 	_pause.add_child(_settings)
-	UI.place(_settings, 0.5, 0.5, -310, -330)
+	UI.place(_settings, 0.5, 0.5, -310, -390)
 	_settings.closed.connect(_close_settings)
 
 
