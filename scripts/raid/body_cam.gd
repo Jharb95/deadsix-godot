@@ -70,7 +70,7 @@ void fragment() {
 	_cam.fov = 92.0
 	_cam.near = 0.08
 	_cam.far = 160.0
-	_cam.cull_mask = 1 | GHOSTS
+	_cam.cull_mask = 1 | LevelPieces.ROOF_LAYER | 1 << 11 | 1 << 12 | GHOSTS      # the loot city has its ground floors and upstairs on layers of their own
 	_view.add_child(_cam)
 	var over := Control.new()
 	over.mouse_filter = Control.MOUSE_FILTER_IGNORE

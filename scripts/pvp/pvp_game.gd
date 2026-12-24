@@ -471,8 +471,12 @@ func _find_places() -> void:
 	if map is NavigationRegion3D:
 		grounds.append(map.get_rid())
 	var since := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - since < 15000:    # the walkable ground needs a moment to load, a big map's longer
+	var ticks := 0
+	# The walkable ground needs a moment to load, a big map's longer. It's worked out between frames, so a slow
+	# computer that's still busy with the first picture needs more time: only give up after enough of both.
+	while ticks < 600 or Time.get_ticks_msec() - since < 15000:
 		await get_tree().physics_frame
+		ticks += 1
 		# its own ground, that is: the place you came from can still be there for a moment
 		if NavigationServer3D.map_get_iteration_id(nav) > 0 and NavigationServer3D.map_get_closest_point_owner(nav, home) in grounds:
 			break

@@ -56,6 +56,7 @@ var by_whom := ""
 var pay := 0
 var raid_time := 720.0
 var _quarrels := {}               # two teams -> until when
+var big := false                  # a map for everybody, see BIG
 var _been_away := false           # from the exits, since you came in
 var route := {}                   # the body cam you got last, see _footage
 var call_at := Vector3.INF        # for cops: where the alarm rings
@@ -113,7 +114,7 @@ func _ready() -> void:
 		Net.report_loaded()
 		return
 	bot_skill = Profile.settings["skill"]
-	var big: bool = float(map.get_meta("minimap_size", 84.0)) >= BIG
+	big = float(map.get_meta("minimap_size", 84.0)) >= BIG
 	_squads = COPS if big else 3
 	raid_time = 1200.0 if big else 720.0
 	for i in _squads * SQUAD + MOST_COPS:
@@ -302,7 +303,7 @@ func _make_world() -> void:
 	# exits
 	var ways := []
 	for m: Node3D in spots.call("Exits"):
-		ways.append([str(m.get_meta("name", "Exit")), NavigationServer3D.map_get_closest_point(nav, m.global_position)])
+		ways.append([str(m.get_meta("name", "Exit")), _on_ground(m.global_position)])
 	ways.shuffle()
 	if ways.is_empty():
 		for p in _spread(OPEN_EXITS + 1):
@@ -310,16 +311,16 @@ func _make_world() -> void:
 	for w in ways.slice(0, OPEN_EXITS):
 		_add_exit(w[0], w[1])
 	# where everyone begins
-	var begins: Array = spots.call("Spawns").map(func(m): return NavigationServer3D.map_get_closest_point(nav, m.global_position))
+	var begins: Array = spots.call("Spawns").map(func(m): return _on_ground(m.global_position))
 	begins.shuffle()
 	var way_out := exits.map(func(e: ExitZone): return e.global_position)
 	var far := func(p: Vector3) -> bool: return way_out.all(func(o): return p.distance_to(o) > 20.0)
-	begins = begins.filter(far) + begins.filter(func(p): return not far.call(p))      # an exit next to you is too easy
+	begins = _apart(begins.filter(far)) + begins.filter(func(p): return not far.call(p))      # an exit next to you is too easy
 	if begins.size() < _squads:
 		begins.append_array(_spread(_squads - begins.size(), way_out + begins))
 	for t in _squads:
 		_starts[t] = [begins[t % begins.size()]]
-	var station: Array = spots.call("Cops").map(func(m): return NavigationServer3D.map_get_closest_point(nav, m.global_position))
+	var station: Array = spots.call("Cops").map(func(m): return _on_ground(m.global_position))
 	if station.is_empty():
 		var middle: Vector3 = map.get_meta("minimap_center", (map.get_node("PlayerStart") as Node3D).global_position)
 		var near := _places.duplicate()
@@ -328,6 +329,33 @@ func _make_world() -> void:
 	_starts[COPS] = station
 	for b: LootBox in boxes.values():
 		_beats.append(b.front())
+
+
+## The nearest place somebody can stand. If the walkable ground isn't there, the place itself, so that nobody
+## ends up in the middle of the map.
+func _on_ground(p: Vector3) -> Vector3:
+	var q := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, p)
+	return q if q.distance_to(p) < 8.0 else p
+
+
+## The same places in another order: each next one is as far as it gets from those before it.
+func _apart(places: Array) -> Array:
+	var left := places.duplicate()
+	var out := []
+	while not left.is_empty():
+		var best: Vector3 = left[0]
+		var most := -1.0
+		if not out.is_empty():
+			for p: Vector3 in left:
+				var near := INF
+				for o: Vector3 in out:
+					near = minf(near, o.distance_to(p))
+				if near > most:
+					most = near
+					best = p
+		left.erase(best)
+		out.append(best)
+	return out
 
 
 ## Places far away from each other, and from the ones in away.
@@ -572,7 +600,6 @@ func _bye() -> void:
 
 
 func _pick_place(f: Fighter) -> Vector3:
-	var nav := get_world_3d().navigation_map
 	var at: Vector3
 	if f.team == COPS:
 		var list: Array = _starts[COPS]
@@ -599,7 +626,7 @@ func _pick_place(f: Fighter) -> Vector3:
 					most = near
 					at = p
 	var turn := slots.find(f) % SQUAD * TAU / SQUAD
-	return NavigationServer3D.map_get_closest_point(nav, at + Vector3(sin(turn), 0, cos(turn)) * 1.4)
+	return _on_ground(at + Vector3(sin(turn), 0, cos(turn)) * 1.4)
 
 
 func _bring_back(f: Fighter) -> void:
@@ -1132,7 +1159,7 @@ func order(by: Fighter, f: Fighter) -> void:
 	var b := f.body as RaidBot
 	if b == null:
 		return
-	var will := 0.35 + (0.3 if f.hp < 50.0 else 0.0) - (0.2 if f.heard > 0.0 else 0.0) - 0.08 * bot_skill
+	var will := 0.5 + (0.3 if f.hp < 50.0 else 0.0) - (0.2 if f.heard > 0.0 else 0.0) - 0.08 * bot_skill
 	if by.bot:
 		will *= 0.7
 	if randf() < will:

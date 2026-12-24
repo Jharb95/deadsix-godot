@@ -2,7 +2,7 @@ extends Node
 ## Dev tool: checks raids and the home base. Give every copy its own XDG_DATA_HOME, or it uses your real save.
 ##   godot --headless --fixed-fps 60 --path . res://tools/test_raid.tscn -- solo [map]
 ##       home, shop, pack, go in, loot, get wanted, kill, body cam, get arrested, die, get out
-##   godot --headless --path . res://tools/test_raid.tscn -- host     and, at the same time, twice:
+##   godot --headless --path . res://tools/test_raid.tscn -- host [map]     and, at the same time, twice:
 ##   godot --headless --path . res://tools/test_raid.tscn -- join <Ann or Cop>
 ##   godot --headless --fixed-fps 60 --path . res://tools/test_raid.tscn -- watch [map]     only bots, a whole raid
 ##   godot --path . res://tools/test_raid.tscn -- look <out_dir> [map]      pictures
@@ -360,7 +360,7 @@ class Driver extends Node:
 	func _host() -> void:
 		await home()
 		h.host()
-		Settings.map_id = "downtown"
+		Settings.map_id = args[1] if args.size() > 1 else "downtown"
 		Settings.player_name = "Hal"
 		await until("two friends in the group", func(): return Net.players.size() == 3, 60.0)
 		h.go_in()
@@ -530,6 +530,11 @@ class Driver extends Node:
 		g.board.toggle_footage()
 		await wait(1.6)
 		await shot("body_cam")
+		g.board.toggle_footage()
+		g._deal(g.me, foe(), 500.0, false, false, Vector3.FORWARD)          # one who walked here by themselves
+		g.board.toggle_footage()
+		await wait(2.5)
+		await shot("body_cam_2")
 		g.board.toggle_footage()
 		g.board.toggle_map()
 		await wait(0.4)

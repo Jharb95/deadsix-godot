@@ -10,7 +10,7 @@ const ORDER_RANGE := 22.0
 const CUFF_RANGE := 1.6
 const CUFF_TIME := 3.0
 const GIVES_UP_FOR := 16.0
-const LATE := 270.0             # this many seconds before the end they go for an exit
+const LATE := 150.0             # this many seconds before the end they go for an exit
 const AVOIDS := 11.0            # metres: other computer players and cops
 const HUNTS := 32.0             # and people
 const KEEP := 3.5               # metres between squadmates on the move
@@ -34,7 +34,7 @@ var _flee_t := 0.0
 func _ready() -> void:
 	super()
 	path_every = randf_range(0.8, 1.2)
-	_quota = randi_range(3, 7)
+	_quota = randi_range(6, 12) if game.big else randi_range(3, 7)
 
 
 func is_cop() -> bool:
