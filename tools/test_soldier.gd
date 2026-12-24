@@ -160,7 +160,7 @@ func _measure(d: Doll, id: String, pose: String) -> int:
 				text += "  STOCK %.0f mm IN %s" % [deep * 1000.0, part.to_upper()]
 		if find_fits and pose.begins_with("aim"):
 			_try_fits(id, gun, butt, tris)
-	for s in ["L", "R"]:
+	for s in ["R"] if WeaponData.one_handed(id) else ["L", "R"]:
 		if pose.contains("reload") or (pose.contains("sprint") and not SoldierBody.STOCKS.has(id)):
 			break
 		var hand := (d.global_transform.affine_inverse() * skel.global_transform * skel.get_bone_global_pose(skel.find_bone("wrist." + s))).origin

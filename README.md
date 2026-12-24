@@ -199,12 +199,14 @@ Where things live:
 - **How teammates move and hold their guns**: `scripts/soldier_body.gd`. The numbers at the top say where the
   gun is carried, where it points, and how far the body turns while aiming, for each gun. The steps come from
   motion capture (`tools/soldier/pick_moves.py`). `tools/test_soldier.tscn` takes pictures of any gun in any
-  pose, and its `check` measures that no stock goes into the body and both hands touch the gun.
+  pose, and its `check` measures that no stock goes into the body and the hands touch the gun.
 - **Reloads**: when the old magazine drops, when the new one goes in and who pulls the bolt are at the top of
   `scripts/reload_moves.gd`. How long the dropped magazine lies there: `scripts/dropped_mag.gd`.
 - **Light on the gun in your hands**: `scripts/gun_lighting.gd`.
 - **How your arms sit on screen**: shoulders and elbows at the top of `scripts/arm_rig.gd`,
-  the gun's place at the hip in `scripts/player.gd` (`HIP_POS`).
+  the gun's place at the hip in `scripts/player.gd` (`HIP_POS`; pistols, held in one hand, have their own numbers ending in `_PISTOL`).
+- **How slow the kick is**: `KICK_SPEED` in `scripts/player.gd`. How long a reload takes: `reload` in
+  `scripts/weapon_data.gd`, and `TIME` in `scripts/shell_reload.gd` for the M870.
 
 Press **F5** after any change to try it.
 

@@ -45,7 +45,14 @@ const PLATE_LOCKS := 0.8        # how far through that it clicks into place
 
 # where the gun sits (camera space) at the hip and while aiming
 const HIP_POS := Vector3(0.125, -0.13, -0.22)   # long guns: see hip_position()
-const HIP_POS_PISTOL := Vector3(0.1, -0.10, -0.40)
+# pistols: one hand, well out to the right, leaning in a little
+const HIP_POS_PISTOL := Vector3(0.17, -0.10, -0.46)
+const HIP_ROT_PISTOL := Vector3(0.05, 0.05, 0.10)
+# running: long guns swing down and across, a pistol is held up beside you
+const SPRINT_POS := Vector3(-0.04, -0.04, 0.02)
+const SPRINT_ROT := Vector3(-0.25, 0.55, 0.25)
+const SPRINT_POS_PISTOL := Vector3(0.03, -0.03, 0.04)
+const SPRINT_ROT_PISTOL := Vector3(0.70, 0.02, 0.08)
 const PISTOL_ARMS_OUT := 0.13                 # pistols are aimed with the arms stretched further out
 const GRIP_POINT := Vector3(0, -0.07, 0.03)   # where the right palm is, inside the gun's node
 const VIEW_FOV := 58.0
@@ -64,10 +71,13 @@ const SHOVE_GUN_ADS := 0.5      # share of that while aiming, so the sight doesn
 const SHOVE_GLASS := 0.25       # most of the way from sight glass to eye that one aimed shot may use up
 const SHOVE_GLASS_MOST := 0.4   # and the most that any number of shots together may use up
 const SHOVE_TIP := 0.15         # barrel jumps up (from the hip only), in radians
+const SHOVE_TIP_PISTOL := 3.0    # and this many times more in one hand
 const SHOVE_HEAD := 0.04        # your head is pushed back, in meters
 const SHOVE_VIEW := 0.028       # the view snaps up and comes straight back, in radians
 const SHOVE_ROLL := 0.022       # and rocks to one side, in radians
 const SHOVE_BODY := 0.7         # you're knocked back a step, in meters a second
+const KICK_SPEED := 0.7         # how fast the gun, the view and the bolt kick and settle; lower is slower
+const PUMP_SPEED := 1.3         # pumping takes 1 / this many seconds; it has to fit between two shots
 const PUMPED := 0.8             # pump_t from here on: the pump is home again after a shot
 # how the gun dips and tips over halfway through a reload
 const RELOAD_POS := Vector3(-0.06, 0.055, -0.06)
@@ -137,10 +147,10 @@ var ads := 0.0
 var spread_bloom := 0.0
 var recoil_offset := Vector2.ZERO
 var gun_kick := 0.0
-var shove_gun := RecoilSpring.new(3.6, 0.6)
-var shove_tip := RecoilSpring.new(3.0, 0.5)
-var shove_view := RecoilSpring.new(4.0, 0.6)
-var shove_roll := RecoilSpring.new(4.0, 0.4)
+var shove_gun := RecoilSpring.new(3.6 * KICK_SPEED, 0.6)
+var shove_tip := RecoilSpring.new(3.0 * KICK_SPEED, 0.5)
+var shove_view := RecoilSpring.new(4.0 * KICK_SPEED, 0.6)
+var shove_roll := RecoilSpring.new(4.0 * KICK_SPEED, 0.4)
 var gun_roll := 0.0
 var sway := Vector2.ZERO
 var knife_cd := 0.0
@@ -646,7 +656,7 @@ func _update_weapon(delta: float) -> void:
 	flash_t -= delta
 	raise_t = minf(1.0, raise_t + delta * 3.2)
 	knife_t = minf(1.0, knife_t + delta / KnifeMoves.length(knife_stab))
-	pump_t = minf(1.0, pump_t + delta * 1.6)
+	pump_t = minf(1.0, pump_t + delta * PUMP_SPEED)
 	spread_bloom = move_toward(spread_bloom, 0.0, delta * 0.12)
 	muzzle_light.light_energy = 2.5 if flash_t > 0.0 else 0.0
 	if guns.is_empty():
@@ -774,7 +784,7 @@ func _fire(g: Dictionary, s: Dictionary) -> void:
 	if s.get("pump", false):
 		pump_t = 0.0
 		var pump: String = g.id + "_pump"
-		get_tree().create_timer(0.19).timeout.connect(func(): Sfx.play(pump, -5.0))
+		get_tree().create_timer(0.30 / PUMP_SPEED).timeout.connect(func(): Sfx.play(pump, -5.0))
 
 	# spread: wider when moving or jumping, tighter crouched or aiming
 	var moving := clampf(Vector2(velocity.x, velocity.z).length() / WALK_SPEED, 0, 1)
@@ -810,20 +820,23 @@ func _fire(g: Dictionary, s: Dictionary) -> void:
 	pitch = clampf(pitch + climb * RECOIL_STAYS, deg_to_rad(-88), deg_to_rad(88))
 	gun_kick = minf(gun_kick + 0.6 + r * 10.0, 1.6)
 	gun_roll = randf_range(-1, 1)
-	_shove(float(s["recoil"]) / SHOVE_FULL)
+	_shove(float(s["recoil"]) / SHOVE_FULL, fire_cd if s["auto"] else 1.0)
 	weapons_changed.emit()
 
 
 ## The push of a shot: gun into the shoulder, head and view knocked back, and for the big
 ## guns your whole body too. All of it springs back; the climb you control is separate.
-func _shove(power: float) -> void:
+## gap: seconds until the next shot. Slow springs pile up under quick shots, so those push less each.
+func _shove(power: float, gap: float) -> void:
 	var kick := Tuning.of("kick")
+	var body := SHOVE_BODY * power * power * kick      # squared: you only notice it on big guns
+	power *= lerpf(KICK_SPEED, 1.0, clampf(gap / 0.4, 0.0, 1.0))
 	shove_gun.hit(power * kick)
 	shove_tip.hit(power * kick)
 	shove_view.hit(power * kick)
 	shove_roll.hit(power * kick * randf_range(0.5, 1.0) * (1.0 if randf() < 0.5 else -1.0))
 	var back := global_basis.z
-	velocity += back * SHOVE_BODY * power * power * kick      # squared: you only notice it on big guns
+	velocity += back * body
 
 
 func _spread_dir(forward: Vector3, spread: float) -> Vector3:
@@ -930,7 +943,7 @@ func _update_viewmodel(delta: float) -> void:
 	if guns.is_empty():
 		return
 	var g := guns[current]
-	gun_kick = move_toward(gun_kick, 0.0, delta * 7.0)
+	gun_kick = move_toward(gun_kick, 0.0, delta * 7.0 * KICK_SPEED)
 	var mouse := Input.get_last_mouse_velocity() * 0.00002 if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Vector2.ZERO
 	sway = sway.lerp(mouse.limit_length(0.05), clampf(delta * 8.0, 0, 1))
 
@@ -947,13 +960,15 @@ func _update_viewmodel(delta: float) -> void:
 	var loose := 1.0 - _ease(ads)
 	var rot := Vector3(0, sway.x * 2.0 * loose, sway.x * 3.0 + gun_roll * gun_kick * 0.02)
 
-	# sprint: gun swings down and across
+	# sprint
 	var spr := 1.0 if sprinting else 0.0
 	g.node.set_meta("spr", lerpf(g.node.get_meta("spr", 0.0), spr, clampf(delta * 9.0, 0, 1)))
 	var sp: float = g.node.get_meta("spr")
-	pos += Vector3(-0.04, -0.04, 0.02) * sp
+	pos += (SPRINT_POS_PISTOL if g.pistol else SPRINT_POS) * sp
 	var out := sp
-	rot += Vector3(-0.25, 0.55, 0.25) * sp
+	rot += (SPRINT_ROT_PISTOL if g.pistol else SPRINT_ROT) * sp
+	if g.pistol:
+		rot += HIP_ROT_PISTOL * loose * (1.0 - sp)
 
 	# reload: dip, tilt, mag out / in
 	var loading := reload_shown()
@@ -1015,7 +1030,7 @@ func _update_viewmodel(delta: float) -> void:
 	if ads > 0.5:
 		slide = minf(slide, g.slide_most)
 	g.node.position = g.held_pos + Vector3(0, 0, slide)
-	g.node.rotation = g.held_rot + Vector3(shove_tip.value * SHOVE_TIP * loose, 0, 0)
+	g.node.rotation = g.held_rot + Vector3(shove_tip.value * SHOVE_TIP * (SHOVE_TIP_PISTOL if g.pistol else 1.0) * loose, 0, 0)
 	if arms:
 		var on_knife := KnifeMoves.in_hand(kt, knife_stab) if kt < 1.0 else 0.0
 		arms.pose(g.id, g.node, loading, pump_t, gun_kick, knife_node, on_knife, plate_node, on_plate,

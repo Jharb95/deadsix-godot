@@ -22,7 +22,7 @@ const LOCKS_OPEN := ["glock", "jericho", "m4", "scar", "svd", "barrett"]
 ## Working the bolt. hand: which one does it. at: where the wrist is, in the gun's space.
 ## turn: how the hand is turned from the way it holds the grip (R) or the magazine (L), in degrees.
 ## back: how far the bolt goes, in metres. "slap": the hand only hits the release button.
-## "thumb": the slide is let go with a thumb once both hands are back on the pistol.
+## "thumb": the slide is let go with a thumb of the hand that holds the pistol.
 const BOLTS := {
 	"ak47": {"hand": "R", "at": Vector3(0.105, -0.035, 0.03), "turn": Vector3(0, 0, -25), "back": 0.075},
 	"rpk": {"hand": "R", "at": Vector3(0.105, -0.035, 0.03), "turn": Vector3(0, 0, -25), "back": 0.075},
@@ -47,11 +47,12 @@ static func way_out(id: String, model: Node3D) -> Vector3:
 
 ## Everything at moment t (0..1) of a reload. Hand poses are in the gun's space, see ArmIK.grip().
 ## pouch: where the left wrist goes for a full magazine. empty: the gun was shot dry.
+## rest: where the left hand comes from and goes back to, if it isn't on the gun (pistols).
 ## Returns left, right: hand poses. mag: how far the magazine has moved. mag_seen: is there one to
 ## show. bolt: how far the bolt is back, in metres. shell: where the shell in the hand is, or null.
 ## lifter: how far the flap over the loading port is turned up. (Pump shotguns count t differently, see ShellReload.)
-static func at(id: String, model: Node3D, t: float, empty: bool, pouch: Vector3) -> Dictionary:
-	var left := ArmIK.grip(id, "L")
+static func at(id: String, model: Node3D, t: float, empty: bool, pouch: Vector3, rest := {}) -> Dictionary:
+	var left := ArmIK.grip(id, "L") if rest.is_empty() else rest
 	var right := ArmIK.grip(id, "R")
 	var mag := ArmIK.grip(id, "L_mag")
 	var out := {"left": left, "right": right, "mag": Vector3.ZERO, "mag_seen": true, "bolt": 0.0, "pump": 0.0, "shell": null, "lifter": 0.0}
@@ -94,14 +95,14 @@ static func at(id: String, model: Node3D, t: float, empty: bool, pouch: Vector3)
 		out["bolt"] = float(b["back"]) * (1.0 - smoothstep(0.835, 0.85, t))
 	else:
 		out["bolt"] = maxf(out["bolt"], b["back"] * pull) * (1.0 - let_go)
-	var rest: Dictionary = mag if with_left else right
+	var usual: Dictionary = mag if with_left else right
 	var turn := Basis.from_euler((b["turn"] as Vector3) * PI / 180.0 * (1.0 if with_left else -1.0))
 	var spot: Vector3 = b["at"]
 	if slap:
 		spot += Vector3(-0.05, 0, 0) * (1.0 - smoothstep(0.80, 0.838, t)) + Vector3(-0.04, 0, 0) * smoothstep(0.85, 0.88, t)
 	else:
 		spot += Vector3(0, 0, b["back"]) * pull * (1.0 - let_go * 0.25)
-	var on_bolt := {"wrist": Transform3D(turn * (rest["wrist"] as Transform3D).basis, spot), "fingers": rest["fingers"]}
+	var on_bolt := {"wrist": Transform3D(turn * (usual["wrist"] as Transform3D).basis, spot), "fingers": usual["fingers"]}
 	var there := smoothstep(0.66, RACK - 0.015, t)
 	var home := smoothstep(RACKED + 0.015, 0.985, t)
 	if with_left:

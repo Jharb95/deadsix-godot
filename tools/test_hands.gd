@@ -59,17 +59,18 @@ func _go() -> void:
 		var n := 0
 		for tag in shots:
 			root.position = Player.hip_position(model, pistol)
-			root.rotation = Vector3.ZERO
+			root.rotation = Player.HIP_ROT_PISTOL if pistol else Vector3.ZERO
 			if tag == "aim":
+				root.rotation = Vector3.ZERO
 				root.position = -eye - Vector3(0, 0, Player.PISTOL_ARMS_OUT if pistol else 0.0)
 			if tag == "sprint":
-				root.position += Vector3(-0.04, -0.04, 0.02) + (Vector3.ZERO if pistol else Player.LONG_GUN_OUT)
-				root.rotation = Vector3(-0.25, 0.55, 0.25)
+				root.position += Player.SPRINT_POS_PISTOL if pistol else Player.SPRINT_POS + Player.LONG_GUN_OUT
+				root.rotation = Player.SPRINT_ROT_PISTOL if pistol else Player.SPRINT_ROT
 			var r: float = shots[tag][0]
 			if r >= 0.0:
 				var s := Player.reload_tilt(r)
 				root.position += (Player.RELOAD_POS + (Vector3.ZERO if pistol else Player.LONG_GUN_OUT)) * s
-				root.rotation = Player.RELOAD_ROT * s
+				root.rotation += Player.RELOAD_ROT * s
 			var use_knife: bool = tag == "pump" and not root.has_meta("Pump")
 			knife.visible = use_knife
 			if use_knife:
