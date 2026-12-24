@@ -12,7 +12,7 @@ class_name ShellReload
 enum {OPEN, PORT, CLOSE, REACH, TUBE_A, TUBE_B, FINISH, SETTLE}
 
 ## Seconds for each step.
-const TIME := [0.24, 0.78, 0.34, 0.16, 0.50, 0.50, 0.30, 0.28]
+const TIME := [0.31, 1.01, 0.44, 0.21, 0.65, 0.65, 0.39, 0.36]
 ## When, within a step, the shell is in the gun and counts.
 const PORT_IN := 0.76
 const TUBE_IN := 0.86

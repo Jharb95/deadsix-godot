@@ -132,7 +132,7 @@ func _check() -> void:
 		p._update_weapon(1.0 / 60)
 	g.mag = 1
 	p.start_reload()
-	for i in 75:
+	for i in 98:
 		p._update_weapon(1.0 / 60)
 	p.give_weapon("mp5")
 	_say(not p.reloading and g.mag == 3, "swapping guns keeps the %d shells already in" % (g.mag - 1))

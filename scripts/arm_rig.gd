@@ -6,12 +6,16 @@ extends Node3D
 
 # where the shoulders and elbows are, seen from the camera (x right, y up, -z forward)
 const SHOULDER_R := Vector3(0.20, -0.25, 0.10)
+const SHOULDER_AIM := Vector3(0.03, -0.30, 0.10)      # one-handed aiming: the arm is stretched out right behind the pistol
 const SHOULDER_L := Vector3(-0.10, -0.36, -0.06)
 const ELBOW_R := Vector3(0.55, -1.0, 0.15)
 const ELBOW_L := Vector3(-0.45, -1.0, 0.0)
 
 # where the left hand goes for a full magazine, in the gun's space: down off the screen
 const POUCH := Vector3(-0.16, -0.50, 0.10)
+
+# with a pistol the left hand hangs here, off the screen, until it's needed (seen from the camera)
+const LEFT_REST := Vector3(-0.24, -0.46, -0.22)
 
 # and for a shell, seen from the camera, because the gun is tipped far over for those
 const BELT := Vector3(-0.17, -0.42, -0.30)
@@ -76,6 +80,10 @@ func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, kni
 	var gun := root.transform * model.transform          # gun space -> camera space
 	var right := ArmIK.grip(id, "R")
 	var left := ArmIK.grip(id, "L")
+	var rest := {}
+	if WeaponData.one_handed(id):
+		rest = resting(id, gun)
+		left = rest
 	var moved := {"Mag": Vector3.ZERO, "Pump": Vector3.ZERO, "Bolt": Vector3.ZERO}
 	if root.has_meta("Pump"):                             # pump-action: the hand racks it
 		var k := sin(clampf((pump - 0.12) / 0.62, 0.0, 1.0) * PI)
@@ -91,7 +99,7 @@ func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, kni
 	var shell = null
 	var lifter := 0.0
 	if reload >= 0.0:
-		var r := ReloadMoves.at(id, model, reload, empty, gun.affine_inverse() * BELT if ShellReload.uses(id) else POUCH)
+		var r := ReloadMoves.at(id, model, reload, empty, gun.affine_inverse() * BELT if ShellReload.uses(id) else POUCH, rest)
 		left = r["left"]
 		right = r["right"]
 		moved["Mag"] = r["mag"]
@@ -119,7 +127,13 @@ func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, kni
 	var to_skel := _skel.global_transform.affine_inverse() * get_parent_node_3d().global_transform
 	var wr: Transform3D = gun * (right["wrist"] as Transform3D)
 	var fr: Dictionary = right["fingers"]
-	_place(_arm_r, to_skel, SHOULDER_R, wr, ELBOW_R, fr)
+	var shoulder := SHOULDER_R
+	var elbow := ELBOW_R
+	if not rest.is_empty():
+		var aimed := 1.0 - smoothstep(0.0, Player.HIP_POS_PISTOL.x, absf(root.position.x))
+		shoulder = shoulder.lerp(SHOULDER_AIM, aimed)
+		elbow = elbow.lerp(Vector3(0.05, -1.0, 0.15), aimed)
+	_place(_arm_r, to_skel, shoulder, wr, elbow, fr)
 	var wl: Transform3D = gun * (left["wrist"] as Transform3D)
 	var fl: Dictionary = left["fingers"]
 	if plate and plate_in > 0.0:
@@ -142,6 +156,14 @@ func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, kni
 	_knife_was = knife_in if knife else 0.0
 	_left_now = {"wrist": wl, "fingers": fl}
 	_place(_arm_l, to_skel, SHOULDER_L, wl, ELBOW_L, fl)
+
+
+## The left hand when it isn't holding anything: loose, and off the screen. In the gun's space.
+static func resting(id: String, gun: Transform3D) -> Dictionary:
+	var mag := ArmIK.grip(id, "L_mag")
+	var loose := ArmIK.blend(mag, mag, 0.0, 0.45)
+	loose["wrist"] = gun.affine_inverse() * Transform3D((mag["wrist"] as Transform3D).basis, LEFT_REST)
+	return loose
 
 
 func _place(arm: Dictionary, to_skel: Transform3D, shoulder: Vector3, wrist: Transform3D, elbow: Vector3, fingers: Dictionary) -> void:

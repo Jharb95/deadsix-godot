@@ -166,8 +166,8 @@ func update(delta: float) -> void:
 	_time += delta
 	_vel = _vel.lerp(velocity, 1.0 - exp(-delta * 11.0))
 	_shown_pitch = lerpf(_shown_pitch, pitch, 1.0 - exp(-delta * 16.0))
-	_kick = lerpf(_kick, 0.0, 1.0 - exp(-delta * 13.0))
-	_pump = minf(1.0, _pump + delta * 1.6)
+	_kick = lerpf(_kick, 0.0, 1.0 - exp(-delta * 13.0 * Player.KICK_SPEED))
+	_pump = minf(1.0, _pump + delta * Player.PUMP_SPEED)
 	var busy := reload >= 0.0 or plate >= 0.0 or knife < 1.0
 	_go("aim", aiming and not busy, delta * 6.5)
 	_go("sprint", sprinting and not aiming and not busy, delta * 4.5)
@@ -549,6 +549,11 @@ var miss_now := Vector3.ZERO      # how far the eye is from the sight line; tool
 func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector3, pistol: bool, sprint: float, loading: float, mix: Array) -> void:
 	var left := ArmIK.grip(gun_id, "L")
 	var right := ArmIK.grip(gun_id, "R")
+	var rest := {}
+	if pistol:                    # the left arm just hangs, or swings as you walk
+		rest = ArmIK.blend(left, left, 0.0, 0.45)
+		rest["wrist"] = g.affine_inverse() * _swing("L", chest, chest_at, mix, _s("move"))
+		left = rest
 	var moved := {"Mag": Vector3.ZERO, "Bolt": Vector3.ZERO, "Pump": Vector3.ZERO}
 	var shell = null
 	var lifter := 0.0
@@ -563,7 +568,7 @@ func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 			moved["Bolt"] = Vector3(0, 0, ReloadMoves.BOLTS[gun_id]["back"])
 	if reload >= 0.0:
 		var pouch := g.affine_inverse() * _on_chest(chest, chest_at, SHELL_BELT if _parts.has("Pump") else POUCH)
-		var r := ReloadMoves.at(gun_id, _model, reload, empty, pouch)
+		var r := ReloadMoves.at(gun_id, _model, reload, empty, pouch, rest)
 		left = r["left"]
 		right = r["right"]
 		moved["Mag"] = r["mag"]
@@ -588,19 +593,16 @@ func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 		if shell != null:
 			_shell.transform = shell
 
-	var one_hand := sprint if pistol else 0.0       # pistols: run with the arms swinging
+	var one_hand := sprint if pistol else 0.0       # pistols: run with the gun arm swinging too
 	var wl := g * (left["wrist"] as Transform3D)
 	var wr := g * (right["wrist"] as Transform3D)
 	if one_hand > 0.0:
 		var move := _s("move")
 		var swing_r := _swing("R", chest, chest_at, mix, move)
-		var swing_l := _swing("L", chest, chest_at, mix, move)
 		# the gun hand points the barrel ahead and down
 		var held := chest * _pointing(Vector2(8.0, -42.0), 0.0) * (right["wrist"] as Transform3D).basis
 		wr = wr.interpolate_with(Transform3D(held, swing_r.origin), one_hand)
-		wl = wl.interpolate_with(swing_l, one_hand)
 		g = wr * (right["wrist"] as Transform3D).affine_inverse()
-		left = ArmIK.blend(left, left, 0.0, 0.45 * one_hand)
 	# knife or armor plate in the left hand: the same moves as in first person, from the eyes
 	var eyes := Transform3D(Basis(Vector3.RIGHT, -_shown_pitch) * Basis(Vector3.UP, PI), _eye_now(chest, chest_at))
 	var fr: Dictionary = right["fingers"]
@@ -626,9 +628,15 @@ func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 	var pole_l := Vector3(0.45, -1.0, -0.05).lerp(Vector3(0.7, -0.9, -0.15), maxf(sprint, loading))
 	if one_hand > 0.0:
 		pole_r = pole_r.lerp(Vector3(-0.35, -0.4, -1.0), one_hand)
-		pole_l = pole_l.lerp(Vector3(0.35, -0.4, -1.0), one_hand)
 	_arm(skel, "R", wr, fr, chest * pole_r, chest, chest_at)
-	if reload < 0.0 and one_hand <= 0.0 and plate < 0.0 and knife >= 1.0:
+	if pistol:
+		var busy := sin(clampf(reload, 0.0, 1.0) * PI) if reload >= 0.0 else 0.0
+		if knife < 1.0:
+			busy = maxf(busy, KnifeMoves.in_hand(knife, stabbing))
+		if plate >= 0.0:
+			busy = maxf(busy, sin(clampf(plate, 0.0, 1.0) * PI))
+		pole_l = pole_l.lerp(Vector3(0.35, -0.4, -1.0), 1.0 - busy)
+	if reload < 0.0 and not pistol and plate < 0.0 and knife >= 1.0:
 		# too far away on a long gun? the hand slides back along the handguard
 		var s := _shoulder(chest, chest_at, "L", wl.origin)
 		var reach := ArmIK.reach(_arms["L"]) * 0.97
