@@ -367,4 +367,5 @@ def main():
         preview(rig)
 
 
-main()
+if __name__ == "__main__":
+    main()

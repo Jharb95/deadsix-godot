@@ -294,7 +294,7 @@ func _make_body(f: Fighter) -> void:
 	r.game = self
 	if r is PvpBot:
 		r.fighter = f
-	r.set("look", Teams.LIST[f.team]["look"])      # does nothing until soldiers can have different looks
+	r.look = Teams.LIST[f.team]["look"]
 	add_child(r)
 	r._set_gun(f.gun)
 	r.add_child(PvpBody.new(r, f.team, me == null or f.team != me.team))
@@ -520,7 +520,7 @@ func _back(id: int, life: int, at: Vector3, yaw: float, gun: String) -> void:
 	f.gun = gun
 	if f == me:
 		f.gun = my_gun()
-		player.set("look", Teams.LIST[f.team]["look"])
+		player.look = Teams.LIST[f.team]["look"]
 		player.set_loadout([f.gun, SIDEARM])
 		player.global_position = at + Vector3.UP * 0.1
 		player.rotation.y = yaw
