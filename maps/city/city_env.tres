@@ -1,0 +1,42 @@
+[gd_resource type="Environment" format=3]
+
+[ext_resource type="Shader" path="res://maps/city/city_sky.gdshader" id="1_c778t"]
+[ext_resource type="Texture2D" path="res://assets/city/surfaces/sky.jpg" id="2_o8ox5"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_5t1py"]
+shader = ExtResource("1_c778t")
+shader_parameter/sky_tex = ExtResource("2_o8ox5")
+shader_parameter/turn = null
+shader_parameter/high = null
+shader_parameter/low = null
+shader_parameter/last_light = null
+shader_parameter/last_dir = null
+shader_parameter/moon_dir = Vector3(0.45078957, 0.62108785, 0.64112294)
+shader_parameter/moon_size = null
+shader_parameter/power = null
+
+[sub_resource type="Sky" id="Sky_3i0vp"]
+sky_material = SubResource("ShaderMaterial_5t1py")
+
+[resource]
+background_mode = 2
+sky = SubResource("Sky_3i0vp")
+ambient_light_source = 3
+reflected_light_source = 2
+tonemap_mode = 4
+tonemap_exposure = 1.25
+ssao_enabled = true
+ssao_intensity = 1.6
+glow_enabled = true
+glow_intensity = 0.5
+glow_bloom = 0.03
+glow_hdr_threshold = 1.1
+fog_enabled = true
+fog_light_color = Color(0.13, 0.18, 0.32, 1)
+fog_density = 0.0028
+fog_sky_affect = 0.0
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.006
+volumetric_fog_albedo = Color(0.8, 0.85, 1, 1)
+volumetric_fog_length = 80.0
+volumetric_fog_ambient_inject = 0.15

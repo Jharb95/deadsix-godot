@@ -1,0 +1,380 @@
+{
+  "asset": {
+    "generator": "glTF-Transform v4.5.1",
+    "version": "2.0"
+  },
+  "accessors": [
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 11256,
+      "bufferView": 0,
+      "byteOffset": 0
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 6972,
+      "bufferView": 0,
+      "byteOffset": 22512
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 11256,
+      "bufferView": 0,
+      "byteOffset": 36456
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 4502,
+      "max": [
+        0.5493941903114319,
+        1,
+        0.6982024312019348
+      ],
+      "min": [
+        -0.5493941903114319,
+        -1,
+        -0.6982024312019348
+      ],
+      "bufferView": 1,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 4502,
+      "bufferView": 1,
+      "byteOffset": 12
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 4502,
+      "bufferView": 1,
+      "byteOffset": 24
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 3428,
+      "max": [
+        0.9528794288635254,
+        1,
+        0.9531235694885254
+      ],
+      "min": [
+        -0.9528794288635254,
+        -1,
+        -0.9531235694885254
+      ],
+      "bufferView": 2,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 3428,
+      "bufferView": 2,
+      "byteOffset": 12
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 3428,
+      "bufferView": 2,
+      "byteOffset": 24
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 4504,
+      "max": [
+        0.69588303565979,
+        1,
+        0.7816095352172852
+      ],
+      "min": [
+        -0.69588303565979,
+        -1,
+        -0.7816095352172852
+      ],
+      "bufferView": 3,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 4504,
+      "bufferView": 3,
+      "byteOffset": 12
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 4504,
+      "bufferView": 3,
+      "byteOffset": 24
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 58968,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 58968,
+      "byteLength": 144064,
+      "byteStride": 32,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 203032,
+      "byteLength": 109696,
+      "byteStride": 32,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 312728,
+      "byteLength": 144128,
+      "byteStride": 32,
+      "target": 34962
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987,
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "textures": [
+    {
+      "source": 1,
+      "sampler": 0
+    },
+    {
+      "source": 0,
+      "sampler": 0
+    },
+    {
+      "source": 2,
+      "sampler": 0
+    },
+    {
+      "source": 4,
+      "sampler": 0
+    },
+    {
+      "source": 3,
+      "sampler": 0
+    },
+    {
+      "source": 5,
+      "sampler": 0
+    }
+  ],
+  "images": [
+    {
+      "name": "outdoor_table_chair_set_01_chair_nor_gl",
+      "mimeType": "image/jpeg",
+      "uri": "normal_1.jpg"
+    },
+    {
+      "name": "outdoor_table_chair_set_01_chair_diff",
+      "mimeType": "image/jpeg",
+      "uri": "baseColor_1.jpg"
+    },
+    {
+      "name": "outdoor_table_chair_set_01_chair_metal-outdoor_table_chair_set_01_chair_rough",
+      "mimeType": "image/jpeg",
+      "uri": "metallicRoughness_1.jpg"
+    },
+    {
+      "name": "outdoor_table_chair_set_01_table_nor_gl",
+      "mimeType": "image/jpeg",
+      "uri": "normal_2.jpg"
+    },
+    {
+      "name": "outdoor_table_chair_set_01_table_diff",
+      "mimeType": "image/jpeg",
+      "uri": "baseColor_2.jpg"
+    },
+    {
+      "name": "outdoor_table_chair_set_01_table_metal-outdoor_table_chair_set_01_table_rough",
+      "mimeType": "image/jpeg",
+      "uri": "metallicRoughness_2.jpg"
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "outdoor_table-set.bin",
+      "byteLength": 456856
+    }
+  ],
+  "materials": [
+    {
+      "name": "outdoor_table_chair_set_01_chair",
+      "doubleSided": true,
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicRoughnessTexture": {
+          "index": 2
+        }
+      },
+      "normalTexture": {
+        "index": 1
+      }
+    },
+    {
+      "name": "outdoor_table_chair_set_01_table",
+      "doubleSided": true,
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 3
+        },
+        "metallicRoughnessTexture": {
+          "index": 5
+        }
+      },
+      "normalTexture": {
+        "index": 4
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Folding_Chair_Wood",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 3,
+            "NORMAL": 4,
+            "TEXCOORD_0": 5
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 0
+        }
+      ]
+    },
+    {
+      "name": "Folding_Table_Wood.001",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 6,
+            "NORMAL": 7,
+            "TEXCOORD_0": 8
+          },
+          "mode": 4,
+          "material": 1,
+          "indices": 1
+        }
+      ]
+    },
+    {
+      "name": "Folding_Chair_Wood.001",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 9,
+            "NORMAL": 10,
+            "TEXCOORD_0": 11
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 2
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "outdoor_table_chair_set_01_chair_01",
+      "translation": [
+        0.029639792464516146,
+        0.42335327807813883,
+        0.5740311019666117
+      ],
+      "rotation": [
+        0,
+        0.12110016776311884,
+        0,
+        0.9926402920331939
+      ],
+      "scale": [
+        0.42929080840863904,
+        0.4292908078059554,
+        0.42929080840863904
+      ],
+      "mesh": 0
+    },
+    {
+      "name": "outdoor_table_chair_set_01_table",
+      "translation": [
+        -0.07966580986976624,
+        0.36296091785616547,
+        0.07106216251850128
+      ],
+      "scale": [
+        0.36296095142178864,
+        0.36296095142178864,
+        0.36296095142178864
+      ],
+      "mesh": 1
+    },
+    {
+      "name": "outdoor_table_chair_set_01_chair_02",
+      "translation": [
+        -0.06840933391397844,
+        0.42335327807813883,
+        -0.5066852140882991
+      ],
+      "rotation": [
+        0,
+        0.13368111547254555,
+        0,
+        0.9910243989761381
+      ],
+      "scale": [
+        0.4292908070880194,
+        0.4292908078059554,
+        0.4292908070880194
+      ],
+      "mesh": 2
+    },
+    {
+      "name": "root",
+      "translation": [
+        0.05467476308669161,
+        0.005937529727816582,
+        -0.04758835233564862
+      ],
+      "children": [
+        0,
+        1,
+        2
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Scene",
+      "nodes": [
+        3
+      ]
+    }
+  ],
+  "scene": 0
+}

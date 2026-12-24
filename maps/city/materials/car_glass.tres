@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://maps/city/city_car.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/surfaces/patches.png" id="2"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/color = Color(0.012, 0.015, 0.018, 1)
+shader_parameter/painted = false
+shader_parameter/rough = 0.05
+shader_parameter/metal = 0.0
+shader_parameter/coat = 0.6
+shader_parameter/patches = ExtResource("2")

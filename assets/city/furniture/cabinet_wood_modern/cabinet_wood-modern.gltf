@@ -1,0 +1,546 @@
+{
+  "asset": {
+    "generator": "glTF-Transform v4.5.1",
+    "version": "2.0"
+  },
+  "accessors": [
+    {
+      "type": "SCALAR",
+      "componentType": 5126,
+      "count": 90,
+      "max": [
+        3.75
+      ],
+      "min": [
+        0.0416666679084301
+      ],
+      "bufferView": 0,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 90,
+      "bufferView": 0,
+      "byteOffset": 360
+    },
+    {
+      "type": "VEC4",
+      "componentType": 5126,
+      "count": 90,
+      "bufferView": 0,
+      "byteOffset": 1440
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 90,
+      "bufferView": 0,
+      "byteOffset": 2880
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 90,
+      "bufferView": 0,
+      "byteOffset": 3960
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 90,
+      "bufferView": 0,
+      "byteOffset": 5040
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 17676,
+      "bufferView": 1,
+      "byteOffset": 0
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 9732,
+      "bufferView": 1,
+      "byteOffset": 35352
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 9732,
+      "bufferView": 1,
+      "byteOffset": 54816
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 7423,
+      "max": [
+        1,
+        0.2787255346775055,
+        0.2131412774324417
+      ],
+      "min": [
+        -1,
+        -0.2787255346775055,
+        -0.2131412774324417
+      ],
+      "bufferView": 2,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 7423,
+      "bufferView": 2,
+      "byteOffset": 12
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 7423,
+      "bufferView": 2,
+      "byteOffset": 20
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 7032,
+      "max": [
+        1,
+        0.40031129121780396,
+        0.29618212580680847
+      ],
+      "min": [
+        -1,
+        -0.40031129121780396,
+        -0.29618212580680847
+      ],
+      "bufferView": 3,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 7032,
+      "bufferView": 3,
+      "byteOffset": 12
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 7032,
+      "bufferView": 3,
+      "byteOffset": 20
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 7032,
+      "max": [
+        1,
+        0.40043336153030396,
+        0.29618212580680847
+      ],
+      "min": [
+        -1,
+        -0.40043336153030396,
+        -0.29618212580680847
+      ],
+      "bufferView": 4,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 7032,
+      "bufferView": 4,
+      "byteOffset": 12
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 7032,
+      "bufferView": 4,
+      "byteOffset": 20
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 6120
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 6120,
+      "byteLength": 74280,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 80400,
+      "byteLength": 237536,
+      "byteStride": 32,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 317936,
+      "byteLength": 225024,
+      "byteStride": 32,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 542960,
+      "byteLength": 225024,
+      "byteStride": 32,
+      "target": 34962
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987,
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "textures": [
+    {
+      "source": 1,
+      "sampler": 0
+    },
+    {
+      "source": 0,
+      "sampler": 0
+    },
+    {
+      "source": 2,
+      "sampler": 0
+    }
+  ],
+  "images": [
+    {
+      "name": "modern_wooden_cabinet_nor_gl",
+      "mimeType": "image/jpeg",
+      "uri": "normal_1.jpg"
+    },
+    {
+      "name": "modern_wooden_cabinet_diff",
+      "mimeType": "image/jpeg",
+      "uri": "baseColor_1.jpg"
+    },
+    {
+      "name": "modern_wooden_cabinet_rough",
+      "mimeType": "image/jpeg",
+      "uri": "metallicRoughness_1.jpg"
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "cabinet_wood-modern.bin",
+      "byteLength": 767984
+    }
+  ],
+  "materials": [
+    {
+      "name": "modern_wooden_cabinet",
+      "doubleSided": true,
+      "pbrMetallicRoughness": {
+        "metallicFactor": 0,
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicRoughnessTexture": {
+          "index": 2
+        }
+      },
+      "normalTexture": {
+        "index": 1
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "modern_wooden_cabinet_body",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 9,
+            "TEXCOORD_0": 10,
+            "NORMAL": 11
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 6
+        }
+      ]
+    },
+    {
+      "name": "modern_wooden_cabinet_door_l",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 12,
+            "TEXCOORD_0": 13,
+            "NORMAL": 14
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 7
+        }
+      ]
+    },
+    {
+      "name": "modern_wooden_cabinet_door_r",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 15,
+            "TEXCOORD_0": 16,
+            "NORMAL": 17
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 8
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "modern_wooden_cabinet_body",
+      "children": [
+        7
+      ]
+    },
+    {
+      "name": "modern_wooden_cabinet_door_l",
+      "translation": [
+        -0.6051279697567225,
+        0.4021568584897709,
+        0.06395708350464702
+      ],
+      "scale": [
+        0.5948583278805017,
+        0.5948583278805017,
+        0.5948583278805017
+      ],
+      "mesh": 1
+    },
+    {
+      "name": "modern_wooden_cabinet_door_r",
+      "translation": [
+        0.6053201933391392,
+        0.402156858489771,
+        0.06384765356779099
+      ],
+      "rotation": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "scale": [
+        0.5946665783412755,
+        0.5946665783412755,
+        0.5946665783412755
+      ],
+      "mesh": 2
+    },
+    {
+      "name": "modern_wooden_cabinet_path_l",
+      "translation": [
+        -1.1899863481521606,
+        0.1639975905418396,
+        0.22995403409004211
+      ]
+    },
+    {
+      "name": "modern_wooden_cabinet_path_r",
+      "translation": [
+        1.1899865865707397,
+        0.1639975905418396,
+        0.22995403409004211
+      ]
+    },
+    {
+      "name": "root",
+      "children": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "name": "Pivot",
+      "translation": [
+        -5.960464477539063e-8,
+        -0.000016823410987854004,
+        0.01000000536441803
+      ],
+      "children": [
+        5
+      ]
+    },
+    {
+      "translation": [
+        5.960464477539063e-8,
+        0.3400880768895149,
+        -0.01000000536441803
+      ],
+      "scale": [
+        1.2200000882148743,
+        1.2200000882148743,
+        1.2200000882148743
+      ],
+      "mesh": 0
+    }
+  ],
+  "animations": [
+    {
+      "name": "modern_wooden_cabinet_body",
+      "samplers": [
+        {
+          "input": 0,
+          "output": 1,
+          "interpolation": "LINEAR"
+        },
+        {
+          "input": 0,
+          "output": 2,
+          "interpolation": "LINEAR"
+        },
+        {
+          "input": 0,
+          "output": 3,
+          "interpolation": "LINEAR"
+        }
+      ],
+      "channels": [
+        {
+          "sampler": 0,
+          "target": {
+            "node": 0,
+            "path": "translation"
+          }
+        },
+        {
+          "sampler": 1,
+          "target": {
+            "node": 0,
+            "path": "rotation"
+          }
+        },
+        {
+          "sampler": 2,
+          "target": {
+            "node": 0,
+            "path": "scale"
+          }
+        }
+      ]
+    },
+    {
+      "name": "modern_wooden_cabinet_path_l",
+      "samplers": [
+        {
+          "input": 0,
+          "output": 4,
+          "interpolation": "LINEAR"
+        },
+        {
+          "input": 0,
+          "output": 2,
+          "interpolation": "LINEAR"
+        },
+        {
+          "input": 0,
+          "output": 3,
+          "interpolation": "LINEAR"
+        }
+      ],
+      "channels": [
+        {
+          "sampler": 0,
+          "target": {
+            "node": 3,
+            "path": "translation"
+          }
+        },
+        {
+          "sampler": 1,
+          "target": {
+            "node": 3,
+            "path": "rotation"
+          }
+        },
+        {
+          "sampler": 2,
+          "target": {
+            "node": 3,
+            "path": "scale"
+          }
+        }
+      ]
+    },
+    {
+      "name": "modern_wooden_cabinet_path_r",
+      "samplers": [
+        {
+          "input": 0,
+          "output": 5,
+          "interpolation": "LINEAR"
+        },
+        {
+          "input": 0,
+          "output": 2,
+          "interpolation": "LINEAR"
+        },
+        {
+          "input": 0,
+          "output": 3,
+          "interpolation": "LINEAR"
+        }
+      ],
+      "channels": [
+        {
+          "sampler": 0,
+          "target": {
+            "node": 4,
+            "path": "translation"
+          }
+        },
+        {
+          "sampler": 1,
+          "target": {
+            "node": 4,
+            "path": "rotation"
+          }
+        },
+        {
+          "sampler": 2,
+          "target": {
+            "node": 4,
+            "path": "scale"
+          }
+        }
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Scene",
+      "nodes": [
+        6
+      ]
+    }
+  ],
+  "scene": 0
+}
