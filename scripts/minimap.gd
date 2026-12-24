@@ -53,7 +53,12 @@ static func snapshot(parent: Node, center: Vector3, meters: float, px := 1024) -
 	if img == null or img.is_empty():
 		img = Image.create(8, 8, false, Image.FORMAT_RGB8)   # no graphics (dedicated / test runs)
 	# darken + slightly desaturate so the markers stand out
-	img.adjust_bcs(0.85, 1.15, 0.6)
+	var small := img.duplicate() as Image
+	small.resize(16, 16, Image.INTERPOLATE_TRILINEAR)
+	var light := 0.0
+	for i in 256:
+		light += small.get_pixel(i % 16, i / 16).get_luminance() / 256.0
+	img.adjust_bcs(0.85 * clampf(0.30 / maxf(light, 0.01), 1.0, 3.0), 1.15, 0.6)      # a city at night would be black
 	return ImageTexture.create_from_image(img)
 
 
