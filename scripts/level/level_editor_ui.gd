@@ -409,6 +409,8 @@ func refresh() -> void:
 			"stairs": "Goes up one floor. The floor above opens around it by itself, also if you put that down later.",
 			"box": "The Mystery Box starts at one of these and moves to another after the teddy bear. Put down two or more.",
 			"press": "Makes a gun stronger for points. It needs a free spot in front, on the side the arrow points to."}.get(it["p"], "Drag it to move it.")
+		if p.has("perk"):
+			_side_note.text = Perks.does(p["perk"], false) + ". It needs a free spot in front, on the side the arrow points to."
 		_price_row.visible = p.has("cost")
 		if p.has("cost"):
 			_price.set_value_no_signal(it.get("c", p["cost"]))

@@ -13,6 +13,7 @@ signal weapons_changed
 signal points_changed(total: int, delta: int)
 signal fired(gun: String)
 signal armor_hit(broke: bool)
+signal perks_changed
 
 # ---------------------------------------------------------------- movement
 const WALK_SPEED := 4.6
@@ -42,6 +43,11 @@ const MAX_ARMOR := VEST_PLATES * PLATE_ARMOR
 const MAX_PLATES := 5           # how many spare plates you can carry
 const PLATE_TIME := 1.3         # seconds to put one in
 const PLATE_LOCKS := 0.8        # how far through that it clicks into place
+
+# ---------------------------------------------------------------- perks (scripts/perks.gd)
+const INJECT_TIME := 2.3        # seconds from the hatch of the machine to your hands back on the gun
+const INJECT_CAP := 0.36        # how far through that the cap is flicked off...
+const INJECT_JAB := 0.58        # ...and the needle is in your leg
 
 # where the gun sits (camera space) at the hip and while aiming
 const HIP_POS := Vector3(0.125, -0.13, -0.22)   # long guns: see hip_position()
@@ -108,6 +114,11 @@ var has_vest := false
 var armor := 0.0
 var plates := 0
 var plate_t := -1.0             # 0..1 while putting a plate in, otherwise -1
+var perks: Array[String] = []   # what you've injected, in that order. Going down loses them all.
+var inject_t := -1.0            # 0..1 while jabbing an injector into your leg, otherwise -1
+var injecting := ""             # which perk is in it
+var winds_bought := 0           # Second Wind can only be bought a few times when you're alone
+var safe_t := 0.0               # seconds nothing can hurt you, right after getting yourself up
 var points := 500
 var kills := 0
 var headshots := 0
@@ -158,6 +169,7 @@ var knife_t := 1.0              # 0..1 through an attack, 1 = done
 var knife_stab := false         # it hit something: a stab instead of a slash
 var knife_node: Node3D = null
 var plate_node: Node3D = null
+var injector_node: Node3D = null
 var pump_t := 1.0
 var flash_t := 0.0
 var interact_target: Node = null
@@ -173,6 +185,7 @@ func _ready() -> void:
 	Settings.changed.connect(func(): camera.fov = lerpf(Settings.fov, _cur_ads_fov(), ads))
 	_build_knife()
 	_build_plate()
+	_build_injector()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -189,6 +202,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		switch_to(0)
 	elif event.is_action_pressed("weapon_2"):
 		switch_to(1)
+	elif event.is_action_pressed("weapon_3"):
+		switch_to(2)
 	elif event.is_action_pressed("next_weapon"):
 		switch_to((current + 1) % maxi(guns.size(), 1))
 	elif event.is_action_pressed("prev_weapon"):
@@ -214,6 +229,7 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	_update_health(delta)
 	_update_plate(delta)
+	_update_inject(delta)
 	_update_weapon(delta)
 	_update_camera(delta)
 	_update_viewmodel(delta)
@@ -233,7 +249,7 @@ func _move(delta: float) -> void:
 		want = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		crouch_held = Input.is_action_pressed("crouch")
 		jump = Input.is_action_just_pressed("jump")
-		sprinting = Input.is_action_pressed("sprint") and want.y < -0.3 and crouch < 0.5 and ads < 0.3 and not trigger_down and plate_t < 0.0 and is_on_floor()
+		sprinting = Input.is_action_pressed("sprint") and want.y < -0.3 and crouch < 0.5 and ads < 0.3 and not trigger_down and plate_t < 0.0 and inject_t < 0.0 and is_on_floor()
 	else:
 		sprinting = false
 
@@ -250,7 +266,7 @@ func _move(delta: float) -> void:
 	if sprinting:
 		speed = SPRINT_SPEED
 	speed = lerpf(speed, CROUCH_SPEED, crouch)
-	speed *= lerpf(1.0, ADS_SPEED_MUL, ads) * Tuning.of("player_speed")
+	speed *= lerpf(1.0, ADS_SPEED_MUL, ads) * Tuning.of("player_speed") * (Perks.SPEED if has_perk("legs") else 1.0)
 	if not guns.is_empty():
 		speed *= WeaponData.get_stats(guns[current].id)["speed"]
 	if not alive:
@@ -339,12 +355,13 @@ func _update_camera(delta: float) -> void:
 # ================================================================= health
 func _update_health(delta: float) -> void:
 	since_hurt += delta
-	if alive and since_hurt > REGEN_DELAY and health < MAX_HEALTH:
-		health = minf(MAX_HEALTH, health + REGEN_RATE * delta)
+	safe_t = maxf(0.0, safe_t - delta)
+	if alive and since_hurt > REGEN_DELAY and health < max_health():
+		health = minf(max_health(), health + REGEN_RATE * (max_health() / MAX_HEALTH) * delta)
 
 
 func take_damage(amount: float, from_pos: Vector3) -> void:
-	if not alive or god or noclip:
+	if not alive or god or noclip or safe_t > 0.0:
 		return
 	# armor goes first, health takes whatever gets through
 	var soaked := minf(armor, amount)
@@ -364,6 +381,7 @@ func take_damage(amount: float, from_pos: Vector3) -> void:
 		alive = false
 		reloading = false
 		plate_t = -1.0
+		inject_t = -1.0
 		died.emit()
 
 
@@ -374,6 +392,70 @@ func revive(hp: float) -> void:
 	health = hp
 	since_hurt = 0.0
 	velocity = Vector3.ZERO
+
+
+# ================================================================= perks
+func has_perk(id: String) -> bool:
+	return id in perks
+
+
+func max_health() -> float:
+	return Perks.HEALTH if has_perk("skin") else MAX_HEALTH
+
+
+func gun_slots() -> int:
+	return Perks.GUNS if has_perk("pockets") else 2
+
+
+func give_perk(id: String) -> void:
+	if has_perk(id):
+		return
+	perks.append(id)
+	if id == "skin":
+		health = max_health()     # all of it, right away
+	perks_changed.emit()
+
+
+## You went down: they're all gone, and so is the third gun.
+func lose_perks() -> void:
+	if perks.is_empty():
+		return
+	perks.clear()
+	health = minf(health, max_health())
+	while guns.size() > gun_slots():
+		guns.pop_back().node.queue_free()
+		if current >= guns.size():
+			_show_gun(guns.size() - 1)
+	perks_changed.emit()
+
+
+func can_inject() -> bool:
+	return alive and inject_t < 0.0 and plate_t < 0.0 and knife_t >= 1.0
+
+
+## Takes the injector out of the hatch and uses it. It can't be stopped halfway, but going down wastes it.
+func start_inject(id: String) -> void:
+	injecting = id
+	inject_t = 0.0
+	reloading = false
+	sprinting = false
+	PerkMachine.tint_cap(injector_node.find_child("Cap", true, false), Perks.LIST[id]["color"])
+
+
+func _update_inject(delta: float) -> void:
+	if inject_t < 0.0:
+		return
+	var before := inject_t
+	inject_t += delta / INJECT_TIME
+	if before < INJECT_CAP and inject_t >= INJECT_CAP:
+		Sfx.play("perk_cap", -5.0)
+	if before < INJECT_JAB and inject_t >= INJECT_JAB:
+		Sfx.play("perk_jab", -2.0)
+		shove_view.hit(0.7)
+		shove_roll.hit(0.5)
+		give_perk(injecting)
+	if inject_t >= 1.0:
+		inject_t = -1.0
 
 
 # ================================================================= body armor
@@ -388,7 +470,7 @@ func can_use_plate() -> bool:
 
 ## Put a plate in the vest (G). Keep holding it to carry on with the next one.
 func start_plate() -> void:
-	if plate_t >= 0.0 or knife_t < 1.0 or not alive:
+	if plate_t >= 0.0 or inject_t >= 0.0 or knife_t < 1.0 or not alive:
 		return
 	if not can_use_plate():
 		if game and game.hud:
@@ -452,7 +534,7 @@ func _take_gun(g: Dictionary, at := -1) -> void:
 	for i in guns.size():
 		if at < 0 and guns[i].loan:
 			at = i
-	if at < 0 and guns.size() < 2:
+	if at < 0 and guns.size() < gun_slots():
 		guns.append(g)
 		_show_gun(guns.size() - 1)
 		return
@@ -501,7 +583,7 @@ func current_gun() -> Dictionary:
 
 
 func switch_to(i: int) -> void:
-	if i < 0 or i >= guns.size() or i == current or knife_t < 1.0 or plate_t >= 0.0:
+	if i < 0 or i >= guns.size() or i == current or knife_t < 1.0 or plate_t >= 0.0 or inject_t >= 0.0:
 		return
 	_show_gun(i)
 
@@ -646,6 +728,29 @@ func _build_plate() -> void:
 	plate_node.visible = false
 
 
+func _build_injector() -> void:
+	injector_node = make_injector()
+	gun_holder.add_child(injector_node)
+	_set_view_layer(injector_node)
+	injector_node.visible = false
+
+
+## The combat injector: its middle is where the fist closes, the needle end points down.
+static func make_injector() -> Node3D:
+	var root := Node3D.new()
+	var m: Node3D = load("res://assets/perks/injector.gltf").instantiate()
+	m.position = Vector3(0, -0.088, 0)
+	root.add_child(m)
+	return root
+
+
+## Shows the injector as it is at that moment: capped, needle out, or gone.
+static func dress_injector(n: Node3D, t: float) -> void:
+	n.visible = t >= 0.03 and t < 0.86
+	(n.find_child("Cap", true, false) as Node3D).visible = t < INJECT_CAP
+	(n.find_child("Needle", true, false) as Node3D).visible = t >= INJECT_JAB - 0.05
+
+
 static func make_plate() -> Node3D:
 	var root := Node3D.new()
 	var m: Node3D = load("res://assets/armor/plate.gltf").instantiate()
@@ -666,7 +771,7 @@ func _update_weapon(delta: float) -> void:
 	flash_t -= delta
 	raise_t = minf(1.0, raise_t + delta * 3.2)
 	knife_t = minf(1.0, knife_t + delta / KnifeMoves.length(knife_stab))
-	pump_t = minf(1.0, pump_t + delta * PUMP_SPEED)
+	pump_t = minf(1.0, pump_t + delta * PUMP_SPEED * (Perks.FIRE if has_perk("trigger") else 1.0))
 	spread_bloom = move_toward(spread_bloom, 0.0, delta * 0.12)
 	muzzle_light.light_energy = 2.5 if flash_t > 0.0 else 0.0
 	if guns.is_empty():
@@ -678,19 +783,20 @@ func _update_weapon(delta: float) -> void:
 		g.flash.rotation.z = randf() * TAU
 		g.flash.scale = Vector3.ONE * lerpf(1.0, g.flash_ads, ads)
 
-	var aim_held := alive and input_enabled and Input.is_action_pressed("aim") and not sprinting and knife_t >= 1.0 and plate_t < 0.0
+	var aim_held := alive and input_enabled and Input.is_action_pressed("aim") and not sprinting and knife_t >= 1.0 and plate_t < 0.0 and inject_t < 0.0
 	ads = move_toward(ads, 1.0 if aim_held and not reloading else 0.0, delta * 6.5)
 	trigger_was_down = trigger_down
 	trigger_down = alive and input_enabled and Input.is_action_pressed("fire")
 	if trigger_down and not trigger_was_down:
 		sprinting = false
 
+	var hands := Perks.RELOAD if has_perk("hands") else 1.0
 	if reloading and ShellReload.uses(g.id):
-		_load_shells(delta, g, s)
+		_load_shells(delta * hands, g, s)
 		return
 	if reloading:
 		var before := reload_t
-		reload_t += delta / float(s["reload"])
+		reload_t += delta * hands / float(s["reload"])
 		if before < ReloadMoves.DROP and reload_t >= ReloadMoves.DROP:
 			_drop_mag(g)
 		while not reload_cues.is_empty() and reload_t > reload_cues[0][0]:
@@ -704,7 +810,7 @@ func _update_weapon(delta: float) -> void:
 			weapons_changed.emit()
 		return
 
-	var can_shoot := fire_cd <= 0.0 and raise_t > 0.6 and knife_t >= 1.0 and not sprinting and plate_t < 0.0
+	var can_shoot := fire_cd <= 0.0 and raise_t > 0.6 and knife_t >= 1.0 and not sprinting and plate_t < 0.0 and inject_t < 0.0
 	var wants: bool = trigger_down and (s["auto"] or not trigger_was_down)
 	if wants and can_shoot:
 		if g.mag <= 0:
@@ -717,7 +823,7 @@ func _update_weapon(delta: float) -> void:
 
 
 func start_reload() -> void:
-	if guns.is_empty() or reloading or knife_t < 1.0 or plate_t >= 0.0:
+	if guns.is_empty() or reloading or knife_t < 1.0 or plate_t >= 0.0 or inject_t >= 0.0:
 		return
 	var g := guns[current]
 	var s := WeaponData.of(g)
@@ -784,7 +890,8 @@ static func _reload_sounds(id: String, s: Dictionary, empty: bool) -> Array:
 
 
 func _fire(g: Dictionary, s: Dictionary) -> void:
-	fire_cd = 60.0 / float(s["rpm"])
+	var haste := Perks.FIRE if has_perk("trigger") else 1.0
+	fire_cd = 60.0 / float(s["rpm"]) / haste
 	if not infinite_ammo:
 		g.mag -= 1
 	flash_t = 0.05
@@ -794,7 +901,7 @@ func _fire(g: Dictionary, s: Dictionary) -> void:
 	if s.get("pump", false):
 		pump_t = 0.0
 		var pump: String = g.id + "_pump"
-		get_tree().create_timer(0.30 / PUMP_SPEED).timeout.connect(func(): Sfx.play(pump, -5.0))
+		get_tree().create_timer(0.30 / PUMP_SPEED / haste).timeout.connect(func(): Sfx.play(pump, -5.0))
 
 	# spread: wider when moving or jumping, tighter crouched or aiming
 	var moving := clampf(Vector2(velocity.x, velocity.z).length() / WALK_SPEED, 0, 1)
@@ -909,7 +1016,7 @@ func _trace(origin: Vector3, dir: Vector3, pierce: int, dmg: float, head_mul: fl
 
 
 func knife() -> void:
-	if knife_cd > 0.0 or not alive or not input_enabled:
+	if knife_cd > 0.0 or not alive or not input_enabled or inject_t >= 0.0:
 		return
 	knife_cd = KnifeMoves.AGAIN
 	knife_t = 0.0
@@ -1033,6 +1140,19 @@ func _update_viewmodel(delta: float) -> void:
 		plate_node.position = pose[0]
 		plate_node.rotation_degrees = pose[1]
 
+	# injector: the gun drops away, the left hand looks at it, flicks the cap off and jabs it into the leg
+	var it := inject_t
+	var on_injector := 0.0
+	if it >= 0.0:
+		var away := _ease(clampf(minf(it / 0.10, (1.0 - it) / 0.12), 0, 1))
+		pos += Vector3(0.05, -0.20, 0.05) * away
+		rot += Vector3(-0.45, 0.25, 0.3) * away
+		on_injector = _ease(clampf(minf(it / 0.06, (1.0 - it) / 0.12), 0, 1))
+		var pose := key_pose(INJECT_KEYS, it)
+		injector_node.position = pose[0]
+		injector_node.rotation_degrees = pose[1]
+	dress_injector(injector_node, it)
+
 	# where the hands want the gun is smoothed; the shove goes on top, so it keeps its snap
 	g.held_pos = (g.held_pos as Vector3).lerp(pos, clampf(delta * 22.0, 0, 1))
 	g.held_rot = (g.held_rot as Vector3).lerp(rot, clampf(delta * 18.0, 0, 1))
@@ -1044,7 +1164,7 @@ func _update_viewmodel(delta: float) -> void:
 	if arms:
 		var on_knife := KnifeMoves.in_hand(kt, knife_stab) if kt < 1.0 else 0.0
 		arms.pose(g.id, g.node, loading, pump_t, gun_kick, knife_node, on_knife, plate_node, on_plate,
-			reload_empty if reloading else g.mag <= 0)
+			reload_empty if reloading else g.mag <= 0, injector_node, on_injector)
 
 
 ## Putting a plate in: up from the belt, a look at it, then down into the front of the vest.
@@ -1055,6 +1175,21 @@ const PLATE_KEYS := [
 	[0.62, Vector3(0.0, 0.01, -0.36), Vector3(-8, 72, -3)],       # lifted over the edge of the vest
 	[0.80, Vector3(0.0, -0.26, -0.26), Vector3(-14, 80, 0)],      # pushed down into it
 	[1.0, Vector3(-0.05, -0.42, -0.30), Vector3(-14, 70, 0)],
+]
+
+
+## The injector: up from the hatch, a look at the label, the thumb flicks the cap off, then up and hard down
+## into the outside of the left leg. It's held there for a second while it empties.
+const INJECT_KEYS := [
+	[0.0, Vector3(-0.12, -0.42, -0.34), Vector3(10, 0, 10)],
+	[0.15, Vector3(-0.035, -0.075, -0.36), Vector3(12, -70, -14)],
+	[0.32, Vector3(-0.030, -0.070, -0.35), Vector3(14, -58, -10)],
+	[0.38, Vector3(-0.030, -0.080, -0.35), Vector3(20, -58, -8)],       # cap off
+	[0.50, Vector3(-0.060, -0.010, -0.33), Vector3(6, -40, -4)],        # lifted
+	[0.58, Vector3(-0.100, -0.165, -0.32), Vector3(-8, -30, 6)],        # in the leg
+	[0.78, Vector3(-0.100, -0.160, -0.32), Vector3(-6, -30, 6)],
+	[0.86, Vector3(-0.12, -0.26, -0.30), Vector3(0, -30, 10)],
+	[1.0, Vector3(-0.16, -0.46, -0.24), Vector3(0, -30, 10)],
 ]
 
 
@@ -1155,10 +1290,14 @@ func doing() -> int:
 			d |= RemotePlayer.STABBING
 	elif plate_t >= 0.0:
 		d |= RemotePlayer.PLATING
+	elif inject_t >= 0.0:
+		d |= RemotePlayer.INJECTING
 	elif reload_shown() >= 0.0:
 		d |= RemotePlayer.RELOADING
 	if reload_empty if reloading else (not guns.is_empty() and guns[current].mag <= 0):
 		d |= RemotePlayer.EMPTY
+	if has_perk("hands"):
+		d |= RemotePlayer.FAST_HANDS
 	return d
 
 
@@ -1168,6 +1307,8 @@ func doing_progress() -> float:
 		return knife_t
 	if plate_t >= 0.0:
 		return plate_t
+	if inject_t >= 0.0:
+		return inject_t
 	return reload_shown()
 
 

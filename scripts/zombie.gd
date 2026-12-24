@@ -8,6 +8,7 @@ const TYPES := {
 	"walker": {"model": "res://assets/zombies/Zombie_walker.glb", "hp": 1.0, "speed": 1.0, "height": 1.78},
 	"brute": {"model": "res://assets/zombies/Zombie_brute.glb", "hp": 1.6, "speed": 0.85, "height": 2.1},
 	"runner": {"model": "res://assets/zombies/Zombie_runner.glb", "hp": 0.8, "speed": 1.15, "height": 1.7},
+	"boss": {"model": "res://assets/zombies/Zombie_boss.glb", "hp": 1.0, "speed": 1.0, "height": 2.95},      # see boss.gd
 }
 ## Health before the type's multiplier: starts at 150 and grows by 100 a round up to round 5.
 ## It stays there while you save up for gun upgrades, then climbs slowly from round 11. It stops where a
@@ -146,7 +147,7 @@ func _ready() -> void:
 		skel.add_child(_twitch)
 		_jaw = SkeletonModifier3D.new()
 		_jaw.set_script(load("res://scripts/zombie_jaw.gd"))
-		if kind == "brute":          # his mouth hangs open and he screams wider
+		if kind in ["brute", "boss"]:          # his mouth hangs open and he screams wider
 			_jaw.slack = 9.0
 			_jaw.most = 48.0
 		skel.add_child(_jaw)
@@ -602,7 +603,7 @@ func _process(_delta: float) -> void:
 		_twitch.set("twitching", alive and rising <= 0.0 and _vault <= 0.0 and (_anim_now.begins_with("gaits/") or _anim_now.begins_with("Walk") or _anim_now == "Run"))
 
 
-	if kind == "brute":
+	if kind in ["brute", "boss"]:
 		_heavy_steps()
 
 
@@ -617,7 +618,7 @@ func _heavy_steps() -> void:
 			var landed: bool = (at > _step_t and at <= now) if now >= _step_t else (at > _step_t or at <= now)
 			if landed:
 				_foot = (_foot + randi_range(1, 3)) % 4        # never the same thud twice in a row
-				Sfx.play_at("brute_step%d" % (_foot + 1), global_position, 5.0 if runs else 3.0, randf_range(0.92, 1.05))
+				Sfx.play_at("brute_step%d" % (_foot + 1), global_position, (5.0 if runs else 3.0) + (4.0 if kind == "boss" else 0.0), randf_range(0.92, 1.05) * (0.8 if kind == "boss" else 1.0))
 				break
 	_step_t = now
 

@@ -79,6 +79,7 @@ var airborne := false
 var pitch := 0.0                 # looking up (+) or down (-), radians
 var reload := -1.0               # 0..1 while reloading, otherwise -1
 var empty := false               # the gun was shot dry
+var inject := -1.0               # and while jabbing a combat injector into the leg
 var plate := -1.0                # 0..1 while putting in an armor plate
 var knife := 1.0                 # 0..1 while using the knife, 1 = done
 var stabbing := false            # a stab, not a slash, see KnifeMoves
@@ -174,7 +175,7 @@ func update(delta: float) -> void:
 	_shown_pitch = lerpf(_shown_pitch, pitch, 1.0 - exp(-delta * 16.0))
 	_kick = lerpf(_kick, 0.0, 1.0 - exp(-delta * 13.0 * Player.KICK_SPEED))
 	_pump = minf(1.0, _pump + delta * Player.PUMP_SPEED)
-	var busy := reload >= 0.0 or plate >= 0.0 or knife < 1.0
+	var busy := reload >= 0.0 or plate >= 0.0 or inject >= 0.0 or knife < 1.0
 	_go("aim", aiming and not busy, delta * 6.5)
 	_go("sprint", sprinting and not aiming and not busy, delta * 4.5)
 	_go("reload", busy, delta * 5.5)
@@ -655,6 +656,14 @@ func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 		var b := _hold_thing("plate", eyes * Transform3D(Basis.from_euler((key[1] as Vector3) * PI / 180.0), key[0]), wl, left, smoothstep(0.0, 1.0, on))
 		wl = b["wrist"]
 		fl = b["fingers"]
+	if inject >= 0.0:
+		var key := Player.key_pose(Player.INJECT_KEYS, inject)
+		var on := clampf(minf(inject / 0.06, (1.0 - inject) / 0.12), 0.0, 1.0)
+		var b := _hold_thing("injector", eyes * Transform3D(Basis.from_euler((key[1] as Vector3) * PI / 180.0), key[0]), wl, left, smoothstep(0.0, 1.0, on))
+		wl = b["wrist"]
+		fl = b["fingers"]
+	if _things.has("injector"):
+		Player.dress_injector(_things["injector"], inject)
 	_show_thing("knife", knife < 1.0 and KnifeMoves.seen(knife, stabbing))
 	_show_thing("plate", plate >= 0.0 and plate < Player.PLATE_LOCKS + 0.06)
 	var pole_r := Vector3(-0.62, -1.0, -0.15).lerp(Vector3(-0.75, -0.75, -0.55), sprint if not pistol else 0.0)
@@ -670,8 +679,10 @@ func _pose_arms(skel: Skeleton3D, g: Transform3D, chest: Basis, chest_at: Vector
 			busy = maxf(busy, KnifeMoves.in_hand(knife, stabbing))
 		if plate >= 0.0:
 			busy = maxf(busy, sin(clampf(plate, 0.0, 1.0) * PI))
+		if inject >= 0.0:
+			busy = maxf(busy, sin(clampf(inject, 0.0, 1.0) * PI))
 		pole_l = pole_l.lerp(Vector3(0.35, -0.4, -1.0).lerp(Vector3(0.8, -0.9, -0.3), _s("aim") * (1.0 - sprint)), 1.0 - busy)
-	if reload < 0.0 and not pistol and plate < 0.0 and knife >= 1.0:
+	if reload < 0.0 and not pistol and plate < 0.0 and inject < 0.0 and knife >= 1.0:
 		# too far away on a long gun? the hand slides back along the handguard
 		var s := _shoulder(chest, chest_at, "L", wl.origin)
 		var reach := ArmIK.reach(_arms["L"]) * 0.97
@@ -699,11 +710,13 @@ func _fist(chest: Basis, chest_at: Vector3) -> Dictionary:
 func _hold_thing(what: String, at: Transform3D, wrist: Transform3D, now: Dictionary, k: float) -> Dictionary:
 	var thing: Node3D = _things.get(what)
 	if thing == null:
-		thing = Player.make_knife() if what == "knife" else Player.make_plate()
+		thing = {"knife": Player.make_knife, "plate": Player.make_plate, "injector": Player.make_injector}[what].call()
 		body.add_child(thing)
 		_things[what] = thing
 	thing.transform = body.global_transform.affine_inverse() * get_skeleton().global_transform * at
-	var grip := ArmIK.grip("knife", "L") if what == "knife" else ArmIK.grip(ArmRig.PLATE_GRIP, "L_mag")
+	var grip := ArmIK.grip(ArmRig.PLATE_GRIP, "L_mag") if what == "plate" else ArmIK.grip("knife", "L")
+	if what == "injector":
+		at = at * ArmRig.INJECTOR_IN_HAND
 	return ArmIK.blend({"wrist": wrist, "fingers": now["fingers"]}, {"wrist": at * (grip["wrist"] as Transform3D), "fingers": grip["fingers"]}, k)
 
 

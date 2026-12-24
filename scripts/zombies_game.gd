@@ -16,6 +16,9 @@ const INTERMISSION := 9.0
 const BLEED_OUT := 30.0
 const REVIVE_TIME := 2.5
 const DEBUG_MAX_ZOMBIES := 60
+const BOSS_WAIT := 5.0         # seconds into a boss round before he comes
+const BOSS_CROWD := 0.5        # share of the normal zombies that come along with him
+const BOSS_POINTS := 1000      # for everyone, when he's dead
 
 ## Points (same economy as the browser version)
 const PTS_HIT := 10
@@ -50,6 +53,8 @@ var _bleed := 0.0           # seconds left before a downed player is out for the
 var _out := false           # bled out: watching until the next round
 var _revive_target := 0
 var _revive_t := 0.0
+var _boss_due := 0.0        # > 0: the boss is on his way
+var _get_up := 0.0          # Second Wind on your own: seconds until you're back up
 
 var _over: Control
 
@@ -74,6 +79,16 @@ func _ready() -> void:
 	for p: GunPress in map.find_children("*", "GunPress", true, false):
 		p.game = self
 		presses.append(p)
+	for m: PerkMachine in map.find_children("*", "PerkMachine", true, false):
+		m.game = self
+		machines.append(m)
+	player.perks_changed.connect(_on_perks_changed)
+	var perk_bar := PerkBar.new()
+	perk_bar.player = player
+	hud.add_child(perk_bar)
+	var boss_bar := BossBar.new()
+	boss_bar.game = self
+	hud.add_child(boss_bar)
 	power_ups = PowerUps.new()
 	power_ups.game = self
 	add_child(power_ups)
@@ -137,7 +152,11 @@ func _process(delta: float) -> void:
 	if to_spawn > 0 and alive_count < MAX_ALIVE and spawn_t <= 0.0 and not debug_no_spawns:
 		spawn_t = maxf(0.35, 2.0 - round_num * 0.12)
 		_spawn_zombie()
-	if to_spawn <= 0 and alive_count <= 0:
+	if _boss_due > 0.0 and not debug_no_spawns:
+		_boss_due -= delta
+		if _boss_due <= 0.0:
+			_spawn_boss()
+	if to_spawn <= 0 and alive_count <= 0 and _boss_due <= 0.0:
 		_finish_round()
 
 
@@ -174,7 +193,7 @@ func _retarget() -> void:
 
 
 func _everyone_down() -> bool:
-	if player.alive:
+	if player.alive or _get_up > 0.0:
 		return false
 	for r in remotes.values():
 		if r.alive:
@@ -197,6 +216,10 @@ func _begin_round(n: int) -> void:
 	else:
 		_round_started(n)
 	to_spawn = _zombie_count(n)
+	_boss_due = 0.0
+	if is_boss_round(n):
+		to_spawn = int(to_spawn * BOSS_CROWD)
+		_boss_due = BOSS_WAIT
 	spawn_t = 1.0
 
 
@@ -210,6 +233,8 @@ func _round_started(n: int) -> void:
 	hud.show_best(scores.hud_text(n))
 	if scores.just_beaten(n):
 		hud.show_message("NEW BEST ROUND", "Your old best was round %d" % scores.before["round"], 3.0)
+	if is_boss_round(n):
+		hud.show_message("SOMETHING BIG IS COMING", "You can feel it in the ground", 4.0)
 	Sfx.play("round_start", -2.0)
 	# out of the last round? back in
 	if _out:
@@ -236,6 +261,91 @@ func _round_finished(n: int) -> void:
 	in_round = false
 	Sfx.play("round_end", -4.0)
 	hud.show_message("ROUND %d SURVIVED" % n, "Next round in %d seconds" % int(INTERMISSION), 3.0)
+
+
+static func is_boss_round(n: int) -> bool:
+	return n > 0 and n % Boss.EVERY == 0
+
+
+func _spawn_boss() -> void:
+	var at := _boss_spot()
+	var to := player.global_position - at
+	_make_zombie("boss", at, atan2(-to.x, -to.z))
+
+
+## Where the boss breaks out of the ground: in sight if possible, never on top of you, never in a room he can't
+## walk out of (some zombies come through windows and vents) or can't stand up in.
+func _boss_spot() -> Vector3:
+	var t := _targets()
+	var near: Vector3 = t.pick_random().global_position if not t.is_empty() else player.global_position
+	var best := Vector3.INF
+	var best_score := -INF
+	var tries: Array = spawns.map(func(s): return s.global_position)
+	for i in 16:
+		tries.append(near + Vector3.FORWARD.rotated(Vector3.UP, i * TAU / 16.0) * (12.0 + 8.0 * (i % 2)))
+	var space := get_world_3d().direct_space_state
+	for p: Vector3 in tries:
+		var spot := power_ups._spot(p)
+		if spot == Vector3.INF:
+			continue
+		var d := spot.distance_to(near)
+		if d < 8.0:
+			continue
+		var up := space.intersect_ray(PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 0.5, spot + Vector3.UP * 3.4, 1))
+		var score := -absf(d - 17.0) + randf() * 5.0 - (0.0 if up.is_empty() else 40.0)
+		if score > best_score:
+			best_score = score
+			best = spot
+	return best if best != Vector3.INF else _walkable(near + Vector3.FORWARD * 9.0)
+
+
+# what the boss does, for everyone (boss.gd). The host sends these.
+@rpc("authority", "reliable")
+func boss_act(zid: int, what: String, at: Vector3) -> void:
+	var b := zombies.get(zid) as Boss
+	if b and is_instance_valid(b) and b.alive:
+		b.rising = 0.0
+		b.do_act(what, at)
+
+
+@rpc("authority", "call_local", "reliable")
+func boss_crash(zid: int) -> void:
+	var b := zombies.get(zid) as Boss
+	if b and is_instance_valid(b):
+		b.crash()
+
+
+@rpc("authority", "call_local", "reliable")
+func boss_mask_off(zid: int, dir: Vector3) -> void:
+	var b := zombies.get(zid) as Boss
+	if b and is_instance_valid(b):
+		b.mask_off(dir)
+
+
+@rpc("authority", "call_local", "reliable")
+func boss_rock(from: Vector3, to: Vector3) -> void:
+	var r := BossRock.new()
+	r.game = self
+	r.from = from
+	r.to = to
+	add_child(r)
+
+
+@rpc("authority", "unreliable_ordered")
+func _boss_hp(zid: int, hp: float) -> void:
+	var b := zombies.get(zid) as Boss
+	if b and is_instance_valid(b) and b.alive:
+		b.hp = hp
+
+
+## He's dead, on every computer.
+@rpc("authority", "call_local", "reliable")
+func _boss_down() -> void:
+	player.add_points(power_ups.earned(BOSS_POINTS))
+	for r in teammates():
+		if r is Bot:
+			r.points += power_ups.earned(BOSS_POINTS)
+	hud.show_message("%s IS DOWN" % Boss.NAME, "He dropped something", 4.0, HUD.GOLD)
 
 
 func _pick_spawn() -> Marker3D:
@@ -285,9 +395,13 @@ func _spawn_offset(p: Vector3) -> Vector3:
 	return Vector3.ZERO
 
 
+func _new_zombie(kind: String) -> Zombie:
+	return Boss.new() if kind == "boss" else Zombie.new()
+
+
 ## Host only: creates a zombie and tells everyone else to create its copy.
 func _make_zombie(kind: String, pos: Vector3, yaw: float) -> Zombie:
-	var z := Zombie.new()
+	var z := _new_zombie(kind)
 	z.setup(kind, maxi(round_num, 1), player, self)
 	z.zid = _next_zid
 	_next_zid += 1
@@ -303,7 +417,7 @@ func _make_zombie(kind: String, pos: Vector3, yaw: float) -> Zombie:
 
 @rpc("authority", "reliable")
 func _zombie_spawned(zid: int, kind: String, pos: Vector3, yaw: float, hp: float, spd: float, runs: bool) -> void:
-	var z := Zombie.new()
+	var z := _new_zombie(kind)
 	z.setup(kind, maxi(round_num, 1), null, self)
 	z.puppet = true
 	z.zid = zid
@@ -319,6 +433,11 @@ func _zombie_spawned(zid: int, kind: String, pos: Vector3, yaw: float, hp: float
 
 
 func respawn_zombie(z: Zombie) -> void:
+	if z is Boss:
+		z.global_position = _boss_spot()
+		z.velocity = Vector3.ZERO
+		FX.ground_hit(self, z.global_position, 2.5)
+		return
 	var s := _pick_spawn()
 	z.global_position = s.global_position
 	z.velocity = Vector3.ZERO
@@ -347,6 +466,9 @@ func _net_process(delta: float) -> void:
 		_snap_t -= delta
 		if _snap_t <= 0.0 and not zombies.is_empty():
 			_snap_t = 0.066
+			for b: Boss in get_tree().get_nodes_in_group("boss"):
+				if b.alive:
+					_boss_hp.rpc(b.zid, b.hp)
 			var data := PackedFloat32Array()
 			for zid in zombies:
 				var z: Zombie = zombies[zid]
@@ -442,6 +564,14 @@ func on_peer_left(id: int) -> void:
 
 # ---------------------------------------------------------------- going down & reviving
 func _on_player_died() -> void:
+	var second_wind := player.has_perk("wind")
+	player.lose_perks()
+	if not online and second_wind:
+		_get_up = Perks.ALONE_WAIT
+		player.downed = true
+		_bleed = BLEED_OUT
+		Sfx.play("game_over", -6.0, 1.4)
+		return
 	if not online and _everyone_down():
 		_show_game_over(round_num)
 		return
@@ -452,6 +582,15 @@ func _on_player_died() -> void:
 
 func _update_down(delta: float) -> void:
 	if not player.downed:
+		_get_up = 0.0             # a teammate was quicker
+		return
+	if _get_up > 0.0:
+		_get_up -= delta
+		hud.show_message("SECOND WIND", "Getting up in %d" % ceili(_get_up), 0.3, Perks.LIST["wind"]["color"])
+		if _get_up <= 0.0:
+			player.revive(50.0)
+			player.safe_t = 2.0        # the zombies are still standing around you
+			hud.show_message("BACK ON YOUR FEET", "", 1.5, Perks.LIST["wind"]["color"])
 		return
 	_bleed -= delta
 	if _bleed <= 0.0:
@@ -475,7 +614,7 @@ func _update_revive(delta: float) -> void:
 	if r == null or not r.downed or not holding or r.global_position.distance_to(player.global_position) > 2.8:
 		_revive_target = 0
 		return
-	_revive_t += delta
+	_revive_t += delta * (Perks.REVIVE if player.has_perk("wind") else 1.0)
 	hud.show_message("REVIVING", "%s  %d%%" % [r.player_name, int(_revive_t / REVIVE_TIME * 100.0)], 0.2)
 	if _revive_t >= REVIVE_TIME:
 		if r is Bot:
@@ -492,6 +631,34 @@ func _revived() -> void:
 		player.downed = false
 		player.revive(50.0)
 		hud.show_message("REVIVED", "", 1.5)
+
+
+# ---------------------------------------------------------------- perks
+## You bought something from a machine: everybody hears it drop into the hatch.
+func machine_used(m: PerkMachine) -> void:
+	if online:
+		_vend.rpc(machines.find(m))
+	else:
+		m.vend()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _vend(i: int) -> void:
+	if i >= 0 and i < machines.size():
+		machines[i].vend()
+
+
+func _on_perks_changed() -> void:
+	if player.inject_t >= 0.0 and player.has_perk(player.injecting):
+		var info: Dictionary = Perks.LIST[player.injecting]
+		hud.show_message(info["name"], Perks.does(player.injecting, not online), 2.5, info["color"])
+
+
+func debug_goto_machine(id: String) -> void:
+	for m in machines:
+		if m.perk == id:
+			player.global_position = m.global_position + m.global_basis.z * 1.5 + Vector3.UP * 0.2
+			player.rotation.y = m.global_rotation.y
 
 
 # ---------------------------------------------------------------- mystery box
@@ -686,6 +853,7 @@ func debug_kill_all() -> void:
 			z.take_hit(1e9, false, z.global_position + Vector3.UP, Vector3.FORWARD, player)
 	power_ups.dropping = true
 	to_spawn = 0
+	_boss_due = 0.0
 
 
 ## Takes away every zombie on the map without killing it. The rest of the round still comes.
@@ -840,6 +1008,14 @@ func on_zombie_died(z: Node) -> void:
 	zombies.erase(z.zid)
 	if online:
 		_zombie_died.rpc(z.zid, z.last_hitter, z.last_head, z.last_melee)
+	if z is Boss:
+		if online:
+			_boss_down.rpc()
+		else:
+			_boss_down()
+		if power_ups.dropping:
+			power_ups.boss_died(z.global_position)
+		return
 	power_ups.zombie_died(z)
 
 

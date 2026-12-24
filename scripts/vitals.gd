@@ -33,7 +33,7 @@ func on_armor_hit(broke: bool) -> void:
 func _process(delta: float) -> void:
 	if player == null:
 		return
-	var h := clampf(player.health / Player.MAX_HEALTH, 0.0, 1.0)
+	var h := clampf(player.health / player.max_health(), 0.0, 1.0)
 	_health = lerpf(_health, h, clampf(delta * 18.0, 0, 1))
 	_ghost = maxf(_health, move_toward(_ghost, _health, delta * 0.55))
 	_armor = lerpf(_armor, player.armor, clampf(delta * 14.0, 0, 1))
@@ -48,7 +48,7 @@ func _draw() -> void:
 	var y := size.y - HEALTH_H
 	# health
 	_bar(Rect2(0, y, W, HEALTH_H), _health, _health_color(), _ghost)
-	var hp := ceili(clampf(player.health, 0.0, Player.MAX_HEALTH))
+	var hp := ceili(clampf(player.health, 0.0, player.max_health()))
 	_text(Vector2(W + 12, y + HEALTH_H + 4), str(hp), 25, LOW if hp <= 35 else Color.WHITE)
 	# armor: one block per plate
 	var ay := y - GAP - ARMOR_H

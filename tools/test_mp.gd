@@ -4,13 +4,15 @@ extends Node
 ##   godot --path . res://tools/test_mp.tscn -- join <out_dir>
 ## Add "custom" at the end of the host's line to play a map from the level builder. Give the joiner
 ## another save folder (XDG_DATA_HOME on Linux) to be sure the map really comes from the host.
-## Add "press" at the end of both lines to only check the gun upgrade machine with two players.
+## Add "press" at the end of both lines to only check the gun upgrade machine with two players, or "boss" to only
+## check the perks and the boss.
 
 class Driver extends Node:
 	var role := "host"
 	var out := "/tmp"
 	var custom := false
 	var press := false
+	var boss := false
 	var fails := 0
 	func note(s: String) -> void:
 		print("TEST[%s] %s" % [role, s])
@@ -60,6 +62,9 @@ class Driver extends Node:
 		note("game started=%s, remotes=%d, map %s with %d wall-buys" % [g.started, g.remotes.size(), g.map.name, g.map.get_node("WallBuys").get_child_count()])
 		if press:
 			await _host_press(g)
+			return
+		if boss:
+			await _host_boss(g)
 			return
 		if custom:
 			DirAccess.remove_absolute(LevelData.path_of(Settings.map_id))
@@ -123,6 +128,9 @@ class Driver extends Node:
 		note("game started=%s, remotes=%d, map %s with %d wall-buys" % [g.started, g.remotes.size(), g.map.name, g.map.get_node("WallBuys").get_child_count()])
 		if press:
 			await _join_press(g)
+			return
+		if boss:
+			await _join_boss(g)
 			return
 		g.player.god = false
 		var fired := [0]
@@ -273,6 +281,102 @@ class Driver extends Node:
 		await wait(1.0)
 		get_tree().quit(1 if fails else 0)
 
+	# ------------------------------------------------ perks and the boss
+	func the_boss() -> Boss:
+		for b: Boss in get_tree().get_nodes_in_group("boss"):
+			if b.alive:
+				return b
+		return null
+
+	func kinds(g: Node) -> Array:
+		return g.power_ups.drops.values().map(func(x): return x.kind)
+
+	func _host_boss(g: Node) -> void:
+		ready_player(g)
+		g.player.god = true
+		g.debug_no_spawns = true
+		g.debug_despawn_zombies()
+		var r: RemotePlayer = g.remotes.values()[0]
+		await until("the host sees the joiner jab an injector", func(): return r._doing & RemotePlayer.INJECTING)
+		await until("the host sees it done", func(): return not (r._doing & RemotePlayer.INJECTING))
+		await wait(2.0)
+		g._make_zombie("boss", g._walkable(r.global_position + Vector3(0, 0, 9)), 0.0)
+		var b := the_boss()
+		check("he has more health for two players", b.max_hp == Boss.health_for(1, 2), b.max_hp)
+		await until("he stands", func(): return b.rising <= 0.0)
+		await until("he's done roaring", func(): return b.act == "")
+		b.target = r
+		for what in ["slam", "throw"]:
+			b._cd = {"slam": 99.0, "charge": 99.0, "throw": 99.0, "swipe": 99.0}
+			b.global_position = g._walkable(r.global_position + Vector3(0, 0, 3.6 if what == "slam" else 10.0))
+			await wait(0.4)
+			b._start(what)
+			await until("he finishes his " + what, func(): return b.act == "")
+			await wait(0.6)
+		b._cd = {"slam": 99.0, "charge": 99.0, "throw": 99.0, "swipe": 99.0}
+		await until("the joiner's shots reach his mask", func(): return b.mask_hp < b.max_hp * Boss.MASK_SHARE - 1.0)
+		b.take_hit(b.mask_hp + 1.0, true, b.global_position, Vector3.FORWARD, g.player)
+		check("the mask is off", not b.masked)
+		await wait(2.5)
+		var pts: int = g.player.points
+		b.take_hit(9e7, true, b.global_position, Vector3.FORWARD, g.player)
+		await wait(0.3)
+		check("dead, points and two drops for the host", not b.alive and g.player.points >= pts + g.BOSS_POINTS and kinds(g).size() == 2, kinds(g))
+		await until("the joiner's free perk reaches the host too", func(): return g.player.perks.size() == 1, 20.0)
+		g.hurt_remote(r.peer_id, 9999.0, r.global_position)
+		await until("the joiner is down", func(): return r.downed)
+		g.player.give_perk("wind")
+		g.player.global_position = r.global_position + Vector3(1.2, 0.1, 0)
+		await wait(0.4)
+		g.start_revive(r.peer_id)
+		Input.action_press("interact")
+		var t0 := Time.get_ticks_msec()
+		await until("Second Wind picks them up", func(): return not r.downed, 6.0)
+		Input.action_release("interact")
+		note("it took %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
+		await wait(2.0)
+		note("DONE, %d failed" % fails)
+		get_tree().quit(1 if fails else 0)
+
+	func _join_boss(g: Node) -> void:
+		ready_player(g)
+		var p: Player = g.player
+		check("six machines", g.machines.size() == 6)
+		g.debug_goto_machine("skin")
+		p.points = 5000
+		await wait(1.5)
+		g.machines.filter(func(m): return m.perk == "skin")[0].interact(p)
+		await until("the joiner has Thick Skin", func(): return p.has_perk("skin"))
+		p.health = 1e6
+		p.god = false
+		await until("the joiner sees the boss", func(): return the_boss() != null)
+		var b := the_boss()
+		check("with the same health", b.max_hp == Boss.health_for(1, 2), b.max_hp)
+		for what in ["slam", "throw"]:
+			await until("sees him " + what, func(): return b.act == what, 20.0)
+			var had := p.health
+			await until("and it hurts", func(): return p.health < had, 5.0)
+		await wait(1.5)
+		for i in 6:
+			b.take_hit(40.0, true, b.global_position + Vector3.UP * 2.4, Vector3.FORWARD, p)
+			await wait(0.1)
+		await until("sees the mask come off", func(): return not b.masked)
+		await until("his health bar follows", func(): return b.hp < b.max_hp - 50.0)
+		var pts := p.points
+		await until("sees him die", func(): return not b.alive)
+		await wait(0.5)
+		check("the joiner gets the points and sees two drops", p.points >= pts + g.BOSS_POINTS and kinds(g).size() == 2, kinds(g))
+		for d in g.power_ups.drops.values():
+			if d.kind == "perk":
+				p.global_position = d.global_position
+		await until("walks over the free perk", func(): return p.perks.size() == 2, 20.0)
+		p.health = 100.0
+		await until("the joiner goes down", func(): return not p.alive, 20.0)
+		check("and loses the perks", p.perks.is_empty())
+		await until("and is picked up", func(): return p.alive, 12.0)
+		note("DONE, %d failed" % fails)
+		get_tree().quit(1 if fails else 0)
+
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -281,4 +385,5 @@ func _ready() -> void:
 	d.out = args[1] if args.size() > 1 else "/tmp"
 	d.custom = args.size() > 2 and args[2] == "custom"
 	d.press = args.size() > 2 and args[2] == "press"
+	d.boss = args.size() > 2 and args[2] == "boss"
 	get_tree().root.add_child.call_deferred(d)

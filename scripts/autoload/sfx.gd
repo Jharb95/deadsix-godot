@@ -13,6 +13,8 @@ const SOUNDS := [
 	"press_start", "press_hit", "press_done",
 	"plate_out", "plate_in", "armor_hit", "armor_break",
 	"power_drop", "power_hum", "power_ammo", "power_double", "power_skull", "power_nuke", "power_tick", "power_tock", "power_end",
+	"perk_hum", "perk_vend", "perk_cap", "perk_jab", "perk_lost", "power_perk",
+	"boss_roar1", "boss_roar2", "boss_slam", "boss_clang1", "boss_clang2", "boss_clang3", "boss_mask", "boss_crash", "boss_throw", "boss_rubble", "boss_in",
 	"ambience_wind", "ambience_rain", "thunder1", "thunder2", "thunder3",
 ]
 

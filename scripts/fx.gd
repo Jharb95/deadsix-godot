@@ -210,6 +210,84 @@ static func dirt(parent: Node, pos: Vector3) -> void:
 	_burst(parent, pos + Vector3.UP * 0.05, Vector3.UP, _dirt_mat, 26, 3.2, 0.16, g, 7.0, 0.9)
 
 
+static var _crack_tex: Texture2D
+
+
+## Broken ground: cracks running out from the middle.
+static func _cracks() -> Texture2D:
+	if _crack_tex:
+		return _crack_tex
+	var rays := []
+	for i in 13:
+		rays.append([i * TAU / 13.0 + sin(i * 5.1) * 0.2, 0.55 + 0.4 * absf(sin(i * 2.7)), i * 1.7])
+	_crack_tex = _radial(128, func(u: float, v: float) -> Color:
+		var r := sqrt(u * u + v * v)
+		var a := 0.0
+		for ray in rays:
+			var off := absf(wrapf(atan2(v, u) - ray[0] - 0.16 * sin(r * 13.0 + ray[2]) - 0.07 * sin(r * 31.0 + ray[2]), -PI, PI)) * r
+			a = maxf(a, (1.0 - smoothstep(0.0, 0.028 * (1.1 - r), off)) * (1.0 - smoothstep(float(ray[1]) - 0.15, ray[1], r)))
+		a = maxf(a, (1.0 - smoothstep(0.05, 0.24, r)) * 0.7)
+		return Color(0.02, 0.018, 0.016, a * 0.85))
+	return _crack_tex
+
+
+## Something enormous hits the ground: cracks, lumps flying up in a ring and a low cloud of dust.
+static func ground_hit(parent: Node, pos: Vector3, reach: float) -> void:
+	if parent == null:
+		return
+	if _dirt_mat == null:
+		_dirt_mat = _simple_mat(Color.WHITE)
+	var space := (parent as Node3D).get_world_3d().direct_space_state
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP, pos + Vector3.DOWN * 2.0, 1))
+	if not hit.is_empty():
+		pos = hit.position
+		_decal(parent, pos, hit.normal, _cracks(), reach * 0.9, 25.0)
+	var lumps := Gradient.new()
+	lumps.set_color(0, Color(0.17, 0.15, 0.13, 1))
+	lumps.set_color(1, Color(0.17, 0.15, 0.13, 0))
+	_burst(parent, pos + Vector3.UP * 0.1, Vector3.UP, _dirt_mat, 40, 6.5, 0.11, lumps, 12.0, 1.1)
+	# the dust rolls outwards along the ground
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.emitting = false
+	p.amount = 34
+	p.lifetime = 1.0
+	p.explosiveness = 1.0
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE * 1.3
+	p.mesh = q
+	p.material_override = _dust()
+	p.direction = Vector3.RIGHT
+	p.spread = 180.0
+	p.flatness = 0.94
+	p.initial_velocity_min = reach * 0.9
+	p.initial_velocity_max = reach * 1.7
+	p.damping_min = reach * 1.2
+	p.damping_max = reach * 1.6
+	p.gravity = Vector3(0, 0.5, 0)
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.5
+	var g := Gradient.new()
+	g.set_color(0, Color(0.42, 0.38, 0.33, 0.42))
+	g.set_color(1, Color(0.42, 0.38, 0.33, 0.0))
+	p.color_ramp = g
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(p)
+	p.global_position = pos + Vector3.UP * 0.3
+	p.emitting = true
+	p.get_tree().create_timer(1.4).timeout.connect(p.queue_free)
+
+
+static func _dust() -> StandardMaterial3D:
+	if _dust_mat == null:
+		_dust_mat = _simple_mat(Color.WHITE)
+		_dust_mat.albedo_texture = _soft_dot()
+	return _dust_mat
+
+
+static var _dust_mat: StandardMaterial3D
+
+
 static func _decal(parent: Node, pos: Vector3, normal: Vector3, tex: Texture2D, size: float, life: float) -> void:
 	var d := Decal.new()
 	d.texture_albedo = tex

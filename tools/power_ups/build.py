@@ -1,9 +1,9 @@
 """
-Builds the four power-ups zombies drop: ammo (Max Ammo), double (Double Points), skull (Instant
-Kill) and nuke. Shape only: the gold comes from assets/power_ups/gold.gdshader, and the shading in
+Builds the five power-ups zombies drop: ammo (Max Ammo), double (Double Points), skull (Instant
+Kill), nuke and perk (a free perk, from the boss). Shape only: the gold comes from assets/power_ups/gold.gdshader, and the shading in
 the corners is saved in the vertex colours.
   pip install bpy scikit-image fonttools brotli
-  python3 tools/power_ups/build.py [ammo] [double] [skull] [nuke]     --draft DIR for pictures
+  python3 tools/power_ups/build.py [ammo] [double] [skull] [nuke] [perk]     --draft DIR for pictures
 Blender's axes: z = up, the front faces -y (+Z in Godot). Every model is about 0.5 m across.
 """
 import math, os, sys, tempfile
@@ -252,6 +252,27 @@ def nuke():
         mesh(verts, faces, bevel=.0025, segments=2)
 
 
+# ---------------------------------------------------------------- Free perk (the boss drops it): a combat injector
+def perk():
+    lean = (0, math.radians(32), 0)
+    lathe([(0, -.215), (.044, -.215), (.054, -.205), (.057, -.125), (.066, -.118), (.066, -.098), (.060, -.092), (.060, .130), (.056, .136), (0, .136)], rot=lean)
+    lathe([(0, .118), (.064, .118), (.074, .126), (.074, .205), (.068, .222), (.050, .228), (0, .228)], rot=lean)
+    lathe([(0, -.30), (.006, -.292), (.008, -.21), (0, -.20)], rot=lean, n=20)
+    for h in (-.055, .090):
+        lathe([(.058, h - .009), (.065, h - .007), (.065, h + .007), (.058, h + .009)], rot=lean)
+    import mathutils
+    R = mathutils.Euler(lean).to_matrix()
+    for i in range(18):                       # ribs on both ends, so it reads as something you grip
+        a = 2 * PI * i / 18
+        for r, z, h in ((.0735, .168, .062), (.0555, -.168, .064)):
+            box(R @ mathutils.Vector((r * math.cos(a), r * math.sin(a), z)), (.009, .008, h), .002, (R @ mathutils.Matrix.Rotation(a, 3, "Z")).to_euler())
+    w, h = .014, .040                         # a cross, standing proud of the sleeve
+    ring = [(-w, -h), (w, -h), (w, -w), (h, -w), (h, w), (w, w), (w, h), (-w, h), (-w, w), (-h, w), (-h, -w), (-w, -w)]
+    for side in (-1, 1):
+        verts = [R @ mathutils.Vector((x, side * d, z + .018)) for d in (.076, .040) for x, z in ring]
+        mesh(verts, [tuple(range(12)), tuple(range(12, 24))] + [(i, (i + 1) % 12, 12 + (i + 1) % 12, 12 + i) for i in range(12)], bevel=.002, segments=2)
+
+
 # ---------------------------------------------------------------- put together, shade the corners, save
 def join(name):
     obs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
@@ -317,7 +338,7 @@ def icon(name, sc, cam):
     """The little picture on the screen while a power-up is running."""
     sc.render.resolution_x = sc.render.resolution_y = 160
     sc.render.film_transparent = True
-    cam.location = {"nuke": (0, -1.25, .1), "ammo": (.5, -1.3, .45), "double": (0, -1.25, 0), "skull": (0, -1.3, 0)}[name]
+    cam.location = {"nuke": (0, -1.25, .1), "ammo": (.5, -1.3, .45), "double": (0, -1.25, 0), "skull": (0, -1.3, 0), "perk": (0, -1.25, .1)}[name]
     cam.rotation_euler = (-cam.location).to_track_quat("-Z", "Y").to_euler()
     sc.render.filepath = os.path.join(OUT, name + "_icon.png")
     bpy.ops.render.render(write_still=True)
@@ -334,7 +355,7 @@ def draft(name, folder, sc, cam):
         bpy.ops.render.render(write_still=True)
 
 
-ALL = {"ammo": ammo, "double": double, "skull": skull, "nuke": nuke}
+ALL = {"ammo": ammo, "double": double, "skull": skull, "nuke": nuke, "perk": perk}
 if __name__ == "__main__":
     args = sys.argv[1:]
     folder = args[args.index("--draft") + 1] if "--draft" in args else None

@@ -61,6 +61,9 @@ func toggle() -> void:
 	_refresh()
 
 
+var _machine_pick := 0
+
+
 func _allowed() -> bool:
 	if game.has_method("is_admin") and not game.is_admin():
 		_refresh()
@@ -116,7 +119,7 @@ func _build() -> void:
 	_toggle(box, "Third person", func(v): game.debug_third_person(v))
 	_row(box, [["Refill ammo", func():
 		for g in game.player.guns:
-			game.player.refill_ammo(g.id)], ["Full health", func(): game.player.health = Player.MAX_HEALTH]])
+			game.player.refill_ammo(g.id)], ["Full health", func(): game.player.health = game.player.max_health()]])
 	_row(box, [["Full armor", func():
 		game.player.give_vest()
 		game.player.armor = Player.MAX_ARMOR], ["Fill up plates", func(): game.player.plates = Player.MAX_PLATES]])
@@ -169,6 +172,8 @@ func _build() -> void:
 	cr.add_child(_count_spin)
 	box.add_child(cr)
 	_row(box, [["Walker", _spawn.bind("walker")], ["Runner", _spawn.bind("runner")], ["Brute", _spawn.bind("brute")]])
+	_row(box, [["The boss (The Welder)", func(): game.debug_spawn("boss", 1)], ["Go to a boss round", func():
+		game.debug_set_round((game.round_num / Boss.EVERY + 1) * Boss.EVERY)]])
 	_row(box, [["Despawn all", func(): game.debug_despawn_zombies()], ["Kill all", func(): game.debug_kill_all()]])
 	_toggle(box, "Stop new zombies coming", func(v): game.debug_no_spawns = v)
 	_toggle(box, "Freeze zombies", func(v):
@@ -183,6 +188,22 @@ func _build() -> void:
 	_section(box, "Power-ups  (dropped in front of you)")
 	_row(box, [["Max ammo", _drop.bind("ammo")], ["Double points", _drop.bind("double")]])
 	_row(box, [["Instant kill", _drop.bind("skull")], ["Nuke", _drop.bind("nuke")]])
+
+	_section(box, "Perks")
+	var ids: Array = Perks.LIST.keys()
+	for i in range(0, ids.size(), 2):
+		var pair := []
+		for id: String in ids.slice(i, i + 2):
+			pair.append([String(Perks.LIST[id]["name"]).capitalize(), func(): game.player.give_perk(id)])
+		_row(box, pair)
+	_row(box, [["All perks", func():
+		for id in Perks.LIST:
+			game.player.give_perk(id)], ["Lose all perks", func(): game.player.lose_perks()], ["Drop a free one", _drop.bind("perk")]])
+	_machine_pick = 0
+	_row(box, [["Teleport to the next machine", func():
+		if not game.machines.is_empty():
+			_machine_pick = (_machine_pick + 1) % game.machines.size()
+			game.debug_goto_machine(game.machines[_machine_pick].perk)]])
 
 	_section(box, "AI teammates")
 	_row(box, [["Add teammate", _add_bot], ["Remove all", func(): game.debug_remove_bots()]])

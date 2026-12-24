@@ -35,6 +35,7 @@ SPECS = {
                     skin=(0.7, 0.52, 0.42), shirt=(0.3, 0.33, 0.22), pants=(0.44, 0.39, 0.29), sleeves="long",
                     hair="buzz", human=True, tears=False, blood=0.0, shoes=True, vest=True, flaps=False),
 }
+SPECS["boss"] = SPECS["brute"]          # the boss is the brute, grown further (see looks.py)
 S = SPECS[TYPE]
 random.seed(S["seed"])
 
