@@ -104,7 +104,7 @@ func _use() -> void:
 
 func _nuke() -> void:
 	g.debug_no_spawns = false
-	g._begin_round(5)
+	g._begin_round(6)      # not 5: the boss survives a nuke, see test_boss.gd
 	await wait(14.0)
 	var there: int = g.alive_count
 	var coming: int = g.to_spawn

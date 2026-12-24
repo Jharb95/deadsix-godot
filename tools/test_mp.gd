@@ -374,6 +374,7 @@ class Driver extends Node:
 		await until("the joiner goes down", func(): return not p.alive, 20.0)
 		check("and loses the perks", p.perks.is_empty())
 		await until("and is picked up", func(): return p.alive, 12.0)
+		await wait(4.0)              # the host has to see it too
 		note("DONE, %d failed" % fails)
 		get_tree().quit(1 if fails else 0)
 
