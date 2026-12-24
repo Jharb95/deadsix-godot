@@ -25,6 +25,15 @@ const BELT := Vector3(-0.17, -0.42, -0.30)
 const PLATE_GRIP := "m4"
 const PLATE_IN_HAND := Transform3D(Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)), Vector3(0.0125, -0.29, -0.02))
 
+## Which sleeves and gloves, see SoldierLooks. Can change at any time.
+var look := "":
+	set(v):
+		if v != look:
+			look = v
+			if _scene:
+				_wear()
+
+var _scene: Node3D
 var _skel: Skeleton3D
 var _arm_r: Dictionary
 var _arm_l: Dictionary
@@ -34,7 +43,15 @@ var _knife_was := 0.0
 
 
 func _ready() -> void:
-	var scene: Node3D = (load("res://assets/characters/fp_arms.gltf") as PackedScene).instantiate()
+	_wear()
+
+
+func _wear() -> void:
+	if _scene:
+		remove_child(_scene)
+		_scene.queue_free()
+	var scene := SoldierLooks.arms(look)
+	_scene = scene
 	add_child(scene)
 	_skel = scene.find_child("Skeleton3D", true, false) as Skeleton3D
 	for m in scene.find_children("*", "MeshInstance3D", true, false):

@@ -12,6 +12,7 @@ enum {AIMING = 1, IN_AIR = 2, EMPTY = 4, RELOADING = 8, PLATING = 16, KNIFING = 
 
 var peer_id := 0
 var player_name := "Player"
+var look := ""               # which clothes, see SoldierLooks. Set it before adding the soldier
 var alive := true            # false = downed (lying on the floor) or dead
 var downed := false
 var falling := false         # PvP: just died, the body stays (see PvpBody.fall)
@@ -47,7 +48,7 @@ var name_color := Color(0.55, 0.85, 1.0)
 
 func _ready() -> void:
 	add_to_group("teammates")
-	_model = (load("res://assets/characters/Soldier.gltf") as PackedScene).instantiate()   # built in Blender (tools/soldier)
+	_model = SoldierLooks.body(look)     # built in Blender (tools/soldier)
 	add_child(_model)
 	_model.rotation.y = PI       # the model faces +Z, forward is -Z
 	_model.position.y = SOLE     # stand on the soles, not on the feet inside the boots
