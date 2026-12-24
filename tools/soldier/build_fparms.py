@@ -30,7 +30,10 @@ for o in list(rig.children):
     if base in ("Jacket", "armpocket", "armpatch"):
         sleeves.append(o)
     elif base in ("GloveL", "GloveR") or o.get("glove"):
-        gloves.append(o)
+        if base.startswith(("strap", "tab")):        # the wrist straps cut into the glove when the wrist bends
+            bpy.data.objects.remove(o)
+        else:
+            gloves.append(o)
     else:
         bpy.data.objects.remove(o)
 jacket = next(o for o in sleeves if o.name == "Jacket")

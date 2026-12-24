@@ -364,7 +364,15 @@ def grip_right(H, solid, grip, trig, rng, pistol):
     tried = []
     fore = V((-0.30, 0.86, 0.36)).normalized()                      # elbow -> wrist, roughly
     f0 = (FWD - up * FWD.dot(up)).normalized()
-    for yaw in (15, 27, 39, 50):
+    if pistol:
+        # one hand: the wrist is right behind the gun, and the palm covers the back of the grip
+        fore = V((0.0, 0.93, 0.36)).normalized()
+        back = []
+        for k in range(-6, 5):
+            p = c + up * 0.005 * k
+            hit = next((t for t in np.arange(0.06, 0.0, -0.001) if solid.sd(p - f0 * t) < 0), 0.02)
+            back.append(p - f0 * hit)
+    for yaw in ((-24, -19, -14, -9, -4) if pistol else (15, 27, 39, 50)):
         for lean in (0, 10, 20):
             F = Q(up, math.radians(yaw)) @ f0
             P = (Q(up, math.radians(90)) @ F).normalized()          # palm looks left
@@ -380,8 +388,13 @@ def grip_right(H, solid, grip, trig, rng, pistol):
                     web = pose[f"finger1-2.{H.side}"].translation.lerp(kn, 0.35)
                     w = web - c
                     w -= up * w.dot(up)
-                    cost = (1 - F.dot(fore)) * 40 + (w - (f0 * -0.036 + RIGHT * 0.006)).length * 1500
-                    if pistol:                                   # the web stays under the slide
+                    cost = (1 - F.dot(fore)) * (150 if pistol else 40) + (w - (f0 * -0.036 + RIGHT * (0.0 if pistol else 0.006))).length * 1500
+                    if pistol:
+                        wr = Wp.translation - c
+                        cost += abs(wr.x) * 900
+                        sk = H.skin(pose, H.palm_v)
+                        cost += sum(max(0, np.linalg.norm(sk - np.array(b), axis=1).min() - 0.003) for b in back) / len(back) * 4000
+                        # the web stays under the slide
                         cost += max(0, web.z - trig.z - 0.012) * 3000
                     cost += abs((kn - trig).length - 0.066) * 300 + max(0, (kn - trig).dot(UP) - 0.012) * 1500
                     tried.append((cost, len(tried), Wp, yaw, lean, slide, high))
@@ -396,8 +409,8 @@ def grip_right(H, solid, grip, trig, rng, pistol):
             wrap += max(0, 100 - a[0] - a[1]) * 0.6 + max(0, a[0] + a[1] - 170) * 0.15      # neither flat nor a fist
         r, bd = reach_trigger(H, pose, solid, trig, rng)
         rot.update(r)
-        r, tc = thumb(H, H.fk(Wp, rot), solid, (FWD * 0.75 - UP * 0.25 - RIGHT * 0.5).normalized(), rng, across=(c, -RIGHT),
-                      below=trig.z + 0.024 if pistol else None)
+        r, tc = thumb(H, H.fk(Wp, rot), solid, (FWD * 0.95 - UP * 0.12 - RIGHT * 0.1 if pistol else FWD * 0.75 - UP * 0.25 - RIGHT * 0.5).normalized(), rng,
+                      across=(c, -RIGHT), below=trig.z + 0.018 if pistol else None, straight=3.0 if pistol else 1.0)
         rot.update(r)
         total = cost + wrap + (bd * 1000) ** 2 * 0.35 + tc * 0.5
         if best is None or total < best[0]:
