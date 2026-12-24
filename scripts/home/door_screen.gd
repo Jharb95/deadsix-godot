@@ -46,7 +46,7 @@ func _ready() -> void:
 	cols.add_child(left)
 	var where := UI.card(left)
 	UI.heading(where, "Where")
-	_maps = MapCards.new("city" if Maps.LIST.has("city") and Profile.stats["raids"] == 0 else Settings.map_id)
+	_maps = MapCards.new("city" if Maps.LIST.has("city") and Profile.stats["raids"] == 0 else Settings.map_id, false, true)
 	where.add_child(_maps)
 	var how := UI.card(left)
 	UI.heading(how, "Computer players")

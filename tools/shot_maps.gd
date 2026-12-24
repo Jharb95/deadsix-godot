@@ -6,6 +6,7 @@ extends Node3D
 const VIEWS := {      # map id -> where the camera is, and what it looks at
 	"downtown": [Vector3(3.0, 2.4, 16.0), Vector3(-1.5, 3.4, -14.0)],
 	"lab": [Vector3(0.0, 1.9, 9.0), Vector3(0.0, 1.4, -8.0)],
+	"city": [Vector3(-14.0, 2.6, 38.0), Vector3(12.0, 5.5, -10.0)],
 }
 
 

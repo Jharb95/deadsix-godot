@@ -1,0 +1,597 @@
+extends RefCounted
+## The outside of the city's buildings. A building is a box with four sides; every side is rows of openings (windows,
+## doors, shopfronts) with walls around them. Floors you can enter get real holes, the others get panes that show a
+## room (city_window.gdshader).
+
+const THICK := 0.32                # how thick walls are that you can walk through
+const DEEP := 0.17                 # how far panes sit back in the wall
+
+# wall and trim materials, floor heights, windows (w = width, h = height, sill = height above the floor), bay = one per this many meters
+const LOOKS := {
+	"brick": {"wall": "brick", "trim": "limestone", "fh": 3.4, "gh": 4.1, "bay": 2.9, "w": 1.15, "h": 1.9, "sill": 0.8, "cornice": "metal",
+		"tints": [Color(1, 1, 1), Color(0.86, 0.80, 0.78), Color(1.0, 0.90, 0.80), Color(0.78, 0.76, 0.78), Color(1.05, 0.86, 0.78)]},
+	"palebrick": {"wall": "palebrick", "trim": "limestone", "fh": 3.3, "gh": 4.0, "bay": 3.1, "w": 1.25, "h": 1.8, "sill": 0.85, "cornice": "stone",
+		"tints": [Color(1, 0.96, 0.88), Color(0.92, 0.84, 0.70), Color(0.82, 0.80, 0.76), Color(0.90, 0.74, 0.62)]},
+	"limestone": {"wall": "limestone", "trim": "limestone", "fh": 3.7, "gh": 4.8, "bay": 3.3, "w": 1.35, "h": 2.25, "sill": 0.7, "cornice": "big",
+		"tints": [Color(1, 0.98, 0.93), Color(0.9, 0.87, 0.80), Color(0.84, 0.84, 0.84)]},
+	"civic": {"wall": "limestone", "trim": "limestone", "fh": 4.0, "gh": 4.4, "bay": 4.0, "w": 1.6, "h": 2.3, "sill": 0.9, "cornice": "big",
+		"tints": [Color(0.98, 0.96, 0.92)]},
+	"slab": {"wall": "slab", "trim": "slab", "fh": 3.5, "gh": 4.0, "bay": 3.0, "w": 2.3, "h": 1.7, "sill": 0.9, "cornice": "flat",
+		"tints": [Color(1, 1, 1), Color(0.88, 0.86, 0.82), Color(1.05, 1.02, 0.95)]},
+	"glass": {"wall": "steel", "trim": "steel", "fh": 3.7, "gh": 4.8, "bay": 1.6, "w": 1.5, "h": 2.75, "sill": 0.45, "cornice": "flat",
+		"tints": [Color(0.20, 0.21, 0.23), Color(0.28, 0.27, 0.25)]},
+	"loft": {"wall": "brick", "trim": "slab", "fh": 4.2, "gh": 5.2, "bay": 4.2, "w": 2.7, "h": 2.6, "sill": 1.0, "cornice": "flat",
+		"tints": [Color(0.86, 0.80, 0.78), Color(0.72, 0.70, 0.70), Color(1.0, 0.92, 0.84)]},
+	"shed": {"wall": "rolled", "trim": "slab", "fh": 4.0, "gh": 6.4, "bay": 6.0, "w": 2.4, "h": 1.1, "sill": 4.4, "cornice": "flat",
+		"tints": [Color(0.86, 0.88, 0.88), Color(0.78, 0.84, 0.9)]},
+}
+const SHOPS := ["CORNER DELI", "LAUNDROMAT", "RIVERSIDE BOOKS", "HAIR & NAILS", "MILL ST. HARDWARE", "NOODLE HOUSE", "SHOE REPAIR", "PIZZERIA", "LIQUOR",
+	"DRY CLEANERS", "TAILOR", "BAKERY", "PHONES & REPAIR", "FLOWERS", "THRIFT STORE", "BARBER", "OPTICIAN", "TAX & NOTARY", "PET SUPPLIES", "BICYCLES",
+	"KEBAB GRILL", "RECORDS", "PAINT & TILE", "TATTOO", "KILN LANE PUB", "CAMERA SHOP", "BUTCHER", "FURNITURE", "TRAVEL AGENCY", "GYM"]
+const PAINTS := [Color(0.10, 0.20, 0.17), Color(0.22, 0.07, 0.07), Color(0.09, 0.12, 0.20), Color(0.10, 0.10, 0.10), Color(0.38, 0.33, 0.24), Color(0.15, 0.22, 0.26), Color(0.32, 0.17, 0.07)]
+
+var kit: RefCounted
+var rng: RandomNumberGenerator
+var plan: Array                    # every building in layout.json
+var shop_number := 0
+
+
+func setup(k: RefCounted, buildings: Array) -> void:
+	kit = k
+	rng = kit.rng
+	plan = buildings
+
+
+# ---------------------------------------------------------------- measuring
+func height_of(b: Dictionary) -> float:
+	if b["look"] == "deck":
+		return 3.2 * b["floors"]
+	if b["look"] == "frame":
+		return 3.6 * b["floors"]
+	var l: Dictionary = LOOKS[b["look"]]
+	return l["gh"] + l["fh"] * (b["floors"] - 1)
+
+
+func floor_at(b: Dictionary, f: int) -> float:
+	var l: Dictionary = LOOKS[b["look"]]
+	return 0.0 if f == 0 else l["gh"] + l["fh"] * (f - 1)
+
+
+## The way a side faces: x runs along the wall as you look at it from outside, z out of the wall.
+func side(b: Dictionary, s: int) -> Transform3D:
+	var w: float = b["w"]
+	var d: float = b["d"]
+	match s:
+		0: return Transform3D(Basis(), Vector3(-w / 2, 0, d / 2))
+		1: return Transform3D(Basis(Vector3.UP, PI / 2), Vector3(w / 2, 0, d / 2))
+		2: return Transform3D(Basis(Vector3.UP, PI), Vector3(w / 2, 0, -d / 2))
+	return Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(-w / 2, 0, -d / 2))
+
+
+func side_length(b: Dictionary, s: int) -> float:
+	return b["w"] if s % 2 == 0 else b["d"]
+
+
+func frame_of(b: Dictionary) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(b["turn"])), Vector3(b["x"], 0.15, b["z"]))
+
+
+## How high the neighbors stand right against this bit of wall.
+func covered(b: Dictionary, s: int, x: float) -> float:
+	var p: Vector3 = frame_of(b) * (side(b, s) * Vector3(x, 0, 1.3))
+	for o: Dictionary in plan:
+		if is_same(o, b) or absf(o["x"] - p.x) > 45 or absf(o["z"] - p.z) > 45:
+			continue
+		var q := frame_of(o).affine_inverse() * p
+		if absf(q.x) < o["w"] / 2 and absf(q.z) < o["d"] / 2:
+			return height_of(o)
+	return 0.0
+
+
+# ---------------------------------------------------------------- a wall with holes in it
+## holes = [[x0, x1, y0, y1], ...] that don't overlap sideways. real: you can bump into it and it has an inside.
+func pierced(m: String, t: Transform3D, x0: float, x1: float, y0: float, y1: float, holes: Array, col: Color, real := false, deep := DEEP) -> void:
+	var c := col.srgb_to_linear()
+	var face := func(a: float, b: float, lo: float, hi: float) -> void:
+		if b - a < 0.002 or hi - lo < 0.002:
+			return
+		kit.quad(m, t * Vector3(a, lo, 0), t * Vector3(b, lo, 0), t * Vector3(b, hi, 0), t * Vector3(a, hi, 0), c)
+		if real:
+			kit.solid(t, Vector3(a, lo, -THICK), Vector3(b, hi, 0))
+	holes.sort_custom(func(a, b): return a[0] < b[0])
+	var x := x0
+	for h: Array in holes:
+		face.call(x, h[0], y0, y1)
+		face.call(h[0], h[1], y0, h[2])
+		face.call(h[0], h[1], h[3], y1)
+		var z := -THICK if real else -deep
+		var k := (col * 0.86).srgb_to_linear()
+		var p := func(a: float, b: float, d: float) -> Vector3: return t * Vector3(a, b, d)
+		kit.quad(m, p.call(h[0], h[2], 0), p.call(h[0], h[2], z), p.call(h[0], h[3], z), p.call(h[0], h[3], 0), k)
+		kit.quad(m, p.call(h[1], h[2], z), p.call(h[1], h[2], 0), p.call(h[1], h[3], 0), p.call(h[1], h[3], z), k)
+		kit.quad(m, p.call(h[0], h[3], z), p.call(h[1], h[3], z), p.call(h[1], h[3], 0), p.call(h[0], h[3], 0), k)
+		if h[2] > y0 + 0.01:
+			kit.quad(m, p.call(h[0], h[2], 0), p.call(h[1], h[2], 0), p.call(h[1], h[2], z), p.call(h[0], h[2], z), k)
+		x = h[1]
+	face.call(x, x1, y0, y1)
+
+
+func pane(t: Transform3D, x0: float, x1: float, y0: float, y1: float, light: float, shop := false, z := -DEEP) -> void:
+	kit.quad("window", t * Vector3(x0, y0, z), t * Vector3(x1, y0, z), t * Vector3(x1, y1, z), t * Vector3(x0, y1, z),
+		Color(rng.randf(), rng.randf(), light, 1.0 if shop else 0.0), Vector2(x1 - x0, y1 - y0), Vector2(x1 - x0, y1 - y0))
+
+
+# ---------------------------------------------------------------- window frames, made once per size
+func frame_model(look: String, w: float, h: float) -> String:
+	var name := "frame_%s_%d_%d" % [look, roundi(w * 100), roundi(h * 100)]
+	kit.model(name, func() -> void:
+		var t := Transform3D()
+		var bar := func(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> void:
+			kit.box("steel", t, Vector3(x0, y0, z0), Vector3(x1, y1, z1), Color.WHITE, "b")
+		var e := 0.055
+		bar.call(-w / 2, -w / 2 + e, 0, h, 0, 0.06)
+		bar.call(w / 2 - e, w / 2, 0, h, 0, 0.06)
+		bar.call(-w / 2 + e, w / 2 - e, 0, e, 0, 0.06)
+		bar.call(-w / 2 + e, w / 2 - e, h - e, h, 0, 0.06)
+		match look:
+			"loft":
+				var nx := maxi(2, roundi(w / 0.55))
+				var ny := maxi(2, roundi(h / 0.55))
+				for i in range(1, nx):
+					bar.call(-w / 2 + w * i / nx - 0.014, -w / 2 + w * i / nx + 0.014, e, h - e, 0, 0.035)
+				for i in range(1, ny):
+					bar.call(-w / 2 + e, w / 2 - e, h * i / ny - 0.014, h * i / ny + 0.014, 0, 0.035)
+			"slab", "shed", "glass":
+				if w > 1.8:
+					bar.call(-0.03, 0.03, e, h - e, 0, 0.05)
+			_:
+				# two sashes, the lower one behind the upper one
+				bar.call(-w / 2 + e, w / 2 - e, h * 0.5 - 0.03, h * 0.5 + 0.03, 0, 0.05)
+				bar.call(-w / 2 + e, -w / 2 + e + 0.04, h * 0.5, h - e, 0, 0.045)
+				bar.call(w / 2 - e - 0.04, w / 2 - e, h * 0.5, h - e, 0, 0.045)
+				if w > 1.3:
+					bar.call(-0.015, 0.015, h * 0.5, h - e, 0, 0.035)
+		return)
+	return name
+
+
+func shards(w: float, h: float) -> String:
+	var kind := rng.randi() % 3
+	var name := "shards_%d_%d_%d" % [roundi(w * 100), roundi(h * 100), kind]
+	kit.model(name, func() -> void:
+		var r := RandomNumberGenerator.new()
+		r.seed = kind * 71 + int(w * 100)
+		var x := -w / 2
+		while x < w / 2 - 0.02:
+			var n := minf(x + r.randf_range(0.08, 0.3), w / 2)
+			kit.tri("glass", Vector3(x, 0.05, 0.02), Vector3(n, 0.05, 0.02), Vector3(r.randf_range(x, n), 0.05 + r.randf_range(0.05, 0.32), 0.02))
+			if r.randf() < 0.5:
+				kit.tri("glass", Vector3(n, h - 0.05, 0.02), Vector3(x, h - 0.05, 0.02), Vector3(r.randf_range(x, n), h - 0.05 - r.randf_range(0.05, 0.4), 0.02))
+			x = n
+		for sx: float in [-1.0, 1.0]:
+			var y := 0.05
+			while y < h - 0.3:
+				var n := y + r.randf_range(0.15, 0.4)
+				var p := [Vector3(sx * (w / 2 - 0.05), y, 0.02), Vector3(sx * (w / 2 - 0.05), minf(n, h - 0.05), 0.02), Vector3(sx * (w / 2 - 0.05 - r.randf_range(0.03, 0.2)), (y + n) / 2, 0.02)]
+				kit.tri("glass", p[0], p[1], p[2])
+				y = n
+		return)
+	return name
+
+
+## Plywood or planks nailed over a hole.
+func boards(t: Transform3D, x0: float, x1: float, y0: float, y1: float, solid := true) -> void:
+	var y := y0 - 0.05
+	var z := -0.06
+	while y < y1:
+		var h := rng.randf_range(0.16, 0.24)
+		var tilt := Transform3D(Basis(Vector3.BACK, rng.randf_range(-0.03, 0.03)), Vector3((x0 + x1) / 2, y + h / 2, z))
+		var g := rng.randf_range(0.6, 1.0)
+		if rng.randf() < 0.88:
+			kit.box("oldwood", t * tilt, Vector3((x0 - x1) / 2 + 0.01, -h / 2, 0), Vector3((x1 - x0) / 2 - 0.01, h / 2, 0.025), Color(g, g * 0.95, g * 0.9))
+		y += h + rng.randf_range(0.01, 0.06)
+	if solid:
+		kit.solid(t, Vector3(x0, y0, -0.1), Vector3(x1, y1, 0))
+
+
+# ---------------------------------------------------------------- the pieces of a ground floor
+## A shopfront between x0 and x1: posts, a low panel, glass, a sign board. walk_in: the door and some panes are gone.
+func shopfront(b: Dictionary, t: Transform3D, x0: float, x1: float, top: float, walk_in: bool, light: float, name: String, paint: Color) -> void:
+	var g: String = b["name"]
+	kit.group(g + "_front", 95.0)
+	var wide := x1 - x0
+	var panes := maxi(2, roundi(wide / 1.75))
+	var door := panes / 2 if panes > 2 else rng.randi() % 2
+	var each := wide / panes
+	var z := -DEEP
+	for i in panes + 1:
+		var x := x0 + each * i
+		var h := 0.05 if i in [0, panes] else 0.032
+		kit.box("steel", t, Vector3(maxf(x - h, x0), 0, z - 0.03), Vector3(minf(x + h, x1), top, z + 0.05), paint, "d")
+	kit.box("steel", t, Vector3(x0, top - 0.09, z - 0.03), Vector3(x1, top, z + 0.05), paint)
+	kit.box("steel", t, Vector3(x0, 2.32, z - 0.03), Vector3(x1, 2.40, z + 0.05), paint)
+	for i in panes:
+		var a := x0 + each * i + 0.03
+		var c := a + each - 0.06
+		if i == door:
+			if not walk_in:
+				kit.box("steel", t, Vector3(a, 0.0, z - 0.02), Vector3(a + 0.09, 2.32, z + 0.03), paint)
+				kit.box("steel", t, Vector3(c - 0.09, 0.0, z - 0.02), Vector3(c, 2.32, z + 0.03), paint)
+				kit.box("steel", t, Vector3(a, 0.0, z - 0.02), Vector3(c, 0.25, z + 0.03), paint)
+				kit.rod("steel", t, Vector3(a + 0.14, 0.85, z + 0.08), Vector3(a + 0.14, 1.35, z + 0.08), 0.015, -1, Color(0.7, 0.68, 0.6), 6)
+			else:
+				# the door stands open into the shop
+				var hinge: Transform3D = t * Transform3D(Basis(Vector3.UP, deg_to_rad(rng.randf_range(78, 100))), Vector3(a, 0, -THICK - 0.03))
+				for q in [[0.0, 0.09, 0.0, 2.28], [each - 0.17, each - 0.08, 0.0, 2.28], [0.0, each - 0.08, 0.0, 0.25], [0.0, each - 0.08, 2.18, 2.28]]:
+					kit.box("steel", hinge, Vector3(q[0], q[2], -0.02), Vector3(q[1], q[3], 0.02), paint)
+		else:
+			kit.box("steel", t, Vector3(a, 0.0, z - 0.02), Vector3(c, 0.42, z + 0.03), paint)
+			if walk_in:
+				kit.solid(t, Vector3(a - 0.03, 0, z - 0.04), Vector3(c + 0.03, 0.42, z + 0.04), false)
+				if rng.randf() < 0.45:
+					boards(t, a, c, 0.45, 2.3)
+				else:
+					kit.put(shards(snappedf(each - 0.06, 0.05), 1.88), t * Transform3D(Basis(), Vector3((a + c) / 2, 0.42, z)))
+	if walk_in:
+		kit.quad("glass", t * Vector3(x0, 2.40, z), t * Vector3(x1, 2.40, z), t * Vector3(x1, top - 0.09, z), t * Vector3(x0, top - 0.09, z), Color.WHITE)
+	else:
+		kit.group(g)
+		pane(t, x0, x1, 0.0, top, light, true, z - 0.01)
+	# the sign board over it
+	kit.group(g + "_front", 95.0)
+	var sy := top + 0.10
+	kit.soft("steel", t, Vector3(x0 - 0.12, sy, 0.0), Vector3(x1 + 0.12, sy + 0.62, 0.11), paint, 0.02)
+	kit.box("limestone", t, Vector3(x0 - 0.2, sy + 0.62, 0), Vector3(x1 + 0.2, sy + 0.72, 0.2), Color(0.8, 0.8, 0.78), "b")
+	var glows := rng.randf() < 0.4 and light > 0.0
+	kit.words(("glow_warm" if rng.randf() < 0.6 else "glow_white") if glows else "steel", t * Transform3D(Basis(), Vector3((x0 + x1) / 2, sy + 0.31, 0.12)), name, 0.36, 0.02,
+		Color(0.92, 0.88, 0.76), "Oswald-Bold", wide - 0.5)
+	if rng.randf() < 0.4:
+		var aw: Color = [Color(0.35, 0.09, 0.08), Color(0.08, 0.20, 0.13), Color(0.12, 0.14, 0.24), Color(0.36, 0.30, 0.20)][rng.randi() % 4]
+		var n := maxi(1, roundi(wide / 0.5))
+		for i in n:
+			var a := x0 + wide * i / n
+			var c := x0 + wide * (i + 1) / n
+			var k: Color = (aw if i % 2 == 0 else Color(0.62, 0.59, 0.52)).srgb_to_linear()
+			kit.quad("carpet", t * Vector3(a, 2.55, 1.25), t * Vector3(c, 2.55, 1.25), t * Vector3(c, 3.1, 0.12), t * Vector3(a, 3.1, 0.12), k)
+			kit.quad("carpet", t * Vector3(c, 2.54, 1.25), t * Vector3(a, 2.54, 1.25), t * Vector3(a, 3.09, 0.12), t * Vector3(c, 3.09, 0.12), k * 0.6)
+			kit.quad("carpet", t * Vector3(a, 2.33, 1.25), t * Vector3(c, 2.33, 1.25), t * Vector3(c, 2.55, 1.25), t * Vector3(a, 2.55, 1.25), k)
+
+
+## A roller door. up = how far it's open (0 to 1).
+func roller(t: Transform3D, x0: float, x1: float, y0: float, y1: float, up := 0.0, col := Color(0.62, 0.64, 0.64), solid := false) -> void:
+	var z := -DEEP
+	var lo := lerpf(y0, y1 - 0.25, up)
+	kit.box("rolled_up", t, Vector3(x0, lo, z - 0.05), Vector3(x1, y1, z), col)
+	kit.box("steel", t, Vector3(x0, lo, z - 0.06), Vector3(x1, lo + 0.09, z + 0.02), Color(0.3, 0.3, 0.3))
+	for x: float in [x0, x1 - 0.08]:
+		kit.box("steel", t, Vector3(x, y0, z - 0.07), Vector3(x + 0.08, y1, z + 0.04), Color(0.25, 0.25, 0.26))
+	if solid:
+		kit.solid(t, Vector3(x0, lo, z - 0.06), Vector3(x1, y1, z))
+
+
+func shut_door(t: Transform3D, x0: float, x1: float, y1: float, col: Color, real := false) -> void:
+	var z := -DEEP
+	kit.box("steel", t, Vector3(x0, 0, z - 0.05), Vector3(x1, y1, z), Color(0.16, 0.16, 0.16))
+	kit.soft("steel", t, Vector3(x0 + 0.06, 0.01, z), Vector3(x1 - 0.06, minf(2.15, y1 - 0.06), z + 0.03), col, 0.008)
+	for q in [[0.28, 0.95], [1.1, 1.95]]:
+		kit.box("steel", t, Vector3(x0 + 0.2, q[0], z + 0.03), Vector3(x1 - 0.2, q[1], z + 0.038), col * 0.88, "b")
+	kit.rod("steel", t, Vector3(x1 - 0.14, 1.02, z + 0.03), Vector3(x1 - 0.14, 1.02, z + 0.09), 0.028, -1, Color(0.75, 0.66, 0.42), 8)
+	if y1 > 2.4:
+		pane(t, x0 + 0.06, x1 - 0.06, 2.2, y1 - 0.05, 0.6, false, z + 0.005)
+	if real:
+		kit.solid(t, Vector3(x0, 0, z - 0.1), Vector3(x1, y1, z + 0.02))
+
+
+## Door leaf left standing open, for doorways you can walk through.
+func open_leaf(t: Transform3D, x0: float, x1: float, y1: float, col: Color, m := "steel") -> void:
+	var hinge: Transform3D = t * Transform3D(Basis(Vector3.UP, deg_to_rad(rng.randf_range(80, 104))), Vector3(x0 + 0.02, 0, -THICK))
+	kit.soft(m, hinge, Vector3(0, 0.01, -0.022), Vector3(minf(x1 - x0 - 0.05, 1.0), y1 - 0.03, 0.022), col, 0.006)
+	for z: float in [-0.022, 0.022]:
+		kit.rod("steel", hinge, Vector3(minf(x1 - x0 - 0.05, 1.0) - 0.1, 1.02, z), Vector3(minf(x1 - x0 - 0.05, 1.0) - 0.1, 1.02, z * 4.0), 0.026, -1, Color(0.7, 0.68, 0.62), 8)
+
+
+## A front for a building you can't enter: closed shops, a house door, or garage doors.
+func plain_front(b: Dictionary) -> Dictionary:
+	var w: float = b["w"]
+	if b["look"] == "loft" or b["look"] == "shed":
+		var out := []
+		var n := maxi(1, int(w / 5.5))
+		for i in n:
+			out.append(["r", -w / 2 + w * (i + 0.5) / n, 3.4])
+		if w / n > 5.6:
+			out.append(["P", -w / 2 + w / n - 0.05, 1.1])
+		return {0: out}
+	if b["look"] == "glass":
+		return {}
+	if b["floors"] < 2 or rng.randf() < 0.42:
+		return {}
+	# door beside one or two shops
+	var left := rng.randf() < 0.5
+	var free := w - 2.6
+	var at := -w / 2 + (2.2 if left else 0.4)
+	var out := [["P", (-w / 2 + 1.25) if left else (w / 2 - 1.25), 1.25, 2.75]]
+	var n := 2 if free > 11 else 1
+	for i in n:
+		out.append(["C" if rng.randf() < 0.62 else "r", at + free * (i + 0.5) / n, free / n - 0.7])
+	return {0: out}
+
+
+# ---------------------------------------------------------------- a whole building
+## front: optional list for the ground floor per side, [[code, middle, width], ...] with codes
+##   D open door, P shut door, S walk-in shopfront, C closed shopfront, R open roller door, r shut roller door, W window, w window you can get through
+func build(b: Dictionary, ground := {}, name := "", closed_floors_lit := 0.3) -> void:
+	var l: Dictionary = LOOKS[b["look"]]
+	var g: String = b["name"]
+	var tint: Color = l["tints"][rng.randi() % l["tints"].size()]
+	b["tint"] = tint
+	var paint: Color = PAINTS[rng.randi() % PAINTS.size()]
+	var fcol: Color = [Color(0.72, 0.70, 0.64), Color(0.16, 0.17, 0.17), Color(0.36, 0.30, 0.24), Color(0.14, 0.20, 0.18)][rng.randi() % 4]
+	if b["look"] in ["loft", "glass", "shed", "slab"]:
+		fcol = Color(0.15, 0.155, 0.16)
+	var enter: int = b["enter"]
+	var high := height_of(b)
+	var top := high
+	kit.group(g)
+	for s in 4:
+		var t := side(b, s)
+		var long := side_length(b, s)
+		var bays := maxi(1, roundi((long - 0.8) / l["bay"]))
+		var step: float = (long - 0.8) / bays
+		for f: int in b["floors"]:
+			var y := floor_at(b, f)
+			var h: float = l["gh"] if f == 0 else l["fh"]
+			var real := f < enter
+			var holes := []
+			var after := []                    # what fills the holes
+			if f == 0 and ground.has(s):
+				for q: Array in ground[s]:
+					var x0: float = long / 2 + q[1] - q[2] / 2
+					var x1: float = x0 + q[2]
+					var y1 := 2.35
+					var y0 := 0.0
+					match q[0]:
+						"S", "C": y1 = 3.0
+						"R", "r": y1 = 3.3
+						"W", "w":
+							y0 = l["sill"] if l["sill"] < 2.0 else 1.0
+							y1 = y0 + minf(l["h"], 1.9)
+					if q.size() > 3:
+						y1 = q[3]
+					holes.append([x0, x1, y0, y1])
+					after.append([q[0], x0, x1, y0, y1])
+			elif f == 0 and not ground.has(s) and enter > 0 and s != 0 and b["look"] != "civic" and not b.get("windows_down", false):
+				pass                           # blank sides, so shops have walls for shelves
+			else:
+				for i in bays:
+					var x := 0.4 + step * (i + 0.5)
+					if covered(b, s, x) > y + 1.0:
+						continue
+					if f == 0 and s != 0 and rng.randf() < 0.35:
+						continue
+					var w: float = l["w"]
+					var y0: float = y + l["sill"] + (0.35 if f == 0 and l["sill"] < 2 else 0.0)
+					var y1: float = y0 + l["h"]
+					if f == 0 and s == 0 and i == bays / 2 and not real:
+						holes.append([x - 0.65, x + 0.65, 0.0, 2.9])
+						after.append(["P", x - 0.65, x + 0.65, 0.0, 2.9])
+						continue
+					holes.append([x - w / 2, x + w / 2, y0, y1])
+					after.append(["w" if real else "W", x - w / 2, x + w / 2, y0, y1])
+			kit.group(g)
+			pierced(l["wall"], t, 0, long, y, y + h, holes, tint, real)
+			for a: Array in after:
+				_fill(b, l, t, a, real, fcol, paint, name, closed_floors_lit)
+			if real:
+				_inside_face(b, t, long, y, h, holes)
+		_dress(b, l, t, long, s, tint)
+	_roof(b, l, high, tint)
+	if enter < b["floors"]:
+		var y := floor_at(b, enter)
+		kit.solid(Transform3D(), Vector3(-b["w"] / 2, y, -b["d"] / 2), Vector3(b["w"] / 2, top, b["d"] / 2))
+	else:
+		kit.solid(Transform3D(), Vector3(-b["w"] / 2, top - 0.25, -b["d"] / 2), Vector3(b["w"] / 2, top, b["d"] / 2))
+	if enter < b["floors"]:
+		var y := floor_at(b, enter)
+		kit.hides(AABB(Vector3(-b["w"] / 2 + 0.3, y, -b["d"] / 2 + 0.3), Vector3(b["w"] - 0.6, top - y, b["d"] - 0.6)))
+
+
+func _fill(b: Dictionary, l: Dictionary, t: Transform3D, a: Array, real: bool, fcol: Color, paint: Color, name: String, lit: float) -> void:
+	var g: String = b["name"]
+	var x0: float = a[1]
+	var x1: float = a[2]
+	var y0: float = a[3]
+	var y1: float = a[4]
+	var mid := Vector3((x0 + x1) / 2, y0, -DEEP)
+	match a[0]:
+		"W", "w":
+			var w := snappedf(x1 - x0, 0.01)
+			var h := snappedf(y1 - y0, 0.01)
+			if a[0] == "W":
+				kit.group(g)
+				pane(t, x0, x1, y0, y1, lit if y0 > 3.5 else lit * 0.6)
+			elif y0 > 3.5 or rng.randf() < 0.55:
+				kit.group(g + "_front", 95.0)
+				if rng.randf() < 0.35:
+					kit.quad("glass", t * Vector3(x0, y0, -DEEP), t * Vector3(x1, y0, -DEEP), t * Vector3(x1, y1, -DEEP), t * Vector3(x0, y1, -DEEP), Color.WHITE)
+					kit.solid(t, Vector3(x0, y0, -DEEP - 0.02), Vector3(x1, y1, -DEEP + 0.02), false)
+				else:
+					kit.put(shards(w, h), t * Transform3D(Basis(), mid))
+			else:
+				kit.group(g + "_front", 95.0)
+				boards(t, x0, x1, y0, y1)
+			kit.group(g + "_frames", 62.0, false)
+			kit.put(frame_model(b["look"], w, h), t * Transform3D(Basis(), mid), fcol)
+			if a[0] == "W" and y0 > 3.5 and b["look"] in ["brick", "palebrick"] and rng.randf() < 0.13:
+				kit.group(g + "_front", 95.0)
+				kit.put("window_ac", t * Transform3D(Basis(), mid))
+			if b["look"] in ["glass", "shed"]:
+				return
+			kit.group(g + "_trim", 120.0, false)
+			var c: Color = b["tint"] if b["look"] in ["limestone", "civic", "slab"] else Color(0.86, 0.85, 0.80)
+			kit.box(l["trim"], t, Vector3(x0 - 0.08, y0 - 0.11, 0), Vector3(x1 + 0.08, y0, 0.075), c, "b")
+			if b["look"] in ["brick", "palebrick", "loft"]:
+				kit.box(l["trim"], t, Vector3(x0 - 0.12, y1, 0), Vector3(x1 + 0.12, y1 + 0.22, 0.025), c, "b")
+			elif b["look"] in ["limestone", "civic"]:
+				for x: float in [x0 - 0.17, x1]:
+					kit.box(l["trim"], t, Vector3(x, y0, 0), Vector3(x + 0.17, y1, 0.05), c, "bd")
+				kit.box(l["trim"], t, Vector3(x0 - 0.2, y1, 0), Vector3(x1 + 0.2, y1 + 0.24, 0.06), c, "b")
+				kit.box(l["trim"], t, Vector3(x0 - 0.26, y1 + 0.24, 0), Vector3(x1 + 0.26, y1 + 0.32, 0.15), c, "b")
+		"P":
+			kit.group(g + "_front", 140.0)
+			shut_door(t, x0, x1, y1, paint, real)
+			kit.box(l["trim"], t, Vector3(x0 - 0.2, y1, 0), Vector3(x1 + 0.2, y1 + 0.18, 0.12), Color(0.8, 0.8, 0.77), "b")
+			kit.box("sidewalk", t, Vector3(x0 - 0.2, 0, 0), Vector3(x1 + 0.2, 0.1, 0.45), Color(0.8, 0.8, 0.8), "bd")
+		"D":
+			kit.group(g + "_front", 95.0)
+			open_leaf(t, x0, x1, y1, paint)
+			kit.box("steel", t, Vector3(x0 - 0.07, 0, -0.03), Vector3(x0, y1 + 0.07, 0.03), paint * 0.7, "d")
+			kit.box("steel", t, Vector3(x1, 0, -0.03), Vector3(x1 + 0.07, y1 + 0.07, 0.03), paint * 0.7, "d")
+			kit.box("steel", t, Vector3(x0, y1, -0.03), Vector3(x1, y1 + 0.07, 0.03), paint * 0.7)
+		"S", "C":
+			if name == "" or a[0] == "C":
+				name = SHOPS[shop_number % SHOPS.size()]
+				shop_number += 1
+			shopfront(b, t, x0, x1, y1, a[0] == "S", 0.7, name, paint)
+		"R", "r":
+			kit.group(g + "_front", 160.0)
+			roller(t, x0, x1, y0, y1, 0.86 if a[0] == "R" else 0.0, [Color(0.62, 0.64, 0.64), Color(0.45, 0.50, 0.52), Color(0.60, 0.56, 0.48)][rng.randi() % 3], real)
+
+
+## The room side of a wall you can walk through.
+func _inside_face(b: Dictionary, t: Transform3D, long: float, y: float, h: float, holes: Array) -> void:
+	if b["look"] == "none":
+		return
+	var i: Dictionary = b["inside"]
+	var before: int = kit.room
+	kit.room = i["room"]
+	kit.group(b["name"] + "_in", 120.0)
+	var c: Color = i["wall"][1].srgb_to_linear()
+	var m: String = i["wall"][0]
+	var z := -THICK
+	var top := y + h - 0.25
+	var face := func(a: float, e: float, lo: float, hi: float) -> void:
+		a = maxf(a, THICK)
+		e = minf(e, long - THICK)
+		hi = minf(hi, top)
+		if e - a > 0.002 and hi - lo > 0.002:
+			kit.quad(m, t * Vector3(e, lo, z), t * Vector3(a, lo, z), t * Vector3(a, hi, z), t * Vector3(e, hi, z), c)
+	var x := 0.0
+	for q: Array in holes:
+		face.call(x, q[0], y, top)
+		face.call(q[0], q[1], y, q[2])
+		face.call(q[0], q[1], q[3], top)
+		x = q[1]
+	face.call(x, long, y, top)
+	kit.room = before
+
+
+## Bands, corners, columns, pipes, fire escapes.
+func _dress(b: Dictionary, l: Dictionary, t: Transform3D, long: float, s: int, tint: Color) -> void:
+	var g: String = b["name"]
+	var top := height_of(b)
+	var gh: float = l["gh"]
+	kit.group(g)
+	match b["look"]:
+		"limestone", "civic":
+			kit.box("limestone", t, Vector3(-0.09, gh - 0.34, 0), Vector3(long, gh - 0.06, 0.09), tint, "b")
+			kit.box("limestone", t, Vector3(-0.17, gh - 0.06, 0), Vector3(long, gh + 0.06, 0.17), tint, "b")
+			kit.box("limestone", t, Vector3(-0.07, 0, 0), Vector3(long, 0.55, 0.07), tint * 0.86, "bd")
+			if b["floors"] > 4:
+				var y := floor_at(b, b["floors"] - 1)
+				kit.box("limestone", t, Vector3(-0.11, y - 0.12, 0), Vector3(long, y + 0.1, 0.11), tint, "b")
+		"brick", "palebrick":
+			if b["floors"] > 1:
+				kit.box(l["trim"], t, Vector3(-0.05, gh - 0.2, 0), Vector3(long, gh, 0.05), Color(0.82, 0.81, 0.77), "b")
+			kit.box(l["trim"], t, Vector3(-0.04, 0, 0), Vector3(0.0 if b["enter"] > 0 and s == 0 else long, 0.4, 0.04), Color(0.7, 0.69, 0.66), "bd")
+		"slab":
+			for f in range(1, b["floors"]):
+				var y := floor_at(b, f)
+				kit.box("slab", t, Vector3(-0.06, y - 0.14, 0), Vector3(long, y + 0.14, 0.06), tint * 0.9, "b")
+			var n := maxi(1, roundi((long - 0.8) / l["bay"]))
+			for i in n + 1:
+				var x: float = 0.4 + (long - 0.8) * i / n
+				kit.box("slab", t, Vector3(x - 0.13, gh, 0), Vector3(x + 0.13, top, 0.16), tint, "b")
+		"loft":
+			var n := maxi(1, roundi((long - 0.8) / l["bay"]))
+			for i in n + 1:
+				var x: float = clampf(0.4 + (long - 0.8) * i / n, 0.35, long - 0.35)
+				kit.box("brick", t, Vector3(x - 0.33, gh * 0.0, 0), Vector3(x + 0.33, top, 0.1), tint, "bd")
+		"glass":
+			for f in range(1, b["floors"]):
+				var y := floor_at(b, f)
+				kit.box("steel", t, Vector3(0, y - 0.10, 0), Vector3(long, y + 0.02, 0.08), tint * 0.8, "b")
+			var n := maxi(1, roundi((long - 0.8) / l["bay"]))
+			for i in n + 1:
+				var x: float = 0.4 + (long - 0.8) * i / n
+				kit.box("steel", t, Vector3(x - 0.03, gh, 0), Vector3(x + 0.03, top, 0.13), tint * 1.3, "b")
+		"shed":
+			kit.box("slab", t, Vector3(-0.05, 0, 0), Vector3(0.0 if b["enter"] > 0 and s == 0 else long, 0.9, 0.05), Color(0.8, 0.8, 0.78), "bd")
+	# pipes and a fire escape
+	var free := covered(b, s, long * 0.5) < 1.0 and covered(b, s, long * 0.9) < 1.0
+	if free and not b["look"] in ["glass", "civic"] and s != 0:
+		kit.group(g + "_front", 140.0)
+		var x := long - 0.3
+		kit.rod("steel", t, Vector3(x, 0.2, 0.09), Vector3(x, top, 0.09), 0.05, -1, Color(0.22, 0.22, 0.21), 8, false)
+		if b["look"] in ["brick", "palebrick"] and b["floors"] in [3, 4, 5, 6, 7] and s == 2 and long > 9.0:
+			_fire_escape(b, t, long * 0.5)
+
+
+func _fire_escape(b: Dictionary, t: Transform3D, x: float) -> void:
+	var l: Dictionary = LOOKS[b["look"]]
+	var fh: float = l["fh"]
+	var name := "escape_%d" % roundi(fh * 100)
+	var iron := Color(0.10, 0.10, 0.10)
+	kit.model(name, func() -> void:
+		var q := Transform3D()
+		var deep := 1.15
+		for i in 12:                        # a floor of slats
+			kit.box("steel", q, Vector3(-2.2, -0.03, 0.05 + i * 0.095), Vector3(2.2, 0.0, 0.10 + i * 0.095), Color.WHITE)
+		for y: float in [0.5, 1.0]:
+			kit.rod("steel", q, Vector3(-2.2, y, deep), Vector3(2.2, y, deep), 0.018, -1, Color.WHITE, 5, false)
+			for x2: float in [-2.2, 2.2]:
+				kit.rod("steel", q, Vector3(x2, y, 0), Vector3(x2, y, deep), 0.018, -1, Color.WHITE, 5, false)
+		for i in 15:
+			kit.rod("steel", q, Vector3(-2.2 + 4.4 * i / 14, 0, deep), Vector3(-2.2 + 4.4 * i / 14, 1.0, deep), 0.011, -1, Color.WHITE, 4, false)
+		for x2: float in [-2.1, 2.1]:
+			kit.rod("steel", q, Vector3(x2, -0.75, 0.0), Vector3(x2, -0.03, deep - 0.1), 0.02, -1, Color.WHITE, 5, false)
+		for zz: float in [0.35, 0.9]:       # the steep stairs up to the next one
+			kit.box("steel", Transform3D(Basis(Vector3.BACK, atan2(fh, 2.7)), Vector3(-1.5, 0, zz)), Vector3(0, -0.07, -0.015), Vector3(sqrt(fh * fh + 7.29), 0.07, 0.015), Color.WHITE)
+		for i in 12:
+			kit.box("steel", q, Vector3(-1.5 + 2.7 * i / 12, fh * i / 12, 0.35), Vector3(-1.28 + 2.7 * i / 12, fh * i / 12 + 0.02, 0.9), Color.WHITE))
+	kit.group(b["name"] + "_escape", 110.0)
+	for f in range(1, b["floors"]):
+		var y := floor_at(b, f) + 0.1
+		kit.put(name, t * Transform3D(Basis(), Vector3(x, y, 0.02)), iron)
+
+
+func _roof(b: Dictionary, l: Dictionary, high: float, tint: Color) -> void:
+	var w: float = b["w"] / 2
+	var d: float = b["d"] / 2
+	var g: String = b["name"]
+	var r := Rect2(-w, -d, w * 2, d * 2)
+	kit.group(g)
+	var wall: String = l["wall"]
+	var up: float = {"big": 1.0, "metal": 0.9, "stone": 0.8, "flat": 0.6}[l["cornice"]]
+	kit.molding(wall, r, high, [Vector2(0, 0), Vector2(0, up)], tint)
+	kit.molding(l["trim"], r, high + up, [Vector2(0, 0), Vector2(0.06, 0), Vector2(0.06, 0.09), Vector2(-0.36, 0.09), Vector2(-0.36, -up)], Color(0.75, 0.74, 0.71) if wall != "steel" else tint)
+	match l["cornice"]:
+		"metal":
+			kit.molding("steel", r, high - 0.25, [Vector2(0, 0), Vector2(0.06, 0.04), Vector2(0.08, 0.16), Vector2(0.20, 0.30), Vector2(0.34, 0.40), Vector2(0.42, 0.56), Vector2(0.42, 0.66), Vector2(0, 0.76)], [Color(0.30, 0.19, 0.14), Color(0.17, 0.24, 0.20), Color(0.42, 0.38, 0.30)][rng.randi() % 3])
+		"stone":
+			kit.molding("limestone", r, high - 0.1, [Vector2(0, 0), Vector2(0.10, 0.02), Vector2(0.10, 0.18), Vector2(0.20, 0.28), Vector2(0.20, 0.38), Vector2(0, 0.44)], Color(0.86, 0.84, 0.78))
+		"big":
+			kit.molding("limestone", r, high - 0.45, [Vector2(0, 0), Vector2(0.07, 0.0), Vector2(0.07, 0.22), Vector2(0.18, 0.30), Vector2(0.24, 0.46), Vector2(0.50, 0.58), Vector2(0.62, 0.66), Vector2(0.62, 0.84), Vector2(0.70, 0.94), Vector2(0, 1.0)], tint)
+	kit.quad("asphalt", Vector3(-w, high + 0.02, d), Vector3(w, high + 0.02, d), Vector3(w, high + 0.02, -d), Vector3(-w, high + 0.02, -d), Color(0.75, 0.73, 0.70, 0.8))
+	# what stands on roofs
+	kit.group(g + "_roof", 230.0)
+	if w > 4 and d > 4:
+		var hut := Transform3D(Basis(), Vector3(rng.randf_range(-w + 3, w - 3), high, rng.randf_range(-d + 3, 0)))
+		if b["floors"] > 2 and b["look"] != "shed":
+			kit.box(wall if wall != "steel" else "slab", hut, Vector3(-1.5, 0, -2), Vector3(1.5, 2.6, 2), tint * 0.9, "d")
+			kit.box("steel", hut, Vector3(-1.65, 2.6, -2.15), Vector3(1.65, 2.72, 2.15), Color(0.3, 0.3, 0.3))
+		for i in rng.randi_range(1, 4):
+			kit.put("ac_big" if rng.randf() < 0.45 else "ac_small", Transform3D(Basis(Vector3.UP, PI / 2 * rng.randi_range(0, 3)), Vector3(rng.randf_range(-w + 2, w - 2), high, rng.randf_range(-d + 2, d - 2))))
+		if b["look"] in ["brick", "loft", "palebrick"] and b["floors"] >= 4 and rng.randf() < 0.5:
+			kit.put("water_tank", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(rng.randf_range(-w + 3, w - 3), high, rng.randf_range(1, d - 2.5))))
+		for i in rng.randi_range(1, 3):
+			kit.put("roof_vent", Transform3D(Basis(), Vector3(rng.randf_range(-w + 1, w - 1), high, rng.randf_range(-d + 1, d - 1))))

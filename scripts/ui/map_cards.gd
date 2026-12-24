@@ -10,10 +10,12 @@ const CARD := Vector2(284, 180)
 var chosen := ""
 
 var _with_scores := false
+var _for_raids := false
 var _frames := {}       # map id -> the border around its card
 
 
-func _init(now: String, with_scores := false) -> void:
+func _init(now: String, with_scores := false, for_raids := false) -> void:
+	_for_raids = for_raids
 	chosen = now
 	_with_scores = with_scores
 
@@ -31,7 +33,7 @@ func _ready() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	pad.add_child(row)
-	var all := Maps.choices()
+	var all := Maps.choices(_for_raids)
 	if not all.any(func(m): return m["id"] == chosen):
 		chosen = all[0]["id"]
 	for m in all:
