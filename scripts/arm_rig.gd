@@ -6,7 +6,7 @@ extends Node3D
 
 # where the shoulders and elbows are, seen from the camera (x right, y up, -z forward)
 const SHOULDER_R := Vector3(0.20, -0.25, 0.10)
-const SHOULDER_AIM := Vector3(0.03, -0.30, 0.10)      # one-handed aiming: the arm is stretched out right behind the pistol
+const SHOULDER_AIM := Vector3(0.07, -0.30, 0.10)      # one-handed aiming: the arm is stretched out right behind the pistol
 const SHOULDER_L := Vector3(-0.10, -0.36, -0.06)
 const ELBOW_R := Vector3(0.55, -1.0, 0.15)
 const ELBOW_L := Vector3(-0.45, -1.0, 0.0)

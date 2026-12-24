@@ -197,7 +197,8 @@ Where things live:
   `export_soldier.py`, `build_fparms.py` (your own arms), then `solve_grips.py`, which works
   out how both hands hold every gun. If you change a gun's shape, only the last one is needed.
 - **How teammates move and hold their guns**: `scripts/soldier_body.gd`. The numbers at the top say where the
-  gun is carried, where it points, and how far the body turns while aiming, for each gun. The steps come from
+  gun is carried, where it points, and how far the body turns while aiming, for each gun. Standing and aiming follow photos
+  of real shooters: the left foot leads with a long gun, the right one with a pistol. The steps come from
   motion capture (`tools/soldier/pick_moves.py`). `tools/test_soldier.tscn` takes pictures of any gun in any
   pose, and its `check` measures that no stock goes into the body and the hands touch the gun.
 - **Reloads**: when the old magazine drops, when the new one goes in and who pulls the bolt are at the top of
