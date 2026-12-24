@@ -59,6 +59,7 @@ const PISTOL_YAW := 38.0
 const FIST_AT := Vector3(0.075, 1.335, 0.275)
 const FIST_FOREARM := Vector3(-0.72, 0.42, 0.42)      # elbow to hand
 const FIST_ROLL := 0.0
+const RAISED_ROLL := 0.0
 const PISTOL_RELOAD := Vector3(-0.07, 1.36, 0.37)
 const EYE := Vector3(-0.032, 1.695, 0.145)            # the right eye
 const POUCH := Vector3(0.13, 1.10, 0.235)            # full magazines are on the front of the vest
@@ -76,6 +77,7 @@ var crouch := 0.0
 var aiming := false              # sights up, or just shot
 var sprinting := false
 var airborne := false
+var hands_up := false            # giving up: gun gone, both hands in the air
 var pitch := 0.0                 # looking up (+) or down (-), radians
 var reload := -1.0               # 0..1 while reloading, otherwise -1
 var empty := false               # the gun was shot dry
@@ -96,7 +98,7 @@ var _phase := 0.0
 var _vel := Vector2.ZERO
 var _line := 0.0                 # the line the legs move along, see _axis()
 var _back := false               # legs run in reverse
-var _w := {"aim": 0.0, "sprint": 0.0, "reload": 0.0, "air": 0.0, "move": 0.0, "raise": 1.0}
+var _w := {"aim": 0.0, "sprint": 0.0, "reload": 0.0, "air": 0.0, "move": 0.0, "raise": 1.0, "give_up": 0.0}
 var _shown_pitch := 0.0
 var _kick := 0.0
 var _pump := 1.0
@@ -181,6 +183,7 @@ func update(delta: float) -> void:
 	_go("air", airborne, delta * 6.0)
 	_go("move", velocity.length() > 0.5, delta * 6.0)
 	_go("raise", true, delta * 3.2)
+	_go("give_up", hands_up, delta * 3.0)
 	var speed := _vel.length()
 	var angle := atan2(_vel.x, _vel.y)
 	var back := absf(angle) > deg_to_rad(80.0 if _back else 112.0)
@@ -432,7 +435,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 
 	# where the gun goes, then the head to its sights, then the arms to the gun
 	var g := Transform3D.IDENTITY
-	var armed := gun != null and not ArmIK.grip(gun_id, "R").is_empty()
+	var armed := gun != null and not hands_up and not ArmIK.grip(gun_id, "R").is_empty()
 	if armed:
 		g = _place_gun(chest, chest_at, pistol, aim, sprint, loading)
 	g = _pose_head(skel, g, chest, chest_at, aim, loading, armed and not pistol)
@@ -754,7 +757,23 @@ func _swing(s: String, chest: Basis, chest_at: Vector3, mix: Array, move: float)
 
 func _free_arm(skel: Skeleton3D, s: String, chest: Basis, chest_at: Vector3, mix: Array, move: float) -> void:
 	var out := 1.0 if s == "L" else -1.0
-	_arm(skel, s, _swing(s, chest, chest_at, mix, move), {}, chest * Vector3(0.35 * out, -0.4, -1.0), chest, chest_at)
+	var hand := _swing(s, chest, chest_at, mix, move)
+	var pole := chest * Vector3(0.35 * out, -0.4, -1.0)
+	var up := _s("give_up")
+	if up > 0.0:
+		hand = hand.interpolate_with(_raised(s, chest, chest_at), up)
+		pole = pole.lerp(chest * Vector3(out, -0.7, -0.25), up)
+	_arm(skel, s, hand, {}, pole, chest, chest_at)
+
+
+## Hands up: elbows out at shoulder height, open hands beside the head with the palms to the front.
+func _raised(s: String, chest: Basis, chest_at: Vector3) -> Transform3D:
+	var out := 1.0 if s == "L" else -1.0
+	var rests: Array[Transform3D] = _arms[s]["rests"]
+	var line := (rests[4].origin - rests[2].origin).normalized()
+	var fore := (chest * Vector3(-0.10 * out, 1.0, 0.12)).normalized()
+	var turn := Basis(fore, deg_to_rad(RAISED_ROLL * out)) * Basis(Quaternion(line, fore))
+	return Transform3D(turn * rests[4].basis, _on_chest(chest, chest_at, Vector3(0.36 * out, 1.70, 0.12)))
 
 
 # ---------------------------------------------------------------- one leg

@@ -1,0 +1,171 @@
+{
+ "asset": {
+  "generator": "Khronos glTF Blender I/O v5.3.43",
+  "version": "2.0",
+  "extras": {
+   "geometry": "ea65176f41fb4b19b001af18d9314750"
+  }
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "name": "Scene",
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "Body"
+  }
+ ],
+ "materials": [
+  {
+   "doubleSided": true,
+   "name": "register",
+   "normalTexture": {
+    "index": 0
+   },
+   "occlusionTexture": {
+    "index": 1
+   },
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 2
+    },
+    "metallicRoughnessTexture": {
+     "index": 1
+    },
+    "baseColorFactor": [
+     1.0,
+     1.0,
+     1.0,
+     1
+    ]
+   }
+  }
+ ],
+ "meshes": [
+  {
+   "name": "Body",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "sampler": 0,
+   "source": 0
+  },
+  {
+   "sampler": 0,
+   "source": 1
+  },
+  {
+   "sampler": 0,
+   "source": 2
+  }
+ ],
+ "images": [
+  {
+   "mimeType": "image/jpeg",
+   "name": "register_normal",
+   "uri": "register_normal.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "register_orm",
+   "uri": "register_orm.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "register_albedo",
+   "uri": "register_albedo.jpg"
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 4719,
+   "max": [
+    0.21000000834465027,
+    0.46675604581832886,
+    0.23100000619888306
+   ],
+   "min": [
+    -0.2150000035762787,
+    0.006000000052154064,
+    -0.2150000035762787
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 4719,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 4719,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5123,
+   "count": 14196,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteLength": 56628,
+   "byteOffset": 0,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 56628,
+   "byteOffset": 56628,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 37752,
+   "byteOffset": 113256,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 28392,
+   "byteOffset": 151008,
+   "target": 34963
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 179400,
+   "uri": "register.bin"
+  }
+ ]
+}

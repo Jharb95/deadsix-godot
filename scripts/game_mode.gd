@@ -15,6 +15,7 @@ var box: MysteryBox
 var presses: Array[GunPress] = []      # the gun upgrade machines on this map
 var power_ups: PowerUps
 var debug: DebugMenu
+var minimap: Minimap
 
 var _pause: Control
 var _settings: SettingsPanel
@@ -72,6 +73,7 @@ func _make_minimap() -> void:
 	var mm := Minimap.new()
 	mm.setup(self, player, tex, center, size)
 	hud.add_minimap(mm)
+	minimap = mm
 
 
 ## The nearest spot to `pos` that's on the walkable ground.
@@ -166,9 +168,7 @@ func _build_pause_menu() -> void:
 	if LevelData.testing != "":
 		_button(vbox, "Back to the level builder", _to_builder)
 	_button(vbox, "Leave game" if online else "Quit to menu", _to_menu)
-	_button(vbox, "Quit game", func():
-		Net.leave()
-		get_tree().quit())
+	_button(vbox, "Quit game", _quit_game)
 
 
 func _button(parent: Node, text: String, fn: Callable, look := UI.PLAIN) -> Button:
@@ -197,6 +197,11 @@ func _to_menu() -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+
+func _quit_game() -> void:
+	Net.leave()
+	get_tree().quit()
 
 
 ## You're trying out a map from the level builder: go back to it.
