@@ -449,11 +449,13 @@ def render_views(path, lo, hi, views, size, samples, focus=None):
     cam.clip_start = 0.001
     asp = size[0] / size[1]
     for vw in views:
-        d = {"R": (1, 0, 0), "L": (-1, 0, 0), "RQ": (.75, -.62, .42), "LF": (-.8, .75, .35), "T": (0.001, 0, 1), "B": (0, -1, .12)}[vw]
+        d = {"R": (1, 0, 0), "L": (-1, 0, 0), "RQ": (.75, -.62, .42), "LF": (-.8, .75, .35), "LQ": (.55, -.85, .42), "T": (0.001, 0, 1), "B": (0, -1, .12)}[vw]
         d = V(d).normalized()
         f, span = c, max((hi - lo).y, (hi.z - lo.z) * asp) * 1.06
         if focus:
             f = P(0, focus[0], focus[1]); span = focus[2] * MM
+        if vw == "LQ" and not focus:
+            span = (hi - lo).length * 1.0
         if vw == "B":
             span = 0.22 if not focus else span
         cam.type = "ORTHO" if vw in "RLT" else "PERSP"
@@ -466,6 +468,9 @@ def render_views(path, lo, hi, views, size, samples, focus=None):
         bpy.ops.render.render(write_still=True)
     for o in made:
         bpy.data.objects.remove(o)
+
+
+SAME_SHAPE = {}          # name -> the finished thing whose shine and relief pictures it can share
 
 
 def finish(name, dest, tex=2048, preview_to=None, ship_blend=None):
@@ -502,6 +507,10 @@ def finish(name, dest, tex=2048, preview_to=None, ship_blend=None):
     os.makedirs(dest, exist_ok=True)
     imgs = {}
     for key, node, typ, smp in (("albedo", "E_col", "EMIT", 4), ("orm", "E_orm", "EMIT", 4), ("normal", "E_nrm", "NORMAL", 4)):
+        if key != "albedo" and name in SAME_SHAPE:     # another color of something already made
+            imgs[key] = bpy.data.images.load(f"{dest}/{SAME_SHAPE[name]}_{key}.jpg")
+            imgs[key].colorspace_settings.name = "Non-Color"
+            continue
         if tex > 2048:
             smp = 2 if key == "normal" else 1          # four times the pixels already smooth it
         img = bpy.data.images.new(f"{name}_{key}", tex, tex, alpha=False)

@@ -1,0 +1,171 @@
+{
+ "asset": {
+  "generator": "Khronos glTF Blender I/O v5.3.43",
+  "version": "2.0",
+  "extras": {
+   "geometry": "95dacd9491661fa7cf74475987c6d3e0"
+  }
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "name": "Scene",
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "Body"
+  }
+ ],
+ "materials": [
+  {
+   "doubleSided": true,
+   "name": "CleanRoomWall",
+   "normalTexture": {
+    "index": 0
+   },
+   "occlusionTexture": {
+    "index": 1
+   },
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 2
+    },
+    "metallicRoughnessTexture": {
+     "index": 1
+    },
+    "baseColorFactor": [
+     1.0,
+     1.0,
+     1.0,
+     1
+    ]
+   }
+  }
+ ],
+ "meshes": [
+  {
+   "name": "Body",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "sampler": 0,
+   "source": 0
+  },
+  {
+   "sampler": 0,
+   "source": 1
+  },
+  {
+   "sampler": 0,
+   "source": 2
+  }
+ ],
+ "images": [
+  {
+   "mimeType": "image/jpeg",
+   "name": "CleanRoomWall_normal",
+   "uri": "CleanRoomWall_normal.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "CleanRoomWall_orm",
+   "uri": "CleanRoomWall_orm.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "CleanRoomWall_albedo",
+   "uri": "CleanRoomWall_albedo.jpg"
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 19984,
+   "max": [
+    2.1500000953674316,
+    3.998000144958496,
+    0.18800000846385956
+   ],
+   "min": [
+    -2.1500000953674316,
+    0,
+    -0.18800018727779388
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 19984,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 19984,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5123,
+   "count": 56328,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteLength": 239808,
+   "byteOffset": 0,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 239808,
+   "byteOffset": 239808,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 159872,
+   "byteOffset": 479616,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 112656,
+   "byteOffset": 639488,
+   "target": 34963
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 752168,
+   "uri": "CleanRoomWall.bin"
+  }
+ ]
+}

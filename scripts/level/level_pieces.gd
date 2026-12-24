@@ -41,9 +41,10 @@ const LIST := {
 	"pillar": {"name": "Pillar", "make": "pillar", "mat": "concrete", "snap": 1.0, "cat": "Walls", "turn": 90.0},
 	# ---- floors: 4 x 4 m. Drag to fill an area
 	"floor_marble": {"name": "Tiles", "make": "floor", "mat": "marble", "like": FLOOR},
+	"floor_sidewalk": {"name": "Sidewalk", "make": "floor", "mat": "sidewalk", "like": FLOOR},
 	"floor_concrete": {"name": "Concrete floor", "make": "floor", "mat": "concrete", "like": FLOOR},
-	"floor_lab": {"name": "Lab floor", "make": "labfloor", "model": "lab/Platform_Squares", "like": FLOOR},
-	"floor_lab_metal": {"name": "Lab metal floor", "make": "labfloor", "model": "lab/Platform_Metal2", "like": FLOOR},
+	"floor_lab": {"name": "Lab floor", "make": "floor", "mat": "labtiles", "like": FLOOR},
+	"floor_lab_metal": {"name": "Lab metal floor", "make": "floor", "mat": "treadplate", "like": FLOOR},
 	"road_line": {"name": "Road line", "make": "roadline", "cat": "Floors", "snap": 1.0, "turn": 90.0, "line": 4.0},
 	"roof": {"name": "Upstairs floor / roof", "make": "roof", "mat": "concrete", "lift": WALL_H, "stand": true, "like": FLOOR},
 	"block": {"name": "Raised block", "make": "block", "mat": "concrete", "stand": true, "like": FLOOR},
@@ -230,26 +231,7 @@ static func _model(parent: Node3D, path: String) -> Node3D:
 
 static func material(kind: String) -> Material:
 	if not _mats.has(kind):
-		if ResourceLoader.exists("res://maps/materials/%s.tres" % kind):
-			_mats[kind] = load("res://maps/materials/%s.tres" % kind)
-		else:
-			var m := StandardMaterial3D.new()
-			match kind:
-				"dark":
-					m.albedo_color = Color(0.1, 0.11, 0.13)
-					m.metallic = 0.6
-					m.roughness = 0.5
-				"dirt":
-					m.albedo_texture = load("res://assets/downtown/T_Concrete_Asphalt_BaseColor.png")
-					m.albedo_color = Color(0.62, 0.5, 0.4)
-					m.roughness = 1.0
-					m.uv1_triplanar = true
-					m.uv1_world_triplanar = true
-					m.uv1_scale = Vector3.ONE * 0.07
-				"paint":
-					m.albedo_color = Color(0.8, 0.78, 0.7)
-					m.roughness = 0.9
-			_mats[kind] = m
+		_mats[kind] = load("res://maps/materials/%s.tres" % kind)
 	return _mats[kind]
 
 
@@ -314,24 +296,20 @@ static func _draw(root: Node3D, p: Dictionary, mode: Mode, holes: Array) -> void
 		"pillar":
 			_box(root, mode, p, Vector3(0, h / 2, 0), Vector3(0.6, h, 0.6))
 		"lab":
-			# the lab kit's walls are one-sided, so two stand back to back
-			for s in [0.0, PI]:
-				for piece in ["WallBand_Straight", "TopPlastic_Straight"]:
-					var m := _model(root, "lab/" + piece)
-					m.basis = Basis(Vector3.UP, s - PI / 2)
-					m.position = m.basis * Vector3(2.15, 0, 0)
-					if piece.begins_with("Top"):       # 2 m tall in the kit, 1 m here
-						m.scale.y = 0.5
-						m.position.y = 1.5
-			_box(root, mode, p, Vector3(0, h / 2, 0), Vector3(4, h - 0.02, 0.1), false, "dark")
+			_model(root, "lab/CleanRoomWall")
 			if mode != Mode.GHOST:
 				_solid(root, Vector3(0, h / 2, 0), Vector3(4.3, h, 0.34), p)
 		"floor":
 			_box(root, mode, p, Vector3(0, 0.0 if p["mat"] == "marble" else -0.002, 0), Vector3(4, 0.02, 4), false)
-		"labfloor":
-			_model(root, p["model"]).position.y = 0.015
 		"roadline":
-			_box(root, mode, p, Vector3(0, 0.002, 0), Vector3(2.4, 0.02, 0.16), false, "paint")
+			var line := MeshInstance3D.new()
+			var strip := PlaneMesh.new()
+			strip.size = Vector2(2.4, 0.16)
+			line.mesh = strip
+			line.material_override = material("paint")
+			line.position.y = 0.014
+			line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(line)
 		"roof":
 			var left := [Rect2(-2.15, -2.15, 4.3, 4.3)]
 			for hole: Rect2 in holes:
@@ -362,20 +340,26 @@ static func _draw(root: Node3D, p: Dictionary, mode: Mode, holes: Array) -> void
 		"stairs":
 			_stairs(root, p, mode)
 		"lamp":
-			_box(root, mode, p, Vector3(0, -0.12, 0), Vector3(0.05, 0.24, 0.05), false, "dark")
-			_box(root, mode, p, Vector3(0, -0.27, 0), Vector3(0.9, 0.07, 0.22), false, "dark")
-			var glow := MeshInstance3D.new()
-			var gm := BoxMesh.new()
-			gm.size = Vector3(0.84, 0.03, 0.16)
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = p["light"][0]
-			mat.emission_enabled = true
-			mat.emission = p["light"][0]
-			mat.emission_energy_multiplier = 2.5
-			gm.material = mat
-			glow.mesh = gm
-			glow.position.y = -0.315
-			root.add_child(glow)
+			_model(root, "lab/TubeLight")
+			var glow := StandardMaterial3D.new()
+			glow.albedo_color = p["light"][0]
+			glow.emission_enabled = true
+			glow.emission = p["light"][0]
+			glow.emission_energy_multiplier = 3.0
+			for side in [-1.0, 1.0]:
+				var tube := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.013
+				cm.bottom_radius = 0.013
+				cm.height = 1.18
+				cm.radial_segments = 12
+				cm.rings = 0
+				tube.mesh = cm
+				tube.material_override = glow
+				tube.rotation.z = PI / 2
+				tube.position = Vector3(0, -0.35, side * 0.06)
+				tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(tube)
 		"start":
 			# where up to four of you stand in an online game
 			for i in 4:

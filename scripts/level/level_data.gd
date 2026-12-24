@@ -11,7 +11,7 @@ const DIR := "user://maps"
 const PREFIX := "my:"          # a map id that starts with this is one of these
 const MAX_ITEMS := 6000
 const SIZES := {32: "Tiny", 48: "Small", 64: "Medium", 84: "Large", 128: "Huge", 192: "Massive", 256: "Gigantic"}
-const GROUNDS := {"asphalt": "Asphalt", "concrete": "Concrete", "dirt": "Dirt", "marble": "Tiles"}
+const GROUNDS := {"asphalt": "Asphalt", "concrete": "Concrete", "sidewalk": "Sidewalk", "dirt": "Dirt", "marble": "Tiles"}
 const DEFAULTS := {"sky": "sunset", "ground": "asphalt", "weather": "none", "scenery": "city", "edge": "brick"}
 
 static var editing := ""       # the map the builder should open
