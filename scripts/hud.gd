@@ -267,7 +267,7 @@ func _process(delta: float) -> void:
 		d.t -= delta
 	_dmg_dirs = _dmg_dirs.filter(func(d): return d.t > 0.0)
 
-	var hurt := clampf(1.0 - player.health / Player.MAX_HEALTH, 0.0, 1.0)
+	var hurt := clampf(1.0 - player.health / player.max_health(), 0.0, 1.0)
 	(_vignette.material as ShaderMaterial).set_shader_parameter("hurt", hurt * hurt * 1.4)
 	(_vignette.material as ShaderMaterial).set_shader_parameter("flash", _dmg_flash)
 

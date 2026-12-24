@@ -44,6 +44,11 @@ const BODIES := {
 		"Run_1": {"clip": "run_b", "strides": 1, "pace": 3.2, "lean": 15.0, "L": ["half", 0.7, 10.0], "R": ["half", 0.6, 11.0], "head": [4.0, 0.0], "loll": 4.0},
 		"Run_2": {"clip": "run_a", "strides": 1, "pace": 3.4, "lean": 17.0, "L": ["hang", 0.5, 11.0], "R": ["reach", 0.7, 10.0], "head": [-5.0, 0.0], "loll": 4.0},
 	},
+	"boss": {
+		"wide": 0.09, "open": 0.36, "slump": 2.0,
+		"Walk_1": {"clip": "heavy_a", "strides": 1, "pace": 1.15, "lean": 9.0, "L": ["hang", 0.5, 7.0], "R": ["hang", 0.5, 7.0], "head": [3.0, 0.0], "loll": 2.0},
+		"Run_1": {"clip": "run_b", "strides": 1, "pace": 3.4, "lean": 20.0, "L": ["half", 0.7, 13.0], "R": ["half", 0.6, 14.0], "head": [3.0, 0.0], "loll": 3.0},
+	},
 	"runner": {
 		"wide": 0.015, "open": 0.10, "slump": 8.0,
 		"Walk_1": {"clip": "zombie_b", "strides": 1, "pace": 1.05, "lean": 14.0, "L": ["own", 0.0, 5.0], "R": ["own", 0.0, 6.0], "head": [-10.0, 0.0], "loll": 7.0},

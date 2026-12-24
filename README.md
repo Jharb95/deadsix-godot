@@ -34,12 +34,12 @@ maps, **Downtown** and **Lab Zeta**, with wall-buys, the Mystery Box, a minimap,
 | Right click | Aim down sights |
 | R | Reload |
 | V or F | Knife |
-| E | Buy a gun off the wall (or its ammo), use the Mystery Box or the Temper Press, hold to revive a teammate |
+| E | Buy a gun off the wall (or its ammo), use the Mystery Box, the Temper Press or a perk machine, hold to revive a teammate |
 | G | Put an armor plate in your body armor (hold to keep going) |
 | Shift | Sprint |
 | Space | Jump |
 | C or Ctrl | Crouch |
-| 1 / 2, scroll wheel, Q | Switch guns |
+| 1 / 2 / 3, scroll wheel, Q | Switch guns (3 with the Deep Pockets perk) |
 | Esc | Pause menu (settings are in there) |
 | F1 (or `) | Debug menu, for testing (see below) |
 
@@ -52,7 +52,8 @@ Press **F1** in a game, or pick **Debug menu** in the pause menu. It has:
 - **Rounds:** skip one round or five, jump to any round, and slow down or fast forward the game.
 - **Zombies:** spawn, despawn, kill, freeze, or stop new ones coming.
 - **AI teammates:** up to 3 (single player only). They follow you, shoot, and revive you.
-- Power-ups: drop any of the four in front of you.
+- Power-ups: drop any of them in front of you.
+- Perks: get or lose any of them, or go to each machine. Bring in the boss, or jump to his next round.
 - Temper Press: go to it, or upgrade the gun in your hands for free.
 - Mystery Box controls, teleports and an FPS counter.
 
@@ -97,6 +98,24 @@ someone presses **Ctrl + Alt + Shift + D**. Online, only the host can use it.
   then 4x damage, holds more bullets, and turns gold, then blue and purple, then Damascus. Press **E**, wait a few seconds and
   press **E** again to take it. If it was your only gun you get a pistol to borrow meanwhile. Buying ammo keeps
   the upgrade; swapping the gun for another one loses it.
+- **Perks**: six vending machines sell combat injectors, one jab each. You can have all of them at the same time, but
+  you lose them all when you go down.
+
+  | Perk | Points | Does |
+  |---|---|---|
+  | Thick Skin | 2,500 | 200 health instead of 100 |
+  | Quick Hands | 3,000 | Reload twice as fast |
+  | Hair Trigger | 2,000 | Every gun shoots a third faster |
+  | Second Wind | 1,500 | Revive friends twice as fast. Playing alone it costs 500 and gets *you* back up, three times a game at most |
+  | Fresh Legs | 2,000 | Walk and run faster |
+  | Deep Pockets | 4,000 | Carry a third gun (key **3**) |
+- **Boss rounds**: every fifth round **The Welder** climbs out of the ground, with half the usual zombies around him.
+  - His steel mask stops bullets. Shoot it off, then headshots count in full, but he gets faster and angrier.
+  - He raises both fists: get away or **jump**, the shockwave only hits you on the ground. He crouches: he's about to
+    charge in a straight line, so step aside. If he hits a wall he's stunned and takes double damage for 3 seconds.
+    Keep your distance and he throws lumps of the road; the dark spot shows where one lands.
+  - A Nuke or Instant Kill hurts him but doesn't kill him. Dead, he's worth 1,000 points to everyone and leaves a
+    **Max Ammo** and a **free perk**. He's tougher every time he comes back, and with more players.
 - Get hit and the screen goes red. Get out of there and your health comes back.
 - **Power-ups**: zombies sometimes drop one (at most 4 a round). Walk over it within 30 seconds and
   everyone gets it: **Max Ammo**, **Double Points** (30 s), **Instant Kill** (30 s) or a **Nuke** (kills
@@ -184,6 +203,9 @@ Where things live:
   pattern are in `scripts/gun_temper.gd`, and the machine is built by `tools/press/build.py`.
   If you move the machine in Downtown or Lab Zeta, run `godot --headless --path . res://tools/rebake_nav.tscn -- downtown lab`
   afterwards so zombies walk around it.
+- **Perks** (prices, what they do): `scripts/perks.gd`. The machines and the injector are built by `tools/perks/build.py`.
+  Moved a machine? Run `rebake_nav.tscn` as above. In the level builder they're under *Guns*.
+- **The boss** (how often, health, damage, speed): the numbers at the top of `scripts/boss.gd`.
 - **Armor** (damage per plate, how many fit, how long one takes): the body armor block at the top of
   `scripts/player.gd`. The vest and plate models are built by `tools/armor/build.py`.
 - **Zombie health (and where it stops), speed, damage**: top of `scripts/zombie.gd`.
@@ -262,6 +284,7 @@ mouse wheel zooms. Press **F** to jump to whatever you have selected.
 - Body armor and plates: made for DEAD SIX in Blender (`tools/armor/`)
 - Guns, red dots and scopes: made for DEAD SIX in Blender at real-life size (`tools/guns/`). Real gun names belong to their makers, who have nothing to do with this game
 - Temper Press: made for DEAD SIX in Blender (`tools/press/`)
+- Perk machines, injectors and the boss's welding mask: made for DEAD SIX in Blender (`tools/perks/`)
 - Fonts: Oswald (SIL Open Font License), Permanent Marker (Apache 2.0)
 - Gun sounds: recordings of real guns from The Free Firearm Sound Library by Ben Jaszczak, Brian Nelson,
   Kevin Heras and Matthew Nanney (CC0, public domain). Which gun is which: `assets/sounds/guns/CREDITS.md`

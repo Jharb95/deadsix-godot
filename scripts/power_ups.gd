@@ -5,6 +5,8 @@ extends Node3D
 ##   double  Double Points: 30 seconds of double points
 ##   skull   Instant Kill: 30 seconds where any hit kills
 ##   nuke    Nuke: kills every zombie on the map, 400 points for everyone
+## The boss (boss.gd) always leaves a Max Ammo and one more, that nobody else drops:
+##   perk    a random perk you don't have yet, for everyone
 ##
 ## Online the host decides what drops and who picked it up, and tells the others. How long each
 ## one has left is counted on every computer.
@@ -14,6 +16,7 @@ const KINDS := {
 	"double": {"name": "DOUBLE POINTS", "lasts": 30.0},
 	"skull": {"name": "INSTANT KILL", "lasts": 30.0},
 	"nuke": {"name": "NUKE"},
+	"perk": {"name": "FREE PERK", "boss_only": true},
 }
 const MOST_PER_ROUND := 4
 ## Every kill that drops nothing makes the next one likelier: about 1 drop every 20 kills,
@@ -23,6 +26,8 @@ const CHANCE_GROWS := 0.0025
 const STAYS := 30.0            # seconds before it disappears
 const REACH := 1.3             # how close you have to walk, in metres
 const NUKE_POINTS := 400
+const BOSS_STAYS := 60.0       # what the boss leaves behind stays longer
+const ALL_PERKS_POINTS := 2500 # a free perk for somebody who has them all
 const NUKE_SPEED := 16.0       # the blast rolls outwards this fast, in metres a second...
 const NUKE_LONGEST := 2.0      # ...but has reached everything after this many seconds
 const NUKE_BREAK := 4.0        # and no new zombies come for this long
@@ -92,7 +97,7 @@ func zombie_died(z: Node3D) -> void:
 	if spot == Vector3.INF:
 		return                      # nobody could get to it there: the next one gets the chance
 	if _bag.is_empty():
-		_bag = KINDS.keys()
+		_bag = KINDS.keys().filter(func(k): return not KINDS[k].has("boss_only"))
 		_bag.shuffle()
 	_dry = 0
 	_this_round += 1
@@ -120,20 +125,32 @@ func _spot(at: Vector3) -> Vector3:
 	return ground.position if not ground.is_empty() else q.target_position
 
 
-func _drop(kind: String, at: Vector3) -> void:
+func _drop(kind: String, at: Vector3, stays := STAYS) -> void:
 	var id := _next_id
 	_next_id += 1
 	if game.online:
-		_dropped.rpc(id, kind, at)
+		_dropped.rpc(id, kind, at, stays)
 	else:
-		_dropped(id, kind, at)
+		_dropped(id, kind, at, stays)
+
+
+## The boss is dead: his two rewards, next to each other, always somewhere you can get to.
+func boss_died(at: Vector3) -> void:
+	var spot := _spot(at)
+	if spot == Vector3.INF:
+		var who: Array = game._targets()
+		spot = game._walkable(who[0].global_position if not who.is_empty() else at)
+	var side := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * 0.8
+	for d in [["ammo", side], ["perk", -side]]:
+		var beside := _spot(spot + d[1])
+		_drop(d[0], beside if beside != Vector3.INF else spot, BOSS_STAYS)
 
 
 @rpc("authority", "call_local", "reliable")
-func _dropped(id: int, kind: String, at: Vector3) -> void:
+func _dropped(id: int, kind: String, at: Vector3, stays: float) -> void:
 	var p := PowerUp.new()
 	p.kind = kind
-	p.left = STAYS
+	p.left = stays
 	p.position = at
 	add_child(p)
 	drops[id] = p
@@ -183,6 +200,8 @@ func _use(kind: String, at: Vector3) -> void:
 		_fill_guns()
 	elif kind == "nuke":
 		_nuke(at)
+	elif kind == "perk":
+		_free_perk()
 
 
 func _fill_guns() -> void:
@@ -196,6 +215,19 @@ func _fill_guns() -> void:
 	if p.reloading or p.guns.is_empty():
 		return
 	Sfx.play(p.current_gun().id + ("_pump" if ShellReload.uses(p.current_gun().id) else "_bolt"), -5.0)
+
+
+func _free_perk() -> void:
+	var p: Player = game.player
+	if not p.alive:
+		return
+	var lacks: Array = Perks.LIST.keys().filter(func(id): return not p.has_perk(id) and not (p.inject_t >= 0.0 and id == p.injecting))
+	if lacks.is_empty():
+		p.add_points(ALL_PERKS_POINTS)
+		return
+	var id: String = lacks.pick_random()
+	p.give_perk(id)
+	game.hud.show_message(Perks.LIST[id]["name"], Perks.does(id, not game.online), 3.0, Perks.LIST[id]["color"])
 
 
 func _nuke(at: Vector3) -> void:

@@ -3,7 +3,7 @@ Builds the zombies that are in the game: body, real mouth, hair, ripped clothes 
 
   pip install bpy scipy pillow                (Python 3.13)
   git clone https://github.com/makehumancommunity/makehuman      (CC0 body shapes)
-  MH_DATA=makehuman/makehuman/data python tools/zombies/remodel.py walker      (or: brute, runner)
+  MH_DATA=makehuman/makehuman/data python tools/zombies/remodel.py walker      (or: brute, runner, boss)
 
   --draft   half size textures and no .glb, for a quick look
   --look    also save preview pictures
@@ -17,7 +17,7 @@ import json, math, os, sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIND = next((a for a in sys.argv[1:] if a in ("walker", "brute", "runner")), "walker")
+KIND = next((a for a in sys.argv[1:] if a in ("walker", "brute", "runner", "boss")), "walker")
 DRAFT, LOOK = "--draft" in sys.argv, "--look" in sys.argv
 PARTS = next((a[7:].split(",") for a in sys.argv if a.startswith("--only=")), None)     # skin,shirt,pants,hair
 OUT = os.environ.get("OUT", f"/tmp/zombies/{KIND}")
@@ -30,7 +30,7 @@ from mathutils import Vector as V, Matrix
 from mathutils.bvhtree import BVHTree
 from scipy.spatial import cKDTree
 import build_zombie as bz
-import brute, clothes, hair, paint
+import boss_gear, brute, clothes, hair, paint
 import remodel_kit as kit
 from remodel_kit import arr, dominant, image, material, unroll
 from looks import LOOKS
@@ -447,6 +447,8 @@ def main():
         objs += hair.make(ctx)
     if want("pants") or want("shirt"):
         objs += clothes.make(ctx, want)
+    if KIND == "boss":
+        objs.append(boss_gear.apron(ctx, objs))
     for o in objs:
         bind(o, rig)
     print("TRIS", {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs})

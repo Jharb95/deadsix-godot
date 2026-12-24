@@ -149,6 +149,12 @@ func _draw_markers(o: Control) -> void:
 	if game:
 		for p: GunPress in game.presses:
 			_upgrade_icon(o, _to_map(p.global_position)[0], Color(1.0, 0.55, 0.15))
+	# perk machines, only when they're near: there are too many to pin them all to the edge
+	if game:
+		for pm: PerkMachine in game.machines:
+			var m: Array = _to_map(pm.global_position)
+			if not m[1]:
+				o.draw_texture_rect(Perks.icon(pm.perk), Rect2(m[0] - Vector2.ONE * 9.0, Vector2.ONE * 18.0), false)
 	# Mystery Box
 	if game and game.box and game.box.state != "away":
 		var m: Array = _to_map(game.box.map_position())
@@ -162,6 +168,14 @@ func _draw_markers(o: Control) -> void:
 			var m: Array = _to_map(d.global_position)
 			o.draw_circle(m[0], 7.0 + sin(t * 6.0), Color(0.2, 0.9, 0.15, 0.45))
 			o.draw_circle(m[0], 4.0, Color(1.0, 0.8, 0.25))
+	# the boss: a welding mask in red, pinned to the edge so you know where he's coming from
+	for b: Boss in get_tree().get_nodes_in_group("boss"):
+		if b.alive:
+			var at: Vector2 = _to_map(b.global_position)[0]
+			o.draw_circle(at, 10.0 + 2.0 * sin(t * 5.0), Color(0.85, 0.05, 0.03, 0.35))
+			o.draw_circle(at, 7.5, Color(0.05, 0.01, 0.01, 0.95))
+			o.draw_arc(at, 7.5, 0, TAU, 20, Color(1.0, 0.2, 0.12), 2.0)
+			o.draw_rect(Rect2(at - Vector2(4.5, 2.0), Vector2(9.0, 3.4)), Color(1.0, 0.5, 0.15))
 	# raids: the way somebody came (their body cam), exits, alarms
 	if game and game.has_method("map_marks"):
 		var line: PackedVector3Array = game.route_line()

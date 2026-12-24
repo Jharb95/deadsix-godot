@@ -25,6 +25,10 @@ const BELT := Vector3(-0.17, -0.42, -0.30)
 const PLATE_GRIP := "m4"
 const PLATE_IN_HAND := Transform3D(Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)), Vector3(0.0125, -0.29, -0.02))
 
+# an injector is held in the fist the knife is held in, needle where the blade is. This turns that fist
+# from the knife's direction to the injector's.
+const INJECTOR_IN_HAND := Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)), Vector3(0, -0.0510, 0))
+
 ## Which sleeves and gloves, see SoldierLooks. Can change at any time.
 var look := "":
 	set(v):
@@ -87,8 +91,10 @@ static func bind_gun(root: Node3D, model: Node3D) -> void:
 ## reload: 0..1 while reloading, otherwise -1.  pump: 0..1 after a shot, 1 = done.
 ## kick: 1 right after a shot, fading to 0.  knife: the knife node, or null.  knife_in: 0..1 how far the hand has gone to it.
 ## plate, plate_in: the same for the left hand and an armor plate.  empty: the gun was shot dry.
+## injector, injector_in: and for a combat injector, held in a fist like the knife.
 func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, knife: Node3D, knife_in: float,
-		plate: Node3D = null, plate_in := 0.0, empty := false) -> void:
+		plate: Node3D = null, plate_in := 0.0, empty := false,
+		injector: Node3D = null, injector_in := 0.0) -> void:
 	var model: Node3D = root.get_meta("model", null)
 	if model == null or ArmIK.grip(id, "R").is_empty():
 		visible = false
@@ -157,6 +163,12 @@ func pose(id: String, root: Node3D, reload: float, pump: float, kick: float, kni
 		var pg := ArmIK.grip(PLATE_GRIP, "L_mag")
 		var held := {"wrist": plate.transform * (pg["wrist"] as Transform3D), "fingers": pg["fingers"]}
 		var c := ArmIK.blend({"wrist": wl, "fingers": fl}, held, plate_in)
+		wl = c["wrist"]
+		fl = c["fingers"]
+	if injector and injector_in > 0.0:
+		var ig := ArmIK.grip("knife", "L")
+		var fist := {"wrist": injector.transform * INJECTOR_IN_HAND * (ig["wrist"] as Transform3D), "fingers": ig["fingers"]}
+		var c := ArmIK.blend({"wrist": wl, "fingers": fl}, fist, injector_in)
 		wl = c["wrist"]
 		fl = c["fingers"]
 	if knife and knife_in > 0.0:

@@ -340,6 +340,16 @@ func _markers() -> void:
 	press.position = Vector3(5.2, 0, 0)
 	press.rotation.y = -PI / 2
 
+	# the machines that sell perks (places found with tools/place_perks.tscn)
+	for e in [["skin", 2.5, -6.85, 180],
+			["wind", -1.4, 16, 90], ["hands", 17.4, -24, 270], ["trigger", -21.5, -17.15, 0], ["legs", 28, 2.85, 0], ["pockets", -27, 17.4, 180]]:
+		var m: PerkMachine = (load("res://scenes/perk_machine.tscn") as PackedScene).instantiate()
+		m.name = "Perk_" + e[0]
+		m.perk = e[0]
+		_add(geo, m)
+		m.position = Vector3(e[1], 0, e[2])
+		m.rotation.y = deg_to_rad(e[3])
+
 	# Mystery Box spots: [row, col, side row, side col]
 	var boxes := Node3D.new()
 	boxes.name = "BoxSpots"

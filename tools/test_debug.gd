@@ -362,9 +362,9 @@ func _rounds() -> void:
 	check("health grows, rests, climbs slowly, then stops", hps == [150.0, 550.0, 550.0, 600.0, 1050.0, 1550.0, 2200.0, 2200.0], hps)
 	var counts := range(1, 41).map(g._zombie_count)
 	check("every round has more zombies", range(1, 40).all(func(i): return counts[i] > counts[i - 1]), counts)
-	g.debug_set_round(30)
+	g.debug_set_round(31)          # 30 is a boss round
 	await wait(6.0)
-	check("round 30 zombies have the health for that round", not zeds().is_empty() and zeds().all(func(z): return is_equal_approx(z.max_hp, Zombie.base_health(30) * Zombie.TYPES[z.kind]["hp"])), zeds().size())
+	check("round 31 zombies have the health for that round", not zeds().is_empty() and zeds().all(func(z): return is_equal_approx(z.max_hp, Zombie.base_health(31) * Zombie.TYPES[z.kind]["hp"])), zeds().size())
 
 func _bots() -> void:
 	flip("God mode", true)

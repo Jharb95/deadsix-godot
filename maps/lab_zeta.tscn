@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/gun_press.tscn" id="91_press"]
+[ext_resource type="PackedScene" path="res://scenes/perk_machine.tscn" id="92_perk"]
 [ext_resource type="NavigationMesh" path="res://maps/lab_zeta_nav.res" id="1_0rjg8"]
 [ext_resource type="PackedScene" path="res://assets/lab/Platform_Simple.gltf" id="2_mfs4i"]
 [ext_resource type="PackedScene" path="res://assets/lab/WallAstra_Straight.gltf" id="3_h0ly2"]
@@ -6902,6 +6903,30 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 2)
 
 [node name="GunPress" type="Node3D" parent="Level" unique_id=1904417302 instance=ExtResource("91_press")]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 5.2, 0, 0)
+
+[node name="Perk_skin" type="Node3D" parent="Level" unique_id=1904417316 instance=ExtResource("92_perk")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 2.5, 0, -6.85)
+perk = "skin"
+
+[node name="Perk_wind" type="Node3D" parent="Level" unique_id=1904417317 instance=ExtResource("92_perk")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -1.4, 0, 16)
+perk = "wind"
+
+[node name="Perk_hands" type="Node3D" parent="Level" unique_id=1904417318 instance=ExtResource("92_perk")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 17.4, 0, -24)
+perk = "hands"
+
+[node name="Perk_trigger" type="Node3D" parent="Level" unique_id=1904417319 instance=ExtResource("92_perk")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21.5, 0, -17.15)
+perk = "trigger"
+
+[node name="Perk_legs" type="Node3D" parent="Level" unique_id=1904417320 instance=ExtResource("92_perk")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 2.85)
+perk = "legs"
+
+[node name="Perk_pockets" type="Node3D" parent="Level" unique_id=1904417321 instance=ExtResource("92_perk")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -27, 0, 17.4)
+perk = "pockets"
 
 [node name="ZombieSpawns" type="Node3D" parent="." unique_id=433291752]
 
