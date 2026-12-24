@@ -30,6 +30,7 @@ class Fighter extends RefCounted:
 	var kills := 0
 	var deaths := 0
 	var alive := false
+	var flags := 0                # extra things another mode wants everybody to know, see RaidGame
 	var life := 0                 # goes up every time anyone comes back, so late news about an old life is ignored
 	var gun := "m4"
 	var body: RemotePlayer = null # what you see of them; null for yourself and the dead
@@ -38,11 +39,12 @@ class Fighter extends RefCounted:
 	var since_hurt := 99.0
 	var back_in := 1.0
 	var shield := 0.0
+	var extra := {}               # whatever else another mode has to remember about them
 	# this computer only
 	var heard := 0.0
 
 	func pack() -> Array:
-		return [id, name, team, bot, kills, deaths, alive, life, gun]
+		return [id, name, team, bot, kills, deaths, alive, life, gun, flags]
 
 	static func unpack(a: Array) -> Fighter:
 		var f := Fighter.new()
@@ -55,6 +57,7 @@ class Fighter extends RefCounted:
 		f.alive = a[6]
 		f.life = a[7]
 		f.gun = a[8]
+		f.flags = a[9]
 		return f
 
 
@@ -116,8 +119,9 @@ func _exit_tree() -> void:
 
 ## PvP has no points to spend, so nothing is for sale.
 func _close_shop() -> void:
-	for n in map.get_node("WallBuys").get_children():
-		n.queue_free()
+	if map.has_node("WallBuys"):
+		for n in map.get_node("WallBuys").get_children():
+			n.queue_free()
 	for p in map.find_children("*", "GunPress", true, false):
 		p.remove_from_group("interactable")
 
@@ -158,7 +162,7 @@ func _put(slot: int, id: int, player_name: String, bot: bool) -> void:
 	f.id = id
 	f.name = player_name
 	f.bot = bot
-	f.team = slot % 2
+	f.team = team_of(slot)
 	f.gun = PvpBot.GUNS_USED.pick_random() if bot else my_gun()
 	slots[slot] = f
 	if id == Net.my_id():
@@ -166,13 +170,39 @@ func _put(slot: int, id: int, player_name: String, bot: bool) -> void:
 
 
 func _put_bot(slot: int) -> void:
-	_put(slot, -1 - slot, BOT_NAMES[slot], true)
+	_put(slot, -1 - slot, bot_name(slot), true)
+
+
+# these change when another mode is built on this one (raid/raid_game.gd)
+func team_of(slot: int) -> int:
+	return slot % 2
+
+
+func bot_name(slot: int) -> String:
+	return BOT_NAMES[slot]
+
+
+func team_color(team: int) -> Color:
+	return Teams.color(team)
+
+
+func dress(model: Node3D, team: int) -> void:
+	Teams.dress(model, team)
+
+
+func _new_bot() -> PvpBot:
+	return PvpBot.new()
+
+
+## What this soldier looks like. "" is the normal one.
+func look_of(team: int) -> String:
+	return Teams.LIST[team]["look"]
 
 
 ## A bot's spot on this team, or -1 if it's all people. The bot with the fewest kills makes room.
 func _bot_slot(team: int) -> int:
 	var best := -1
-	for i in SLOTS:
+	for i in slots.size():
 		if slots[i].bot and slots[i].team == team and (best < 0 or slots[i].kills < slots[best].kills):
 			best = i
 	return best
@@ -202,7 +232,7 @@ func _person_arrived(id: int) -> void:
 func on_peer_left(id: int) -> void:
 	if not is_host:
 		return
-	for i in SLOTS:
+	for i in slots.size():
 		if slots[i] and slots[i].id == id:
 			var who := slots[i].name
 			_put_bot(i)
@@ -286,13 +316,13 @@ func _after_roster() -> void:
 
 
 func _make_body(f: Fighter) -> void:
-	var r: RemotePlayer = PvpBot.new() if f.bot and is_host else RemotePlayer.new()
+	var r: RemotePlayer = _new_bot() if f.bot and is_host else RemotePlayer.new()
 	r.peer_id = f.id
 	r.player_name = f.name
 	r.game = self
 	if r is PvpBot:
 		r.fighter = f
-	r.set("look", Teams.LIST[f.team]["look"])      # does nothing until soldiers can have different looks
+	r.set("look", look_of(f.team))      # does nothing until soldiers can have different looks
 	add_child(r)
 	r._set_gun(f.gun)
 	r.add_child(PvpBody.new(r, f.team, me == null or f.team != me.team))

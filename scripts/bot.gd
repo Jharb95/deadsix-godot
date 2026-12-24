@@ -32,6 +32,7 @@ var _following := false
 var _path := PackedVector3Array()
 var _path_i := 0
 var _repath := 0.0
+var path_every := 0.3          # seconds between looking for the way again
 
 
 ## Puts it somewhere right away (no gliding across the map).
@@ -167,7 +168,7 @@ func _side() -> Vector3:
 # ---------------------------------------------------------------- moving
 func _walk_to(goal: Vector3, speed: float, delta: float) -> void:
 	if _repath <= 0.0:
-		_repath = 0.3
+		_repath = path_every
 		var nav := get_world_3d().navigation_map
 		_path = NavigationServer3D.map_get_path(nav, _target_pos, NavigationServer3D.map_get_closest_point(nav, goal), true)
 		_path_i = 0

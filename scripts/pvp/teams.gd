@@ -22,11 +22,15 @@ static func other(team: int) -> int:
 	return 1 - team
 
 
-static var _cloth := {}      # [material, team] -> the tinted copy, shared by the whole team
+static var _cloth := {}      # [material, color] -> the tinted copy, shared by everyone who wears it
 
 
 ## Puts a soldier in the team's colors.
 static func dress(model: Node3D, team: int) -> void:
+	tint(model, LIST[team]["cloth"])
+
+
+static func tint(model: Node3D, cloth: Color) -> void:
 	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if String(m.name).begins_with("Head"):
 			continue
@@ -34,9 +38,9 @@ static func dress(model: Node3D, team: int) -> void:
 			var mat := m.mesh.surface_get_material(i) as BaseMaterial3D
 			if mat == null:
 				continue
-			var key := [mat, team]
+			var key := [mat, cloth]
 			if not _cloth.has(key):
 				var tinted := mat.duplicate() as BaseMaterial3D
-				tinted.albedo_color = LIST[team]["cloth"]
+				tinted.albedo_color = cloth
 				_cloth[key] = tinted
 			m.set_surface_override_material(i, _cloth[key])

@@ -119,6 +119,12 @@ var infinite_ammo := false
 var noclip := false
 var infinite_points := false
 var third_person: ThirdPerson = null
+# raids (scripts/raid): health doesn't come back by itself, and you can put your hands up
+var regens := true
+var stowed := false             # the gun is lowered and can't be used
+var hands_up := false
+var pace := 1.0                 # share of your normal speed
+var _stow := 0.0
 var _real_points := 0           # what you had before infinite points
 
 var pitch := 0.0
@@ -180,6 +186,8 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not alive or not input_enabled:
 		return
+	if stowed and not event is InputEventMouseMotion and not event.is_action("interact"):
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens: float = Settings.mouse_sensitivity * lerpf(1.0, Settings.ads_sensitivity * (_cur_ads_fov() / Settings.fov), ads)
 		rotate_y(deg_to_rad(-event.relative.x * sens))
@@ -233,7 +241,7 @@ func _move(delta: float) -> void:
 		want = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		crouch_held = Input.is_action_pressed("crouch")
 		jump = Input.is_action_just_pressed("jump")
-		sprinting = Input.is_action_pressed("sprint") and want.y < -0.3 and crouch < 0.5 and ads < 0.3 and not trigger_down and plate_t < 0.0 and is_on_floor()
+		sprinting = Input.is_action_pressed("sprint") and want.y < -0.3 and crouch < 0.5 and ads < 0.3 and not trigger_down and plate_t < 0.0 and is_on_floor() and pace >= 1.0
 	else:
 		sprinting = false
 
@@ -250,7 +258,7 @@ func _move(delta: float) -> void:
 	if sprinting:
 		speed = SPRINT_SPEED
 	speed = lerpf(speed, CROUCH_SPEED, crouch)
-	speed *= lerpf(1.0, ADS_SPEED_MUL, ads) * Tuning.of("player_speed")
+	speed *= lerpf(1.0, ADS_SPEED_MUL, ads) * Tuning.of("player_speed") * pace
 	if not guns.is_empty():
 		speed *= WeaponData.get_stats(guns[current].id)["speed"]
 	if not alive:
@@ -339,7 +347,7 @@ func _update_camera(delta: float) -> void:
 # ================================================================= health
 func _update_health(delta: float) -> void:
 	since_hurt += delta
-	if alive and since_hurt > REGEN_DELAY and health < MAX_HEALTH:
+	if regens and alive and since_hurt > REGEN_DELAY and health < MAX_HEALTH:
 		health = minf(MAX_HEALTH, health + REGEN_RATE * delta)
 
 
@@ -388,14 +396,14 @@ func can_use_plate() -> bool:
 
 ## Put a plate in the vest (G). Keep holding it to carry on with the next one.
 func start_plate() -> void:
-	if plate_t >= 0.0 or knife_t < 1.0 or not alive:
+	if stowed or plate_t >= 0.0 or knife_t < 1.0 or not alive:
 		return
 	if not can_use_plate():
 		if game and game.hud:
 			if plates > 0 and not has_vest:
 				game.hud.show_message("", "You need body armor to put plates in", 2.0)
 			elif has_vest and armor < MAX_ARMOR:
-				game.hud.show_message("", "No armor plates. Buy some off the wall", 2.0)
+				game.hud.show_message("", "No armor plates" + ("" if game is PvpGame else ". Buy some off the wall"), 2.0)
 		return
 	plate_t = 0.0
 	reloading = false
@@ -678,10 +686,10 @@ func _update_weapon(delta: float) -> void:
 		g.flash.rotation.z = randf() * TAU
 		g.flash.scale = Vector3.ONE * lerpf(1.0, g.flash_ads, ads)
 
-	var aim_held := alive and input_enabled and Input.is_action_pressed("aim") and not sprinting and knife_t >= 1.0 and plate_t < 0.0
+	var aim_held := alive and input_enabled and Input.is_action_pressed("aim") and not stowed and not sprinting and knife_t >= 1.0 and plate_t < 0.0
 	ads = move_toward(ads, 1.0 if aim_held and not reloading else 0.0, delta * 6.5)
 	trigger_was_down = trigger_down
-	trigger_down = alive and input_enabled and Input.is_action_pressed("fire")
+	trigger_down = alive and input_enabled and not stowed and Input.is_action_pressed("fire")
 	if trigger_down and not trigger_was_down:
 		sprinting = false
 
@@ -1011,6 +1019,10 @@ func _update_viewmodel(delta: float) -> void:
 	# dead: gun drops away
 	if not alive:
 		pos.y -= 0.5
+	# put away, out of view
+	_stow = move_toward(_stow, 1.0 if stowed else 0.0, delta * 4.0)
+	pos.y -= _ease(_stow) * 0.42
+	rot.x -= _ease(_stow) * 0.7
 	# knife: the right hand lowers the gun, the left one does the work
 	var kt := knife_t
 	knife_node.visible = kt < 1.0 and KnifeMoves.seen(kt, knife_stab)
@@ -1142,7 +1154,7 @@ func set_infinite_points(on: bool) -> void:
 
 ## What other players need to know to draw you, see RemotePlayer.
 func doing() -> int:
-	var d := 0
+	var d := RemotePlayer.HANDS_UP if hands_up else 0
 	if ads > 0.3:
 		d |= RemotePlayer.AIMING
 	if not is_on_floor() and air_time > 0.12 and not noclip:

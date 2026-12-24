@@ -11,6 +11,7 @@ static var _shapes := []        # the soldier's hitboxes, measured once
 var who: RemotePlayer
 var team := 0
 var foe := false                # on the other team from you
+var lies := CORPSE_LIES
 var alive: bool:
 	get: return who.alive
 
@@ -26,8 +27,8 @@ func _init(p_who: RemotePlayer, p_team: int, p_foe: bool) -> void:
 
 
 func _ready() -> void:
-	Teams.dress(who._model, team)
-	who.name_color = Teams.color(team)
+	who.game.dress(who._model, team)
+	who.name_color = who.game.team_color(team)
 	who._label.visible = not foe         # or you'd see them through walls
 	if not foe:
 		return                           # bullets pass through your own team
@@ -92,7 +93,7 @@ func fall(dir: Vector3, head: bool) -> void:
 	# the pose the soldier is really in only exists while its skeleton updates, so it's copied then
 	who._hold.get_skeleton().skeleton_updated.connect(_copy_pose.bind(dir, head), CONNECT_ONE_SHOT)
 	var tw := who.create_tween()
-	tw.tween_interval(CORPSE_LIES)
+	tw.tween_interval(lies)
 	tw.tween_property(who._model, "position:y", -1.2, 1.6)
 	tw.tween_callback(who.queue_free)
 
@@ -106,6 +107,8 @@ func _copy_pose(dir: Vector3, head: bool) -> void:
 
 
 func _go_limp(pose: Array[Transform3D], dir: Vector3, head: bool) -> void:
+	if not who.is_inside_tree():
+		return                           # the match ended in the same moment
 	var skel := who._hold.get_skeleton()
 	who.set_process(false)
 	who.set_physics_process(false)
