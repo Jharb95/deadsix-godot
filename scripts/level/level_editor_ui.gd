@@ -92,6 +92,7 @@ func _panel(pad := 12) -> PanelContainer:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.04, 0.05, 0.07, 0.94)
 	sb.set_content_margin_all(pad)
+	sb.set_corner_radius_all(14)
 	p.add_theme_stylebox_override("panel", sb)
 	_root.add_child(p)
 	_panels.append(p)
@@ -110,8 +111,8 @@ func _btn(parent: Node, text: String, tip: String, fn: Callable, size := 18) -> 
 		sb.set_content_margin_all(6)
 		sb.content_margin_left = 12
 		sb.content_margin_right = 12
-		sb.set_corner_radius_all(4)
-		sb.bg_color = {"normal": Color(1, 1, 1, 0.08), "hover": Color(1, 1, 1, 0.2), "disabled": Color(1, 1, 1, 0.03)}.get(st, Color(0.75, 0.22, 0.17, 0.95))
+		sb.set_corner_radius_all(9)
+		sb.bg_color = {"normal": Color(1, 1, 1, 0.08), "hover": Color(1, 1, 1, 0.2), "disabled": Color(1, 1, 1, 0.03)}.get(st, Color(0.78, 0.50, 0.10, 0.95))
 		b.add_theme_stylebox_override(st, sb)
 	b.pressed.connect(func():
 		Sfx.ui_click()
@@ -214,7 +215,7 @@ func _build_left() -> void:
 	_list.add_theme_stylebox_override("panel", clear)
 	_list.add_theme_stylebox_override("focus", clear)
 	var on := StyleBoxFlat.new()
-	on.bg_color = Color(0.75, 0.22, 0.17, 0.9)
+	on.bg_color = Color(0.78, 0.50, 0.10, 0.9)
 	on.set_corner_radius_all(4)
 	_list.add_theme_stylebox_override("selected", on)
 	_list.add_theme_stylebox_override("selected_focus", on)
@@ -291,7 +292,7 @@ func _build_around() -> void:
 	_skies.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_skies.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var on := StyleBoxFlat.new()
-	on.bg_color = Color(0.75, 0.22, 0.17, 0.95)
+	on.bg_color = Color(0.78, 0.50, 0.10, 0.95)
 	on.set_corner_radius_all(4)
 	_skies.add_theme_stylebox_override("selected", on)
 	_skies.add_theme_stylebox_override("selected_focus", on)

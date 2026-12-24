@@ -221,7 +221,7 @@ func _section(box: Node, text: String) -> void:
 	var l := Label.new()
 	l.text = text.to_upper()
 	l.add_theme_font_size_override("font_size", 18)
-	l.add_theme_color_override("font_color", Color(0.85, 0.3, 0.25))
+	l.add_theme_color_override("font_color", UI.GOLD)
 	box.add_child(HSeparator.new())
 	box.add_child(l)
 
