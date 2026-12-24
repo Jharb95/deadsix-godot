@@ -62,7 +62,7 @@ func _panel(parent: Node, color: Color) -> PanelContainer:
 	var p := PanelContainer.new()
 	var box := StyleBoxFlat.new()
 	box.bg_color = color
-	box.set_corner_radius_all(4)
+	box.set_corner_radius_all(14)
 	box.set_content_margin_all(6)
 	p.add_theme_stylebox_override("panel", box)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -84,7 +84,7 @@ func _text(text: String, size: int, color: Color) -> Label:
 
 # ---------------------------------------------------------------- scoreboard
 func _build_table(root: Control) -> void:
-	_table = _panel(root, Color(0.03, 0.035, 0.045, 0.88))
+	_table = _panel(root, Color(0.055, 0.068, 0.092, 0.96))
 	(_table.get_theme_stylebox("panel") as StyleBoxFlat).set_content_margin_all(24)
 	UI.place(_table, 0.5, 0.5, -480, -230, 960, 380)
 	_table.visible = false
@@ -215,6 +215,8 @@ func _process(delta: float) -> void:
 		_back_t = maxf(0.0, _back_t - delta)
 		game.hud.show_message("KILLED BY " + _killer.to_upper(), "Back in %d" % maxi(ceili(_back_t), 1), 0.4)
 	var held := Input.is_action_pressed("scoreboard")
+	if held:
+		game.hud.show_message("", "", 0.0)      # the big words in the middle would show behind it
 	if held != _table.visible:
 		_table.visible = held
 		_head.text = "%s  %d  :  %d  %s" % [Teams.title(0), game.score[0], game.score[1], Teams.title(1)]

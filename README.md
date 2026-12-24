@@ -202,6 +202,8 @@ Where things live:
   After Godot has imported new models, run `tools/zombies/texture_settings.py` once.
   If you change a zombie voice, run `tools/make_mouth_shapes.py` so the mouth matches it.
 
+- **Menus**: colors and rounded corners are in `ui/theme.tres`, and the buttons, titles and cards in `scripts/ui/ui.gd`.
+  The map pictures come from `tools/shot_maps.tscn`; run it again when a map changes.
 - **Soldier and hands**: built by the scripts in `tools/soldier/`. Run them in this order:
   `build_soldier.py` (the character), `tools/zombies/animate.py soldier` (movement),
   `export_soldier.py`, `build_fparms.py` (your own arms), then `solve_grips.py`, which works

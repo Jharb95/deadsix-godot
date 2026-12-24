@@ -915,9 +915,9 @@ func _show_game_over(rounds: int) -> void:
 	vbox.add_child(row)
 	var again: Button
 	if not online:
-		again = _button(row, "Play again", func(): get_tree().reload_current_scene())
+		again = _button(row, "Play again", func(): get_tree().reload_current_scene(), UI.PLAY)
 	elif is_host:
-		again = _button(row, "Play again (everyone)", func(): Net.start_game(Settings.map_id))
+		again = _button(row, "Play again (everyone)", func(): Net.start_game(Settings.map_id), UI.PLAY)
 	else:
 		var w := Label.new()
 		w.text = "Waiting for the host…"

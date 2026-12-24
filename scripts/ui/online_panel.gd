@@ -9,12 +9,12 @@ var _box: VBoxContainer
 var _status: Label
 var _list: VBoxContainer
 var _code_label: Label
-var _map_pick: OptionButton
+var _map_pick: MapCards
 var _start: Button
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(620, 0)
+	custom_minimum_size = Vector2(660, 0)
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 10)
 	add_child(_box)
@@ -37,34 +37,17 @@ func _clear() -> void:
 
 
 func _title(text: String) -> void:
-	var t := Label.new()
-	t.text = text
-	t.add_theme_font_override("font", load("res://assets/fonts/Oswald-Bold.woff2"))
-	t.add_theme_font_size_override("font_size", 40)
-	_box.add_child(t)
+	UI.title(_box, text)
 
 
 func _note(text: String, alpha := 0.6) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD
-	l.custom_minimum_size.x = 560
-	l.add_theme_font_size_override("font_size", 18)
+	var l := UI.note(_box, text)
 	l.add_theme_color_override("font_color", Color(1, 1, 1, alpha))
-	_box.add_child(l)
 	return l
 
 
-func _btn(text: String, fn: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.pressed.connect(func():
-		Sfx.ui_click()
-		fn.call())
-	b.mouse_entered.connect(func(): Sfx.play("ui_hover", -10.0))
-	_box.add_child(b)
-	return b
+func _btn(text: String, fn: Callable, look := UI.PLAIN) -> Button:
+	return UI.button(_box, text, fn, look)
 
 
 func _set_status(text: String, bad := false) -> void:
@@ -95,38 +78,23 @@ func _show_start() -> void:
 	name_row.add_child(name_edit)
 	_box.add_child(name_row)
 
-	var map_row := HBoxContainer.new()
-	var ml := Label.new()
-	ml.text = "Map (host)"
-	ml.custom_minimum_size.x = 160
-	map_row.add_child(ml)
-	_map_pick = OptionButton.new()
-	for m in Maps.choices():
-		_map_pick.add_item(m["name"])
-		_map_pick.set_item_metadata(_map_pick.item_count - 1, m["id"])
-		if m["id"] == Settings.map_id:
-			_map_pick.selected = _map_pick.item_count - 1
-	_map_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	map_row.add_child(_map_pick)
-	_box.add_child(map_row)
+	UI.heading(_box, "Map (if you host)")
+	_map_pick = MapCards.new(Settings.map_id)
+	_box.add_child(_map_pick)
 	_btn("Host a game", func():
-		Settings.map_id = _map_pick.get_item_metadata(_map_pick.selected)
+		Settings.map_id = _map_pick.chosen
 		Settings.save_settings()
 		if Net.host() == OK:
-			_show_lobby(true))
+			_show_lobby(true), UI.PLAY)
 
 	var join_row := HBoxContainer.new()
 	var code := LineEdit.new()
 	code.placeholder_text = "Join code, like 4KX9P-2M7QD"
 	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	join_row.add_child(code)
-	var jb := Button.new()
-	jb.text = "Join"
-	jb.pressed.connect(func():
-		Sfx.ui_click()
+	var jb := UI.button(join_row, "Join", func():
 		if Net.join(code.text) == OK:
-			_set_status("Connecting…"))
-	join_row.add_child(jb)
+			_set_status("Connecting…"), UI.BLUE)
 	_box.add_child(join_row)
 	code.text_submitted.connect(func(_t): jb.pressed.emit())
 	_btn("Back", func():
@@ -156,13 +124,13 @@ func _show_lobby(hosting: bool) -> void:
 	var pl := Label.new()
 	pl.text = "PLAYERS"
 	pl.add_theme_font_size_override("font_size", 20)
-	pl.add_theme_color_override("font_color", Color(0.85, 0.3, 0.25))
+	pl.add_theme_color_override("font_color", UI.GOLD)
 	_box.add_child(pl)
 	_list = VBoxContainer.new()
 	_box.add_child(_list)
 	_refresh_list()
 	if hosting:
-		_start = _btn("Start game", func(): Net.start_game(Settings.map_id))
+		_start = _btn("Start game", func(): Net.start_game(Settings.map_id), UI.PLAY)
 		if Net.join_code != "":
 			_on_code(Net.join_code, Net.local_code, Net.upnp_ok)
 	_btn("Leave", func():

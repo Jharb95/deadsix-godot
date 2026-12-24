@@ -10,11 +10,7 @@ func _ready() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	add_child(box)
-	var title := Label.new()
-	title.text = "SETTINGS"
-	title.add_theme_font_override("font", load("res://assets/fonts/Oswald-Bold.woff2"))
-	title.add_theme_font_size_override("font_size", 40)
-	box.add_child(title)
+	UI.title(box, "SETTINGS")
 
 	_slider(box, "Mouse sensitivity", 0.05, 1.0, 0.01, Settings.mouse_sensitivity, func(v): Settings.mouse_sensitivity = v)
 	_slider(box, "Aim sensitivity", 0.3, 1.5, 0.05, Settings.ads_sensitivity, func(v): Settings.ads_sensitivity = v)
@@ -35,13 +31,9 @@ func _ready() -> void:
 	_check(box, "V-Sync", Settings.vsync, func(v): Settings.vsync = v)
 	_check(box, "Show FPS", Settings.show_fps, func(v): Settings.show_fps = v)
 
-	var back := Button.new()
-	back.text = "Back"
-	back.pressed.connect(func():
-		Sfx.ui_click()
+	var back := UI.button(box, "Done", func():
 		Settings.save_settings()
-		closed.emit())
-	box.add_child(back)
+		closed.emit(), UI.PLAY)
 	back.call_deferred("grab_focus")
 
 

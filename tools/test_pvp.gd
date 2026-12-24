@@ -5,6 +5,7 @@ extends Node
 ##   godot --headless --path . res://tools/test_pvp.tscn -- host     and, at the same time, twice:
 ##   godot --headless --path . res://tools/test_pvp.tscn -- join <name>
 ##       two people take over bots in the middle of a match, shoot, switch teams, and leave
+##   godot --headless --path . res://tools/test_pvp.tscn -- menu      clicks through the PvP menu
 ##   godot --path . res://tools/test_pvp.tscn -- look <out_dir> [map]      pictures
 
 class Driver extends Node:
@@ -30,6 +31,45 @@ class Driver extends Node:
 			t += 0.05
 		check(what, f.call())
 
+	func click(from: Node, text: String) -> void:
+		for b: Button in from.find_children("*", "Button", true, false):
+			if b.text == text:
+				b.button_pressed = b.toggle_mode
+				b.pressed.emit()
+				return
+		check("there is a button " + text, false)
+
+	func _menu() -> void:
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		await wait(0.5)
+		var m := get_tree().current_scene
+		click(m, "Play PvP")
+		await wait(0.5)
+		var pvp: PvpPanel = m._pvp
+		var guns := {}
+		var card: GunCard = pvp.find_children("*", "GunCard", true, false)[0]
+		for i in card._ids.size():
+			click(card, "›")
+			await wait(0.05)
+			guns[Settings.pvp_gun] = card._turn.find_children("*", "MeshInstance3D", true, false).size()
+		check("every gun shows up in the menu", guns.size() == card._ids.size() and not guns.values().has(0), guns.size())
+		click(card, "‹")
+		click(card, "›")
+		click(pvp, "Hard")
+		check("bots set to hard", Settings.pvp_skill == 2)
+		var maps := pvp._maps.find_children("*", "Button", true, false)
+		check("a card for every map", maps.size() == Maps.choices().size())
+		maps[1].pressed.emit()
+		check("picked the second map", pvp._maps.chosen == Maps.choices()[1]["id"])
+		check("the menu fits on the screen", pvp.get_global_rect().size.y < pvp.get_viewport_rect().size.y, pvp.size)
+		click(pvp, "Join")
+		check("an empty code says what's wrong", pvp._status.text != "", pvp._status.text)
+		click(pvp, "PLAY AGAINST BOTS")
+		await wait(1.5)
+		g = get_tree().current_scene as PvpGame
+		check("the match started on that map", g != null and Settings.map_id == Maps.choices()[1]["id"])
+		done()
+
 	func done() -> void:
 		note("DONE, %d failed" % fails)
 		get_tree().quit(1 if fails else 0)
@@ -42,6 +82,7 @@ class Driver extends Node:
 		Net.failed.connect(func(m): note("failed: " + m))
 		match args[0]:
 			"solo": _solo.call_deferred()
+			"menu": _menu.call_deferred()
 			"host": _host.call_deferred()
 			"join": _join.call_deferred()
 			"look": _look.call_deferred()

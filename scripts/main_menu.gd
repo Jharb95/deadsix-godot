@@ -84,7 +84,7 @@ func _build_ui() -> void:
 	_menu = VBoxContainer.new()
 	_menu.add_theme_constant_override("separation", 10)
 	_ui.add_child(_menu)
-	UI.place(_menu, 0.0, 0.5, 110, -250)
+	UI.place(_menu, 0.0, 0.5, 110, -330)
 	var title := HBoxContainer.new()
 	title.add_theme_constant_override("separation", 18)
 	_menu.add_child(title)
@@ -95,17 +95,14 @@ func _build_ui() -> void:
 		l.add_theme_font_size_override("font_size", 120)
 		l.add_theme_color_override("font_color", part[1])
 		title.add_child(l)
-	var sub := Label.new()
-	sub.text = "ZOMBIES  ·  PVP"
-	sub.add_theme_font_size_override("font_size", 24)
-	sub.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
-	_menu.add_child(sub)
+	var sub := UI.label(_menu, "ZOMBIES  ·  PVP", 24, UI.GOLD)
+	sub.add_theme_constant_override("line_spacing", 0)
 	var gap := Control.new()
-	gap.custom_minimum_size.y = 30
+	gap.custom_minimum_size.y = 22
 	_menu.add_child(gap)
-	var play := _button("Play Zombies", _open_maps)
+	var play := _button("Play Zombies", _open_maps, UI.RED)
+	_button("Play PvP", _open_pvp, UI.BLUE)
 	_button("Zombies Online", _open_online)
-	_button("Play PvP", _open_pvp)
 	_button("Build a map", _open_levels)
 	_button("Settings", _open_settings)
 	_button("Quit", func(): get_tree().quit())
@@ -125,16 +122,11 @@ func _build_ui() -> void:
 	UI.place(ver, 1.0, 1.0, -160, -40, 140, 24)
 
 
-func _button(text: String, fn: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
+func _button(text: String, fn: Callable, look := UI.PLAIN) -> Button:
+	var b := UI.button(_menu, text, fn, look)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(360, 0)
-	b.pressed.connect(func():
-		Sfx.ui_click()
-		fn.call())
-	b.mouse_entered.connect(func(): Sfx.play("ui_hover", -10.0))
-	_menu.add_child(b)
+	b.custom_minimum_size = Vector2(380, 56)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	return b
 
 
@@ -148,7 +140,8 @@ func _open_pvp() -> void:
 	_menu.visible = false
 	_pvp = PvpPanel.new()
 	_ui.add_child(_pvp)
-	UI.place(_pvp, 0.0, 0.5, 110, -330)
+	UI.place(_pvp, 0.5, 0.5, -PvpPanel.WIDE / 2.0, -350)
+	UI.appear(_pvp)
 	_pvp.closed.connect(func():
 		_pvp.queue_free()
 		_pvp = null
@@ -160,6 +153,7 @@ func _open_levels() -> void:
 	_levels = LevelList.new()
 	_ui.add_child(_levels)
 	UI.place(_levels, 0.0, 0.5, 110, -330)
+	UI.appear(_levels)
 	_levels.closed.connect(_close_levels)
 
 
@@ -173,7 +167,8 @@ func _open_online() -> void:
 	_menu.visible = false
 	_online = OnlinePanel.new()
 	_ui.add_child(_online)
-	UI.place(_online, 0.0, 0.5, 110, -300)
+	UI.place(_online, 0.0, 0.5, 110, -340)
+	UI.appear(_online)
 	_online.closed.connect(func():
 		_online.queue_free()
 		_online = null
@@ -185,59 +180,34 @@ func _open_maps() -> void:
 	_menu.visible = false
 	_maps = PanelContainer.new()
 	_ui.add_child(_maps)
-	UI.place(_maps, 0.0, 0.5, 110, -260)
+	UI.place(_maps, 0.0, 0.5, 110, -230)
+	_maps.custom_minimum_size.x = 960 if Maps.choices().size() > 2 else 660
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 14)
 	_maps.add_child(box)
-	var t := Label.new()
-	t.text = "PICK A MAP"
-	t.add_theme_font_override("font", load("res://assets/fonts/Oswald-Bold.woff2"))
-	t.add_theme_font_size_override("font_size", 40)
-	box.add_child(t)
-	var first: Button = null
-	var maps := Maps.choices()
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	scroll.custom_minimum_size = Vector2(580, minf(maps.size() * 220.0, 440.0))
-	box.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 12)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	for m in maps:
-		var id: String = m["id"]
-		var b := Button.new()
-		b.text = m["name"] + ("   ✓ last played" if id == Settings.map_id else "")
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(560, 0)
-		b.pressed.connect(func():
-			Sfx.ui_click()
-			Settings.map_id = id
-			Settings.save_settings()
-			get_tree().change_scene_to_file("res://scenes/zombies.tscn"))
-		b.mouse_entered.connect(func(): Sfx.play("ui_hover", -10.0))
-		list.add_child(b)
-		var d := Label.new()
-		d.text = m["desc"]
-		d.autowrap_mode = TextServer.AUTOWRAP_WORD
-		d.custom_minimum_size = Vector2(560, 0)
-		d.add_theme_font_size_override("font_size", 18)
-		d.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
-		list.add_child(d)
-		var best := Records.best(id)
-		var r := Label.new()
-		r.text = "Your best:  " + Records.text(best) if best["round"] > 0 else "No best score yet"
-		r.add_theme_font_size_override("font_size", 18)
-		r.add_theme_color_override("font_color", HUD.GOLD if best["round"] > 0 else Color(1, 1, 1, 0.4))
-		list.add_child(r)
-		if id == Settings.map_id or first == null:
-			first = b
-	var back := Button.new()
-	back.text = "Back"
-	back.pressed.connect(_close_maps)
-	box.add_child(back)
-	first.grab_focus()
+	UI.title(box, "PICK A MAP")
+	var cards := MapCards.new(Settings.map_id, true)
+	box.add_child(cards)
+	var about := UI.note(box, "", 580)
+	about.custom_minimum_size.y = 52
+	var tell := func(id: String):
+		for m in Maps.choices():
+			if m["id"] == id:
+				about.text = m["desc"]
+	cards.picked.connect(tell)
+	tell.call(cards.chosen)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	var play := UI.button(row, "PLAY", func():
+		Settings.map_id = cards.chosen
+		Settings.save_settings()
+		get_tree().change_scene_to_file("res://scenes/zombies.tscn"), UI.PLAY)
+	play.custom_minimum_size.x = 260
+	play.add_theme_font_override("font", UI.bold())
+	UI.button(row, "Back", _close_maps)
+	play.grab_focus()
+	UI.appear(_maps)
 
 
 func _close_maps() -> void:
@@ -251,7 +221,8 @@ func _open_settings() -> void:
 	_menu.visible = false
 	_settings = SettingsPanel.new()
 	_ui.add_child(_settings)
-	UI.place(_settings, 0.0, 0.5, 110, -330)
+	UI.place(_settings, 0.0, 0.5, 110, -390)
+	UI.appear(_settings)
 	_settings.closed.connect(func():
 		_settings.queue_free()
 		_menu.visible = true)
