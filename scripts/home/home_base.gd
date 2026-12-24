@@ -4,8 +4,8 @@ extends GameMode
 ## What's yours is in Profile. The room is put together from the level builder's pieces and assets/raid.
 ## The corner behind the fence is for later: that's where building your own base starts.
 
-const HALF := Vector2(7.0, 5.0)      # half the room, in metres
-const TALL := 3.6
+const HALF := Vector2(5.2, 4.0)      # half the room, in metres
+const TALL := 3.1
 
 var _layer: CanvasLayer
 var _root: Control
@@ -26,12 +26,12 @@ func _ready() -> void:
 	_build()
 	add_player()
 	player.regens = true
-	player.global_position = Vector3(1.0, 0.05, 2.6)
+	player.global_position = Vector3(1.0, 0.05, 2.0)
 	player.rotation.y = 0.35
 	hud = HUD.new()
 	add_child(hud)
 	hud.setup(player, self)
-	hud.only_fighting()
+	hud.only_words()
 	Profile.arm()
 	_hold_gun()
 	player.stowed = true
@@ -39,7 +39,7 @@ func _ready() -> void:
 	_layer.layer = 7
 	add_child(_layer)
 	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.theme = load("res://ui/theme.tres")
 	_layer.add_child(_root)
@@ -171,7 +171,7 @@ func _spot(at: Vector3, text: String, use: Callable, tall := 1.0) -> void:
 func _build() -> void:
 	var start := Marker3D.new()
 	start.name = "PlayerStart"
-	start.position = Vector3(1.0, 0, 2.6)
+	start.position = Vector3(1.0, 0, 2.0)
 	map.add_child(start)
 	var x := HALF.x
 	var z := HALF.y
@@ -180,7 +180,7 @@ func _build() -> void:
 	for s in [-1.0, 1.0]:
 		_wall(Vector3(0, TALL / 2, s * (z + 0.15)), Vector3(x * 2 + 0.6, TALL, 0.3), "brick")
 		_wall(Vector3(s * (x + 0.15), TALL / 2, 0), Vector3(0.3, TALL, z * 2), "brick")
-	for px in [-3.5, 3.5]:                       # beams across the ceiling
+	for px in [-2.6, 2.6]:                       # beams across the ceiling
 		_wall(Vector3(px, TALL - 0.15, 0), Vector3(0.3, 0.3, z * 2), "concrete")
 	# the stash: shelves full of what you've brought home, along the left wall
 	for i in 2:
@@ -194,28 +194,35 @@ func _build() -> void:
 	# the trader: a workbench with a till, against the back wall
 	_thing(LootBox.model("bench"), Vector3(-1.6, 0, -z + 0.40))
 	_thing(LootBox.model("register"), Vector3(-1.2, 0.86, -z + 0.42), 0, false)
-	_thing(LootBox.model("medical"), Vector3(0.0, 0, -z + 0.22))
+	_thing(LootBox.model("ammo"), Vector3(-2.05, 0.86, -z + 0.36), 12, false)
+	_thing(LootBox.model("medical"), Vector3(-0.35, 0, -z + 0.22))
+	_thing(LootBox.model("crate"), Vector3(0.75, 0, -z + 0.45), 3)
+	_thing(LootBox.model("crate"), Vector3(0.78, 0.46, -z + 0.42), -5, false)
 	_spot(Vector3(-1.5, 0, -z + 0.5), "Press E to buy and sell", _open_shop, 1.0)
 	# the way out, right wall
 	_thing(LootBox.model("door"), Vector3(x - 0.02, 0, -1.6), -90)
 	_spot(Vector3(x - 0.2, 0, -1.6), "Press E to go to the city", _open_door, 1.2)
 	# for later
-	_thing(LootBox.model("bench"), Vector3(3.4, 0, z - 0.42), 180)
-	_thing(LootBox.model("toolbox"), Vector3(3.9, 0.86, z - 0.42), 172, false)
-	_spot(Vector3(3.4, 0, z - 0.5), "Workbench: crafting and building come later", func(): _toast("Keep your scrap, cloth and electronics. You'll build with them here later."), 0.9)
+	_thing(LootBox.model("bench"), Vector3(3.0, 0, z - 0.42), 180)
+	_thing(LootBox.model("toolbox"), Vector3(3.5, 0.86, z - 0.42), 172, false)
+	_spot(Vector3(3.0, 0, z - 0.5), "Workbench: crafting and building come later", func(): _toast("Keep your scrap, cloth and electronics. You'll build with them here later."), 0.9)
 	# somebody lives here
-	_prop("couch", Vector3(-2.6, 0, z - 0.75), 180)
-	_prop("pallet", Vector3(-2.6, 0, 2.4), 4)
-	_thing(LootBox.model("crate"), Vector3(5.9, 0, 3.6), -72)
-	_prop("tires", Vector3(6.2, 0, 1.6), 20)
-	_prop("barrel", Vector3(x - 0.6, 0, -4.2), 0)
-	_prop("trash_2", Vector3(-6.2, 0, 4.1), 30)
-	_prop("cinder", Vector3(2.0, 0, -4.6), 12)
+	_prop("couch", Vector3(-1.9, 0, z - 0.75), 180)
+	_prop("pallet", Vector3(-1.9, 0, 1.7), 4)
+	_thing(LootBox.model("ammo"), Vector3(-2.2, 0.15, 1.65), 34, false)
+	_prop("lab_chest", Vector3(-x + 0.6, 0, z - 0.6), 135)
+	_prop("tires", Vector3(x - 0.65, 0, 1.5), 20)
+	_prop("barrel", Vector3(x - 0.55, 0, -z + 0.55), 0)
+	_prop("barrel", Vector3(x - 1.25, 0, -z + 0.50), 70)
+	_prop("trash_2", Vector3(x - 0.7, 0, z - 0.6), 30)
+	_prop("cone_1", Vector3(2.4, 0, -z + 0.5), 12)
+	_prop("cinder", Vector3(1.9, 0, -z + 0.35), 12)
+	_thing(LootBox.model("duffel"), Vector3(0.3, 0, z - 0.5), 200, false)
 	if ResourceLoader.exists("res://assets/ui/map_city.jpg"):
-		_poster("res://assets/ui/map_city.jpg", Vector3(x - 0.01, 1.65, 0.1), -90)
-	_lamp(Vector3(-1.4, 2.55, -2.9), Color(1.0, 0.80, 0.56), 3.0, 8.0, true)
-	_lamp(Vector3(-4.6, 2.55, -0.9), Color(1.0, 0.76, 0.50), 2.4, 7.0)
-	_lamp(Vector3(3.6, 2.55, 1.2), Color(1.0, 0.82, 0.60), 3.0, 9.0, true)
+		_poster("res://assets/ui/map_city.jpg", Vector3(x - 0.01, 1.65, 0.3), -90)
+	_lamp(Vector3(-1.4, 2.25, -2.6), Color(1.0, 0.80, 0.56), 3.0, 8.0, true)
+	_lamp(Vector3(-3.6, 2.25, -0.9), Color(1.0, 0.76, 0.50), 2.4, 7.0)
+	_lamp(Vector3(2.6, 2.25, 1.0), Color(1.0, 0.82, 0.60), 3.0, 9.0, true)
 	var we := WorldEnvironment.new()
 	we.name = "WorldEnvironment"
 	var env := Environment.new()
@@ -317,7 +324,7 @@ func _open_door() -> void:
 
 func _show_help() -> void:
 	var holder := Control.new()
-	holder.set_anchors_preset(Control.PRESET_FULL_RECT)
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	RaidHud.help_sheet(holder, _close)
 	_show(holder)
 

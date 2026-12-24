@@ -588,12 +588,20 @@ func _make_gun(id: String, level := 0) -> Dictionary:
 
 var arms: ArmRig
 
+## Which clothes you wear, see SoldierLooks.
+var look := "":
+	set(v):
+		look = v
+		if arms:
+			arms.look = v
+
 
 ## Your arms are one rig that holds whichever gun is out (scripts/arm_rig.gd); each gun only
 ## has to remember its moving parts.
 func _add_hands(root: Node3D, model: Node3D, _pistol: bool) -> void:
 	if arms == null:
 		arms = ArmRig.new()
+		arms.look = look
 		arms.name = "Arms"
 		gun_holder.add_child(arms)
 	ArmRig.bind_gun(root, model)

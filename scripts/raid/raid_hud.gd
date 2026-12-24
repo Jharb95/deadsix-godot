@@ -34,7 +34,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_bold = UI.bold()
 	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.theme = load("res://ui/theme.tres")
 	add_child(_root)
@@ -296,14 +296,14 @@ func _show_ways() -> void:
 # ---------------------------------------------------------------- the end, help and questions
 func _sheet(wide: float, dark := 0.72) -> Array:
 	var all := Control.new()
-	all.set_anchors_preset(Control.PRESET_FULL_RECT)
+	all.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(all)
 	var dim := ColorRect.new()
 	dim.color = Color(0.01, 0.015, 0.02, dark)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	all.add_child(dim)
 	var c := CenterContainer.new()
-	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	all.add_child(c)
 	var p := PanelContainer.new()
 	p.custom_minimum_size.x = wide
@@ -350,14 +350,14 @@ func show_help() -> void:
 
 static func help_sheet(parent: Control, done: Callable) -> Control:
 	var all := Control.new()
-	all.set_anchors_preset(Control.PRESET_FULL_RECT)
+	all.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(all)
 	var dim := ColorRect.new()
 	dim.color = Color(0.01, 0.015, 0.02, 0.72)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	all.add_child(dim)
 	var c := CenterContainer.new()
-	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	all.add_child(c)
 	var p := PanelContainer.new()
 	c.add_child(p)

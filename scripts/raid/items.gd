@@ -90,9 +90,14 @@ static func total(stacks: Array) -> int:
 	return sum
 
 
+static var _pictures := {}      # kept, because a picture nobody holds on to is gone before it's drawn
+
+
 static func picture(id: String) -> Texture2D:
-	var path := "res://assets/raid/icons/%s.png" % id
-	return load(path) if ResourceLoader.exists(path) else null
+	if not _pictures.has(id):
+		var path := "res://assets/raid/icons/%s.png" % id
+		_pictures[id] = load(path) if ResourceLoader.exists(path) else null
+	return _pictures[id]
 
 
 static func stack(id: String, n := 1) -> Dictionary:

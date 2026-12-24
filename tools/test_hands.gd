@@ -36,6 +36,7 @@ func _go() -> void:
 	var holder := Node3D.new()
 	cam.add_child(holder)
 	var arms := ArmRig.new()
+	arms.look = OS.get_environment("LOOK")
 	holder.add_child(arms)
 	var knife := Player.make_knife()
 	holder.add_child(knife)

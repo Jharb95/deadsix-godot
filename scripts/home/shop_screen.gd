@@ -16,13 +16,13 @@ var _all: Button
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.45)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	var c := CenterContainer.new()
-	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(c)
 	var p := PanelContainer.new()
 	c.add_child(p)
@@ -117,7 +117,7 @@ func _tile(s: Dictionary, size: Vector2, text: String, can := true) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	var pic := Control.new()
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var show := s.duplicate()
 	if Items.is_gun(s["id"]):
 		show.erase("mag")

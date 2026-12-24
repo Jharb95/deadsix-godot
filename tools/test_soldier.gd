@@ -3,7 +3,7 @@ extends Node3D
 ##   godot --path . --resolution 1500x1000 res://tools/test_soldier.tscn -- <out.png> <views> <who> [who ...]
 ## views: angles in degrees, one row each, for example 150,90,-90,20 (180 = facing you, 90 = facing left)
 ## who:   one column each, gun:what:what... for example  ak47:aim  m4:go=0,7:sprint:phase=0.25  barrett:reload=0.4:empty
-##        go=<metres a second to the left>,<forward>   pitch=<degrees>   also crouch, air, plate=, knife=, stab=, kick, down
+##        go=<metres a second to the left>,<forward>   pitch=<degrees>   look=plo (or idf)   also crouch, air, plate=, knife=, stab=, kick, down
 ##
 ##   godot --headless --path . res://tools/test_soldier.tscn -- check
 ## (add gun names to check only those) measures every gun in every pose: does the stock go into the body, do both hands reach, is the eye
@@ -97,6 +97,9 @@ func _pictures(args: PackedStringArray) -> void:
 	for r in views.size():
 		for c in who.size():
 			var d := Doll.new()
+			for w in who[c].split(":"):
+				if w.begins_with("look="):
+					d.look = w.get_slice("=", 1)
 			add_child(d)
 			d.global_position = Vector3((c + 0.5) * wide, -(r + 1) * tall + 0.06, 0)
 			d.rotation.y = deg_to_rad(float(views[r]))

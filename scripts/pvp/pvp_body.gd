@@ -1,12 +1,12 @@
 class_name PvpBody
 extends Node3D
-## Makes a RemotePlayer (another player, or a bot) part of a PvP match: the team's colors,
+## Makes a RemotePlayer (another player, or a bot) part of a PvP match: the team's name color,
 ## places to hit, footsteps you can hear, and falling over when they die. Goes on as a child.
 
 const STRIDE := 2.3             # metres between footsteps
 const CORPSE_LIES := 7.0        # seconds before the body sinks into the ground
 
-static var _shapes := []        # the soldier's hitboxes, measured once
+static var _measured := []      # the hitboxes, measured once on the normal soldier and the same for every look, to keep it fair
 
 var who: RemotePlayer
 var team := 0
@@ -34,9 +34,7 @@ func _ready() -> void:
 		return                           # bullets pass through your own team
 	add_to_group("foes")
 	var skel := who._hold.get_skeleton()
-	if _shapes.is_empty():
-		_shapes = Zombie.measure(who._model, skel)
-	for d in _shapes:
+	for d in _shapes():
 		var at := BoneAttachment3D.new()
 		at.bone_name = d.bone
 		skel.add_child(at)
@@ -51,6 +49,14 @@ func _ready() -> void:
 		a.add_child(c)
 		at.add_child(a)
 		_areas.append(a)
+
+
+func _shapes() -> Array:
+	if _measured.is_empty():
+		var plain := SoldierLooks.body("")
+		_measured = Zombie.measure(plain, plain.find_child("Skeleton3D", true, false) as Skeleton3D)
+		plain.free()
+	return _measured
 
 
 func hitbox_rids() -> Array[RID]:
@@ -118,13 +124,11 @@ func _go_limp(pose: Array[Transform3D], dir: Vector3, head: bool) -> void:
 	who._hold.active = false
 	for b in pose.size():
 		skel.set_bone_pose(b, pose[b])
-	if _shapes.is_empty():
-		_shapes = Zombie.measure(who._model, skel)
 	var doll := SkeletonModifier3D.new()
 	doll.set_script(load("res://scripts/zombie_ragdoll.gd"))
 	skel.add_child(doll)
 	var side := who.global_basis.x * dir.dot(who.global_basis.x)
-	doll.start(_shapes, -who.global_basis.z, who._travel(0.016), side * 0.6, head)
+	doll.start(_shapes(), -who.global_basis.z, who._travel(0.016), side * 0.6, head)
 
 
 func _drop_gun() -> void:

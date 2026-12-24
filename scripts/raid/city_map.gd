@@ -2,7 +2,7 @@ class_name CityMap
 extends PanelContainer
 ## The whole map (M). North is up. Shows the same things as the minimap.
 
-const SIDE := 860.0
+const SIDE := 780.0
 
 var game: RaidGame
 var _paper: Control

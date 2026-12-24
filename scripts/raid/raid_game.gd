@@ -168,7 +168,27 @@ func team_color(team: int) -> Color:
 
 
 func dress(model: Node3D, team: int) -> void:
-	Teams.tint(model, COP_CLOTH if team == COPS else SQUAD_CLOTH[team % SQUAD_CLOTH.size()])
+	_tint(model, COP_CLOTH if team == COPS else SQUAD_CLOTH[team % SQUAD_CLOTH.size()])
+
+
+static var _cloth := {}           # [material, color] -> the tinted copy, shared by everyone who wears it
+
+
+## The soldier in cloth of another color. A stand-in until robbers and cops have soldiers of their own.
+static func _tint(model: Node3D, cloth: Color) -> void:
+	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if String(m.name).begins_with("Head"):
+			continue
+		for i in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(i) as BaseMaterial3D
+			if mat == null:
+				continue
+			var key := [mat, cloth]
+			if not _cloth.has(key):
+				var tinted := mat.duplicate() as BaseMaterial3D
+				tinted.albedo_color = cloth
+				_cloth[key] = tinted
+			m.set_surface_override_material(i, _cloth[key])
 
 
 func look_of(_team: int) -> String:

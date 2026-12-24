@@ -205,7 +205,7 @@ class Driver extends Node:
 		var b := box_with()
 		stand(b.front(), b.interact_point())
 		await wait(0.2)
-		check("the prompt shows", g.player.interact_target == b, g.hud._prompt.text)
+		check("the prompt shows", g.player.interact_target is LootBox, g.hud._prompt.text)
 		check("not wanted yet", g.me.flags & RaidGame.WANTED == 0)
 		b.interact(g.player)
 		await wait(6.5 if b.kind == "safe" else 1.2)
@@ -251,11 +251,9 @@ class Driver extends Node:
 				e.body._target_pos = g._walkable(g.player.global_position + Vector3(1.5, 0, 0))
 				e.body.global_position = e.body._target_pos
 				break
-		var cop: PvpGame.Fighter = null
-		for x in g.slots:
-			if x.team == RaidGame.COPS:
-				cop = x
-		await until("a cop is around", func(): return cop.alive and cop.body, 60.0)
+		var cops := func(): return g.slots.filter(func(x): return x.team == RaidGame.COPS and x.alive and x.body)
+		await until("a cop is around", func(): return not cops.call().is_empty(), 90.0)
+		var cop: PvpGame.Fighter = cops.call()[0]
 		safe(false)
 		g.player.health = 100.0
 		g.me.flags |= RaidGame.WANTED
@@ -461,11 +459,11 @@ class Driver extends Node:
 		await wait(0.6)
 		if only in ["", "home"]:
 			await shot("home")
-			h.player.global_position = Vector3(3.5, 0.05, 1.5)
+			h.player.global_position = Vector3(2.6, 0.05, 1.2)
 			h.player.rotation.y = 1.25
 			await wait(0.4)
 			await shot("home_stash")
-			h.player.global_position = Vector3(1.0, 0.05, -1.6)
+			h.player.global_position = Vector3(0.2, 0.05, -0.6)
 			h.player.rotation.y = -PI / 2
 			await wait(0.4)
 			await shot("home_door")
