@@ -2,6 +2,7 @@ extends Node
 ## Dev tool: the boss, his rounds, his attacks and what he leaves behind.
 ##   godot --headless --fixed-fps 60 --path . res://tools/test_boss.tscn -- check    everything he does, on both maps
 ##   godot --fixed-fps 10 --path . res://tools/test_boss.tscn -- pics <folder>       him doing it (needs graphics)
+##   ... -- look <folder>      him close by on Downtown and in Lab Zeta
 
 var g: Node
 var bad := 0
@@ -50,6 +51,7 @@ func _go() -> void:
 	match a[0]:
 		"check": await _check()
 		"pics": await _pics(a[1])
+		"look": await _look(a[1])
 	print("%d problems" % bad)
 	get_tree().quit(1 if bad else 0)
 
@@ -213,3 +215,25 @@ func _pics(out: String) -> void:
 	b.take_hit(1e9, true, b.global_position + Vector3.UP * 2.4, Vector3.FORWARD, p)
 	await wait(1.6)
 	await shot(out, "6_dead")
+
+
+func _look(out: String) -> void:
+	for map in ["downtown", "lab"]:
+		await open(map)
+		var p: Player = g.player
+		p.god = true
+		p.give_weapon("m4")
+		for turn in ([0.0, 90.0, 180.0] if map == "downtown" else [0.0]):
+			p.rotation.y = deg_to_rad(turn)
+			p.pitch = deg_to_rad(6)
+			g._make_zombie("boss", g._walkable(p.global_position - p.global_basis.z * 3.4), 0.0)
+			var b := boss()
+			await until(func(): return b.rising <= 0.0, 4.0)
+			bring(b, 3.4)
+			b._start("roar")
+			await until(func(): return b._act_t > 1.0, 3.0)
+			await shot(out, "%s_%d" % [map, turn])
+			b.free()
+			g.zombies.clear()
+		g.queue_free()
+		await wait(0.2)

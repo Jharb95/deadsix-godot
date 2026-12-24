@@ -137,8 +137,15 @@ static func make_mask() -> Node3D:
 	glass.emission = Color(1.0, 0.25, 0.03)
 	glass.emission_texture = _embers()
 	glass.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
-	glass.emission_energy_multiplier = 1.6
+	glass.emission_energy_multiplier = 5.0
 	PerkMachine.pane(m, "Lens_glass", glass)
+	# the embers light him up from the front, so you can still make him out in the shade
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.66, 0.42)
+	glow.light_energy = 0.7
+	glow.omni_range = 2.6
+	glow.position = Vector3(0, -0.05, 0.55)
+	m.add_child(glow)
 	return m
 
 
@@ -485,7 +492,7 @@ static func hit_around(g: Node, at: Vector3, reach: float, damage: Array, jump: 
 func _hold_rock() -> void:
 	Sfx.play_at("boss_rubble", global_position, 2.0, 1.2)
 	FX.dirt(get_parent(), global_position - global_basis.z * 0.9)
-	if _hand == null:
+	if _hand == null or _hand.has_node("Rock"):
 		return
 	var r := BossRock.make_rock()
 	r.name = "Rock"
