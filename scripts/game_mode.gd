@@ -13,6 +13,7 @@ var game_over := false
 # only in Zombies, but the minimap and others ask for them
 var box: MysteryBox
 var presses: Array[GunPress] = []      # the gun upgrade machines on this map
+var machines: Array[PerkMachine] = []  # and the ones that sell perks
 var power_ups: PowerUps
 var debug: DebugMenu
 var minimap: Minimap

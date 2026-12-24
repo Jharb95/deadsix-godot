@@ -3,6 +3,7 @@
 Skin tones are measured from the zombies' first textures; Muzz wants to keep them. Face shapes are MakeHuman sliders (0..1).
 Wounds: ("face", metres from the mouth, size) or ("body", fractions of the height, size); x is the
 zombie's left, y is behind it (so -y is in front), z is up."""
+import copy
 import numpy as np
 
 
@@ -134,3 +135,31 @@ LOOKS["brute"]["flayed"] = [
 LOOKS["brute"]["veins"] = dict(arm=34, chest=20, neck=12, head=8, leg=22, back=16, belly=12, thick=1.35)
 LOOKS["brute"]["claws"] = dict(finger=0.062, toe=0.028, curl=1.15)
 LOOKS["brute"]["fangs"] = (1.15, 1.25, 1.9, 1.35, 1.45, 1.0, 0.8)
+
+# ================================================================ the boss: "The Welder"
+# The brute's body grown further: thicker arms and neck, a heavier hump, burns instead of raw muscle on the front (his
+# apron covers that), and a head that still looks human once the mask is shot off. Mask and apron: boss_gear.py.
+LOOKS["boss"] = copy.deepcopy(LOOKS["brute"])
+LOOKS["boss"].update(
+    seed=37, tone=(0.36, 0.335, 0.265), gore=1.0, iris=(0.72, 0.70, 0.62), lost_teeth=0.12,
+    posture={"spine03": (-1, 0), "spine02": (-2, 0), "neck01": (-2, 0), "clavicle": (0, 4), "upperarm01": (0, 23), "lowerarm01": (0, -10)},
+    macro=dict(muscle=1.0, weight=0.80, age=0.72),
+    wounds=[("body", (0.20, -0.02, 0.80), 0.024), ("body", (-0.17, -0.06, 0.76), 0.018)],
+    flayed=[
+        ("upperarm01.L", (0.03, -0.03, 0.03), (0.15, 0.14, 0.12), 0.011, 1.2), ("lowerarm01.R", (-0.05, -0.02, -0.06), (0.085, 0.09, 0.12), 0.008, 1.2),
+        ("spine02", (0.12, 0.17, 0.02), (0.10, 0.10, 0.15), 0.011, 1.2), ("head", (0.035, -0.06, 0.09), (0.040, 0.05, 0.055), 0.004, 1.1),
+        ("mouth", (0.052, -0.02, 0.012), (0.026, 0.05, 0.020), 0.005, 0.8), ("head", (-0.045, 0.02, 0.17), (0.05, 0.06, 0.045), 0.004, 1.1)],
+    claws=dict(finger=0.040, toe=0.024, curl=0.9), fangs=(1.0, 1.05, 1.35, 1.1, 1.1, 0.9, 0.8),
+)
+LOOKS["boss"]["build"].update(
+    muscle=1.05,
+    lumps=[((-0.13, 0.09, 0.83), 0.085, 0.060), ((-0.18, 0.06, 0.80), 0.065, 0.045), ((-0.07, 0.10, 0.80), 0.06, 0.040),
+           ((0.06, 0.11, 0.81), 0.05, 0.026), ((0.14, 0.09, 0.80), 0.045, 0.024), ((-0.13, 0.11, 0.74), 0.04, 0.020)])
+LOOKS["boss"]["build"]["size"].update({
+    "spine05": (1.24, 1.34, 1.0), "spine04": (1.34, 1.40, 1.0), "spine03": (1.36, 1.38, 1.02), "spine02": (1.44, 1.42, 1.04), "spine01": (1.46, 1.46, 1.0),
+    "breast": (1.42, 1.40, 1.05), "clavicle": (1.60, 1.48), "shoulder01": (1.78, 1.25), "upperarm": (1.74, 1.08), "lowerarm": (1.86, 1.16),
+    "wrist": (1.84, 1.50), "metacarpal": (1.84, 1.50), "finger": (1.90, 1.36), "neck": (1.85, 0.60), "root": (1.18, 1.20, 1.0),
+    "upperleg": (1.22, 0.96), "lowerleg": (1.32, 0.96), "lowerleg02": (1.55, 0.96), "foot": (1.42, 1.18), "toe": (1.36, 1.16)})
+LOOKS["boss"]["shirt"].update(color=(0.085, 0.075, 0.066), fade=(0.20, 0.175, 0.15), moth=0.96)
+del LOOKS["boss"]["shirt"]["check"]
+LOOKS["boss"]["pants"].update(color=(0.075, 0.080, 0.092), fade=(0.21, 0.215, 0.23), blood=[(("upperleg02.R", (0, -0.06, 0.02)), 0.10), (("lowerleg01.L", (0, -0.05, -0.05)), 0.07)])

@@ -105,6 +105,12 @@ const LIST := {
 	"spawn": {"name": "Zombie spawn", "cat": "Zombies", "make": "spawn", "tag": "ZOMBIES", "like": PROP},
 	"box": {"name": "Mystery Box spot", "cat": "Zombies", "make": "box", "tag": "MYSTERY BOX", "hug": 0.42, "like": PROP},
 	"press": {"name": "Temper Press", "cat": "Guns", "make": "press", "tag": "GUN UPGRADES", "hug": 0.30, "like": PROP},
+	"perk_skin": {"name": "Thick Skin machine", "cat": "Guns", "make": "perk", "perk": "skin", "tag": "PERK", "hug": 0.33, "like": PROP},
+	"perk_hands": {"name": "Quick Hands machine", "cat": "Guns", "make": "perk", "perk": "hands", "tag": "PERK", "hug": 0.33, "like": PROP},
+	"perk_trigger": {"name": "Hair Trigger machine", "cat": "Guns", "make": "perk", "perk": "trigger", "tag": "PERK", "hug": 0.33, "like": PROP},
+	"perk_wind": {"name": "Second Wind machine", "cat": "Guns", "make": "perk", "perk": "wind", "tag": "PERK", "hug": 0.33, "like": PROP},
+	"perk_legs": {"name": "Fresh Legs machine", "cat": "Guns", "make": "perk", "perk": "legs", "tag": "PERK", "hug": 0.33, "like": PROP},
+	"perk_pockets": {"name": "Deep Pockets machine", "cat": "Guns", "make": "perk", "perk": "pockets", "tag": "PERK", "hug": 0.33, "like": PROP},
 	"buy_vest": {"name": "Body armor", "cat": "Guns", "armor": "vest", "cost": 1000, "on_wall": true},
 	"buy_plate": {"name": "Armor plate", "cat": "Guns", "armor": "plate", "cost": 250, "on_wall": true},
 }
@@ -382,6 +388,14 @@ static func _draw(root: Node3D, p: Dictionary, mode: Mode, holes: Array) -> void
 			else:
 				_model(root, "press/press")
 				_arrow(root, Color(1.0, 0.6, 0.2), 1.0)
+		"perk":
+			if mode == Mode.GAME:
+				var pm := PerkMachine.new()
+				pm.perk = p["perk"]
+				root.add_child(pm)
+			else:
+				root.add_child(PerkMachine.make_model(p["perk"]))
+				_arrow(root, Perks.LIST[p["perk"]]["color"], 1.0)
 		"box":
 			var chest := _model(root, "props/Chest_Special")
 			chest.scale = Vector3.ONE * MysteryBox.SCALE

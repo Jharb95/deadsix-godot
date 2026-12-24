@@ -73,10 +73,10 @@ func _rest(bone: String) -> Transform3D:
 	return sk.get_bone_global_rest(sk.find_bone(bone))
 
 
-func _bake(path: String, side: String, tm: Dictionary) -> Animation:
+func _bake(path: String, side: String, tm: Dictionary, long := LENGTH) -> Animation:
 	var a := Animation.new()
-	a.length = LENGTH
-	var frames := roundi(LENGTH * FPS)
+	a.length = long
+	var frames := roundi(long * FPS)
 	var rot := {}
 	var pos: Array[Vector3] = []
 	var hips := sk.find_bone("root")

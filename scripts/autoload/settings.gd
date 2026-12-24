@@ -30,7 +30,7 @@ const ACTIONS := {
 	"move_forward": [KEY_W], "move_back": [KEY_S], "move_left": [KEY_A], "move_right": [KEY_D],
 	"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_C, KEY_CTRL],
 	"fire": [MOUSE_BUTTON_LEFT], "aim": [MOUSE_BUTTON_RIGHT], "reload": [KEY_R],
-	"interact": [KEY_E], "melee": [KEY_V, KEY_F], "weapon_1": [KEY_1], "weapon_2": [KEY_2],
+	"interact": [KEY_E], "melee": [KEY_V, KEY_F], "weapon_1": [KEY_1], "weapon_2": [KEY_2], "weapon_3": [KEY_3],
 	"next_weapon": [MOUSE_BUTTON_WHEEL_DOWN, KEY_Q], "prev_weapon": [MOUSE_BUTTON_WHEEL_UP],
 	"plate": [KEY_G], "pause": [KEY_ESCAPE], "scoreboard": [KEY_TAB],
 	# raids

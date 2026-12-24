@@ -8,7 +8,8 @@ const SOLE := 0.02          # thickness of the boot soles
 const LOWERS_AFTER := 1.1   # seconds after the last shot before the gun goes back across the chest
 
 # what else a player is doing, packed into one number for the network
-enum {AIMING = 1, IN_AIR = 2, EMPTY = 4, RELOADING = 8, PLATING = 16, KNIFING = 32, SPRINTING = 64, STABBING = 128, HANDS_UP = 256}
+enum {AIMING = 1, IN_AIR = 2, EMPTY = 4, RELOADING = 8, PLATING = 16, KNIFING = 32, SPRINTING = 64, STABBING = 128,
+	HANDS_UP = 256, INJECTING = 512, FAST_HANDS = 1024}
 
 var peer_id := 0
 var player_name := "Player"
@@ -191,6 +192,7 @@ func _animate(delta: float) -> void:
 	_hold.airborne = _doing & IN_AIR != 0
 	_hold.empty = _doing & EMPTY != 0
 	_hold.plate = _progress if _doing & PLATING else -1.0
+	_hold.inject = _progress if _doing & INJECTING else -1.0
 	_update_knife(delta)
 	_update_reload(delta)
 	_hold.update(delta)
@@ -218,6 +220,8 @@ func _update_knife(delta: float) -> void:
 
 ## The reload runs by itself between updates, and is nudged if it drifts from what they're really doing.
 func _update_reload(delta: float) -> void:
+	if _doing & FAST_HANDS:
+		delta *= Perks.RELOAD
 	var before := _reload
 	if _doing & RELOADING == 0 or downed:
 		_reload = -1.0

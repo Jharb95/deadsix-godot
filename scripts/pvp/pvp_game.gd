@@ -124,6 +124,8 @@ func _close_shop() -> void:
 			n.queue_free()
 	for p in map.find_children("*", "GunPress", true, false):
 		p.remove_from_group("interactable")
+	for p in map.find_children("*", "PerkMachine", true, false):
+		p.remove_from_group("interactable")
 
 
 static func my_gun() -> String:
