@@ -11,11 +11,7 @@ for folder in ("props", "downtown", "lab", "surfaces", "raid", "city/surfaces", 
         if not re.search(r"\.(jpg|png)\.import$", p) or "/icon_" in p:
             continue
         s = old = open(p).read()
-<<<<<<< HEAD
-        if not (folder.endswith("surfaces") or p.endswith(".jpg.import") or "Couch" in p):
-=======
-        if not (folder in ("surfaces", "perks") or p.endswith(".jpg.import") or "Couch" in p):
->>>>>>> origin/main
+        if not (folder.endswith("surfaces") or folder == "perks" or p.endswith(".jpg.import") or "Couch" in p):
             continue
         cut = any(w in p for w in ("chain_link", "road_paint", "fringe"))
         for k, v in {"compress/mode": 2, "mipmaps/generate": "true", "detect_3d/compress_to": 0,
