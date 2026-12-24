@@ -19,4 +19,3 @@ static func color(team: int) -> Color:
 
 static func other(team: int) -> int:
 	return 1 - team
-

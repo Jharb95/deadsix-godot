@@ -78,7 +78,7 @@ func _look_around() -> void:
 		var d := e.global_position.distance_to(_target_pos)
 		if e == _enemy:
 			d *= 0.6                      # finish what you started
-		if d < best_d and _notices(e, d) and _in_sight(e):
+		if d < best_d and d <= _picks_fights(e) and _notices(e, d) and _in_sight(e):
 			best_d = d
 			best = e
 	if best and best != _enemy:
@@ -86,6 +86,11 @@ func _look_around() -> void:
 	_sees = best != null
 	if best:
 		_enemy = best
+
+
+## How close somebody has to be before it wants to fight them.
+func _picks_fights(_e: Node3D) -> float:
+	return SEES
 
 
 func _notices(e: Node3D, d: float) -> bool:
@@ -159,8 +164,12 @@ func _top_up(s: Dictionary) -> void:
 		Sfx.play_at(gun_id + "_out", _eye(), -8.0)
 
 
+func _skill() -> int:
+	return game.skill
+
+
 func _try_shot(s: Dictionary) -> void:
-	var skill: Dictionary = SKILLS[clampi(game.skill, 0, 2)]
+	var skill: Dictionary = SKILLS[clampi(_skill(), 0, 2)]
 	if _watched < skill["react"] or _fire_cd > 0.0 or not _hold.ready_to_shoot():
 		return
 	if absf(angle_difference(rotation.y, _target_yaw)) > 0.25 or not _in_sight(_enemy):

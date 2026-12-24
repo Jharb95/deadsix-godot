@@ -161,7 +161,7 @@ func _alone() -> bool:
 
 
 func prompt_text(player: Node) -> String:
-	if player.inject_t >= 0.0:
+	if game == null or player.inject_t >= 0.0:        # nothing for sale outside zombies
 		return ""
 	var n: String = Perks.LIST[perk]["name"]
 	if player.has_perk(perk):

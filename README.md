@@ -5,7 +5,7 @@ earn points, buy guns off the walls. Built with [Godot 4.8](https://godotengine.
 
 This is the Godot version of the browser game. Right now it has **Zombies** on two
 maps, **Downtown** and **Lab Zeta**, with wall-buys, the Mystery Box, a minimap,
-**online co-op for up to 4 players**, **PvP** for up to 8 with bots in the empty spots, and a **level builder** to make your own maps.
+**online co-op for up to 4 players**, **PvP** for up to 8 with bots in the empty spots, an **extraction mode** with a home base, and a **level builder** to make your own maps.
 
 ---
 
@@ -59,6 +59,18 @@ Press **F1** in a game, or pick **Debug menu** in the pause menu. It has:
 
 It's always there when you run the game from Godot. In an exported copy it's hidden until
 someone presses **Ctrl + Alt + Shift + D**. Online, only the host can use it.
+
+### How Extraction works
+- **Extraction** in the main menu takes you to your **home base**: a stash, a trader and the door to the city.
+- **Go in** with your squad of three, search containers and bodies (**E**), and stand in the ring at a **green smoke exit** for 8 seconds.
+  What you carry out is yours to use or sell. **Tab** is your bag, **M** the map, **H** heals. Cracking a safe rings an alarm.
+- **Die** and everything you carry is gone. **Get arrested** and you lose the loot, but keep your guns, armor, backpack and pocket ammo.
+- Robbing or shooting makes you **wanted**. When a cop orders you to stop, **X** puts your hands up.
+- **Body cam:** kill somebody and the map shows the way they came and where their squad was. **B** plays it from their chest.
+- Up to **25 people** in a city and at most **4 cops**. Players can be cops too: **X** orders somebody to stop, **E** arrests them.
+  Small maps like Downtown get 13. Bots fill every spot nobody plays; friends join from the door with a code, also in the middle of a raid.
+- Loot and prices: `scripts/raid/loot.gd` and `items.gd`. Rules and times: the top of `scripts/raid/raid_game.gd`. Your things are saved in
+  `user://home.json`. A map says where loot, exits and squads go with a `Raid` node (see `_make_world`); without one the game picks spots itself.
 
 ### How PvP works
 - **Play PvP** in the main menu: two teams of four, IDF (blue) against PLO (red). First to 40 kills, or the most after 10 minutes.

@@ -323,7 +323,7 @@ class Driver extends Node:
 		await wait(0.3)
 		check("dead, points and two drops for the host", not b.alive and g.player.points >= pts + g.BOSS_POINTS and kinds(g).size() == 2, kinds(g))
 		await until("the joiner's free perk reaches the host too", func(): return g.player.perks.size() == 1, 20.0)
-		g.hurt_remote(r.peer_id, 9999.0, r.global_position)
+		g.hurt_remote(r.peer_id, 1e9, r.global_position)
 		await until("the joiner is down", func(): return r.downed)
 		g.player.give_perk("wind")
 		g.player.global_position = r.global_position + Vector3(1.2, 0.1, 0)

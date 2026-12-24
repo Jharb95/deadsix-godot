@@ -9,7 +9,7 @@ const LOWERS_AFTER := 1.1   # seconds after the last shot before the gun goes ba
 
 # what else a player is doing, packed into one number for the network
 enum {AIMING = 1, IN_AIR = 2, EMPTY = 4, RELOADING = 8, PLATING = 16, KNIFING = 32, SPRINTING = 64, STABBING = 128,
-	INJECTING = 256, FAST_HANDS = 512}
+	HANDS_UP = 256, INJECTING = 512, FAST_HANDS = 1024}
 
 var peer_id := 0
 var player_name := "Player"
@@ -178,7 +178,7 @@ func _animate(delta: float) -> void:
 		return
 	# downed: on their knees with the gun put away
 	if _gun:
-		_gun.visible = not downed
+		_gun.visible = not downed and _doing & HANDS_UP == 0
 	_hold.influence = move_toward(_hold.influence, 0.0 if downed else 1.0, delta * 3.5)
 	_anim.active = _hold.influence < 1.0
 	_since_shot += delta
@@ -188,6 +188,7 @@ func _animate(delta: float) -> void:
 	_hold.pitch = _pitch
 	_hold.aiming = _doing & AIMING != 0 or _since_shot < LOWERS_AFTER
 	_hold.sprinting = _doing & SPRINTING != 0
+	_hold.hands_up = _doing & HANDS_UP != 0
 	_hold.airborne = _doing & IN_AIR != 0
 	_hold.empty = _doing & EMPTY != 0
 	_hold.plate = _progress if _doing & PLATING else -1.0
@@ -198,7 +199,7 @@ func _animate(delta: float) -> void:
 	var end := muzzle()
 	_flash.global_position = end
 	_spark.global_position = end
-	_spark.visible = _flash_t > 0.0 and not downed
+	_spark.visible = _flash_t > 0.0 and not downed and _doing & HANDS_UP == 0
 
 
 ## The knife is far too quick for 20 updates a second, so it runs by itself once it starts.

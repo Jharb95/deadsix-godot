@@ -176,6 +176,19 @@ func _draw_markers(o: Control) -> void:
 			o.draw_circle(at, 7.5, Color(0.05, 0.01, 0.01, 0.95))
 			o.draw_arc(at, 7.5, 0, TAU, 20, Color(1.0, 0.2, 0.12), 2.0)
 			o.draw_rect(Rect2(at - Vector2(4.5, 2.0), Vector2(9.0, 3.4)), Color(1.0, 0.5, 0.15))
+	# raids: the way somebody came (their body cam), exits, alarms
+	if game and game.has_method("map_marks"):
+		var line: PackedVector3Array = game.route_line()
+		for i in line.size() - 1:
+			var a: Array = _to_map(line[i])
+			var b: Array = _to_map(line[i + 1])
+			if not (a[1] and b[1]):
+				var k := float(i) / line.size()
+				o.draw_line(a[0], b[0], Color(1.0, 0.3 + 0.3 * (1.0 - k), 0.2, 0.25 + 0.75 * k), 3.0, true)
+		for mark in game.map_marks():
+			var m: Array = _to_map(mark["at"])
+			o.draw_circle(m[0], 7.5, Color(0, 0, 0, 0.6))
+			o.draw_circle(m[0], 5.5, mark["color"])
 	# teammates
 	if game and game.has_method("teammates"):
 		for mate in game.teammates():

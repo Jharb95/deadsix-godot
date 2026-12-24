@@ -33,6 +33,8 @@ const ACTIONS := {
 	"interact": [KEY_E], "melee": [KEY_V, KEY_F], "weapon_1": [KEY_1], "weapon_2": [KEY_2], "weapon_3": [KEY_3],
 	"next_weapon": [MOUSE_BUTTON_WHEEL_DOWN, KEY_Q], "prev_weapon": [MOUSE_BUTTON_WHEEL_UP],
 	"plate": [KEY_G], "pause": [KEY_ESCAPE], "scoreboard": [KEY_TAB],
+	# raids
+	"heal": [KEY_H], "surrender": [KEY_X], "body_cam": [KEY_B], "map": [KEY_M],
 }
 
 
