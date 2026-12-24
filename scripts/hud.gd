@@ -160,6 +160,13 @@ func only_fighting() -> void:
 		c.visible = false
 
 
+## The home base: nobody to fight, only messages and what E does.
+func only_words() -> void:
+	only_fighting()
+	for c: Control in [_vitals, _ammo_mag.get_parent().get_parent(), _cross, _hint]:
+		c.modulate.a = 0.0
+
+
 func _label(parent: Node, text: String, font: Font, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text

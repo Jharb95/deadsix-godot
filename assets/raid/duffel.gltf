@@ -1,0 +1,171 @@
+{
+ "asset": {
+  "generator": "Khronos glTF Blender I/O v5.3.43",
+  "version": "2.0",
+  "extras": {
+   "geometry": "52579990f8f3b49712bdf3c8ddaec909"
+  }
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "name": "Scene",
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "Body"
+  }
+ ],
+ "materials": [
+  {
+   "doubleSided": true,
+   "name": "duffel",
+   "normalTexture": {
+    "index": 0
+   },
+   "occlusionTexture": {
+    "index": 1
+   },
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 2
+    },
+    "metallicRoughnessTexture": {
+     "index": 1
+    },
+    "baseColorFactor": [
+     1.0,
+     1.0,
+     1.0,
+     1
+    ]
+   }
+  }
+ ],
+ "meshes": [
+  {
+   "name": "Body",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "sampler": 0,
+   "source": 0
+  },
+  {
+   "sampler": 0,
+   "source": 1
+  },
+  {
+   "sampler": 0,
+   "source": 2
+  }
+ ],
+ "images": [
+  {
+   "mimeType": "image/jpeg",
+   "name": "duffel_normal",
+   "uri": "duffel_normal.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "duffel_orm",
+   "uri": "duffel_orm.jpg"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "duffel_albedo",
+   "uri": "duffel_albedo.jpg"
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 25525,
+   "max": [
+    0.3314724862575531,
+    0.30791932344436646,
+    0.1744680404663086
+   ],
+   "min": [
+    -0.33112314343452454,
+    -0.0015580393373966217,
+    -0.17532573640346527
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 25525,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 25525,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5123,
+   "count": 83304,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteLength": 306300,
+   "byteOffset": 0,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 306300,
+   "byteOffset": 306300,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 204200,
+   "byteOffset": 612600,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 166608,
+   "byteOffset": 816800,
+   "target": 34963
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 983408,
+   "uri": "duffel.bin"
+  }
+ ]
+}

@@ -6,7 +6,7 @@ copies used far away (without those, brick shimmers and a 4096 picture takes 85 
 import glob, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for folder in ("props", "downtown", "lab", "surfaces", "city/surfaces", "city/props", "city/furniture/*"):
+for folder in ("props", "downtown", "lab", "surfaces", "raid", "city/surfaces", "city/props", "city/furniture/*"):
     for p in glob.glob(f"{HERE}/../../assets/{folder}/*.import"):
         if not re.search(r"\.(jpg|png)\.import$", p):
             continue

@@ -5,3 +5,4 @@
 *.bin binary
 *.woff2 binary
 *.res binary
+*.scn binary
