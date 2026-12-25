@@ -306,6 +306,12 @@ namespace DeadSix
         {
             var kit = Me.kit;
             var s = Me.stash[i].Copy(Mathf.Min(n, Me.stash[i].n));
+            if (where != null && s.n == Me.stash[i].n && kit.At(where, slot) is Stack t && (t.id != s.id || s.Alone))
+            {
+                Me.stash[i] = t;                        // they change places
+                kit.Put(where, slot, s);
+                return;
+            }
             Me.stash[i].n -= s.n;
             if (Me.stash[i].n <= 0)
                 Me.stash[i] = null;
