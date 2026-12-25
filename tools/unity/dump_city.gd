@@ -5,7 +5,7 @@ extends SceneTree
 
 var _out: String
 var _raw: FileAccess
-var _all := {"meshes": [], "items": [], "looks": {}, "lights": [], "lamps": [], "solids": [], "raid": {}, "walk": {}, "volumes": {}}
+var _all := {"meshes": [], "items": [], "looks": {}, "lights": [], "lamps": [], "solids": [], "raid": {}, "volumes": {}}
 var _mesh_ids := {}
 var _light_ids := {}
 
@@ -23,9 +23,6 @@ func _initialize() -> void:
 			"power": l.light_energy, "reach": l.spot_range if spot else l.omni_range, "angle": l.spot_angle if spot else 0.0, "fade": l.distance_fade_begin,
 			"ground_only": l.light_cull_mask == 1})
 	_solids(city.get_node("Level"), Transform3D())
-	var walk: NavigationMesh = load("res://maps/city/walkable.res")
-	var corners := walk.get_vertices()
-	_all["walk"] = {"corners": _keep(corners.to_byte_array()), "count": corners.size(), "faces": range(walk.get_polygon_count()).map(func(i: int) -> Array: return Array(walk.get_polygon(i)))}
 	for group: Node in city.get_node("Raid").get_children():
 		_all["raid"][String(group.name)] = group.get_children().map(func(m: Node3D) -> Dictionary:
 			var d := {"at": _v(m.position), "yaw": m.rotation.y}

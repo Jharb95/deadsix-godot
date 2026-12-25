@@ -77,9 +77,10 @@ namespace DeadSix
             hud.Cover(true);
             yield return null;
 
+            yield return Load();
             foreach (var probe in FindObjectsByType<ReflectionProbe>(FindObjectsInactive.Exclude))
                 probe.RenderProbe();
-            walkable = NavMesh.AddNavMeshData(FindWalkable());
+            walkable = NavMesh.AddNavMeshData(FindWalkable(Walkable));
             player = Player.Create(start.position, start.eulerAngles.y);
             Prey.All.Clear();
             Prey.All.Add(player);
@@ -101,6 +102,12 @@ namespace DeadSix
             Lock(true);
             Begin();
         }
+
+        /// <summary>For maps that aren't all in the scene: puts the rest there. Nobody is in it yet, and the screen is black.</summary>
+        protected virtual IEnumerator Load() { yield break; }
+
+        /// <summary>The part of the world people and zombies can walk in.</summary>
+        protected virtual Bounds Walkable => new Bounds(Vector3.zero, new Vector3(400, 60, 400));
 
         /// <summary>You're in the map, but the screen is still black.</summary>
         protected virtual void SetUp() { }
@@ -160,10 +167,9 @@ namespace DeadSix
         protected abstract void WarmedUp();
 
         /// <summary>Works out where zombies can walk, from the solid things in the scene.</summary>
-        static NavMeshData FindWalkable()
+        static NavMeshData FindWalkable(Bounds all)
         {
             var sources = new List<NavMeshBuildSource>();
-            var all = new Bounds(Vector3.zero, new Vector3(400, 60, 400));
             // things that move around cut their own hole, wherever they are
             var movable = new List<NavMeshBuildMarkup>();
             foreach (var o in FindObjectsByType<NavMeshObstacle>(FindObjectsInactive.Include))

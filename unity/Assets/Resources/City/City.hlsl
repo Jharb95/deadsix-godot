@@ -28,6 +28,8 @@ SAMPLER(sampler_CityOutside);           // doesn't repeat
 float4 _CityLook[LOOKS * 4];            // see sort_looks in pack_city.py
 float4 _CityRoom[ROOMS * 6];            // home (and its turn), corner of its block of light, where that lies among the others, its cells, two lamp colors
 
+float _CityFlat;                        // 1 while the picture for the map is taken: the same light everywhere
+
 static const float3 SkyLight = float3(0.23, 0.32, 0.56);
 static const float LampLight = 1.5;
 static const float Pi = 3.14159265;
@@ -74,7 +76,7 @@ float3 Cells(float3 at, float3 n, float3 eye, int room)
 float3 LightOf(float3 cells, float3 n, int room)
 {
     float3 lamps = _CityRoom[room * 6 + 4].rgb * cells.g + _CityRoom[room * 6 + 5].rgb * cells.b;
-    return SkyLight * cells.r * (0.8 + 0.3 * n.y) + lamps * LampLight;
+    return lerp(SkyLight * cells.r * (0.8 + 0.3 * n.y) + lamps * LampLight, 0.85, _CityFlat);
 }
 
 // ================================================================= surfaces

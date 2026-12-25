@@ -1,0 +1,320 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace DeadSix
+{
+    /// <summary>
+    /// The loot city: puts what's in Resources/City into the scene while the screen is black, and shows only what's near
+    /// enough to see. The scene itself is nearly empty, see Editor/CityBuilder.cs. The city comes from the Godot version;
+    /// tools/unity/README.md says how to copy it again after changing it there.
+    /// </summary>
+    public class CityMap : MonoBehaviour
+    {
+        /// <summary>The city you're in, or null.</summary>
+        public static CityMap Now;
+
+        public const float Wide = 480f;
+        const string Folder = "City/";
+        const float StreetLamp = 6.5f, OtherLamp = 3f;      // Unity's lamps fade faster with distance: this much brighter, so the ground is lit the same
+        const float LampsOn = 110f;                         // metres
+        const float FrameTime = 0.02f;                      // seconds of work before the loading screen gets a turn
+
+        // from how far each group of things is drawn, in metres from its square: always, medium things, what's indoors, and
+        // models with a simple version for further away. The same numbers are in tools/unity/draw_city.py
+        static readonly Vector2[] Reach = { new Vector2(0, 9999), new Vector2(0, 130), new Vector2(0, 65), new Vector2(0, 30), new Vector2(30, 130), new Vector2(30, 9999) };
+        const int Small = 2, Kinds = 5;
+
+        public CityFile.Mark start;
+        public CityFile.Mark[] spawns, cops, exits, loot;
+
+        CityFile file;
+        readonly List<(Rect square, Vector2 reach, Renderer look)> shown = new List<(Rect, Vector2, Renderer)>();
+        readonly List<Light> lamps = new List<Light>();
+        readonly List<Object> made = new List<Object>();
+        float look;
+
+        void Awake() => Now = this;
+
+        void OnDestroy()
+        {
+            if (Now == this)
+                Now = null;
+            foreach (var o in made)
+                Destroy(o);
+        }
+
+        /// <summary>For the picture of the map: the same light everywhere.</summary>
+        public static void Flat(bool on) => Shader.SetGlobalFloat("_CityFlat", on ? 1f : 0f);
+
+        // ================================================================= loading
+        public IEnumerator Load()
+        {
+            var packed = Resources.Load<TextAsset>(Folder + "city").bytes;
+            var read = Task.Run(() => CityFile.Read(packed));
+            while (!read.IsCompleted)
+                yield return null;
+            file = read.Result;                             // says what went wrong, if something did
+            (start, spawns, cops, exits, loot) = (file.start, file.spawns, file.cops, file.exits, file.loot);
+            Pictures();
+            yield return null;
+            var clock = Time.realtimeSinceStartup;
+            var looks = Materials();
+            foreach (var b in file.blocks)
+            {
+                Show(b, looks);
+                if (Time.realtimeSinceStartup - clock < FrameTime)
+                    continue;
+                yield return null;
+                clock = Time.realtimeSinceStartup;
+            }
+            file.blocks.Clear();
+            yield return null;
+            Solids();
+            Lamps();
+            See(start.at);
+        }
+
+        void Pictures()
+        {
+            Stack("_CitySurfaces", "surface{0:00}_albedo", file.surfaces);
+            Stack("_CitySurfaceDetail", "surface{0:00}_detail", file.surfaces);
+            Stack("_CityModels", "model{0:00}_albedo", file.models);
+            Stack("_CityModelDetail", "model{0:00}_detail", file.models);
+            foreach (var (name, picture) in new[] { ("_CityPatches", "patches"), ("_CitySkyPicture", "sky") })
+                Shader.SetGlobalTexture(name, Resources.Load<Texture2D>(Folder + picture));
+            Volume("_CityOutside", file.outsideSize, file.outside);
+            Volume("_CityInside", file.insideSize, file.inside);
+            Shader.SetGlobalVectorArray("_CityLook", Fill(file.looks, 96 * 4));     // LOOKS and ROOMS in City.hlsl
+            Shader.SetGlobalVectorArray("_CityRoom", Fill(file.rooms, 48 * 6));
+            Flat(false);
+        }
+
+        static Vector4[] Fill(Vector4[] from, int size)
+        {
+            if (from.Length > size)
+                throw new Exception("City.hlsl has no room for this many looks or rooms");
+            Array.Resize(ref from, size);
+            return from;
+        }
+
+        /// <summary>Pictures of the same size on top of each other: then one material can use all of them.</summary>
+        void Stack(string name, string each, int count)
+        {
+            Texture2DArray all = null;
+            for (var i = 0; i < count; i++)
+            {
+                var one = Resources.Load<Texture2D>(Folder + string.Format(each, i));
+                if (all == null)
+                {
+                    all = new Texture2DArray(one.width, one.height, count, one.graphicsFormat, TextureCreationFlags, one.mipmapCount)
+                    {
+                        name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8,
+                    };
+                    made.Add(all);
+                }
+                Graphics.CopyTexture(one, 0, all, i);
+                Resources.UnloadAsset(one);
+            }
+            Shader.SetGlobalTexture(name, all);
+        }
+
+        const UnityEngine.Experimental.Rendering.TextureCreationFlags TextureCreationFlags = UnityEngine.Experimental.Rendering.TextureCreationFlags.MipChain;
+
+        void Volume(string name, Vector3Int size, byte[] light)
+        {
+            var n = size.x * size.y * size.z;
+            var dots = new Color32[n];
+            for (var i = 0; i < n; i++)
+                dots[i] = new Color32(light[i], light[n + i], light[2 * n + i], 255);
+            var t = new Texture3D(size.x, size.y, size.z, TextureFormat.RGBA32, false) { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            t.SetPixels32(dots);
+            t.Apply(false, true);
+            made.Add(t);
+            Shader.SetGlobalTexture(name, t);
+        }
+
+        Material[] Materials()
+        {
+            var all = new Material[Kinds];
+            var shader = Resources.Load<Shader>(Folder + "City");
+            for (var i = 0; i < Kinds; i++)                         // solid, windows, with holes, glass, water
+            {
+                var m = all[i] = new Material(shader) { name = "City " + i };
+                made.Add(m);
+                var through = i >= 3;
+                m.SetFloat("_Kind", i);
+                m.SetFloat("_From", (float)(through ? BlendMode.SrcAlpha : BlendMode.One));
+                m.SetFloat("_To", (float)(through ? BlendMode.OneMinusSrcAlpha : BlendMode.Zero));
+                m.SetFloat("_Depth", through ? 0f : 1f);
+                m.SetFloat("_Sides", (float)(i == 2 || i == 3 ? CullMode.Off : CullMode.Back));
+                m.renderQueue = (int)(through ? RenderQueue.Transparent : i == 2 ? RenderQueue.AlphaTest : RenderQueue.Geometry) - (i == 4 ? 10 : 0);
+            }
+            return all;
+        }
+
+        static readonly VertexAttributeDescriptor[] corner =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4),
+        };
+
+        void Show(CityFile.Block b, Material[] looks)
+        {
+            const MeshUpdateFlags quick = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds;
+            var mesh = new Mesh { name = $"City {b.square} {b.group} {b.kind}" };
+            mesh.SetVertexBufferParams(b.corners.Length, corner);
+            mesh.SetVertexBufferData(b.corners, 0, 0, b.corners.Length, 0, quick);
+            mesh.SetIndexBufferParams(b.faces.Length, IndexFormat.UInt32);
+            mesh.SetIndexBufferData(b.faces, 0, 0, b.faces.Length, quick);
+            mesh.subMeshCount = 1;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, b.faces.Length), quick);
+            mesh.bounds = b.around;
+            mesh.UploadMeshData(true);
+            made.Add(mesh);
+            var go = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(transform, false);
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.GetComponent<MeshRenderer>();
+            r.sharedMaterial = looks[b.kind];
+            r.shadowCastingMode = b.shadow && b.kind == 0 && b.group != Small ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            r.lightProbeUsage = LightProbeUsage.Off;
+            r.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
+            var size = CityFile.Square;
+            if (b.group != 0)
+                shown.Add((new Rect(b.square.x * size, b.square.y * size, size, size), Reach[b.group], r));
+        }
+
+        /// <summary>What you and bullets bump into. Boxes that are turned the same way share one object: six thousand would be a lot.</summary>
+        void Solids()
+        {
+            var holders = new Dictionary<Vector4, Transform>();
+            foreach (var s in file.solids)
+            {
+                Vector4 Round(float k) => new Vector4(Mathf.Round(s.turn.x * k), Mathf.Round(s.turn.y * k), Mathf.Round(s.turn.z * k), Mathf.Round(s.turn.w * k)) / k;
+                var key = Round(s.turn.w < 0f ? -100000f : 100000f);
+                if (!holders.TryGetValue(key, out var holder))
+                {
+                    holder = holders[key] = new GameObject("Solid").transform;
+                    holder.SetParent(transform, false);
+                    holder.localRotation = s.turn;
+                }
+                var box = holder.gameObject.AddComponent<BoxCollider>();
+                box.center = Quaternion.Inverse(holder.localRotation) * s.at;
+                box.size = s.size;
+            }
+            foreach (var points in file.hulls)
+                Shape(points, true);
+            foreach (var points in file.faces)
+                Shape(points, false);
+        }
+
+        void Shape(Vector3[] points, bool hull)
+        {
+            var mesh = new Mesh { name = "Solid" };
+            mesh.vertices = points;
+            var faces = new int[hull ? (points.Length - 2) * 3 : points.Length];        // a hull is worked out from the corners: any triangles will do
+            for (var i = 0; i < faces.Length; i++)
+                faces[i] = !hull ? i : i % 3 == 0 ? 0 : i / 3 + i % 3;
+            mesh.triangles = faces;
+            mesh.RecalculateBounds();
+            made.Add(mesh);
+            var go = new GameObject("Solid shape");
+            go.transform.SetParent(transform, false);
+            var c = go.AddComponent<MeshCollider>();
+            c.convex = hull;
+            c.sharedMesh = mesh;
+        }
+
+        void Lamps()
+        {
+            foreach (var l in file.lamps)
+            {
+                var light = new GameObject("Lamp").AddComponent<Light>();
+                light.transform.SetParent(transform, false);
+                light.transform.position = l.at;
+                var spot = l.angle > 0f;
+                if (spot)
+                {
+                    light.transform.rotation = Quaternion.FromToRotation(Vector3.forward, l.to);
+                    light.spotAngle = l.angle * 2f;
+                    light.innerSpotAngle = l.angle * 0.7f;
+                }
+                light.type = spot ? LightType.Spot : LightType.Point;
+                light.color = l.color;
+                light.intensity = l.power * (spot ? StreetLamp : OtherLamp);
+                light.range = l.reach;
+                light.shadows = LightShadows.None;
+                lamps.Add(light);
+            }
+        }
+
+        // ================================================================= what's near
+        void Update()
+        {
+            look -= Time.deltaTime;
+            var eye = Camera.main;
+            if (look > 0f || !eye || shown.Count == 0)
+                return;
+            look = 0.1f;
+            See(eye.transform.position);
+        }
+
+        void See(Vector3 from)
+        {
+            foreach (var (square, reach, r) in shown)
+            {
+                var x = Mathf.Max(square.xMin - from.x, from.x - square.xMax, 0f);
+                var z = Mathf.Max(square.yMin - from.z, from.z - square.yMax, 0f);
+                var far = Mathf.Sqrt(x * x + z * z);
+                r.enabled = far >= reach.x && far < reach.y || reach.x > 0f && far == reach.x;
+            }
+            foreach (var l in lamps)
+                l.enabled = (l.transform.position - from).sqrMagnitude < LampsOn * LampsOn;
+            // people, guns and loose things get the light of where you are
+            var here = LightAt(from);
+            RenderSettings.ambientSkyColor = here * 1.15f;
+            RenderSettings.ambientEquatorColor = here;
+            RenderSettings.ambientGroundColor = here * 0.55f;
+        }
+
+        /// <summary>How much light there is at a place, from the sky and from lamps that aren't real ones. The same sums as in City.hlsl.</summary>
+        public Color LightAt(Vector3 at)
+        {
+            if (file == null)
+                return Color.gray;
+            var p = new Vector3(-at.x, at.y, at.z);                 // the light is kept in Godot's directions
+            for (var i = 6; i < file.rooms.Length && file.rooms[i + 1].w > 0.5f; i += 6)
+            {
+                Vector4 home = file.rooms[i], corner = file.rooms[i + 1], first = file.rooms[i + 2], cells = file.rooms[i + 3];
+                float s = Mathf.Sin(-home.w), k = Mathf.Cos(-home.w), x = p.x - home.x, z = p.z - home.z;
+                var q = (new Vector3(x * k + z * s, p.y - home.y, z * k - x * s) - (Vector3)corner) * 2f;
+                if (q.x > 0f && q.y > -1f && q.z > 0f && q.x < cells.x && q.y < cells.y && q.z < cells.z)
+                {
+                    var room = Cell(file.inside, file.insideSize, q + (Vector3)first);
+                    return Sum(Mathf.Max(room.x, 0.14f), room.y, room.z, file.rooms[i + 4], file.rooms[i + 5]);
+                }
+            }
+            var c = Cell(file.outside, file.outsideSize, (p - new Vector3(-264, -4, -224)) * 0.5f);
+            return Sum(c.x, c.y, c.z, file.rooms[4], file.rooms[5]);
+        }
+
+        static Color Sum(float sky, float warm, float white, Vector4 lamp, Vector4 other) =>
+            (Vector4)(new Vector3(0.23f, 0.32f, 0.56f) * sky + ((Vector3)lamp * warm + (Vector3)other * white) * 1.5f);
+
+        static Vector3 Cell(byte[] light, Vector3Int size, Vector3 at)
+        {
+            int x = Mathf.Clamp((int)at.x, 0, size.x - 1), y = Mathf.Clamp((int)at.y, 0, size.y - 1), z = Mathf.Clamp((int)at.z, 0, size.z - 1);
+            int n = size.x * size.y * size.z, i = (z * size.y + y) * size.x + x;
+            float r = light[i] / 255f, g = light[n + i] / 255f, b = light[2 * n + i] / 255f;
+            return new Vector3(r * r, g * g, b * b);
+        }
+    }
+}

@@ -26,7 +26,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets", "Resources", "City")
-VERSION = 1
+VERSION = 2
 SOLID, WINDOW, CUT, GLASS, WATER = range(5)             # the five materials
 SURFACE, PROP, CAR, GLOW, PAINT, CHAIN = range(6)       # what a look is, in City.hlsl
 BIG, MID, SMALL, NEAR, MIDFAR, BIGFAR = range(6)        # from how far something is drawn, in CityMap.cs
@@ -367,15 +367,6 @@ def write(d, raw, order, stacks, shapes):
             p = (np.array(s["basis"]).reshape(3, 3).T @ np.array(s[kind]).T).T + s["at"]
             o.put("i", len(p))
             o.many((p * [-1, 1, 1]).astype(np.float32))
-    # where you can walk
-    w = d["walk"]
-    p = np.array(raw[w["corners"]:w["corners"] + w["count"] * 12]).view(np.float32).reshape(-1, 3) * np.array([-1, 1, 1], np.float32)
-    t = np.array([(f[0], f[i], f[i + 1]) for f in w["faces"] for i in range(1, len(f) - 1)], np.int32)
-    n = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])[:, 1]
-    t[n < 0] = t[n < 0][:, ::-1]                            # facing up, the way Unity sees it
-    o.put("ii", len(p), t.size)
-    o.many(p)
-    o.many(t)
     # the raid
     o.put("4f", -d["start"]["at"][0], *d["start"]["at"][1:], -np.degrees(d["start"]["yaw"]) + 180)
     for group in ("Spawns", "Cops", "Exits", "Loot"):
