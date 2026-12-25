@@ -19,12 +19,9 @@ namespace DeadSix
 
         bool runners;
 
-        protected override string OtherScene => "Downtown";
-
         protected override void SetUp()
         {
             hud.Help(Keys);
-            hud.OtherMode("go to zombies mode");
             player.Died += () => StartCoroutine(StandUpAgain());
         }
 

@@ -75,6 +75,7 @@ namespace DeadSix
 
         // these work while paused too
         public static bool Pause => Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+        public static bool Scores => Keyboard.current != null && Keyboard.current.tabKey.isPressed;
         public static bool Click => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
 
         public static bool Pressed(Key key) => Keyboard.current != null && Keyboard.current[key].wasPressedThisFrame;

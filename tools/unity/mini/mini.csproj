@@ -18,7 +18,7 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="$(Scripts)/Scripts/**/*.cs" Exclude="$(Scripts)/Scripts/Editor/**" />
-    <Compile Include="$(Scripts)/Scripts/Editor/DowntownBuilder.cs;$(Scripts)/Scripts/Editor/Pieces.cs;$(Scripts)/Scripts/Editor/RangeBuilder.cs" />
+    <Compile Include="$(Scripts)/Scripts/Editor/DowntownBuilder.cs;$(Scripts)/Scripts/Editor/MenuBuilder.cs;$(Scripts)/Scripts/Editor/Pieces.cs;$(Scripts)/Scripts/Editor/RangeBuilder.cs" />
     <Reference Include="$(Scripts)/Plugins/LiteNetLib/LiteNetLib.dll" />
   </ItemGroup>
 </Project>

@@ -20,7 +20,6 @@ namespace DeadSix
 
         public int id;
         public string title = "Player";             // their name
-        public bool foe;                            // you can hit them
         public bool Alive { get; private set; } = true;
         public Vector3 Feet => transform.position;
         public SoldierState now;                    // what their computer last said, or what the bot is doing
@@ -49,10 +48,10 @@ namespace DeadSix
             var s = go.AddComponent<T>();
             s.id = id;
             s.title = title;
-            s.foe = foe;
             s.now = new SoldierState { at = at, yaw = yaw, gun = "", progress = -1f };
             s.was = at;
             s.Build(look);
+            s.Foe = foe;
             return s;
         }
 
@@ -68,21 +67,39 @@ namespace DeadSix
                     rest[b] = b.localRotation;
             }
             body = new SoldierBody(model);
-            if (!foe)
-                return;                                             // bullets pass through your own team
-            Shootables.All.Add(this);
-            var parts = SoldierLooks.Parts(out var meshes);
-            for (var i = 0; i < parts.Length; i++)
+        }
+
+        bool foe;
+
+        /// <summary>Can you hit them? Bullets pass through your own team.</summary>
+        public bool Foe
+        {
+            get => foe;
+            set
             {
-                var go = new GameObject("Hit " + parts[i].zone) { layer = Layers.Hit };
-                go.transform.SetParent(bones[parts[i].bone], false);
-                var c = go.AddComponent<MeshCollider>();
-                c.convex = true;
-                c.sharedMesh = meshes[i];
-                var p = go.AddComponent<HitPart>();
-                p.owner = this;
-                p.head = parts[i].zone == "head";
-                shapes.Add(go);
+                if (foe == value)
+                    return;
+                foe = value;
+                Shootables.All.Remove(this);
+                foreach (var s in shapes)
+                    Destroy(s);
+                shapes.Clear();
+                if (!foe)
+                    return;
+                Shootables.All.Add(this);
+                var parts = SoldierLooks.Parts(out var meshes);
+                for (var i = 0; i < parts.Length; i++)
+                {
+                    var go = new GameObject("Hit " + parts[i].zone) { layer = Layers.Hit };
+                    go.transform.SetParent(bones[parts[i].bone], false);
+                    var c = go.AddComponent<MeshCollider>();
+                    c.convex = true;
+                    c.sharedMesh = meshes[i];
+                    var p = go.AddComponent<HitPart>();
+                    p.owner = this;
+                    p.head = parts[i].zone == "head";
+                    shapes.Add(go);
+                }
             }
         }
 
@@ -295,10 +312,7 @@ namespace DeadSix
             if (!Alive)
                 return;
             Alive = false;
-            Shootables.All.Remove(this);
-            foreach (var s in shapes)
-                Destroy(s);
-            shapes.Clear();
+            Foe = false;
             DropGun();
             body.Hold(null);
             var side = transform.right * Vector3.Dot(dir, transform.right);

@@ -37,7 +37,7 @@ namespace DeadSix
         static void Wear(GameObject model, string extra)
         {
             var bones = Bones(model.transform);
-            var worn = Object.Instantiate(Resources.Load<GameObject>("Characters/" + extra), model.transform, false);
+            var worn = Object.Instantiate(Resources.Load<GameObject>("Characters/" + extra));       // not on the model: its own bones only live until the end of this frame
             foreach (var skin in worn.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 var mine = skin.bones;

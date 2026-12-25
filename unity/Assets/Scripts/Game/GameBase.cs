@@ -1,8 +1,10 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
 
 namespace DeadSix
 {
@@ -23,10 +25,35 @@ namespace DeadSix
         protected virtual string[] Zombies => new[] { "walker", "runner", "brute" };
 
         /// <summary>The scene the M key goes to while paused.</summary>
-        protected abstract string OtherScene { get; }
+        protected virtual string OtherScene => "Menu";
+
+        /// <summary>
+        /// Every mode can be played on the same map: the menu says here which one it wants, and that one takes the place of the
+        /// one that was saved in the scene.
+        /// </summary>
+        public static Type wanted;
+
+        bool began;
+
+        void Awake()
+        {
+            var want = wanted;
+            wanted = null;
+            if (want == null || want == GetType())
+                return;
+            enabled = false;
+            var other = (GameBase)gameObject.AddComponent(want);
+            other.start = start;
+            other.TakeOver(this);
+            Destroy(this);
+        }
+
+        /// <summary>You're played instead of this one: take what you need from it.</summary>
+        protected virtual void TakeOver(GameBase from) { }
 
         IEnumerator Start()
         {
+            began = true;
             foreach (var cam in FindObjectsByType<Camera>(FindObjectsInactive.Exclude))
                 cam.gameObject.SetActive(false);        // the one that shows the map before you press Play
             Application.targetFrameRate = -1;
@@ -49,6 +76,7 @@ namespace DeadSix
             player = Player.Create(start.position, start.eulerAngles.y);
             player.guns.Hit += hud.ShowHit;
             hud.player = player;
+            hud.OtherMode("go to the main menu");
             SetUp();
             yield return WarmUp();
 
@@ -70,6 +98,8 @@ namespace DeadSix
 
         protected virtual void OnDestroy()
         {
+            if (!began)
+                return;
             walkable.Remove();
             Controls.enabled = true;
             Time.timeScale = 1f;
@@ -151,10 +181,19 @@ namespace DeadSix
                 Play(Time.deltaTime);
             if (!paused)
                 return;
+            WhilePaused();
             hud.Settings();
-            if (Controls.Pressed(UnityEngine.InputSystem.Key.M))
-                SceneManager.LoadScene(OtherScene);
+            if (!Controls.Pressed(UnityEngine.InputSystem.Key.M))
+                return;
+            Leaving();
+            SceneManager.LoadScene(OtherScene);
         }
+
+        /// <summary>Every frame while the pause screen is up: for keys of your own (and see Hud.morePaused).</summary>
+        protected virtual void WhilePaused() { }
+
+        /// <summary>You're on your way to the menu.</summary>
+        protected virtual void Leaving() { }
 
         void OnApplicationFocus(bool focused)
         {

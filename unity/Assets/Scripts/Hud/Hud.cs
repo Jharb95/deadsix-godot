@@ -16,6 +16,7 @@ namespace DeadSix
         Image cover, red, health, dot;
         readonly Image[] armor = new Image[Vitals.VestPlates], armorBack = new Image[Vitals.VestPlates];
         string otherMode;
+        public string morePaused;           // more lines for the pause screen, from the game mode
         float titleLeft;
         Color titleColor;
         readonly Image[] cross = new Image[4], marks = new Image[4];
@@ -158,7 +159,7 @@ namespace DeadSix
             paused.text = "PAUSED\n\nClick to keep playing\n" + (otherMode != null ? $"M   {otherMode}\n\n" : "\n") +
                 $"Mouse speed   {Prefs.mouseSpeed:0.00}      1 slower   2 faster\n" +
                 $"Field of view   {Prefs.fieldOfView:0}      3 narrower   4 wider\n" +
-                $"Volume   {Prefs.volume * 100:0}%      5 softer   6 louder";
+                $"Volume   {Prefs.volume * 100:0}%      5 softer   6 louder" + (morePaused != null ? "\n\n" + morePaused : "");
         }
 
         static void Change(ref float what, Key less, Key more, float step, float low, float high)

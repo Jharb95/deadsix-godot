@@ -119,7 +119,7 @@ namespace UnityEngine
 
         internal void Wakes()
         {
-            if (awake || gone || !gameObject.activeInHierarchy)
+            if (Mini.Building || awake || gone || !gameObject.activeInHierarchy)
                 return;
             awake = true;
             Call("Awake");
@@ -543,6 +543,7 @@ namespace UnityEngine
         internal static readonly List<GameObject> Everything = new List<GameObject>();
         internal static readonly List<(Object what, float when)> Doomed = new List<(Object, float)>();
         internal static string NextScene;
+        internal static bool Building;
         public static bool Quit;
         /// <summary>Builds a scene of this name. Set by the test.</summary>
         public static Action<string> MakeScene;
@@ -600,7 +601,12 @@ namespace UnityEngine
                 g.Kill();
             Everything.RemoveAll(g => g.gone);
             SceneManagement.SceneManager.Now = name;
+            Building = true;                        // like in Unity, nothing wakes up before the whole scene is there
             MakeScene(name);
+            Building = false;
+            foreach (var g in Everything.ToArray())
+                foreach (var m in g.parts.OfType<MonoBehaviour>().ToArray())
+                    m.Wakes();
         }
 
         static List<MonoBehaviour> Live() => Everything.Where(g => g.activeInHierarchy).SelectMany(g => g.parts).OfType<MonoBehaviour>().Where(m => m.enabled).ToList();

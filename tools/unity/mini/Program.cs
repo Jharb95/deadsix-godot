@@ -17,6 +17,8 @@ static partial class Program
         {
             if (name == "Downtown")
                 DeadSix.Editing.DowntownBuilder.Build();
+            else if (name == "Menu")
+                DeadSix.Editing.MenuBuilder.Build();
             else if (name == "Range")
                 DeadSix.Editing.RangeBuilder.Build();
             else
@@ -28,6 +30,10 @@ static partial class Program
             switch (args[0])
             {
                 case "zombies": Zombies(); break;
+                case "range": Range(); break;
+                case "pvp": Pvp(); break;
+                case "pvp-host": PvpHost(); break;
+                case "pvp-join": PvpJoin(args[1], args[2]); break;
                 case "net": NetHost(); break;
                 case "net-join": NetJoin(args[1], args[2]); break;
                 case "net-full": NetFull(args[1]); break;
@@ -98,5 +104,38 @@ static partial class Program
         Wait(60f);
         Console.WriteLine($"round {game.Rounds.Now}, {game.Kills} kills, health {p.vitals.health}, {clock.Elapsed.TotalSeconds:0.0} s");
         Expect(game.Kills > 0, "somebody was shot");
+    }
+
+    /// <summary>The shooting range starts, zombies come when you ask for them, and M goes to the menu.</summary>
+    static void Range()
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
+        Until("the range starts", () => Controls.enabled && Only<Player>());
+        Press(Key.Z);
+        Until("a zombie comes", () => Zombie.All.Count > 0);
+        Wait(3f);
+        Press(Key.Escape);
+        Press(Key.M);
+        Until("you're in the menu", () => Only<MenuScreen>());
+        Wait(1f);
+    }
+
+    static void Press(Key key)
+    {
+        Keyboard.current[key].Set(true);
+        Mini.Frame(Frame);
+        Keyboard.current[key].Set(false);
+        Mini.Frame(Frame);
+    }
+
+    static void Click(string button)
+    {
+        foreach (var b in UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Exclude))
+            if (b.gameObject.name == button)
+            {
+                b.onClick.Invoke();
+                return;
+            }
+        throw new Exception("There is no button " + button);
     }
 }

@@ -46,7 +46,8 @@ namespace DeadSix
         readonly Dictionary<string, GunModel> rack = new Dictionary<string, GunModel>();       // every gun there is, ready to be picked up
         readonly List<GunModel> guns = new List<GunModel>();                                    // the ones you carry
         public readonly LeftHand left;
-        readonly ArmRig arms;
+        ArmRig arms;
+        string wears = "";
         readonly ScopeView scope;
         int current;
 
@@ -100,9 +101,19 @@ namespace DeadSix
                 guns.Add(rack[w.id] = new GunModel(w, player.gunSpace));
             left = new LeftHand(player);
             left.Cut += (z, killed) => Hit?.Invoke(false, killed);
-            arms = new ArmRig(player.gunSpace);
+            arms = new ArmRig(player.gunSpace, wears);
             scope = new ScopeView(player.gunView);
             Show(Array.FindIndex(WeaponData.All, w => w.id == "m4"));
+        }
+
+        /// <summary>Which sleeves and gloves you see on yourself, one of SoldierLooks.</summary>
+        public void Wear(string look)
+        {
+            if (SoldierLooks.Get(look).arms == SoldierLooks.Get(wears).arms)
+                return;
+            wears = look;
+            arms.Remove();
+            arms = new ArmRig(player.gunSpace, look);
         }
 
         // ================================================================= what you carry

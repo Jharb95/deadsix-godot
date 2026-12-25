@@ -274,6 +274,9 @@ namespace UnityEngine
         public float projectionAngle { get; set; }
     }
 
+    public struct JointLimits { public float min { get; set; } public float max { get; set; } }
+    public class HingeJoint : Joint { public JointLimits limits { get; set; } public bool useLimits { get; set; } }
+
     public static class Physics
     {
         internal static readonly List<Collider> All = new List<Collider>();
