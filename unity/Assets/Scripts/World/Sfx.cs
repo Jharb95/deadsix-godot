@@ -109,6 +109,14 @@ namespace DeadSix
             me.Start(s, clip, decibels, pitch);
         }
 
+        /// <summary>Stops everything that's sounding, except what Loop started.</summary>
+        public static void Quiet()
+        {
+            foreach (var pool in new[] { me.guns, me.flat, me.placed, me.swipes })
+                foreach (var s in pool)
+                    s.Stop();
+        }
+
         /// <summary>A sound that never stops, on this object. Heard everywhere, or only within `far` metres.</summary>
         public static void Loop(GameObject on, string sound, float decibels, float near = 1.6f, float far = 0f)
         {

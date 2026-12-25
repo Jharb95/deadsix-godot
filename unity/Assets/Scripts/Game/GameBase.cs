@@ -105,6 +105,7 @@ namespace DeadSix
                 Destroy(t);
             WarmedUp();
             Fx.Clean();
+            Sfx.Quiet();
             yield return null;
         }
 

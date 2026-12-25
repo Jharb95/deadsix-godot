@@ -19,7 +19,7 @@ namespace DeadSix
         {
             var armor = Vest || Plate;
             Picture(transform, Looks.Chalk, new Vector3(0, 0, 0.006f), armor ? new Vector2(1.3f, 1.2f) : new Vector2(1.5f, 0.95f));
-            Words(transform, $"{Name}\n{cost}", new Vector3(0, armor ? -0.4f : -0.32f, 0.012f), armor ? 0.1f : 0.12f);
+            Words(transform, $"{Name}\n{cost}", new Vector3(0, armor ? -0.4f : -0.27f, 0.012f), armor ? 0.1f : 0.12f);
             if (Vest)
                 Hang(1.45f, new Vector3(0, 0.2f, 0), 0f);
             else if (Plate)
