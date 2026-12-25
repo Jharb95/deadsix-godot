@@ -1,0 +1,396 @@
+"""Makes the Unity version's lighter copy of the loot city out of what dump_city.gd wrote.
+
+    godot --headless --path . -s res://tools/unity/dump_city.gd -- /tmp/city
+    python3 tools/unity/pack_city.py /tmp/city [what: city pictures]
+
+Writes unity/Assets/Resources/City/city.bytes (read by Scripts/City/CityFile.cs) and the pictures next to it.
+What makes it lighter than the Godot one:
+- models have far fewer triangles, and a second, even simpler version for further away (budget() below);
+- everything is drawn with five materials: which picture a corner uses is a number it carries (LOOK), so Unity can melt
+  whole blocks together;
+- surfaces' texture coordinates are worked out here instead of for every pixel.
+Everything is written in Unity's directions: the same as Godot's, with x the other way.
+Needs numpy, pillow and meshoptimizer.
+"""
+import ctypes
+import gzip
+import json
+import os
+import struct
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GAME = os.path.join(HERE, "..", "..")
+OUT = os.path.join(GAME, "unity", "Assets", "Resources", "City")
+VERSION = 1
+SOLID, WINDOW, CUT, GLASS, WATER = range(5)             # the five materials
+SURFACE, PROP, CAR, GLOW, PAINT, CHAIN = range(6)       # what a look is, in City.hlsl
+BIG, MID, SMALL, NEAR, MIDFAR, BIGFAR = range(6)        # from how far something is drawn, in CityMap.cs
+PANE = 12.75                                            # a window's size is kept as a byte: this many metres at most
+
+
+def budget(name, tris, many):
+    """How many triangles the model keeps up close and further away; no second number: the same everywhere."""
+    if not many or tris <= 420:
+        return tris, None
+    for start, near in (("car_", 3400), ("tree_", 2600), ("street_lamp", 900), ("hydrant", 700), ("container", 1000), ("tires", 1400),
+                        ("planter_0", 1200), ("barrier_a", 900), ("cone", 400), ("plant_", 1600)):
+        if name.startswith(start):
+            return min(near, tris), max(60, min(near, tris) // 5)
+    near = int(min(tris, max(500, min(1500, tris * 0.22))))
+    return near, near // 4
+
+
+# ---------------------------------------------------------------- shapes
+def weld(cols, index):
+    """Corners that are the same in everything become one."""
+    key = np.ascontiguousarray(np.concatenate([np.round(c * k).astype(np.int64) for c, k in cols], 1))
+    _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    index = back.reshape(-1)[index].reshape(-1, 3)
+    good = (index[:, 0] != index[:, 1]) & (index[:, 1] != index[:, 2]) & (index[:, 0] != index[:, 2])
+    return first, index[good].reshape(-1)
+
+
+def lay(at, normal, index, look):
+    """Lays a picture of a surface over a shape in metres, looking at it from the side it faces. One corner can need two places."""
+    tri = index.reshape(-1, 3)
+    n = normal[tri].sum(1)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
+    side = np.where(np.abs(n[:, 1]) >= 0.6, 0, np.where(np.abs(n[:, 0]) > np.abs(n[:, 2]), np.where(n[:, 0] > 0, 1, 2), np.where(n[:, 2] > 0, 3, 4)))
+    right = np.array([[1, 0, 0], [0, 0, -1], [0, 0, 1], [1, 0, 0], [-1, 0, 0]], float)
+    up = np.array([[0, 0, -1], [0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]], float)
+    if look.get("upright"):
+        right, up = up, -right
+    key = tri.reshape(-1).astype(np.int64) * 5 + np.repeat(side, 3)
+    k, new = np.unique(key, return_inverse=True)
+    old, side = k // 5, k % 5
+    p = at[old]
+    uv = np.stack([(p * right[side]).sum(1), -(p * up[side]).sum(1)], 1) / look.get("meters", 2.0)
+    return old, new.reshape(-1), uv
+
+
+def fewer(at, normal, uv, color, index, want, error, loose=0):
+    """loose: 40 also melts corners together whose texture or shading don't quite match, and leaves out the smallest loose bits."""
+    from meshoptimizer import simplifier
+    f, z, p = simplifier.lib.meshopt_simplifyWithAttributes, ctypes.c_size_t, ctypes.c_void_p      # called directly: the package's own call passes wrong sizes
+    f.argtypes, f.restype = [p, p, z, p, z, z, p, z, p, z, p, z, ctypes.c_float, ctypes.c_uint, p], z
+    if len(index) // 3 <= 8:
+        return index
+    index = np.ascontiguousarray(index, np.uint32)
+    at = np.ascontiguousarray(at, np.float32)
+    more = np.ascontiguousarray(np.concatenate([normal, uv, color], 1), np.float32)
+    weights = np.array([0.15] * 3 + [0.08] * 2 + [0.25] * 4, np.float32)
+    out = np.zeros(len(index), np.uint32)
+    size = max(float(np.ptp(at, axis=0).max()), 1e-6)
+    n = f(out.ctypes.data, index.ctypes.data, len(index), at.ctypes.data, len(at), 12, more.ctypes.data, more.shape[1] * 4, weights.ctypes.data, len(weights),
+          None, int(want) * 3, error / size, loose, None)
+    out = out[:n]
+    return out
+
+
+def shape(job):
+    """One model or part of a building -> its version for up close and for further away, each a list of pieces."""
+    mesh, many, looks, order, folder = job
+    raw = np.memmap(os.path.join(folder, "raw.bin"), np.uint8, "r")
+    tris = sum(p["indices"] for p in mesh["parts"]) // 3
+    near, far = budget(mesh["name"], tris, many)
+    out = [[], []]
+    for p in mesh["parts"]:
+        look = looks[p["look"]]
+        if look is None or not p["indices"]:
+            continue
+        n = p["corners"]
+        get = lambda k, w, none: np.array(raw[p[k]:p[k] + n * w * 4]).view(np.float32).reshape(n, w).astype(float) if k in p else np.tile(np.array(none, float), (n, 1))
+        at, normal = get("at", 3, 0), get("normal", 3, 0)
+        color, uv, pane = get("color", 4, [1, 1, 1, 1]), get("uv", 2, [0, 0]), get("uv2", 2, [0, 0])
+        index = np.array(raw[p["index"]:p["index"] + p["indices"] * 4]).view(np.int32)
+        color = np.clip(color, 0, 1)
+        kind = look["shader"]
+        if kind in ("city_surface", "city_paint", "city_water"):
+            uv, pane = uv * 0, pane * 0
+            if kind == "city_surface" and not many:
+                old, index, uv = lay(at, normal, index, look)
+                at, normal, color, pane = at[old], normal[old], color[old], pane[old]
+        elif kind == "city_car":
+            uv, pane = np.stack([at[:, 2] + at[:, 0] * 0.7, at[:, 1]], 1), pane * 0
+        elif kind == "plain" and "albedo_tex" not in look:
+            uv, pane = uv * 0, pane * 0
+        elif kind != "city_window":
+            uv, pane = uv * look.get("scale", 1.0), pane * 0
+        first, index = weld([(at, 2000), (normal, 60), (color, 255), (uv, 2000), (pane, 100)], index)
+        at, normal, color, uv, pane = at[first], normal[first], color[first], uv[first], pane[first]
+        if look.get("two_sided") and look["sub"] == SOLID:
+            k = len(at)
+            index = np.concatenate([index, index.reshape(-1, 3)[:, ::-1].reshape(-1) + k])
+            at, normal, color, uv, pane = np.tile(at, (2, 1)), np.concatenate([normal, -normal]), np.tile(color, (2, 1)), np.tile(uv, (2, 1)), np.tile(pane, (2, 1))
+        share = len(index) / 3 / max(tris, 1)
+        for which, want in ((0, near), (1, far)):
+            if want is None:
+                continue
+            i = index
+            if kind != "city_window":
+                goal = max(4, want * share) if many else 1
+                i = fewer(at, normal, uv, color, index, goal, 0.012 if not many else 0.03 if which == 0 else 0.30)
+                if many and len(i) // 3 > goal * 1.3:
+                    i = fewer(at, normal, uv, color, index, goal, 0.05 if which == 0 else 0.30, 40)
+                if many and len(i) // 3 > goal * 1.3 and kind == "city_surface":        # branches: every side of a twig has its own corners
+                    _, first, back = np.unique(np.round(at * 5000).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+                    round_ = np.zeros((len(first), 3))
+                    np.add.at(round_, back.reshape(-1), normal)
+                    round_ /= np.maximum(np.linalg.norm(round_, axis=1, keepdims=True), 1e-6)
+                    i = fewer(at[first], round_, uv[first], color[first], back.reshape(-1)[index], goal, 0.05 if which == 0 else 0.30, 40)
+                    i = first[i]
+            if not len(i):
+                continue
+            pa, pn, pc, pu, pp = at, normal, color, uv, pane
+            if kind == "city_surface" and many:
+                old, i, pu = lay(at, normal, i.astype(np.int64), look)
+                pa, pn, pc, pp = at[old], normal[old], color[old], pane[old]
+            used, i = np.unique(i, return_inverse=True)
+            flat = pa[used] * [-1, 1, 1]
+            out[which].append((look["sub"], order[p["look"]], flat.astype(np.float32), np.round(np.clip(pn[used] * [-1, 1, 1], -1, 1) * 127).astype(np.int8),
+                               np.round(pc[used] * 255).astype(np.uint8), pu[used].astype(np.float32),
+                               np.round(np.clip(pp[used] / PANE, 0, 1) * 255).astype(np.uint8), i.reshape(-1).astype(np.uint32)))
+    return out if far is not None else [out[0], None]
+
+
+# ---------------------------------------------------------------- looks
+def sort_looks(d):
+    """Every material becomes a row of numbers; pictures become a number in one of two stacks (surfaces and models)."""
+    stacks = {"surface": [], "model": []}
+    for name, l in d["looks"].items():
+        kind = l["shader"]
+        l["sub"] = {"city_window": WINDOW, "city_paint": CUT, "city_water": WATER}.get(kind, SOLID)
+        tint, rough, metal, glow = l.get("tint") or [1, 1, 1, 1], l.get("rough", 1.0), l.get("metal", 0.0), l.get("glow", [0, 0, 0])
+        layer, a, b, c, e = 0, SURFACE, 0, 0, 0
+        if kind == "city_surface":
+            layer = pick(stacks["surface"], l)
+            a = SURFACE
+            rough, b, c, e = l.get("shine", 1.0), l.get("uneven", 0.3), l.get("streaks", 0.0), l.get("splash", 0.0)
+            metal = 1.0
+            glow = [l.get("relief", 1.0), 1.0 if l.get("break_up") else 0.0, l.get("meters", 2.0)]
+        elif kind == "city_prop" or kind == "plain" and "albedo_tex" in l and name != "uv_chain":
+            if l.get("albedo_tex", "").endswith("Couch_fringe.png"):
+                d["looks"][name] = None                     # a see-through fringe under two sofas: nobody will miss it
+                continue
+            layer, a = pick(stacks["model"], l), PROP
+        elif kind == "city_car":
+            a, tint = CAR, l["color"]
+            b, c = float(bool(l.get("painted"))), l.get("coat", 0.0)
+        elif name == "uv_chain":
+            a, l["sub"], tint = CHAIN, CUT, [0.42, 0.43, 0.44, 1]
+        elif kind == "city_paint":
+            a = PAINT
+        elif name == "glass":
+            a, l["sub"] = GLOW, GLASS
+        elif kind == "plain":
+            a = GLOW
+        l["row"] = [[a, layer, rough, metal], [*tint[:3], b], [c, e, 0, 0], [*glow, 0]]
+    order = {}
+    for name, l in d["looks"].items():
+        if l:
+            order[name] = len(order)
+    return order, stacks
+
+
+def pick(stack, l):
+    three = (l.get("albedo_tex"), l.get("normal_tex"), l.get("orm_tex"))
+    if three not in stack:
+        stack.append(three)
+    return stack.index(three)
+
+
+def picture(job):
+    """Colors as they are, and one 'detail' picture: how the surface bends (red, green) and how rough it is (blue)."""
+    (albedo, normal, orm), size, to = job
+    find = lambda p: p.replace("res:/", GAME)
+    get = lambda p: np.asarray(Image.open(find(p)).convert("RGB").resize((size, size), Image.LANCZOS), np.float32) / 255
+    color = get(albedo) if albedo else np.ones((size, size, 3), np.float32)
+    bend = get(normal) if normal else np.full_like(color, 0.5)
+    how = get(orm) if orm else np.ones_like(color)
+    color = color * (1 - 0.35 * (1 - how[..., :1]))         # the dark in the cracks
+    metal = float(how[..., 2].mean())
+    save = lambda a, n: Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)).save(to + n + ".jpg", quality=88, subsampling=0)
+    save(color, "_albedo")
+    save(np.stack([bend[..., 0], bend[..., 1], how[..., 1]], -1), "_detail")
+    return metal
+
+
+# ---------------------------------------------------------------- writing
+class Out:
+    def __init__(self):
+        self.parts = []
+
+    def put(self, how, *v):
+        self.parts.append(struct.pack("<" + how, *v))
+
+    def words(self, s):
+        b = s.encode()
+        self.put("B", len(b))
+        self.parts.append(b)
+
+    def many(self, a):
+        self.parts.append(np.ascontiguousarray(a).tobytes())
+
+
+def turn_of(b):
+    """Three axes (Godot's) -> how it's turned (Unity's), and how big."""
+    m = np.array(b, float).reshape(3, 3).T
+    size = np.linalg.norm(m, axis=0)
+    m = m / size
+    if np.linalg.det(m) < 0:
+        m[:, 0], size[0] = -m[:, 0], size[0]        # a box is the same mirrored
+    t = np.trace(m)
+    if t > 0:
+        s = np.sqrt(t + 1) * 2
+        q = [(m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s, s / 4]
+    else:
+        i = int(np.argmax(np.diag(m)))
+        j, k = (i + 1) % 3, (i + 2) % 3
+        s = np.sqrt(max(1e-9, 1 + m[i, i] - m[j, j] - m[k, k])) * 2
+        q = [0, 0, 0, (m[k, j] - m[j, k]) / s]
+        q[i], q[j], q[k] = s / 4, (m[j, i] + m[i, j]) / s, (m[k, i] + m[i, k]) / s
+    return [q[0], -q[1], -q[2], q[3]], size
+
+
+def main():
+    folder, what = sys.argv[1], sys.argv[2:] or ["city", "pictures"]
+    d = json.load(open(os.path.join(folder, "city.json")))
+    raw = np.memmap(os.path.join(folder, "raw.bin"), np.uint8, "r")
+    os.makedirs(OUT, exist_ok=True)
+    order, stacks = sort_looks(d)
+    with ProcessPoolExecutor() as pool:
+        if "pictures" in what:
+            jobs = [(t, 1024, os.path.join(OUT, f"surface{i:02}")) for i, t in enumerate(stacks["surface"])] + \
+                   [(t, 512, os.path.join(OUT, f"model{i:02}")) for i, t in enumerate(stacks["model"])]
+            metals = list(pool.map(picture, jobs))
+            json.dump(metals, open(os.path.join(folder, "metals.json"), "w"))
+            print(len(jobs), "pictures")
+        if "city" not in what:
+            return
+        metals = json.load(open(os.path.join(folder, "metals.json")))
+        for l in d["looks"].values():
+            if l and l["row"][0][0] in (SURFACE, PROP):
+                r = l["row"][0]
+                r[3] *= round(metals[r[1] + (len(stacks["surface"]) if r[0] == PROP else 0)], 2)
+        many = {}
+        for it in d["items"]:
+            many[it["mesh"]] = many.get(it["mesh"], False) or it["many"]
+        shapes = list(pool.map(shape, [(m, many.get(i, False), d["looks"], order, folder) for i, m in enumerate(d["meshes"])], chunksize=8))
+    write(d, raw, order, stacks, shapes)
+
+
+def write(d, raw, order, stacks, shapes):
+    o = Out()
+    o.put("i", VERSION)
+    o.put("iii", len(stacks["surface"]), len(stacks["model"]), len(order))
+    for name in order:
+        o.many(np.array(d["looks"][name]["row"], np.float32))
+    # rooms: the light inside a building you can go into. Number 0 is outside
+    rooms, room_of = [np.zeros((6, 4), np.float32)], []
+    for l in d["lights"]:
+        if l.get("room_from", [0, 0, 0, 0])[3] < 0.5:
+            room_of.append(0)
+            continue
+        room_of.append(len(rooms))
+        rooms.append(np.array([l["home"], l["room_from"], l["room_at"] + [0], l["room_cells"] + [0], l.get("lamp_color", [1, 0.66, 0.36]) + [0],
+                               l.get("lamp_color_2", [0.78, 0.92, 1.0]) + [0]], np.float32))
+    o.put("i", len(rooms))
+    o.many(np.stack(rooms))
+    for side in ("outside", "inside"):
+        v = d["volumes"][side]
+        n = int(np.prod(v["size"]))
+        o.put("iii", *v["size"])
+        o.many(np.array(raw[v["at"]:v["at"] + n * 3]).reshape(-1, 3).T)         # all red, then all green, then all blue
+    # shapes
+    flat, where = [], {}
+    for i, (near, far) in enumerate(shapes):
+        for which, pieces in ((0, near), (1, far)):
+            if pieces:
+                where[i, which] = len(flat)
+                flat.append(pieces)
+    o.put("i", len(flat))
+    for pieces in flat:
+        o.put("B", len(pieces))
+        for sub, look, at, normal, color, uv, pane, index in pieces:
+            o.put("BBii", sub, look, len(at), len(index))
+            for a in (at, normal, color, uv, pane):
+                o.many(a)
+            o.many(index.astype(np.uint16) if len(at) < 65536 else index)
+    # where they stand
+    rows, tris = [], np.zeros(6)
+    size = lambda s: sum(len(p[7]) // 3 for p in flat[s])
+    for it in d["items"]:
+        places = np.array(raw[it["places"]:it["places"] + it["count"] * 64]).view(np.float32).reshape(-1, 16).astype(float)
+        f = np.array(it["frame"]).reshape(4, 3)
+        frame = np.eye(4)
+        frame[:3, :3], frame[:3, 3] = f[:3].T, f[3]
+        m = np.tile(np.eye(4), (len(places), 1, 1))
+        m[:, :3, :] = places[:, :12].reshape(-1, 3, 4)
+        m = frame @ m
+        m[:, 0, :] *= -1
+        m[:, :, 0] *= -1                                    # x the other way, both in the model and in the city
+        end = it["end"] or 999
+        reach = BIG if end >= 160 else MID if end >= 95 else SMALL
+        near, far = where.get((it["mesh"], 0)), where.get((it["mesh"], 1))
+        uses = [] if near is None else [(near, reach)] if far is None or reach == SMALL else [(near, NEAR), (far, BIGFAR if reach == BIG else MIDFAR)]
+        for s, group in uses:
+            tris[group] += size(s) * len(places)
+            for k in range(len(places)):
+                rows.append((s, room_of[it["light"]], group, int(it["shadow"]), m[k, :3].astype(np.float32), np.round(np.clip(places[k, 12:], 0, 1) * 255).astype(np.uint8)))
+    o.put("i", len(rows))
+    for s, room, group, shadow, m, color in rows:
+        o.put("iBBB", s, room, group, shadow)
+        o.many(m)
+        o.many(color)
+    # lamps that light the walls too; the others are already in the baked light
+    lamps = [l for l in d["lamps"] if not l["ground_only"]]
+    o.put("i", len(lamps))
+    for l in lamps:
+        o.put("11f", -l["at"][0], *l["at"][1:], -l["to"][0], *l["to"][1:], *l["color"], l["power"], l["reach"])
+        o.put("f", l["angle"])
+    # what you bump into
+    solids = {"size": [], "points": [], "faces": []}
+    for s in d["solids"]:
+        solids[next(k for k in solids if k in s)].append(s)
+    o.put("i", len(solids["size"]))
+    for s in solids["size"]:
+        q, k = turn_of(s["basis"])
+        o.put("10f", -s["at"][0], *s["at"][1:], *q, *(np.array(s["size"]) * k))
+    for kind in ("points", "faces"):
+        o.put("i", len(solids[kind]))
+        for s in solids[kind]:
+            p = (np.array(s["basis"]).reshape(3, 3).T @ np.array(s[kind]).T).T + s["at"]
+            o.put("i", len(p))
+            o.many((p * [-1, 1, 1]).astype(np.float32))
+    # where you can walk
+    w = d["walk"]
+    p = np.array(raw[w["corners"]:w["corners"] + w["count"] * 12]).view(np.float32).reshape(-1, 3) * np.array([-1, 1, 1], np.float32)
+    t = np.array([(f[0], f[i], f[i + 1]) for f in w["faces"] for i in range(1, len(f) - 1)], np.int32)
+    n = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])[:, 1]
+    t[n < 0] = t[n < 0][:, ::-1]                            # facing up, the way Unity sees it
+    o.put("ii", len(p), t.size)
+    o.many(p)
+    o.many(t)
+    # the raid
+    o.put("4f", -d["start"]["at"][0], *d["start"]["at"][1:], -np.degrees(d["start"]["yaw"]) + 180)
+    for group in ("Spawns", "Cops", "Exits", "Loot"):
+        marks = d["raid"][group]
+        o.put("i", len(marks))
+        for m in marks:
+            o.put("4f", -m["at"][0], *m["at"][1:], -np.degrees(m["yaw"]) + 180)        # Godot looks along -z, Unity along z
+            o.words(m.get("name", m.get("kind", "")))
+            o.put("B", int(bool(m.get("rich"))))
+    data = b"".join(o.parts)
+    small = gzip.compress(data, 7, mtime=0)
+    open(os.path.join(OUT, "city.bytes"), "wb").write(small)
+    print(f"{len(flat)} shapes, {len(rows)} things, {len(rooms)} rooms, {len(lamps)} lamps, {len(data) / 1e6:.0f} MB, {len(small) / 1e6:.0f} MB packed")
+    print("thousand triangles", dict(zip("big mid small near midfar bigfar".split(), np.round(tris / 1000).astype(int).tolist())))
+
+
+if __name__ == "__main__":
+    main()
