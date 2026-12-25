@@ -66,6 +66,8 @@ namespace DeadSix
         static readonly Vector3 inPort = new Vector3(0.008f, 0f, -0.074f);
         static readonly Vector3 portAway = new Vector3(-0.050f, 0.085f, -0.050f);
 
+        public static float Seconds(int step) => seconds[step];
+
         public static int Step(float t) => Mathf.Clamp((int)t, Open, Settle);
 
         /// <summary>

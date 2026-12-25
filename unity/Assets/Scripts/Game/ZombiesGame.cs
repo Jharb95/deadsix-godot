@@ -36,7 +36,6 @@ namespace DeadSix
         float gettingUp, playing;
         bool over, brokeRecord;
 
-        protected override string OtherScene => "Range";
         protected override string[] Zombies => new[] { "walker", "runner", "brute", "boss" };
 
         protected override void SetUp()
@@ -46,7 +45,6 @@ namespace DeadSix
             BestRound = PlayerPrefs.GetInt($"best_{map}_round");
             BestKills = PlayerPrefs.GetInt($"best_{map}_kills");
             hud.Help(Keys);
-            hud.OtherMode("go to the shooting range");
             screen = hud.gameObject.AddComponent<ZombiesHud>();
             screen.Build(hud, player, this);
 

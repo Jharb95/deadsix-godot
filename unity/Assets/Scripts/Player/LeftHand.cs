@@ -75,22 +75,26 @@ namespace DeadSix
         public LeftHand(Player player)
         {
             this.player = player;
-            knife = Thing("knife", new Place(new Vector3(0, 0, 0.04f), Calc.About(Vector3.up, Mathf.PI)), 0.38f);
-            plate = Thing("plate", new Place(new Vector3(0.0125f, -0.29f, -0.02f),
-                Calc.FromAxes(new Vector3(0, 0, 1), new Vector3(0, 1, 0), new Vector3(-1, 0, 0))), 1f);
-            injector = Thing("injector", new Place(new Vector3(0, -0.088f, 0), Quaternion.identity), 1f);
+            knife = Thing("knife", player.gunSpace, Layers.Gun);
+            plate = Thing("plate", player.gunSpace, Layers.Gun);
+            injector = Thing("injector", player.gunSpace, Layers.Gun);
             cap = Looks.Part(injector, "Cap").gameObject;
             needle = Looks.Part(injector, "Needle").gameObject;
         }
 
-        Transform Thing(string name, Place inside, float size)
+        /// <summary>A "knife", "plate" or "injector" to hold, hidden until you show it.</summary>
+        public static Transform Thing(string name, Transform space, int layer)
         {
+            var size = name == "knife" ? 0.38f : 1f;
+            var inside = name == "knife" ? new Place(new Vector3(0, 0, 0.04f), Calc.About(Vector3.up, Mathf.PI))
+                : name == "plate" ? new Place(new Vector3(0.0125f, -0.29f, -0.02f), Calc.FromAxes(new Vector3(0, 0, 1), new Vector3(0, 1, 0), new Vector3(-1, 0, 0)))
+                : new Place(new Vector3(0, -0.088f, 0), Quaternion.identity);
             var root = new GameObject("Hand " + name).transform;
-            root.SetParent(player.gunSpace, false);
+            root.SetParent(space, false);
             var model = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Things/" + name), root, false).transform;
             Axes.Put(model, inside);
             model.localScale = Vector3.one * size;
-            Layers.Set(root.gameObject, Layers.Gun);
+            Layers.Set(root.gameObject, layer);
             root.gameObject.SetActive(false);
             return root;
         }
@@ -233,6 +237,31 @@ namespace DeadSix
         static float There(float t, float into, float outOf) =>
             t < 0f ? 0f : Calc.Ease(Mathf.Clamp01(Mathf.Min(t / into, (1f - t) / outOf)));
 
+        // for the soldiers you see doing it. t: 0..1; k: how far the hand has gone from the gun to the thing
+        public static Hand Plate(float t, out Place at, out float k, out bool seen)
+        {
+            at = At(plateKeys, t);
+            k = There(t, 0.10f, 0.14f);
+            seen = t >= 0f && t < PlateLocks + 0.06f;
+            return Grips.Get("m4", "L_mag");
+        }
+
+        public static Hand Injector(float t, out Place at, out float k, out bool seen)
+        {
+            at = At(injectKeys, t);
+            k = There(t, 0.06f, 0.12f);
+            seen = t >= 0.03f && t < 0.86f;
+            var fist = Grips.Get("knife", "L");
+            return new Hand(injectorInHand * fist.wrist, fist.fingers);
+        }
+
+        /// <summary>What others see your left hand doing, and how far along it is.</summary>
+        public Doing Now(out float progress)
+        {
+            progress = cut >= 0f ? cut : plating >= 0f ? plating : injecting;
+            return cut >= 0f ? Doing.Knife | (stab ? Doing.Stab : 0) : plating >= 0f ? Doing.Plate : injecting >= 0f ? Doing.Inject : 0;
+        }
+
         static Place At(Key[] keys, float t)
         {
             var i = 0;
@@ -246,29 +275,26 @@ namespace DeadSix
         public Hand Hold(Hand gun)
         {
             var hand = gun;
-            var seen = plating >= 0f && plating < PlateLocks + 0.06f;
+            var with = Plate(plating, out var at, out var k, out var seen);
             plate.gameObject.SetActive(seen);
             if (plating >= 0f)
             {
-                var at = At(plateKeys, plating);
                 Axes.Put(plate, at);
-                var grip = Grips.Get("m4", "L_mag");
-                hand = Grips.Blend(hand, new Hand(at * grip.wrist, grip.fingers), There(plating, 0.10f, 0.14f));
+                hand = Grips.Blend(hand, new Hand(at * with.wrist, with.fingers), k);
             }
-            injector.gameObject.SetActive(injecting >= 0.03f && injecting < 0.86f);
+            with = Injector(injecting, out at, out k, out seen);
+            injector.gameObject.SetActive(seen);
             if (injecting >= 0f)
             {
-                var at = At(injectKeys, injecting);
                 Axes.Put(injector, at);
                 cap.SetActive(injecting < CapOff);
                 needle.SetActive(injecting >= Jab - 0.05f);
-                var fist = Grips.Get("knife", "L");
-                hand = Grips.Blend(hand, new Hand(at * injectorInHand * fist.wrist, fist.fingers), There(injecting, 0.06f, 0.12f));
+                hand = Grips.Blend(hand, new Hand(at * with.wrist, with.fingers), k);
             }
             knife.gameObject.SetActive(cut >= 0f && KnifeMoves.Seen(cut, stab));
             if (cut >= 0f)
             {
-                var at = KnifeMoves.At(cut, stab);
+                at = KnifeMoves.At(cut, stab);
                 Axes.Put(knife, at);
                 var fist = Grips.Get("knife", "L");
                 // leaves from wherever the hand was, even halfway through a reload, and goes back to the gun

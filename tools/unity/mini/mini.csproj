@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The game's own scripts with the stand-in for Unity, as a normal program. Started by check.py; see tools/unity/README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>10</LangVersion>
+    <AssemblyName>mini</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <OutputPath>$(Out)/bin/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DefineConstants>UNITY_EDITOR</DefineConstants>
+    <NoWarn>CS0660;CS0661;CS0649;CS0067;CS0114;CS0108;CS0169;CS0414;CS8981</NoWarn>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TieredPGO>true</TieredPGO>
+    <Scripts>$(MSBuildThisFileDirectory)../../../unity/Assets</Scripts>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="$(Scripts)/Scripts/**/*.cs" Exclude="$(Scripts)/Scripts/Editor/**" />
+    <Compile Include="$(Scripts)/Scripts/Editor/DowntownBuilder.cs;$(Scripts)/Scripts/Editor/MenuBuilder.cs;$(Scripts)/Scripts/Editor/Pieces.cs;$(Scripts)/Scripts/Editor/RangeBuilder.cs" />
+    <Reference Include="$(Scripts)/Plugins/LiteNetLib/LiteNetLib.dll" />
+  </ItemGroup>
+</Project>

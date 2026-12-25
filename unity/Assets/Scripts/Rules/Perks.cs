@@ -37,8 +37,8 @@ namespace DeadSix
         public const float Full = 100f, FullSkin = 200f;
         public const int VestPlates = 3, MostPlates = 5;        // how many fit in the vest, and how many spares you can carry
         public const float Plate = 50f;
-        const float RegenDelay = 2.6f;                  // seconds after the last hit
-        const float RegenRate = 45f;                    // health a second
+        public const float RegenDelay = 2.6f;                  // seconds after the last hit
+        public const float RegenRate = 45f;                    // health a second
 
         public float health = Full, armor, safe;
         public bool alive = true, vest;

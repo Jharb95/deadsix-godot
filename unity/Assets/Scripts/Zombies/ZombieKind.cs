@@ -77,7 +77,7 @@ namespace DeadSix
             }
         }
 
-        static Mesh Shape(ZombieFile.Part p)
+        public static Mesh Shape(ZombieFile.Part p)
         {
             var points = new Vector3[p.points.Length / 3];
             for (var i = 0; i < points.Length; i++)

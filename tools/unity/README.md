@@ -7,7 +7,7 @@ Never edit the copies by hand: change the original (see the other folders in `to
 2. Write the animations made in Godot to files (only needed for zombies and soldiers):
    `godot --headless --path . -s tools/unity/dump_animations.gd -- /tmp/anims`
 3. Make the copies: `python tools/unity/pack.py --gltfpack FOLDER --animations /tmp/anims`
-   Add names to make only some: `guns arms soldiers zombies props things map surfaces sounds data`.
+   Add names to make only some: `guns arms soldiers zombies props things map surfaces sounds data moves`.
 4. `python tools/unity/metas.py` gives new files their Unity ids. Commit the `.meta` files too.
 
 Downtown is built inside Unity from `unity/Assets/Downtown/map.json`. After changing the map in Godot, write that file again:
@@ -19,6 +19,14 @@ Downtown is built inside Unity from `unity/Assets/Downtown/map.json`. After chan
 `python3 tools/unity/check.py --fetch` once, then `python3 tools/unity/check.py` compiles all scripts, and
 `python3 tools/unity/check.py --rules` plays the rules of zombies mode (rounds, drops, the box, health, armor). Shaders,
 models, scenes and how it plays can only be checked in Unity.
+
+`python3 tools/unity/check.py --play` runs the real game scripts with a small stand-in for Unity (`mini/`), so mistakes show up
+without the editor: zombies mode, the range, a PvP match against bots, and a hosted match that three others join. It needs the
+.NET 8 SDK. The stand-in has no joints, so rag dolls fall apart in it.
+
+To see where everything is: `python3 tools/unity/check.py --play /tmp/pics` writes down a few moments of a match, and
+`node tools/unity/picture.mjs /tmp/pics FOLDER/node_modules/three` draws them (`npm install three` in FOLDER, and Playwright).
+Light and colors are not Unity's: say so when you show these to anyone.
 
 The hand positions, reload timings and gun placement are written in Godot's directions (x right, y up, -z forward).
 `Axes` in `unity/Assets/Scripts/Guns/Place.cs` turns them into Unity's.

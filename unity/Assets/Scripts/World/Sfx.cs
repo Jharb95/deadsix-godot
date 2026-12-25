@@ -11,12 +11,13 @@ namespace DeadSix
     public class Sfx : MonoBehaviour
     {
         const int Shots = 3;            // takes per gun, so a burst doesn't sound like one sound repeating
+        const int FarShots = 2;         // and from further away, for everybody else's
         const float SwipeLoudness = 3f; // how loud one swipe is right next to you, in decibels
 
         static Sfx me;
         readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
-        AudioSource[] guns, flat, placed, swipes;       // guns and swipes get their own, so none is ever skipped
-        int nextGun, nextSwipe, take;
+        AudioSource[] guns, farGuns, flat, placed, swipes;       // guns and swipes get their own, so none is ever skipped
+        int nextGun, nextFar, nextSwipe, take;
 
         void Awake()
         {
@@ -24,6 +25,12 @@ namespace DeadSix
             foreach (var c in Resources.LoadAll<AudioClip>("Sounds"))
                 clips[c.name] = c;
             guns = Pool("Guns", 16, false);
+            farGuns = Pool("Far guns", 24, true);
+            foreach (var s in farGuns)
+            {
+                s.minDistance = 10f;
+                s.maxDistance = 250f;           // shots carry much further than footsteps
+            }
             flat = Pool("Flat", 16, false);
             placed = Pool("Placed", 32, true);
             swipes = Pool("Swipes", 24, true);
@@ -80,6 +87,17 @@ namespace DeadSix
             return null;
         }
 
+        /// <summary>Somebody else's gun: recorded from further away.</summary>
+        public static void ShotAt(string gun, Vector3 at)
+        {
+            if (!Find($"{gun}_far{Random.Range(1, FarShots + 1)}", out var clip))
+                return;
+            var s = me.farGuns[me.nextFar];
+            me.nextFar = (me.nextFar + 1) % me.farGuns.Length;
+            s.transform.position = at;
+            me.Start(s, clip, -3f, Random.Range(0.97f, 1.03f));
+        }
+
         public static void Shot(string gun)
         {
             if (!me)
@@ -112,7 +130,7 @@ namespace DeadSix
         /// <summary>Stops everything that's sounding, except what Loop started.</summary>
         public static void Quiet()
         {
-            foreach (var pool in new[] { me.guns, me.flat, me.placed, me.swipes })
+            foreach (var pool in new[] { me.guns, me.farGuns, me.flat, me.placed, me.swipes })
                 foreach (var s in pool)
                     s.Stop();
         }

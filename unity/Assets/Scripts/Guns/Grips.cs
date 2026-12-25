@@ -99,7 +99,30 @@ namespace DeadSix
                         fingers[Joint(p.bones[i])] = Calc.Unit(new Quaternion(p.turns[i * 4], p.turns[i * 4 + 1], p.turns[i * 4 + 2], p.turns[i * 4 + 3]));
                     hands[gun.id + "/" + p.which] = new Hand(new Place(new Vector3(w[3], w[7], w[11]), turn), fingers);
                 }
+                if (gun.id == "knife")
+                    hands["knife/L"] = OtherHand(hands["knife/R"]);
             }
+        }
+
+        // how much further the thumb joints bend when the knife is in the left hand, in radians
+        static readonly Vector3[] thumbCloses = { new Vector3(0, 0, -0.25f), new Vector3(0, 0, -0.75f), new Vector3(0, 0, -0.7f) };
+
+        /// <summary>
+        /// The knife in the left hand, blade out of the bottom of the fist: exactly the right hand's grip, mirrored end for end
+        /// along the handle. Left bones are mirrored too, except that their z runs the other way.
+        /// </summary>
+        static Hand OtherHand(Hand right)
+        {
+            Quaternion Mirror(Quaternion q) => new Quaternion(-q.x, -q.y, q.z, q.w);
+            var fingers = Array.ConvertAll(right.fingers, Mirror);
+            // the forefinger and thumb rested on the guard; at this end they close round the handle
+            for (var i = 0; i < 3; i++)
+            {
+                fingers[3 + i] = fingers[6 + i];
+                fingers[i] *= Calc.Turn(thumbCloses[i]);
+            }
+            var at = right.wrist.at;
+            return new Hand(new Place(new Vector3(at.x, at.y, 2f * KnifeMoves.Handle - at.z), Mirror(right.wrist.turn)), fingers);
         }
 
         /// <summary>"finger2-3.L" is the third joint of the second finger: number 5.</summary>
