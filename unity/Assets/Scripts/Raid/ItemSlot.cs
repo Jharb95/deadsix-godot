@@ -93,8 +93,8 @@ namespace DeadSix
             r.anchoredPosition = Vector2.zero;
             if (!p)
                 return;
-            // guns are drawn wide, with room above and below them
-            var k = Items.Kind(id) == "gun" ? Mathf.Min(wide / p.width * 1.04f, tall / p.height * 1.5f) : Mathf.Min(wide / p.width, tall / p.height);
+            // long guns have room above and below them in their pictures
+            var k = Kit.PlaceFor(id) == "primary" ? Mathf.Min(wide / p.width * 1.04f, tall / p.height * 1.5f) : Mathf.Min(wide / p.width, tall / p.height);
             r.sizeDelta = new Vector2(p.width, p.height) * k;
         }
 

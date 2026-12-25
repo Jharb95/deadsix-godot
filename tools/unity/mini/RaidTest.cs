@@ -457,6 +457,44 @@ static partial class Program
         Expect(walked > 3000f && empty > 15, "they go around and rob the city");
     }
 
+    /// <summary>Writes down the home base and its screens for picture.mjs to draw. For the city itself there's draw_city.py.</summary>
+    static void RaidPictures(string folder)
+    {
+        FreshHome("pictures");
+        StartHome();
+        Click("Got it");
+        var at = Only<Player>();
+        at.move.Teleport(new Vector3(-3.6f, 0.05f, 2.4f), 125f);
+        at.move.pitch = -6f;
+        Wait(0.5f);
+        Picture.Write(folder + "/home.json");
+        foreach (var s in new[] { HomeSpot.What.Stash, HomeSpot.What.Trader, HomeSpot.What.Door })
+        {
+            Home.Use(s);
+            Wait(0.3f);
+            Picture.Write($"{folder}/{s}.json".ToLowerInvariant());
+        }
+        Press(Key.Tab);
+        GoIntoTheCity();
+        raid.kit.Add(Stack.Of("drill"));
+        foreach (var kind in new[] { "liquor", "medicine", "jewelry", "safe" })     // where to point draw_city.py
+            foreach (var b in Boxes.Values.Where(b => b.kind == kind).Take(4))
+                Console.WriteLine(FormattableString.Invariant($"{kind} {b.needs}: {(b.Front + b.transform.forward * 1.1f).x:0.0} {b.Front.y + 1.6f:0.0} {(b.Front + b.transform.forward * 1.1f).z:0.0} {b.transform.eulerAngles.y + 180f:0} -8"));
+        foreach (var f in raid.fighters)
+            f.shield = 1e9f;
+        var safe = Boxes.Values.First(b => b.needs == LockKind.Drill);
+        GoTo(safe);
+        Press(Key.E);
+        Until("it's drilling", () => safe.Drilling, 6f);
+        Wait(4f);
+        Picture.Write(folder + "/drill.json", safe.transform.position + Quaternion.Euler(0, 35, 0) * safe.transform.forward * 1.7f + Vector3.up * 1.4f, safe.transform.position + Vector3.up * 0.5f);
+        Until("it's through", () => safe.open, 70f);
+        Press(Key.E);
+        Until("you see what's in it", () => raid.lookingIn, 5f);
+        Wait(3f);
+        Picture.Write(folder + "/loot.json");
+    }
+
     // ================================================================= several people
     static Raider Person(string name) => (Raider)raid.fighters.FirstOrDefault(f => f.name == name && !f.bot);
 

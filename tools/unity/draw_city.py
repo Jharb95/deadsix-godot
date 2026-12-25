@@ -165,7 +165,7 @@ def main():
     p = gl.program(vertex_shader=VERTEX, fragment_shader=code)
     # the numbers City.hlsl gets handed are one block of fours
     where, end = {}, 0
-    for name, many in re.findall(r"^    vec4 (\w+)(?:\[(\d+)\])?;", code[code.index("uniform _Global"):code.index("}", code.index("uniform _Global"))], re.M):
+    for name, many in re.findall(r"^    (?:vec4|float) (\w+)(?:\[(\d+)\])?;", code[code.index("uniform _Global"):code.index("}", code.index("uniform _Global"))], re.M):
         where[name] = (end, int(many or 1))
         end += int(many or 1)
     numbers = gl.buffer(reserve=end * 16)

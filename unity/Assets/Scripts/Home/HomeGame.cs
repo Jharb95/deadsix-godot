@@ -72,6 +72,7 @@ namespace DeadSix
         void HoldGun()
         {
             Mine.Arm();
+            player.guns.endlessReserve = false;
             var gun = Mine.kit.worn[0] ?? Mine.kit.worn[1];
             player.guns.Carry(new[] { (gun.id, 0, gun.mag, Mine.kit.Count(Items.AmmoOf[gun.id])) });
             player.guns.stowed = true;
