@@ -18,10 +18,11 @@ namespace DeadSix
         static readonly Color gold = new Color(1f, 0.85f, 0.4f), chalk = new Color(0.93f, 0.92f, 0.88f);
         static readonly Vector2 top = new Vector2(0.5f, 1f), middle = new Vector2(0.5f, 0.5f);
 
-        Hud hud;
-        PvpGame game;
+        protected Hud hud;
+        protected PvpGame game;
         Text[] scores;
-        Text clock, feed, code, head, under;
+        protected Text clock;
+        Text feed, code, head, under;
         GameObject[] table;
         Text[,] columns;                                // for each team: names, kills, deaths
         readonly List<(string words, float until)> news = new List<(string, float)>();
@@ -31,7 +32,10 @@ namespace DeadSix
         string killer = "";
         bool final;
 
-        public void Build(Hud hud, PvpGame game)
+        /// <summary>Whether holding Tab shows the scoreboard.</summary>
+        protected virtual bool HasTable => true;
+
+        public virtual void Build(Hud hud, PvpGame game)
         {
             this.hud = hud;
             this.game = game;
@@ -167,7 +171,7 @@ namespace DeadSix
             : $"Friends can join with  {Net.Code}{(Net.FromOutside ? "" : "  (same Wi-Fi only)")}";
 
         // ================================================================= every frame
-        void Update()
+        protected virtual void Update()
         {
             var dt = Time.deltaTime;
             var left = Mathf.CeilToInt(game.timeLeft);
@@ -192,7 +196,7 @@ namespace DeadSix
                 if (game.Me != null && !game.Me.alive && !Shown)
                     hud.Big("KILLED BY " + killer.ToUpperInvariant(), $"Back in {Mathf.Max(Mathf.CeilToInt(backIn), 1)}", 0.4f);
             }
-            if (Controls.Scores == Shown)
+            if (!HasTable || Controls.Scores == Shown)
                 return;
             Show(!Shown);
             hud.Big("");                                // the big words in the middle would show behind it

@@ -22,6 +22,8 @@ namespace DeadSix
         const string Folder = "City/";
         const float StreetLamp = 6.5f, OtherLamp = 3f;      // Unity's lamps fade faster with distance: this much brighter, so the ground is lit the same
         const float LampsOn = 110f;                         // metres
+        const string CarFolder = Folder + "Cars/";
+        const float CarsNear = 0.10f, CarsFar = 0.006f;     // how much of the screen's height a car takes up when it changes to the simple one, and when it goes
         const float FrameTime = 0.02f;                      // seconds of work before the loading screen gets a turn
 
         // from how far each group of things is drawn, in metres from its square: always, medium things, what's indoors, and
@@ -55,7 +57,8 @@ namespace DeadSix
         public IEnumerator Load()
         {
             var packed = Resources.Load<TextAsset>(Folder + "city").bytes;
-            var read = Task.Run(() => CityFile.Read(packed));
+            var newCars = Resources.Load<GameObject>(CarFolder + "car_sedan");
+            var read = Task.Run(() => CityFile.Read(packed, newCars));
             while (!read.IsCompleted)
                 yield return null;
             file = read.Result;                             // says what went wrong, if something did
@@ -76,6 +79,8 @@ namespace DeadSix
             yield return null;
             Solids();
             Lamps();
+            if (newCars)
+                Cars();
             See(start.at);
         }
 
@@ -256,6 +261,51 @@ namespace DeadSix
             }
         }
 
+        // ================================================================= cars
+        /// <summary>
+        /// Every parked car is a copy of a model in Resources/City/Cars, painted in its own color. A model has a Near and a Far
+        /// version, and its body paint is a material called Paint.
+        /// </summary>
+        void Cars()
+        {
+            var paints = new Dictionary<(Material, Color), Material>();
+            foreach (var c in file.cars)
+            {
+                var from = Resources.Load<GameObject>(CarFolder + c.name);
+                if (!from)
+                    from = Resources.Load<GameObject>(CarFolder + "car_sedan");
+                var car = Instantiate(from, c.at, Quaternion.Euler(0, c.yaw, 0), transform);
+                car.name = c.name;
+                foreach (var r in car.GetComponentsInChildren<Renderer>(true))
+                {
+                    var all = r.sharedMaterials;
+                    for (var i = 0; i < all.Length; i++)
+                    {
+                        if (!all[i] || !all[i].name.StartsWith("Paint"))
+                            continue;
+                        if (!paints.TryGetValue((all[i], c.color), out var paint))
+                        {
+                            paint = paints[(all[i], c.color)] = new Material(all[i]);
+                            var color = paint.HasColor("baseColorFactor") ? "baseColorFactor" : "_BaseColor";
+                            paint.SetColor(color, paint.GetColor(color) * c.color);
+                            made.Add(paint);
+                        }
+                        all[i] = paint;
+                    }
+                    r.sharedMaterials = all;
+                }
+                Transform near = null, far = null;
+                foreach (var t in car.GetComponentsInChildren<Transform>(true))
+                    (near, far) = (t.name == "Near" ? t : near, t.name == "Far" ? t : far);
+                if (!near || !far)
+                    continue;
+                car.AddComponent<LODGroup>().SetLODs(new[]
+                {
+                    new LOD(CarsNear, near.GetComponentsInChildren<Renderer>()), new LOD(CarsFar, far.GetComponentsInChildren<Renderer>()),
+                });
+            }
+        }
+
         // ================================================================= what's near
         void Update()
         {
@@ -267,17 +317,19 @@ namespace DeadSix
             See(eye.transform.position);
         }
 
-        void See(Vector3 from)
+        /// <summary>Another camera that's looking at the city, such as a body cam.</summary>
+        public Vector3? alsoFrom;
+
+        public void See(Vector3 from)
         {
             foreach (var (square, reach, r) in shown)
             {
-                var x = Mathf.Max(square.xMin - from.x, from.x - square.xMax, 0f);
-                var z = Mathf.Max(square.yMin - from.z, from.z - square.yMax, 0f);
-                var far = Mathf.Sqrt(x * x + z * z);
+                float Far(Vector3 eye) => new Vector2(Mathf.Max(square.xMin - eye.x, eye.x - square.xMax, 0f), Mathf.Max(square.yMin - eye.z, eye.z - square.yMax, 0f)).magnitude;
+                var far = alsoFrom is Vector3 other ? Mathf.Min(Far(from), Far(other)) : Far(from);
                 r.enabled = far >= reach.x && far < reach.y || reach.x > 0f && far == reach.x;
             }
             foreach (var l in lamps)
-                l.enabled = (l.transform.position - from).sqrMagnitude < LampsOn * LampsOn;
+                l.enabled = (l.transform.position - from).sqrMagnitude < LampsOn * LampsOn || alsoFrom is Vector3 other && (l.transform.position - other).sqrMagnitude < LampsOn * LampsOn;
             // people, guns and loose things get the light of where you are
             var here = LightAt(from);
             RenderSettings.ambientSkyColor = here * 1.15f;

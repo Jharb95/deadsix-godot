@@ -16,6 +16,7 @@ import ctypes
 import gzip
 import json
 import os
+import re
 import struct
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -26,7 +27,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets", "Resources", "City")
-VERSION = 2
+VERSION = 3
 SOLID, WINDOW, CUT, GLASS, WATER = range(5)             # the five materials
 SURFACE, PROP, CAR, GLOW, PAINT, CHAIN = range(6)       # what a look is, in City.hlsl
 BIG, MID, SMALL, NEAR, MIDFAR, BIGFAR = range(6)        # from how far something is drawn, in CityMap.cs
@@ -43,6 +44,35 @@ def budget(name, tris, many):
             return min(near, tris), max(60, min(near, tris) // 5)
     near = int(min(tris, max(500, min(1500, tris * 0.22))))
     return near, near // 4
+
+
+# What the shelves in the shops hold: part of the building's name, the model, what's on it (Raid/Loot.cs), and how many out of
+# ten can be searched. The first line that fits counts. Shops in ordinary houses are told apart by what else stands in them.
+SHELVES = [
+    ("pawnshop", "counter", "jewelry", 7), ("pawnshop", "wall_shelf", "jewelry", 10), ("pawnshop", "gun_rack", "guns", 10),
+    ("pharmacy", "gondola", "medicine", 8), ("", "med_cabinet", "medicine", 7), ("hospital", "wall_shelf", "medicine", 8),
+    ("", "bottles", "liquor", 8), ("bank", "deposit_boxes", "deposit", 6), ("", "gun_rack", "guns", 5),
+    ("autoshop", "wall_shelf", "tools", 10), ("", "tool_chest", "tools", 5), ("electronics", "wall_shelf", "electronics", 8),
+    ("", "fridge", "drinks", 4), ("", "gondola", "groceries", 5), ("", "wall_shelf", "groceries", 5),
+    ("", "clothes_rack", "clothes", 5), ("", "cabinet", "drawers", 3),
+]
+# which key opens which safe: near this place, in Godot's directions
+LOCKS = [((27, 0, -12), "purple"), ((32, 4, -3), "drill"), ((189, 0, -147), "gold"), ((197, 0, -147), "gold"), ((189, 0, -146), "drill"),
+         ((188, 0, -154), "drill"), ((42, 7, -159), "purple"), ((-176, 0, 160), "purple"), ((-176, 0, 161), "green"), ((35, 0, 191), "green"),
+         ((45, 0, 101), "green"), ((46, 12, 105), "drill"), ((81, 12, 106), "green"), ((131, 4, 26), "green"), ((-88, 0, 65), "drill"),
+         ((8, 0, -109), "green")]
+RICH = ("bank", "police", "club")                       # the red zones
+
+
+def goods(name, shop):
+    """What's on this shelf and how often it can be searched, or None. name: building_group_model_number."""
+    house, _, model = name.partition("_")
+    for where, what, kind, often in SHELVES:
+        if where in house and re.search(r"(^|_)" + what + r"(_\d+)*$", model):
+            if house.startswith("house") and kind == "groceries" and shop.get(house):
+                kind = shop[house]
+            return kind, often
+    return None
 
 
 # ---------------------------------------------------------------- shapes
@@ -322,7 +352,10 @@ def write(d, raw, order, stacks, shapes):
                 o.many(a)
             o.many(index.astype(np.uint16) if len(at) < 65536 else index)
     # where they stand
-    rows, tris = [], np.zeros(6)
+    rows, tris, cars, shelves = [], np.zeros(6), [], []
+    has = lambda house, model: any(i["name"].startswith(house + "_") and model in i["name"] for i in d["items"])
+    houses = {i["name"].split("_")[0] for i in d["items"] if i["name"].startswith("house")}
+    shop = {h: "tools" if has(h, "workbench") else "clothes" if has(h, "clothes_rack") else None for h in houses}
     size = lambda s: sum(len(p[7]) // 3 for p in flat[s])
     for it in d["items"]:
         places = np.array(raw[it["places"]:it["places"] + it["count"] * 64]).view(np.float32).reshape(-1, 16).astype(float)
@@ -336,12 +369,19 @@ def write(d, raw, order, stacks, shapes):
         m[:, :, 0] *= -1                                    # x the other way, both in the model and in the city
         end = it["end"] or 999
         reach = BIG if end >= 160 else MID if end >= 95 else SMALL
+        mesh = d["meshes"][it["mesh"]]["name"]
+        car = re.match(r"car_(sedan|hatch|suv|van)", mesh)
+        if car:
+            cars += [(car[0], m[k], places[k, 12:15]) for k in range(len(places))]
+        found = goods(it["name"], shop)
+        if found:
+            shelves += [(m[k], it["name"].split("_")[0], *found) for k in range(len(places))]
         near, far = where.get((it["mesh"], 0)), where.get((it["mesh"], 1))
         uses = [] if near is None else [(near, reach)] if far is None or reach == SMALL else [(near, NEAR), (far, BIGFAR if reach == BIG else MIDFAR)]
         for s, group in uses:
             tris[group] += size(s) * len(places)
             for k in range(len(places)):
-                rows.append((s, room_of[it["light"]], group, int(it["shadow"]), m[k, :3].astype(np.float32), np.round(np.clip(places[k, 12:], 0, 1) * 255).astype(np.uint8)))
+                rows.append((s, room_of[it["light"]], group, int(it["shadow"]) + 2 * bool(car), m[k, :3].astype(np.float32), np.round(np.clip(places[k, 12:], 0, 1) * 255).astype(np.uint8)))
     o.put("i", len(rows))
     for s, room, group, shadow, m, color in rows:
         o.put("iBBB", s, room, group, shadow)
@@ -369,13 +409,36 @@ def write(d, raw, order, stacks, shapes):
             o.many((p * [-1, 1, 1]).astype(np.float32))
     # the raid
     o.put("4f", -d["start"]["at"][0], *d["start"]["at"][1:], -np.degrees(d["start"]["yaw"]) + 180)
-    for group in ("Spawns", "Cops", "Exits", "Loot"):
-        marks = d["raid"][group]
-        o.put("i", len(marks))
-        for m in marks:
-            o.put("4f", -m["at"][0], *m["at"][1:], -np.degrees(m["yaw"]) + 180)        # Godot looks along -z, Unity along z
-            o.words(m.get("name", m.get("kind", "")))
-            o.put("B", int(bool(m.get("rich"))))
+    def mark(at, yaw, name, rich=False, lock="", on=True):
+        o.put("4f", *at, yaw % 360)
+        o.words(name)
+        o.put("B", int(rich))
+        o.words(lock)
+        o.put("B", int(on))
+
+    for group in ("Spawns", "Cops", "Exits"):
+        o.put("i", len(d["raid"][group]))
+        for m in d["raid"][group]:
+            mark([-m["at"][0], *m["at"][1:]], 180 - np.degrees(m["yaw"]), m.get("name", ""))      # Godot looks along -z, Unity along z
+    loot = d["raid"]["Loot"]
+    o.put("i", len(loot) + len(shelves))
+    left = list(LOCKS)
+    for m in loot:                                      # these stand with their backs to a wall and their fronts to z, in both
+        lock = ""
+        if m["kind"] == "safe":
+            best = min(left, key=lambda l: np.linalg.norm(np.subtract(l[0], m["at"])))
+            left.remove(best)
+            lock = best[1]
+        mark([-m["at"][0], *m["at"][1:]], -np.degrees(m["yaw"]), m["kind"], bool(m.get("rich")), lock)
+    count = {}
+    for m, house, kind, often in shelves:
+        n = count[kind] = count.get(kind, 0) + 1        # evenly spread, and the same every time
+        mark(m[:3, 3], np.degrees(np.arctan2(m[0, 2], m[2, 2])), kind, house in RICH, "", n * often // 10 > (n - 1) * often // 10)
+    print("shelves", count)
+    o.put("i", len(cars))
+    for kind, m, color in cars:
+        mark(m[:3, 3], np.degrees(np.arctan2(m[0, 2], m[2, 2])), kind)
+        o.put("3f", *color)
     data = b"".join(o.parts)
     small = gzip.compress(data, 7, mtime=0)
     open(os.path.join(OUT, "city.bytes"), "wb").write(small)

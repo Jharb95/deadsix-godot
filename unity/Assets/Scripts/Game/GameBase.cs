@@ -204,7 +204,7 @@ namespace DeadSix
                 return;
             WhilePaused();
             hud.Settings();
-            if (!Controls.Pressed(UnityEngine.InputSystem.Key.M))
+            if (!Controls.Pressed(UnityEngine.InputSystem.Key.M) || !MayLeave())
                 return;
             Leaving();
             SceneManager.LoadScene(OtherScene);
@@ -212,6 +212,9 @@ namespace DeadSix
 
         /// <summary>Every frame while the pause screen is up: for keys of your own (and see Hud.morePaused).</summary>
         protected virtual void WhilePaused() { }
+
+        /// <summary>The M key was pressed while paused. False if you should think about it first.</summary>
+        protected virtual bool MayLeave() => true;
 
         /// <summary>You're on your way to the menu.</summary>
         protected virtual void Leaving() { }

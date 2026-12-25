@@ -1,0 +1,350 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using Random = UnityEngine.Random;
+
+namespace DeadSix
+{
+    /// <summary>
+    /// What you're carrying, and next to it what you're looking into: a container in the city, a body, or your stash at home.
+    /// The other half is an OtherSide; this screen only moves things.
+    /// </summary>
+    public class BagScreen : MonoBehaviour
+    {
+        const int Columns = 6;
+        const float Step = ItemSlot.Size + ItemSlot.Gap, Wide = Columns * Step - ItemSlot.Gap + 2 * Ui.Edge;
+        const float FindTime = 0.28f;                   // seconds for each thing you find
+
+        /// <summary>The other half of the screen. In a raid the answer can come a moment later, because the host decides.</summary>
+        public abstract class OtherSide
+        {
+            public virtual string Title => "";
+            public virtual int Size => 0;
+            public virtual IReadOnlyList<Stack> List => Array.Empty<Stack>();
+            /// <summary>n of stack i, to that place in the kit (null: wherever there's room).</summary>
+            public virtual void Take(int i, int n, string where, int slot) { }
+            /// <param name="at">where you let go of it, or -1</param>
+            public virtual void Give(Stack s, int at) { }
+            public virtual void Shift(int from, int to, int n) { }
+            /// <summary>Can you put things on the ground here?</summary>
+            public virtual bool Drops => false;
+            public virtual void Drop(Stack s) { }
+        }
+
+        public Kit kit;
+        public OtherSide side;
+        public bool keepAGun;                           // in the city you can't put your last gun away
+        public Action<string> use;                      // right click on something to heal with, when nothing is open next to it
+        public bool searching;                          // things on the other side turn up one after the other
+
+        readonly List<ItemSlot> mine = new List<ItemSlot>(), others = new List<ItemSlot>();
+        Transform left, right;
+        Text packTitle, otherTitle, title, about, worth;
+        int madeFor = -1;
+        float shown;
+
+        public static BagScreen Open(Transform canvas, Kit kit, OtherSide side, Action<BagScreen> setUp = null)
+        {
+            var s = Ui.Dim(canvas, 0.45f).gameObject.AddComponent<BagScreen>();
+            s.kit = kit;
+            s.side = side;
+            setUp?.Invoke(s);
+            s.Build();
+            return s;
+        }
+
+        void Build()
+        {
+            var two = side.Size > 0;
+            left = Ui.Sheet(transform, Wide, 750, two ? -Wide / 2 - 9 : 0);
+            Ui.Words(left, "YOU", Ui.Edge, 14, 200, 28, null, true);
+            worth = Ui.Words(left, "", Wide - Ui.Edge - 250, 18, 250, 20, MenuScreen.gold, true);
+            worth.alignment = TextAnchor.MiddleRight;
+            var x = Ui.Edge;
+            foreach (var (where, wide, hint) in new[] { ("primary", 3 * Step - ItemSlot.Gap, "GUN"), ("sidearm", ItemSlot.Size, "PISTOL"), ("vest", ItemSlot.Size, "ARMOR"), ("bag", ItemSlot.Size, "BAG") })
+            {
+                Slot(left, mine, x, 66, where, 0, wide, hint);
+                x += wide + ItemSlot.Gap;
+            }
+            Ui.Words(left, "Pockets", Ui.Edge, 152, 300, 18, MenuScreen.gold);
+            for (var i = 0; i < Kit.Pockets; i++)
+                Slot(left, mine, Ui.Edge + i * Step, 184, "pockets", i);
+            packTitle = Ui.Words(left, "", Ui.Edge, 270, 450, 18, MenuScreen.gold);
+            title = Ui.Words(left, "", Ui.Edge, 640, Wide - 2 * Ui.Edge, 20, null, true);
+            about = Ui.Note(left, "", Ui.Edge, 674, Wide - 2 * Ui.Edge, 50, 16);
+            if (two)
+            {
+                var rows = Mathf.CeilToInt(side.Size / (float)Columns);
+                right = Ui.Sheet(transform, Wide, Mathf.Max(750, 66 + rows * Step + Ui.Edge), Wide / 2 + 9);
+                otherTitle = Ui.Words(right, "", Ui.Edge, 14, Wide - 220, 28, null, true);
+                if (side.Drops)
+                    Ui.Button(right, "Take all  [F]", Wide - Ui.Edge - 170, 14, 170, 42, MenuScreen.play, TakeAll, 18);
+            }
+            kit.Changed += Refresh;
+            Point(null);
+            Refresh();
+        }
+
+        void OnDestroy() => kit.Changed -= Refresh;
+
+        void Slot(Transform on, List<ItemSlot> to, float x, float y, string where, int i, float wide = ItemSlot.Size, string hint = "")
+        {
+            var s = ItemSlot.Make(on, x, y, where, i, wide, ItemSlot.Size, hint);
+            s.moved = Move;
+            s.quick = Quick;
+            s.pointed = Point;
+            s.thrown = Throw;
+            to.Add(s);
+        }
+
+        public void Refresh()
+        {
+            if (madeFor != kit.pack.Length)
+            {
+                madeFor = kit.pack.Length;
+                foreach (var old in mine.Where(s => s.where == "pack"))
+                    Destroy(old.gameObject);
+                mine.RemoveAll(s => s.where == "pack");
+                for (var i = 0; i < madeFor; i++)
+                    Slot(left, mine, Ui.Edge + i % Columns * Step, 302 + i / Columns * Step, "pack", i);
+                packTitle.text = madeFor > 0 ? "Backpack" : "No backpack: only your pockets";
+            }
+            foreach (var s in mine)
+                s.Show(kit.At(s.where, s.index));
+            worth.text = Ui.Money(Items.Total(kit.Everything));
+            if (!right)
+                return;
+            otherTitle.text = side.Title.ToUpperInvariant();
+            while (others.Count < side.Size)
+                Slot(right, others, Ui.Edge + others.Count % Columns * Step, 66 + others.Count / Columns * Step, "other", others.Count);
+            for (var i = 0; i < others.Count; i++)
+            {
+                var there = i < side.List.Count ? side.List[i] : null;
+                others[i].unseen = there != null && searching && shown < i + 1;
+                others[i].Show(there);
+            }
+        }
+
+        void Update()
+        {
+            if (side.Drops && right && Controls.Pressed(Key.F))
+                TakeAll();
+            if (!searching || shown >= side.List.Count)
+                return;
+            var before = (int)shown;
+            shown += Time.deltaTime / FindTime;
+            if ((int)shown == before)
+                return;
+            Sfx.Play("ui_hover", -8f);
+            Refresh();
+        }
+
+        void Point(ItemSlot s)
+        {
+            var there = s && s.stack != null && !s.unseen;
+            title.text = there ? $"{Items.Title(s.stack.id)}   {Ui.Money(Items.Worth(s.stack))}" : "";
+            about.text = there ? Items.About(s.stack) : "Drag to move     Right click: " + (right ? "other side" : "use or wear") + "     Shift: half";
+        }
+
+        // ================================================================= moving things
+        void No(string why)
+        {
+            Sfx.Play("deny", -10f);
+            title.text = why;
+        }
+
+        static void Rustle() => Sfx.Play("rustle", -14f, Random.Range(0.95f, 1.1f));
+
+        bool LastGun(ItemSlot a) => keepAGun && (a.where == "primary" && kit.At("sidearm") == null || a.where == "sidearm" && kit.At("primary") == null);
+
+        /// <summary>Why this can't leave its slot, or null.</summary>
+        string Stuck(ItemSlot a) => !kit.Fits(a.where, null) ? "Empty your backpack first" : LastGun(a) ? "You need one gun in your hands" : null;
+
+        public void Move(ItemSlot a, ItemSlot b, int n)
+        {
+            var s = a.stack;
+            if (s == null || a.unseen || b.unseen)
+                return;
+            Rustle();
+            if (a.where == "other")
+            {
+                if (b.where == "other")
+                    side.Shift(a.index, b.index, n);
+                else if (kit.Fits(b.where, s))
+                    side.Take(a.index, n, b.where, b.index);
+                else
+                    No("That doesn't go there");
+                Refresh();
+                return;
+            }
+            n = Mathf.Clamp(n, 1, s.n);
+            if (b.where == "other")
+            {
+                GiveAway(a, n, b.index);
+                return;
+            }
+            var t = kit.At(b.where, b.index);
+            if (t != null && t.id == s.id && !s.Alone)                      // on top of the same thing
+            {
+                var by = Mathf.Min(n, Items.Most(s.id) - t.n);
+                t.n += by;
+                Lose(a, by);
+                kit.Tell();
+                return;
+            }
+            if (t == null && n < s.n)                                       // part of a stack
+            {
+                Lose(a, n);
+                kit.Put(b.where, b.index, s.Copy(n));
+                return;
+            }
+            if (a.where == "bag" && b.where == "pack")
+            {
+                No("Empty your backpack first");
+                return;
+            }
+            if (!kit.Fits(b.where, s) || t != null && !kit.Fits(a.where, t))
+                No(a.where == "bag" ? "Empty your backpack first" : "That doesn't go there");
+            else if (t == null && Stuck(a) is string why)
+                No(why);
+            else
+            {
+                // the bag's own slot last or first, so there's always room for what moves out of it
+                if (b.where == "bag")
+                    kit.Set(a.where, a.index, t);
+                kit.Set(b.where, b.index, s);
+                if (b.where != "bag")
+                    kit.Set(a.where, a.index, t);
+                kit.Tell();
+            }
+        }
+
+        void Lose(ItemSlot a, int n)
+        {
+            a.stack.n -= n;
+            if (a.stack.n <= 0)
+                kit.Set(a.where, a.index, null);
+        }
+
+        /// <summary>Takes n out of a slot of yours, or says why not.</summary>
+        bool Part(ItemSlot a, int n, out Stack part)
+        {
+            part = a.stack.Copy(Mathf.Clamp(n, 1, a.stack.n));
+            if (Stuck(a) is string why)
+            {
+                No(why);
+                return false;
+            }
+            Lose(a, part.n);
+            return true;
+        }
+
+        void GiveAway(ItemSlot a, int n, int at)
+        {
+            if (!Part(a, n, out var part))
+                return;
+            side.Give(part, at);
+            kit.Tell();
+        }
+
+        void Throw(ItemSlot a, int n)
+        {
+            if (!side.Drops || a.where == "other" || !Part(a, n, out var part))
+                return;
+            side.Drop(part);
+            kit.Tell();
+        }
+
+        /// <summary>Right click: across to the other side. With nothing open: use it, or wear it.</summary>
+        public void Quick(ItemSlot a)
+        {
+            if (a.stack == null || a.unseen)
+                return;
+            Rustle();
+            if (a.where == "other")
+            {
+                side.Take(a.index, a.stack.n, null, 0);
+                Refresh();
+            }
+            else if (right)
+                GiveAway(a, a.stack.n, -1);
+            else if (Items.Kind(a.stack.id) == "heal")
+                use?.Invoke(a.stack.id);
+            else if (Kit.PlaceFor(a.stack.id) is string worn && a.where != worn)
+                Move(a, mine.Find(s => s.where == worn), 1);
+        }
+
+        /// <summary>The most valuable first, in case it doesn't all fit.</summary>
+        public void TakeAll()
+        {
+            shown = 999f;
+            Rustle();
+            foreach (var s in side.List.Where(s => s != null).OrderByDescending(Items.Worth).ToArray())
+                for (var i = 0; i < side.List.Count; i++)
+                    if (side.List[i] == s)
+                    {
+                        side.Take(i, s.n, null, 0);
+                        break;
+                    }
+            Refresh();
+        }
+    }
+
+    /// <summary>Your stash at home, next to what you're packing.</summary>
+    public class StashSide : BagScreen.OtherSide
+    {
+        static Profile Me => Profile.Me;
+
+        public override string Title => "Your stash";
+        public override int Size => Profile.StashSize;
+        public override IReadOnlyList<Stack> List => Me.stash;
+
+        public override void Take(int i, int n, string where, int slot)
+        {
+            var kit = Me.kit;
+            var s = Me.stash[i].Copy(Mathf.Min(n, Me.stash[i].n));
+            Me.stash[i].n -= s.n;
+            if (Me.stash[i].n <= 0)
+                Me.stash[i] = null;
+            s.n = kit.PutIn(s, where, slot);
+            if (s.n > 0)
+                Me.Store(s);
+        }
+
+        public override void Give(Stack s, int at)
+        {
+            if (at >= 0 && Me.stash[at] == null)
+            {
+                Me.stash[at] = s;
+                return;
+            }
+            s.n = Me.Store(s);
+            if (s.n > 0)                                // the stash is full: keep it
+                Me.kit.PutIn(s, null, 0);
+        }
+
+        public override void Shift(int from, int to, int n)
+        {
+            var list = Me.stash;
+            Stack a = list[from], b = list[to];
+            if (b != null && b.id == a.id && !a.Alone)
+            {
+                var by = Mathf.Min(Mathf.Min(n, a.n), Items.Most(a.id) - b.n);
+                b.n += by;
+                a.n -= by;
+                if (a.n <= 0)
+                    list[from] = null;
+            }
+            else if (b == null && n < a.n)
+            {
+                list[to] = a.Copy(n);
+                a.n -= n;
+            }
+            else
+                (list[to], list[from]) = (a, b);
+        }
+    }
+}

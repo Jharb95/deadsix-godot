@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -15,7 +16,7 @@ namespace DeadSix
     /// </summary>
     public class CityFile
     {
-        const int Version = 2;
+        const int Version = 3;
         public const float Square = 40f;            // metres
 
         [StructLayout(LayoutKind.Sequential)]
@@ -53,6 +54,9 @@ namespace DeadSix
             public float yaw;
             public string name;
             public bool rich;
+            public string needs;                    // the lock on it, see Locks
+            public bool on;                         // false: a shelf nobody can search
+            public Color color;                     // of a car
         }
 
         public struct Solid
@@ -80,7 +84,7 @@ namespace DeadSix
         struct Thing
         {
             public int shape, room, group;
-            public bool shadow;
+            public bool shadow, car;
             public Matrix4x4 place;
             public Color32 color;
             public Vector2Int square;
@@ -95,17 +99,19 @@ namespace DeadSix
         public Solid[] solids;
         public Vector3[][] hulls, faces;            // the corners of solid shapes that aren't boxes, and loose triangles
         public Mark start;
-        public Mark[] spawns, cops, exits, loot;
+        public Mark[] spawns, cops, exits, loot, cars;
 
         BinaryReader r;
 
-        public static CityFile Read(byte[] packed)
+        bool newCars;                               // the cars in here are the old ones: leave them out
+
+        public static CityFile Read(byte[] packed, bool newCars)
         {
             var all = new MemoryStream();
             using (var from = new GZipStream(new MemoryStream(packed), CompressionMode.Decompress))
                 from.CopyTo(all);
             all.Position = 0;
-            var f = new CityFile { r = new BinaryReader(all) };
+            var f = new CityFile { r = new BinaryReader(all), newCars = newCars };
             f.ReadAll();
             f.r = null;
             return f;
@@ -161,6 +167,7 @@ namespace DeadSix
             cops = Marks();
             exits = Marks();
             loot = Marks();
+            cars = Marks(true);
             Melt(shapes, things);
         }
 
@@ -172,11 +179,15 @@ namespace DeadSix
             return all;
         }
 
-        Mark[] Marks()
+        Mark[] Marks(bool colored = false)
         {
             var all = new Mark[r.ReadInt32()];
             for (var i = 0; i < all.Length; i++)
-                all[i] = new Mark { at = Three(), yaw = r.ReadSingle(), name = r.ReadString(), rich = r.ReadByte() != 0 };
+            {
+                all[i] = new Mark { at = Three(), yaw = r.ReadSingle(), name = r.ReadString(), rich = r.ReadByte() != 0, needs = r.ReadString(), on = r.ReadByte() != 0 };
+                if (colored)
+                    all[i].color = new Color(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            }
             return all;
         }
 
@@ -206,7 +217,9 @@ namespace DeadSix
 
         Thing ReadThing(Shape[] shapes)
         {
-            var t = new Thing { shape = r.ReadInt32(), room = r.ReadByte(), group = r.ReadByte(), shadow = r.ReadByte() != 0 };
+            var t = new Thing { shape = r.ReadInt32(), room = r.ReadByte(), group = r.ReadByte() };
+            var how = r.ReadByte();
+            (t.shadow, t.car) = ((how & 1) != 0, (how & 2) != 0);
             var m = Matrix4x4.identity;
             for (var row = 0; row < 3; row++)
                 for (var col = 0; col < 4; col++)
@@ -223,7 +236,7 @@ namespace DeadSix
         {
             var found = new Dictionary<(int, int, bool, Vector2Int), Block>();
             var jobs = new List<(Thing thing, Piece piece, Block to, int corner, int face)>();
-            foreach (var t in things)
+            foreach (var t in things.Where(t => !(t.car && newCars)))
                 foreach (var p in shapes[t.shape].pieces)
                 {
                     var key = (t.group, p.kind, t.shadow, t.square);

@@ -16,7 +16,8 @@ namespace DeadSix
         const float LowersAfter = 1.1f;             // seconds after the last shot before the gun goes back across the chest
         const float FlashTime = 0.06f;
         const float StepLength = 2.3f;              // metres between footsteps
-        const float Lies = 7f, Sinks = 1.6f;        // seconds before the body sinks into the ground, and how long that takes
+        const float Sinks = 1.6f;                   // seconds it takes a body to sink into the ground
+        public float lies = 7f;                     // and how long it lies there before that
 
         public int id;
         public string title = "Player";             // their name
@@ -137,13 +138,29 @@ namespace DeadSix
             gun = null;
             if (id != "")
             {
-                gun = new GunModel(WeaponData.Get(id), model, Layers.World);
+                gun = new GunModel(WeaponData.Get(id), model, layer);
                 if (level > 0)
                     gun.SetLevel(level);
                 gun.root.SetActive(true);
             }
             body.Hold(gun);
         }
+
+        int layer = Layers.World;
+
+        /// <summary>Which cameras see them, by the layer they're drawn on.</summary>
+        public void DrawOn(int layer)
+        {
+            this.layer = layer;
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+                r.gameObject.layer = layer;
+        }
+
+        /// <summary>
+        /// Somebody nobody can see right now doesn't have to be drawn or posed; that's a lot of work with a city full of people.
+        /// They still walk, and they can't be hit by your bullets meanwhile.
+        /// </summary>
+        public void Hide(bool hidden) => model.gameObject.SetActive(!hidden);
 
         /// <summary>For modes that dress soldiers up.</summary>
         public Transform Model => model;
@@ -214,6 +231,8 @@ namespace DeadSix
             sinceShot += dt;
             flash -= dt;
             Travel(dt);
+            if (!model.gameObject.activeSelf)
+                return;
             body.velocity = new Vector2(-Vector3.Dot(Velocity, transform.right), Vector3.Dot(Velocity, transform.forward));
             body.crouch = crouch;
             body.pitch = now.pitch * Mathf.Deg2Rad;
@@ -321,6 +340,7 @@ namespace DeadSix
             if (!Alive)
                 return;
             Alive = false;
+            Hide(false);
             Foe = false;
             DropGun();
             body.Hold(null);
@@ -342,17 +362,17 @@ namespace DeadSix
             b.mass = 3f;
             b.linearVelocity = new Vector3(Random.Range(-0.6f, 0.6f), 0.8f, Random.Range(-0.6f, 0.6f));
             b.angularVelocity = new Vector3(Random.Range(-2f, 2f), Random.Range(-2f, 2f), Random.Range(-2f, 2f));
-            Destroy(go, Lies);
+            Destroy(go, lies);
             gun = null;
         }
 
         void Sink(float dt)
         {
             fallen += dt;
-            if (fallen < Lies)
+            if (fallen < lies)
                 return;
             transform.position += Vector3.down * (1.2f / Sinks * dt);
-            if (fallen > Lies + Sinks)
+            if (fallen > lies + Sinks)
                 Destroy(gameObject);
         }
     }
