@@ -38,7 +38,7 @@ namespace DeadSix
             nameHolder = hud.Box("Names", Color.clear, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).transform;
             Scores();
             clock = hud.Words("Clock", 32, TextAnchor.MiddleCenter, top, new Vector2(0, -20), new Vector2(120, 44));
-            feed = hud.Words("Kills", 22, TextAnchor.UpperRight, Vector2.one, new Vector2(-40, -90), new Vector2(900, 200));
+            feed = hud.Words("Kills", 22, TextAnchor.UpperRight, Vector2.one, new Vector2(-40, -Minimap.Bottom - 46f), new Vector2(900, 200));
             feed.supportRichText = true;
             code = hud.Words("Join code", 24, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(40, -30), new Vector2(800, 40));
             code.color = gold;

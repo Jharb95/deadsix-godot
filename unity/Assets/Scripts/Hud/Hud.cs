@@ -22,7 +22,6 @@ namespace DeadSix
         readonly Image[] cross = new Image[4], marks = new Image[4];
         float messageLeft, hitLeft, frame = 1f / 60f;
         bool hitKilled;
-        int front;                          // everything from here on is drawn over the rest: the pause screen
 
         public static Hud Create()
         {
@@ -74,7 +73,6 @@ namespace DeadSix
             prompt = Words("Prompt", 28, TextAnchor.MiddleCenter, middle, new Vector2(0, -190), new Vector2(1400, 40));
             title = Words("Title", 60, TextAnchor.MiddleCenter, middle, new Vector2(0, 300), new Vector2(1700, 80));
             under = Words("Under", 28, TextAnchor.MiddleCenter, middle, new Vector2(0, 250), new Vector2(1700, 40));
-            front = transform.childCount;
             cover = Box("Cover", new Color(0, 0, 0, 0.6f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             paused = Words("Paused", 34, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1500, 700));
             ShowPaused(false);
@@ -95,13 +93,14 @@ namespace DeadSix
             return i;
         }
 
-        /// <summary>A picture from Resources.</summary>
+        /// <summary>A picture from Resources (null: you give it one yourself).</summary>
         public RawImage Icon(string path, Vector2 corner, Vector2 at, float size)
         {
             var go = new GameObject("Icon", typeof(RawImage));
             Place(go);
             var i = go.GetComponent<RawImage>();
-            i.texture = Resources.Load<Texture2D>(path);
+            if (path != null)
+                i.texture = Resources.Load<Texture2D>(path);
             i.raycastTarget = false;
             i.rectTransform.anchorMin = i.rectTransform.anchorMax = i.rectTransform.pivot = corner;
             i.rectTransform.anchoredPosition = at;
@@ -114,7 +113,7 @@ namespace DeadSix
         {
             go.transform.SetParent(transform, false);
             if (cover)
-                go.transform.SetSiblingIndex(front++);
+                go.transform.SetSiblingIndex(cover.transform.GetSiblingIndex());
         }
 
         public Text Words(string name, int size, TextAnchor side, Vector2 corner, Vector2 at, Vector2 room)
@@ -132,6 +131,9 @@ namespace DeadSix
             t.rectTransform.sizeDelta = room;
             return t;
         }
+
+        /// <summary>Something else takes this much of the top right corner: the frame rate goes below it.</summary>
+        public void MakeRoom(float down) => fps.rectTransform.anchoredPosition = new Vector2(-40, -down - 6f);
 
         /// <summary>A black screen while everything loads.</summary>
         public void Cover(bool on)

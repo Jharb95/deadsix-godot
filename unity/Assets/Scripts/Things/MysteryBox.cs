@@ -57,7 +57,7 @@ namespace DeadSix
             lamp = Lamp(chest, new Vector3(0, 1f, 0.3f), new Color(0.45f, 0.75f, 1f), 1.2f, 5f);
 
             // a tall beam of light you can see across the map
-            var go = new GameObject("Beam", typeof(MeshFilter), typeof(MeshRenderer));
+            var go = new GameObject("Beam", typeof(MeshFilter), typeof(MeshRenderer)) { layer = Layers.Loose };        // not on the map's picture
             go.transform.SetParent(chest, false);
             go.transform.localRotation = Quaternion.Euler(-90, 0, 0);
             go.GetComponent<MeshFilter>().sharedMesh = Shapes.Tube(0.5f, 30f, 0.4f, 0.25f, 20);
@@ -82,6 +82,9 @@ namespace DeadSix
             bear = Bear(show);
             bear.gameObject.SetActive(false);
         }
+
+        /// <summary>False while it's on its way to another place.</summary>
+        public bool Here => state != State.Away;
 
         void Start() => PutAt(0);
 

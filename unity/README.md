@@ -34,7 +34,10 @@ Hosting asks your router to let friends in. If it can't, forward UDP port 24567 
 | Z, T, X | Send zombies, walking or running, clear them (range) |
 | Esc | Pause: 1/2 mouse speed, 3/4 view width, 5/6 volume, M menu, click to go on. In PvP also: G next gun, T switch team, C copy the join code |
 
-The debug menu has everything from the Godot one except AI teammates and third person, which don't exist here yet. In a
-finished copy of the game it's hidden until you press Ctrl + Alt + Shift + D.
+The map in the top right corner shows guns and armor for sale, perk machines, the Mystery Box (blue ?), the Temper Press
+(orange arrows), power-ups, your teammates and the Welder. In PvP it shows your team, and enemies for a moment when they fire.
 
-Not here yet: rag doll deaths of zombies, the minimap, zombies mode with friends, extraction, the loot city.
+The debug menu (F1) has everything from the Godot one, also AI teammates and third person. In a finished copy of the game it's hidden until you press Ctrl + Alt + Shift + D.
+
+Not here yet: zombies mode with friends online, the Lab Zeta map (with zombies climbing through its vents), hair and torn shirts that swing,
+extraction, the loot city.

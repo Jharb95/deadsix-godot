@@ -21,7 +21,7 @@ Downtown is built inside Unity from `unity/Assets/Downtown/map.json`. After chan
 models, scenes and how it plays can only be checked in Unity.
 
 `python3 tools/unity/check.py --play` runs the real game scripts with a small stand-in for Unity (`mini/`), so mistakes show up
-without the editor: zombies mode, the range, a PvP match against bots, and a hosted match that three others join. It needs the
+without the editor: zombies mode (also the map, AI teammates and helping each other up), the range, a PvP match against bots, and a hosted match that three others join. It needs the
 .NET 8 SDK. The stand-in has no joints, so rag dolls fall apart in it.
 
 To see where everything is: `python3 tools/unity/check.py --play /tmp/pics` writes down a few moments of a match, and
