@@ -1,0 +1,102 @@
+// The tests. One program that plays the part named first: `dotnet mini.dll zombies` and so on. check.py --play runs them.
+using System;
+using System.Diagnostics;
+using System.IO;
+using DeadSix;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+static partial class Program
+{
+    const float Frame = 1f / 60f;
+
+    static int Main(string[] args)
+    {
+        Resources.Folder = Path.GetFullPath("Assets/Resources");          // started in a copy of the project made of links, see check.py
+        Mini.MakeScene = name =>
+        {
+            if (name == "Downtown")
+                DeadSix.Editing.DowntownBuilder.Build();
+            else if (name == "Range")
+                DeadSix.Editing.RangeBuilder.Build();
+            else
+                throw new Exception("There is no scene called " + name);
+        };
+        try
+        {
+            Mini.Begin(typeof(Program).Assembly);
+            switch (args[0])
+            {
+                case "zombies": Zombies(); break;
+                case "net": NetHost(); break;
+                case "net-join": NetJoin(args[1], args[2]); break;
+                case "net-full": NetFull(args[1]); break;
+                case "net-router": NetRouter(); break;
+                case "net-old": NetOld(args[1]); break;
+                case "net-left": NetLeft(args[1]); break;
+                case "net-nobody": NetNobody(); break;
+                default: throw new Exception("There is no test called " + args[0]);
+            }
+        }
+        catch (Exception e)
+        {
+            UnityEngine.Debug.LogException(e);
+        }
+        Console.WriteLine(UnityEngine.Debug.Errors == 0 ? $"{string.Join(" ", args)}: fine" : $"{string.Join(" ", args)}: {UnityEngine.Debug.Errors} ERRORS");
+        return UnityEngine.Debug.Errors == 0 ? 0 : 1;
+    }
+
+    /// <summary>Runs the game until this is true, as fast as it goes. Complains if it takes longer than this many seconds of the game.</summary>
+    static void Until(string what, Func<bool> done, float most = 30f)
+    {
+        for (var t = 0f; t < most; t += Frame)
+        {
+            Mini.Frame(Frame);
+            if (done())
+                return;
+        }
+        throw new Exception("This never happened: " + what);
+    }
+
+    static void Wait(float seconds)
+    {
+        for (var t = 0f; t < seconds; t += Frame)
+            Mini.Frame(Frame);
+    }
+
+    static T Only<T>() where T : UnityEngine.Object => UnityEngine.Object.FindFirstObjectByType<T>();
+
+    static void Expect(bool ok, string what)
+    {
+        if (!ok)
+            UnityEngine.Debug.LogError("Not so: " + what);
+    }
+
+    /// <summary>A minute of zombies mode: does it start, do they come, can you shoot them?</summary>
+    static void Zombies()
+    {
+        var clock = Stopwatch.StartNew();
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
+        Until("zombies mode starts", () => Controls.enabled && Only<Player>());
+        Console.WriteLine($"started after {clock.Elapsed.TotalSeconds:0.0} s, {Only<Player>().transform.position}");
+        var game = Only<ZombiesGame>();
+        Until("a zombie comes", () => Zombie.All.Count > 0);
+        var p = Only<Player>();
+        Mini.Between = () =>
+        {
+            Zombie near = null;
+            foreach (var z in Zombie.All)
+                if (z.Alive && (near == null || Vector3.Distance(z.Feet, p.transform.position) < Vector3.Distance(near.Feet, p.transform.position)))
+                    near = z;
+            if (near == null)
+                return;
+            var to = near.Feet + Vector3.up * 1.2f - p.head.position;
+            p.move.yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+            p.move.pitch = Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;
+            Mouse.current.leftButton.Set(to.magnitude < 12f && Time.frameCount % 12 < 4);
+        };
+        Wait(60f);
+        Console.WriteLine($"round {game.Rounds.Now}, {game.Kills} kills, health {p.vitals.health}, {clock.Elapsed.TotalSeconds:0.0} s");
+        Expect(game.Kills > 0, "somebody was shot");
+    }
+}

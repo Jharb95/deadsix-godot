@@ -1,0 +1,70 @@
+// The few things the scene builders use from UnityEditor, so the real scenes can be built here too.
+using System;
+using System.IO;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace UnityEditor
+{
+    public class MenuItem : Attribute { public MenuItem(string path) { } }
+    public class InitializeOnLoadAttribute : Attribute { }
+    public static class EditorApplication { public static event Action update; public static bool isCompiling, isUpdating, isPlayingOrWillChangePlaymode; }
+    public enum ImportAssetOptions { Default, ForceUpdate }
+    public class EditorBuildSettingsScene { public string path; public EditorBuildSettingsScene(string path, bool on) => this.path = path; }
+    public static class EditorBuildSettings { public static EditorBuildSettingsScene[] scenes = new EditorBuildSettingsScene[0]; }
+
+    public static class AssetDatabase
+    {
+        static readonly System.Collections.Generic.Dictionary<string, Object> kept = new System.Collections.Generic.Dictionary<string, Object>();
+        public static T LoadAssetAtPath<T>(string path) where T : Object
+        {
+            if (kept.TryGetValue(path, out var had))
+                return had as T;
+            var at = Path.Combine(Resources.Folder, "..", "..", path);
+            if (typeof(T) == typeof(GameObject))
+                return (T)(kept[path] = File.Exists(at) ? Model.Read(at) : null);
+            if (typeof(T) == typeof(Texture2D))
+                return File.Exists(at) ? (T)(Object)new Texture2D(4, 4) : null;
+            return null;
+        }
+        public static void CreateAsset(Object o, string path) => kept[path] = o;
+        public static void ImportAsset(string path, ImportAssetOptions how) { }
+        public static void SaveAssets() { }
+    }
+
+    public static class PrefabUtility { public static Object InstantiatePrefab(Object o, Transform to) => Object.Instantiate((GameObject)o, to, false); }
+}
+
+namespace UnityEditor.SceneManagement
+{
+    public enum NewSceneSetup { EmptyScene, DefaultGameObjects }
+    public enum NewSceneMode { Single }
+    public static class EditorSceneManager
+    {
+        public static bool SaveCurrentModifiedScenesIfUserWantsTo() => true;
+        public static UnityEngine.SceneManagement.Scene NewScene(NewSceneSetup a, NewSceneMode b) => default;
+        public static UnityEngine.SceneManagement.Scene OpenScene(string path) => default;
+        public static bool SaveScene(UnityEngine.SceneManagement.Scene s, string path) => true;
+    }
+}
+
+namespace UnityEngine.Rendering
+{
+    public class VolumeProfile : ScriptableObject { }
+    public class Volume : MonoBehaviour { public bool isGlobal { get; set; } public VolumeProfile sharedProfile; }
+    public enum AmbientMode { Skybox, Trilight, Flat }
+    public enum ReflectionProbeRefreshMode { OnAwake, EveryFrame, ViaScripting }
+    public enum ReflectionProbeTimeSlicingMode { AllFacesAtOnce, IndividualFaces, NoTimeSlicing }
+}
+
+namespace UnityEngine
+{
+    public enum FogMode { Linear, Exponential }
+    public static class RenderSettings
+    {
+        public static Material skybox { get; set; } public static Light sun { get; set; } public static Rendering.AmbientMode ambientMode { get; set; }
+        public static Color ambientSkyColor { get; set; } public static Color ambientEquatorColor { get; set; } public static Color ambientGroundColor { get; set; }
+        public static Color ambientLight { get; set; } public static float ambientIntensity { get; set; }
+        public static bool fog { get; set; } public static FogMode fogMode { get; set; } public static Color fogColor { get; set; } public static float fogDensity { get; set; } public static float fogStartDistance { get; set; } public static float fogEndDistance { get; set; }
+    }
+}

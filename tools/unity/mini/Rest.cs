@@ -1,0 +1,614 @@
+// Pictures, sound, screens and keys: enough of each for the game to run, but nothing is drawn or heard.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+
+namespace UnityEngine
+{
+    public class Shader : Object
+    {
+        static readonly List<string> names = new List<string>();
+        public static int PropertyToID(string n) { if (!names.Contains(n)) names.Add(n); return names.IndexOf(n); }
+        public static Shader Find(string n) => new Shader { name = n };
+    }
+
+    public class Material : Object
+    {
+        public Shader shader { get; set; }
+        readonly Dictionary<int, object> kept = new Dictionary<int, object>();
+        public Material(Shader s) { shader = s; if (!s) throw new ArgumentNullException("shader"); }
+        public Material(Material m) { shader = m.shader; name = m.name; foreach (var k in m.kept) kept[k.Key] = k.Value; }
+        public Color color { get; set; }
+        public int renderQueue { get; set; }
+        public void SetColor(int id, Color v) => kept[id] = v;
+        public void SetColor(string n, Color v) => SetColor(Shader.PropertyToID(n), v);
+        public Color GetColor(int id) => kept.TryGetValue(id, out var v) ? (Color)v : Color.white;
+        public Color GetColor(string n) => GetColor(Shader.PropertyToID(n));
+        public bool HasColor(int id) => kept.TryGetValue(id, out var v) && v is Color;
+        public bool HasProperty(int id) => kept.ContainsKey(id);
+        public void SetFloat(int id, float v) { }
+        public void SetFloat(string n, float v) { }
+        public void SetVector(int id, Vector4 v) { }
+        public void SetTexture(int id, Texture t) => kept[id] = t;
+        public void SetTexture(string n, Texture t) => kept[Shader.PropertyToID(n)] = t;
+        public Texture GetTexture(int id) => kept.TryGetValue(id, out var v) ? v as Texture : null;
+        public int[] GetTexturePropertyNameIDs() => kept.Where(k => k.Value is Texture).Select(k => k.Key).ToArray();
+        public void EnableKeyword(string k) { }
+    }
+
+    public class MaterialPropertyBlock { public void SetColor(int id, Color c) { } public void SetFloat(int id, float v) { } public void Clear() { } }
+
+    public class Mesh : Object
+    {
+        internal Vector3[] points = new Vector3[0];
+        public Bounds bounds { get; set; }
+        public Vector3[] vertices { get => points; set => points = value; }
+        public Vector3[] normals { get; set; }
+        public Vector2[] uv { get; set; }
+        public int[] triangles { get; set; }
+        public int vertexCount => points.Length;
+        public void SetVertices(List<Vector3> v) => points = v.ToArray();
+        public void SetNormals(List<Vector3> v) { }
+        public void SetUVs(int i, List<Vector2> v) { }
+        public void SetTriangles(List<int> v, int i) => triangles = v.ToArray();
+        public void SetTriangles(int[] v, int i) => triangles = v;
+        public void RecalculateNormals() { }
+        public void RecalculateTangents() { }
+        public void RecalculateBounds()
+        {
+            if (points.Length == 0)
+                return;
+            var b = new Bounds(points[0], Vector3.zero);
+            foreach (var p in points)
+                b.Encapsulate(p);
+            bounds = b;
+        }
+
+        List<(Vector3, float)> hull;
+        internal List<(Vector3 n, float d)> Hull
+        {
+            get
+            {
+                if (this.hull != null)
+                    return this.hull;
+                var hull = new List<(Vector3, float)>();
+                var p = points.Distinct().ToArray();
+                for (var i = 0; i < p.Length; i++)
+                    for (var j = i + 1; j < p.Length; j++)
+                        for (var k = j + 1; k < p.Length; k++)
+                        {
+                            var n = Vector3.Cross(p[j] - p[i], p[k] - p[i]);
+                            if (n.magnitude < 1e-9f)
+                                continue;
+                            n /= n.magnitude;
+                            foreach (var m in new[] { n, -n })
+                            {
+                                var d = Vector3.Dot(m, p[i]);
+                                if (hull.Any(h => (h.Item1 - m).sqrMagnitude < 1e-5f && MathF.Abs(h.Item2 - d) < 1e-3f) || p.Any(q => Vector3.Dot(m, q) > d + 1e-4f))
+                                    continue;
+                                hull.Add((m, d));
+                            }
+                        }
+                return this.hull = hull;
+            }
+        }
+    }
+
+    public class MeshFilter : Component, ICopied
+    {
+        public Mesh sharedMesh { get; set; }
+        public Mesh mesh { get => sharedMesh; set => sharedMesh = value; }
+        void ICopied.CopyTo(ICopied to) => ((MeshFilter)to).sharedMesh = sharedMesh;
+    }
+
+    [AttributeUsage(AttributeTargets.Class)] class NoCopy : Attribute { }
+
+    public class Renderer : Component, ICopied
+    {
+        Material[] all = new Material[1];
+        public bool enabled { get; set; } = true;
+        public bool receiveShadows { get; set; }
+        public Rendering.ShadowCastingMode shadowCastingMode { get; set; }
+        public Material sharedMaterial { get => all.Length > 0 ? all[0] : null; set => all = new[] { value }; }
+        public Material material { get => sharedMaterial; set => sharedMaterial = value; }
+        public Material[] sharedMaterials { get => all.ToArray(); set => all = value; }
+        public int sortingOrder { get; set; }
+        public Bounds bounds => new Bounds(transform.position, Vector3.one);
+        public void SetPropertyBlock(MaterialPropertyBlock b) { }
+        void ICopied.CopyTo(ICopied to)
+        {
+            var r = (Renderer)to;
+            r.all = all.ToArray();
+            r.enabled = enabled;
+            if (this is SkinnedMeshRenderer s)
+            {
+                var d = (SkinnedMeshRenderer)r;
+                (d.sharedMesh, d.bones, d.rootBone) = (s.sharedMesh, s.bones, s.rootBone);
+            }
+        }
+    }
+
+    public class MeshRenderer : Renderer { }
+    public class SkinnedMeshRenderer : Renderer
+    {
+        public Mesh sharedMesh { get; set; }
+        public Transform[] bones { get; set; }
+        public Transform rootBone { get; set; }
+        public bool updateWhenOffscreen { get; set; }
+        public Bounds localBounds { get; set; }
+    }
+    public class LineRenderer : Renderer
+    {
+        readonly Vector3[] p = new Vector3[16];
+        public int positionCount { get; set; }
+        public bool useWorldSpace { get; set; }
+        public float startWidth { get; set; }
+        public float endWidth { get; set; }
+        public void SetPosition(int i, Vector3 v) => p[i] = v;
+        public Vector3 GetPosition(int i) => p[i];
+    }
+
+    public enum LightType { Spot, Directional, Point }
+    public enum LightShadows { None, Hard, Soft }
+    public class Light : Behaviour
+    {
+        public LightType type { get; set; }
+        public Color color { get; set; }
+        public float intensity { get; set; }
+        public float range { get; set; }
+        public float spotAngle { get; set; }
+        public LightShadows shadows { get; set; }
+    }
+
+    public enum CameraClearFlags { Skybox, SolidColor, Depth, Nothing }
+    public class Camera : Behaviour
+    {
+        public float nearClipPlane { get; set; }
+        public float farClipPlane { get; set; }
+        public float fieldOfView { get; set; } = 60f;
+        public int cullingMask { get; set; }
+        public float aspect => 16f / 9f;
+        public float depth { get; set; }
+        public CameraClearFlags clearFlags { get; set; }
+        public Color backgroundColor { get; set; }
+        public static Camera main => FindObjectsByType<Camera>(FindObjectsInactive.Exclude).FirstOrDefault(c => c.tag == "MainCamera" && c.enabled);
+        public Vector3 WorldToViewportPoint(Vector3 p)
+        {
+            var v = transform.InverseTransformPoint(p);
+            var t = Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad) * v.z;
+            return new Vector3(v.x / (t * aspect) * 0.5f + 0.5f, v.y / t * 0.5f + 0.5f, v.z);
+        }
+        public Vector3 WorldToScreenPoint(Vector3 p) { var v = WorldToViewportPoint(p); return new Vector3(v.x * Screen.width, v.y * Screen.height, v.z); }
+    }
+
+    public static class Screen { public static int width => 1920; public static int height => 1080; }
+    public enum CursorLockMode { None, Locked, Confined }
+    public static class Cursor { public static CursorLockMode lockState { get; set; } public static bool visible { get; set; } }
+    public static class QualitySettings { public static int vSyncCount { get; set; } }
+    public static class GUIUtility { public static string systemCopyBuffer { get; set; } = ""; }
+    public class Texture : Object { public int width { get; set; } public int height { get; set; } public TextureWrapMode wrapMode { get; set; } }
+    public enum TextureWrapMode { Repeat, Clamp }
+    public enum TextureFormat { RGBA32, RGB24 }
+    public class Texture2D : Texture
+    {
+        public static Texture2D whiteTexture { get; } = new Texture2D(4, 4);
+        public Texture2D(int w, int h, TextureFormat f = 0, bool mips = true) { width = w; height = h; }
+        public void SetPixels(Color[] c) { }
+        public void SetPixel(int x, int y, Color c) { }
+        public void Apply(bool a = true, bool b = false) { }
+    }
+    public class Sprite : Object { }
+    public class Font : Object { }
+    public class TextAsset : Object { public string text { get; internal set; } public byte[] bytes { get; internal set; } }
+
+    public class ReflectionProbe : Behaviour { public Rendering.ReflectionProbeRefreshMode refreshMode { get; set; } public Rendering.ReflectionProbeTimeSlicingMode timeSlicingMode { get; set; } public Vector3 size { get; set; } public int resolution { get; set; } public bool hdr { get; set; } public int cullingMask { get; set; } public int RenderProbe() => 0; public Rendering.ReflectionProbeMode mode { get; set; } }
+
+    // ---------------------------------------------------------------- sound
+    public class AudioClip : Object { public float length => 1f; }
+    public enum AudioRolloffMode { Logarithmic, Linear, Custom }
+    public class AudioListener : Behaviour { public static bool pause { get; set; } public static float volume { get; set; } }
+    public class AudioSource : Behaviour
+    {
+        float until;
+        public AudioClip clip { get; set; }
+        public float volume { get; set; }
+        public float pitch { get; set; } = 1f;
+        public bool loop { get; set; }
+        public bool playOnAwake { get; set; }
+        public float spatialBlend { get; set; }
+        public float minDistance { get; set; }
+        public float maxDistance { get; set; }
+        public float dopplerLevel { get; set; }
+        public int priority { get; set; }
+        public AudioRolloffMode rolloffMode { get; set; }
+        public bool isPlaying => loop || Time.time < until;
+        public void Play() => until = Time.time + 0.6f;
+        public void Stop() => until = 0f;
+    }
+
+    // ---------------------------------------------------------------- particles
+    public enum ParticleSystemStopBehavior { StopEmittingAndClear, StopEmitting }
+    public enum ParticleSystemSimulationSpace { Local, World }
+    public struct GradientColorKey { public GradientColorKey(Color c, float t) { } }
+    public struct GradientAlphaKey { public GradientAlphaKey(float a, float t) { } }
+    public class Gradient { public void SetKeys(GradientColorKey[] c, GradientAlphaKey[] a) { } }
+    public class ParticleSystemRenderer : Renderer { }
+    [RequireComponent(typeof(ParticleSystemRenderer))]
+    public class ParticleSystem : Component
+    {
+        public struct MinMaxCurve { public static implicit operator MinMaxCurve(float v) => default; }
+        public struct MinMaxGradient { public static implicit operator MinMaxGradient(Gradient g) => default; public static implicit operator MinMaxGradient(Color g) => default; }
+        public class MainModule { public bool playOnAwake { get; set; } public bool loop { get; set; } public int maxParticles { get; set; } public ParticleSystemSimulationSpace simulationSpace { get; set; } public MinMaxCurve gravityModifier { get; set; } }
+        public class EmissionModule { public bool enabled { get; set; } }
+        public class ShapeModule { public bool enabled { get; set; } }
+        public class ColorOverLifetimeModule { public bool enabled { get; set; } public MinMaxGradient color { get; set; } }
+        public struct EmitParams { public Vector3 position { get; set; } public Vector3 velocity { get; set; } public float startSize { get; set; } public float startLifetime { get; set; } public Color32 startColor { get; set; } }
+        public MainModule main { get; } = new MainModule();
+        public EmissionModule emission { get; } = new EmissionModule();
+        public ShapeModule shape { get; } = new ShapeModule();
+        public ColorOverLifetimeModule colorOverLifetime { get; } = new ColorOverLifetimeModule();
+        public void Stop(bool a, ParticleSystemStopBehavior b) { }
+        public void Emit(EmitParams p, int n) { }
+    }
+
+    // ---------------------------------------------------------------- animation: clips have a name and a length, but don't move anything
+    public class AnimationClip : Object { public float length { get; set; } = 1f; }
+    public enum AnimatorCullingMode { AlwaysAnimate, CullUpdateTransforms }
+    public class Animator : Behaviour { public bool applyRootMotion { get; set; } public AnimatorCullingMode cullingMode { get; set; } }
+
+    // ---------------------------------------------------------------- files
+    public static class Resources
+    {
+        public static string Folder = "";
+        static readonly Dictionary<string, Object> kept = new Dictionary<string, Object>();
+
+        public static T Load<T>(string path) where T : Object
+        {
+            var key = typeof(T).Name + path;
+            if (!kept.TryGetValue(key, out var o))
+                kept[key] = o = Read(typeof(T), Path.Combine(Folder, path));
+            return (T)o;
+        }
+
+        static Object Read(Type kind, string at)
+        {
+            Object o = null;
+            if (kind == typeof(GameObject) && File.Exists(at + ".gltf"))
+                o = Model.Read(at + ".gltf");
+            else if (kind == typeof(TextAsset) && File.Exists(at + ".json"))
+                o = new TextAsset { text = File.ReadAllText(at + ".json") };
+            else if (kind == typeof(Shader) && File.Exists(at + ".shader"))
+                o = new Shader();
+            else if (typeof(Texture).IsAssignableFrom(kind) && (File.Exists(at + ".png") || File.Exists(at + ".jpg")))
+                o = new Texture2D(4, 4);
+            if (o is null)
+                Debug.LogError($"There is no {kind.Name} at {at}");
+            else
+                o.name = Path.GetFileName(at);
+            return o;
+        }
+
+        public static T[] LoadAll<T>(string path) where T : Object
+        {
+            var at = Path.Combine(Folder, path);
+            if (typeof(T) == typeof(AudioClip))
+                return Directory.GetFiles(at, "*.wav").Select(f => (T)(Object)new AudioClip { name = Path.GetFileNameWithoutExtension(f) }).ToArray();
+            if (typeof(T) == typeof(AnimationClip))
+                return Model.Clips(at + ".gltf").Cast<T>().ToArray();
+            throw new NotSupportedException();
+        }
+
+        public static T GetBuiltinResource<T>(string name) where T : Object => (T)(Object)new Font { name = name };
+    }
+
+    public static class JsonUtility
+    {
+        static readonly JsonSerializerOptions how = new JsonSerializerOptions { IncludeFields = true };
+        public static T FromJson<T>(string text) => JsonSerializer.Deserialize<T>(text, how);
+        public static string ToJson(object o) => JsonSerializer.Serialize(o, how);
+    }
+
+    /// <summary>Reads a glTF the way glTFast does: mirrored left to right.</summary>
+    static class Model
+    {
+        public static IEnumerable<AnimationClip> Clips(string path)
+        {
+            using var d = JsonDocument.Parse(File.ReadAllText(path));
+            var r = d.RootElement;
+            if (r.TryGetProperty("animations", out var all))
+                foreach (var a in all.EnumerateArray())
+                {
+                    var most = a.GetProperty("samplers").EnumerateArray().Max(s => r.GetProperty("accessors")[s.GetProperty("input").GetInt32()].GetProperty("max")[0].GetSingle());
+                    yield return new AnimationClip { name = a.GetProperty("name").GetString(), length = most };
+                }
+        }
+
+        static Vector3 V(JsonElement e) => new Vector3(e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle());
+
+        public static GameObject Read(string path)
+        {
+            using var d = JsonDocument.Parse(File.ReadAllText(path));
+            var r = d.RootElement;
+            var nodes = r.GetProperty("nodes").EnumerateArray().ToArray();
+            var made = nodes.Select(n => new GameObject(n.TryGetProperty("name", out var x) ? x.GetString() : "node")).ToArray();
+            var looks = r.TryGetProperty("materials", out var ms) ? ms.EnumerateArray().Select(m =>
+            {
+                var look = new Material(new Shader()) { name = m.TryGetProperty("name", out var x) ? x.GetString() : "" };
+                look.SetColor("baseColorFactor", Color.white);
+                if (m.TryGetProperty("pbrMetallicRoughness", out var pbr) && pbr.TryGetProperty("baseColorTexture", out _) || m.TryGetProperty("normalTexture", out _))
+                    look.SetTexture("baseColorTexture", Texture2D.whiteTexture);
+                return look;
+            }).ToArray() : new Material[0];
+            for (var i = 0; i < nodes.Length; i++)
+            {
+                var n = nodes[i];
+                var t = made[i].transform;
+                if (n.TryGetProperty("translation", out var p))
+                    t.localPosition = new Vector3(-p[0].GetSingle(), p[1].GetSingle(), p[2].GetSingle());
+                if (n.TryGetProperty("rotation", out var q))
+                    t.localRotation = new Quaternion(q[0].GetSingle(), -q[1].GetSingle(), -q[2].GetSingle(), q[3].GetSingle());
+                if (n.TryGetProperty("scale", out var s))
+                    t.localScale = V(s);
+                if (n.TryGetProperty("matrix", out _))
+                    throw new NotSupportedException(path + " has a matrix");
+                if (n.TryGetProperty("children", out var c))
+                    foreach (var k in c.EnumerateArray())
+                        made[k.GetInt32()].transform.SetParent(t, false);
+                if (!n.TryGetProperty("mesh", out var mi))
+                    continue;
+                var mesh = r.GetProperty("meshes")[mi.GetInt32()];
+                var shape = new Mesh { name = mesh.TryGetProperty("name", out var mn) ? mn.GetString() : "" };
+                var first = true;
+                var on = new List<Material>();
+                foreach (var prim in mesh.GetProperty("primitives").EnumerateArray())
+                {
+                    var a = r.GetProperty("accessors")[prim.GetProperty("attributes").GetProperty("POSITION").GetInt32()];
+                    Vector3 low = V(a.GetProperty("min")), high = V(a.GetProperty("max"));
+                    var b = new Bounds((low + high) * 0.5f, high - low);
+                    b.center = new Vector3(-b.center.x, b.center.y, b.center.z);
+                    if (first)
+                        shape.bounds = b;
+                    else
+                    {
+                        var w = shape.bounds;
+                        w.Encapsulate(b);
+                        shape.bounds = w;
+                    }
+                    first = false;
+                    on.Add(prim.TryGetProperty("material", out var m) ? looks[m.GetInt32()] : new Material(new Shader()));
+                }
+                Renderer to;
+                if (n.TryGetProperty("skin", out var skin))
+                {
+                    var k = made[i].AddComponent<SkinnedMeshRenderer>();
+                    k.sharedMesh = shape;
+                    k.bones = r.GetProperty("skins")[skin.GetInt32()].GetProperty("joints").EnumerateArray().Select(j => made[j.GetInt32()].transform).ToArray();
+                    to = k;
+                }
+                else
+                {
+                    made[i].AddComponent<MeshFilter>().sharedMesh = shape;
+                    to = made[i].AddComponent<MeshRenderer>();
+                }
+                to.sharedMaterials = on.ToArray();
+            }
+            var root = new GameObject(Path.GetFileNameWithoutExtension(path));
+            foreach (var g in made)
+                if (g.transform.parent is null)
+                    g.transform.SetParent(root.transform, false);
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                Mini.Everything.Remove(t.gameObject);           // a file, not something in the scene
+            return root;
+        }
+    }
+}
+
+namespace UnityEngine.Rendering
+{
+    public enum ShadowCastingMode { Off, On, TwoSided, ShadowsOnly }
+    public enum CompareFunction { Disabled, Never, Less, Equal, LessEqual, Greater, NotEqual, GreaterEqual, Always }
+    public enum ReflectionProbeMode { Baked, Realtime, Custom }
+    public class RenderPipelineAsset : ScriptableObject { public Material defaultMaterial { get; } = new Material(new Shader()); }
+    public static class GraphicsSettings { public static RenderPipelineAsset currentRenderPipeline { get; } = new RenderPipelineAsset(); }
+}
+
+namespace UnityEngine.Rendering.Universal
+{
+    public enum CameraRenderType { Base, Overlay }
+    public class UniversalAdditionalCameraData : MonoBehaviour
+    {
+        public bool renderPostProcessing { get; set; }
+        public CameraRenderType renderType { get; set; }
+        public List<Camera> cameraStack { get; } = new List<Camera>();
+        public void SetRenderer(int i) { }
+    }
+    public static class CameraExtensions
+    {
+        public static UniversalAdditionalCameraData GetUniversalAdditionalCameraData(this Camera c) =>
+            c.TryGetComponent<UniversalAdditionalCameraData>(out var d) ? d : c.gameObject.AddComponent<UniversalAdditionalCameraData>();
+    }
+}
+
+namespace UnityEngine.Playables
+{
+    public enum DirectorUpdateMode { DSPClock, GameTime, UnscaledGameTime, Manual }
+    public class PlayableGraph
+    {
+        bool ok = true;
+        public static PlayableGraph Create(string name) => new PlayableGraph();
+        public void SetTimeUpdateMode(DirectorUpdateMode m) { }
+        public void Play() { }
+        public void Stop() { }
+        public bool IsValid() => ok;
+        public void Destroy() => ok = false;
+        public void Connect(Animations.AnimationClipPlayable a, int b, Animations.AnimationMixerPlayable c, int d) { }
+    }
+}
+
+namespace UnityEngine.Animations
+{
+    using Playables;
+    public class AnimationClipPlayable
+    {
+        double from;
+        float since = Time.time;
+        double speed = 1;
+        public static AnimationClipPlayable Create(PlayableGraph g, AnimationClip c) => c ? new AnimationClipPlayable() : throw new ArgumentNullException("clip");
+        public double GetTime() => from + (Time.time - since) * speed;
+        public void SetTime(double t) { from = t; since = Time.time; }
+        public double GetSpeed() => speed;
+        public void SetSpeed(double s) { SetTime(GetTime()); speed = s; }
+        public void Destroy() { }
+    }
+    public class AnimationMixerPlayable
+    {
+        public static AnimationMixerPlayable Create(PlayableGraph g, int n) => new AnimationMixerPlayable();
+        public void DisconnectInput(int i) { }
+        public void SetInputWeight(int i, float w) { }
+    }
+    public class AnimationPlayableOutput
+    {
+        public static AnimationPlayableOutput Create(PlayableGraph g, string n, Animator a) => new AnimationPlayableOutput();
+        public void SetSourcePlayable(AnimationMixerPlayable m) { }
+    }
+}
+
+namespace UnityEngine.Events
+{
+    public class UnityEvent { event Action all; public void AddListener(Action a) => all += a; public void RemoveAllListeners() => all = null; public void Invoke() => all?.Invoke(); }
+    public class UnityEvent<T> { event Action<T> all; public void AddListener(Action<T> a) => all += a; public void RemoveAllListeners() => all = null; public void Invoke(T v) => all?.Invoke(v); }
+}
+
+namespace UnityEngine.EventSystems
+{
+    public class EventSystem : MonoBehaviour
+    {
+        public static EventSystem current { get; private set; }
+        public GameObject currentSelectedGameObject { get; private set; }
+        public void SetSelectedGameObject(GameObject g) => currentSelectedGameObject = g;
+        void Awake() => current = this;
+    }
+}
+
+namespace UnityEngine
+{
+    public enum RenderMode { ScreenSpaceOverlay, ScreenSpaceCamera, WorldSpace }
+    public enum TextAnchor { UpperLeft, UpperCenter, UpperRight, MiddleLeft, MiddleCenter, MiddleRight, LowerLeft, LowerCenter, LowerRight }
+    public enum FontStyle { Normal, Bold, Italic, BoldAndItalic }
+    public enum HorizontalWrapMode { Wrap, Overflow }
+    public enum VerticalWrapMode { Truncate, Overflow }
+    public class Canvas : Behaviour { public RenderMode renderMode { get; set; } public int sortingOrder { get; set; } public Camera worldCamera { get; set; } public float scaleFactor { get; set; } = 1f; }
+    public class CanvasGroup : Behaviour { public float alpha { get; set; } = 1f; public bool blocksRaycasts { get; set; } public bool interactable { get; set; } }
+}
+
+namespace UnityEngine.UI
+{
+    using Events;
+    public class CanvasScaler : Behaviour { public enum ScaleMode { ConstantPixelSize, ScaleWithScreenSize } public ScaleMode uiScaleMode { get; set; } public Vector2 referenceResolution { get; set; } public float matchWidthOrHeight { get; set; } }
+    public class GraphicRaycaster : Behaviour { }
+    public class RectMask2D : Behaviour { }
+    public class Shadow : Behaviour { public Color effectColor { get; set; } public Vector2 effectDistance { get; set; } }
+    public class Outline : Shadow { }
+    public class Graphic : Behaviour { public Color color { get; set; } = Color.white; public bool raycastTarget { get; set; } = true; public Material material { get; set; } public RectTransform rectTransform => (RectTransform)transform; }
+    public class Image : Graphic { public Sprite sprite { get; set; } }
+    public class RawImage : Graphic { public Texture texture { get; set; } }
+    public class Text : Graphic
+    {
+        public Font font { get; set; }
+        public string text { get; set; } = "";
+        public int fontSize { get; set; }
+        public FontStyle fontStyle { get; set; }
+        public TextAnchor alignment { get; set; }
+        public bool supportRichText { get; set; } = true;
+        public HorizontalWrapMode horizontalOverflow { get; set; }
+        public VerticalWrapMode verticalOverflow { get; set; }
+        public float lineSpacing { get; set; }
+        public float preferredWidth => text.Length * fontSize * 0.5f;
+    }
+    public struct Navigation { public enum Mode { None, Automatic } public Mode mode { get; set; } }
+    public struct ColorBlock { public Color normalColor { get; set; } public Color highlightedColor { get; set; } public Color pressedColor { get; set; } public Color selectedColor { get; set; } public Color disabledColor { get; set; } public float colorMultiplier { get; set; } public float fadeDuration { get; set; } }
+    public class Selectable : Behaviour { public Navigation navigation { get; set; } public Graphic targetGraphic { get; set; } public bool interactable { get; set; } = true; public ColorBlock colors { get; set; } }
+    public class Button : Selectable { public UnityEvent onClick { get; } = new UnityEvent(); }
+    public class Slider : Selectable { public RectTransform handleRect { get; set; } public float minValue { get; set; } public float maxValue { get; set; } public float value { get; set; } public void SetValueWithoutNotify(float v) => value = v; public UnityEvent<float> onValueChanged { get; } = new UnityEvent<float>(); }
+    public class ScrollRect : Behaviour { public enum MovementType { Unrestricted, Elastic, Clamped } public RectTransform viewport { get; set; } public RectTransform content { get; set; } public bool horizontal { get; set; } public bool vertical { get; set; } public MovementType movementType { get; set; } public float scrollSensitivity { get; set; } }
+    public class InputField : Selectable
+    {
+        string t = "";
+        public Text textComponent { get; set; }
+        public Graphic placeholder { get; set; }
+        public int characterLimit { get; set; }
+        public bool isFocused => false;
+        public string text { get => t; set { t = value; onValueChanged.Invoke(value); } }
+        public void SetTextWithoutNotify(string v) => t = v;
+        public UnityEvent<string> onValueChanged { get; } = new UnityEvent<string>();
+        public UnityEvent<string> onEndEdit { get; } = new UnityEvent<string>();
+        public UnityEvent<string> onSubmit { get; } = new UnityEvent<string>();
+    }
+}
+
+namespace UnityEngine.InputSystem.UI { public class InputSystemUIInputModule : Behaviour { } }
+
+namespace UnityEngine.InputSystem
+{
+    public enum Key
+    {
+        None, Space, Enter, Tab, Backquote, Quote, Semicolon, Comma, Period, Slash, Backslash, LeftBracket, RightBracket, Minus, Equals,
+        A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+        Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9, Digit0,
+        LeftShift, RightShift, LeftAlt, RightAlt, LeftCtrl, RightCtrl, Escape, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+    }
+
+    public class Press
+    {
+        internal bool held, was;
+        public bool isPressed => held;
+        public bool wasPressedThisFrame => held && !was;
+        public bool wasReleasedThisFrame => !held && was;
+        public float ReadValue() => held ? 1f : 0f;
+        public void Set(bool on) => held = on;
+    }
+
+    public class Value2 { public Vector2 v; public Vector2 ReadValue() => v; }
+
+    public static class InputSystem
+    {
+        internal static void EndFrame()
+        {
+            Keyboard.current.End();
+            Mouse.current.End();
+        }
+    }
+
+    public class Keyboard
+    {
+        public static Keyboard current { get; } = new Keyboard();
+        readonly Dictionary<Key, Press> keys = new Dictionary<Key, Press>();
+        public Press this[Key k] => keys.TryGetValue(k, out var p) ? p : keys[k] = new Press();
+        internal void End() { foreach (var k in keys.Values) k.was = k.held; }
+        public Press ctrlKey => this[Key.LeftCtrl]; public Press altKey => this[Key.LeftAlt]; public Press shiftKey => this[Key.LeftShift];
+        public Press spaceKey => this[Key.Space]; public Press tabKey => this[Key.Tab]; public Press escapeKey => this[Key.Escape];
+        public Press leftShiftKey => this[Key.LeftShift]; public Press leftCtrlKey => this[Key.LeftCtrl]; public Press enterKey => this[Key.Enter];
+        public Press aKey => this[Key.A]; public Press cKey => this[Key.C]; public Press dKey => this[Key.D]; public Press eKey => this[Key.E]; public Press fKey => this[Key.F];
+        public Press gKey => this[Key.G]; public Press qKey => this[Key.Q]; public Press rKey => this[Key.R]; public Press sKey => this[Key.S]; public Press tKey => this[Key.T];
+        public Press vKey => this[Key.V]; public Press wKey => this[Key.W]; public Press xKey => this[Key.X]; public Press zKey => this[Key.Z];
+        public Press digit1Key => this[Key.Digit1]; public Press digit2Key => this[Key.Digit2]; public Press digit3Key => this[Key.Digit3];
+    }
+
+    public class Mouse
+    {
+        public static Mouse current { get; } = new Mouse();
+        public Value2 delta { get; } = new Value2();
+        public Value2 scroll { get; } = new Value2();
+        public Value2 position { get; } = new Value2();
+        public Press leftButton { get; } = new Press();
+        public Press rightButton { get; } = new Press();
+        internal void End()
+        {
+            leftButton.was = leftButton.held;
+            rightButton.was = rightButton.held;
+            delta.v = scroll.v = default;
+        }
+    }
+}
