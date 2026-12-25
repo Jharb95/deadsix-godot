@@ -63,6 +63,11 @@ namespace DeadSix
             began = true;
             foreach (var cam in FindObjectsByType<Camera>(FindObjectsInactive.Exclude))
                 cam.gameObject.SetActive(false);        // the one that shows the map before you press Play
+            // a camera that sees nothing until yours is there: without any, Unity writes "No cameras rendering" over the loading screen
+            var blank = new GameObject("Loading camera", typeof(Camera)).GetComponent<Camera>();
+            blank.cullingMask = 0;
+            blank.clearFlags = CameraClearFlags.SolidColor;
+            blank.backgroundColor = Color.black;
             Application.targetFrameRate = -1;
             QualitySettings.vSyncCount = 1;
             Controls.enabled = false;
@@ -82,6 +87,7 @@ namespace DeadSix
                 probe.RenderProbe();
             walkable = NavMesh.AddNavMeshData(FindWalkable(Walkable));
             player = Player.Create(start.position, start.eulerAngles.y);
+            Destroy(blank.gameObject);
             Prey.All.Clear();
             Prey.All.Add(player);
             player.guns.Hit += hud.ShowHit;

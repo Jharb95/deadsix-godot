@@ -697,13 +697,14 @@ namespace UnityEngine.SceneManagement
 {
     public enum LoadSceneMode { Single, Additive }
 
-    public struct Scene { public string name; public string path; public bool isLoaded => true; }
+    public struct Scene { public string name; public string path; public bool isLoaded => true; public bool isDirty => false; }
 
     public static class SceneManager
     {
         internal static string Now = "";
         public static void LoadScene(string name) => Mini.NextScene = name;
         public static AsyncOperation LoadSceneAsync(string name) { LoadScene(name); return new AsyncOperation(); }
+        public static int sceneCount => 1;
         public static Scene GetActiveScene() => new Scene { name = Now };
     }
 }
