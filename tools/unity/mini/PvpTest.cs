@@ -74,6 +74,27 @@ static partial class Program
         Until("the match is over", () => !match.running);
         Until("the next one starts", () => match.running && match.Me.alive, 20f);
         Expect(match.score.Sum() == 0, "it starts at nothing");
+        // you can hit them, with a gun and with the knife
+        foreach (var how in new[] { "gun", "knife" })
+        {
+            var before = match.Me.kills;
+            Mini.Between = () =>
+            {
+                var foe = match.fighters.FirstOrDefault(f => f.alive && f.body && f.body.Foe && f.shield < 0f);
+                var you = Only<Player>();
+                if (foe == null || !you.alive)
+                    return;
+                match.Me.health = 100f;
+                var way = Quaternion.Euler(0, foe.body.now.yaw, 0) * Vector3.forward;
+                you.move.Teleport(foe.At - way * 1.3f, foe.body.now.yaw);
+                you.move.pitch = -8f;
+                Mouse.current.leftButton.Set(how == "gun" && Time.frameCount % 20 < 10);
+                Keyboard.current[Key.V].Set(how == "knife" && Time.frameCount % 45 < 5);
+            };
+            Until("you get somebody with the " + how, () => match.Me.kills > before, 20f);
+            Mouse.current.leftButton.Set(false);
+            Keyboard.current[Key.V].Set(false);
+        }
         // paused: another gun and the other team
         Mini.Between = null;
         var (team, gun) = (match.Me.team, PvpGame.MyGun);
@@ -156,5 +177,80 @@ static partial class Program
         Press(Key.M);
         Meanwhile("you're in the menu", () => Only<MenuScreen>());
         Rest(0.5f);
+    }
+
+    /// <summary>Writes down a few moments for picture.mjs to draw.</summary>
+    static void Pictures(string folder)
+    {
+        SceneManager.LoadScene("Menu");
+        Until("the menu is there", () => Only<MenuScreen>());
+        Wait(2f);
+        Picture.Write(folder + "/menu.json");
+        Click("PVP");
+        Wait(0.5f);
+        Picture.Write(folder + "/setup.json");
+        Click("PLAY AGAINST BOTS");
+        Until("the match starts", () => (match = Only<PvpGame>()) && match.running && match.Me.alive);
+        var n = 0;
+        Mini.Between = () =>
+        {
+            PlayPvp();
+            match.Me.health = 100f;
+        };
+        var last = -99f;
+        Until("enough is seen", () =>
+        {
+            if (Time.time - last < 4f)
+                return false;
+            foreach (var f in match.fighters.Where(f => f.body && f.alive))
+            {
+                if (!match.fighters.Any(g => g.alive && g.team != f.team && Bot.Clear(f.At + Vector3.up * 1.6f, g.Chest)))
+                    continue;
+                // three pictures of someone in a fight: from the front, the side and behind
+                last = Time.time;
+                n++;
+                foreach (var (side, angle) in new[] { ("front", 25f), ("side", 95f), ("back", 200f), ("left", 290f) })
+                {
+                    var way = Quaternion.Euler(0, f.body.now.yaw + angle, 0) * Vector3.forward;
+                    if (Bot.Clear(f.At + way * 2.8f + Vector3.up * 1.5f, f.At + Vector3.up * 1.3f))
+                        Picture.Write($"{folder}/fight{n}_{side}.json", f.At + way * 2.6f + Vector3.up * 1.5f, f.At + Vector3.up * 0.95f);
+                }
+                Picture.Write($"{folder}/you{n}.json");
+                break;
+            }
+            return n == 6;
+        }, 120f);
+        Keyboard.current[Key.Tab].Set(true);
+        Wait(0.3f);
+        Picture.Write(folder + "/scores.json");
+        Keyboard.current[Key.Tab].Set(false);
+        // what you see with an enemy in front of you
+        Mini.Between = () => match.Me.health = 100f;
+        Until("there's an enemy in the open", () =>
+        {
+            foreach (var foe in match.fighters.Where(f => f.alive && f.body && f.body.Foe))
+            {
+                var way = Quaternion.Euler(0, foe.body.now.yaw + 20f, 0) * Vector3.forward;
+                var you = Only<Player>();
+                if (!you.alive || !Bot.Clear(foe.At + way * 5f + Vector3.up * 1.6f, foe.Chest))
+                    continue;
+                you.move.Teleport(foe.At + way * 4.5f, foe.body.now.yaw + 195f);
+                you.move.pitch = -6f;
+                return true;
+            }
+            return false;
+        });
+        Wait(0.6f);
+        Picture.Write(folder + "/yours.json");
+        // somebody just shot, half a second and two seconds later
+        var down = match.fighters.First(f => f.body && f.alive);
+        var at = down.At;
+        typeof(PvpGame).GetMethod("Deal", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            .Invoke(match, new object[] { match.fighters.First(f => f.team != down.team && f.alive), down, 999f, false, false, Vector3.forward });
+        foreach (var when in new[] { 0.4f, 1.6f })
+        {
+            Wait(when);
+            Picture.Write($"{folder}/fall_{when:0.0}.json", at + new Vector3(2f, 1.8f, -2f), at + Vector3.up * 0.4f);
+        }
     }
 }

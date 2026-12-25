@@ -1,0 +1,99 @@
+// Writes down everything the cameras would see at this moment, for tools/unity/picture.mjs to draw. That's not how Unity
+// draws it (other light, other colors), but it shows whether everything is where it should be.
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using UnityEngine.UI;
+
+namespace UnityEngine
+{
+    public static class Picture
+    {
+        static float[] V(Vector3 v) => new[] { v.x, v.y, v.z };
+        static float[] C(Color c) => new[] { c.r, c.g, c.b, c.a };
+        static float[] Place(Transform t) => new[] { t.TransformPoint(Vector3.zero), t.TransformPoint(Vector3.right), t.TransformPoint(Vector3.up), t.TransformPoint(Vector3.forward) }
+            .SelectMany((p, i) => V(i == 0 ? p : p - t.position)).ToArray();
+
+        static object Look(Material m)
+        {
+            if (!m)
+                return null;
+            var picture = m.Values.OfType<Texture2D>().FirstOrDefault();
+            return new
+            {
+                name = m.name,
+                shader = m.shader.name,
+                color = C(m.Values.OfType<Color>().Append(m.color).First()),
+                file = picture?.from,
+                own = picture is not null && picture.name == "from the model",
+                dots = picture?.from == null && picture?.dots != null ? picture.dots.SelectMany(C).ToArray() : null,
+            };
+        }
+
+        /// <summary>Everything in the scene, seen through the game's own cameras, or from "eye" towards "to" if given.</summary>
+        public static void Write(string file, Vector3? eye = null, Vector3? to = null, float fov = 45f)
+        {
+            var things = new List<object>();
+            foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude).Where(r => r.enabled && r.shadowCastingMode != Rendering.ShadowCastingMode.ShadowsOnly))
+            {
+                var skin = r as SkinnedMeshRenderer;
+                var mesh = skin ? skin.sharedMesh : r.TryGetComponent<MeshFilter>(out var f) ? f.sharedMesh : null;
+                if (!mesh)
+                    continue;
+                things.Add(new
+                {
+                    name = r.name,
+                    layer = r.gameObject.layer,
+                    at = Place(r.transform),
+                    from = mesh.from,
+                    shape = mesh.from == null ? mesh.name : null,
+                    points = mesh.from == null ? mesh.points.SelectMany(V).ToArray() : null,
+                    faces = mesh.from == null ? mesh.triangles : null,
+                    uv = mesh.from == null ? mesh.uvs?.SelectMany(u => new[] { u.x, u.y }).ToArray() : null,
+                    looks = r.sharedMaterials.Select(Look).ToArray(),
+                    bones = skin ? skin.bones.Select(Place).ToArray() : null,
+                });
+            }
+            var cameras = eye is Vector3 e
+                ? new[] { new { at = V(e), way = V((to.Value - e).normalized), up = V(Vector3.up), fov, layers = ~(1 << DeadSix.Layers.Gun) } }
+                : Object.FindObjectsByType<Camera>(FindObjectsInactive.Exclude).Where(c => c.enabled).OrderBy(c => c.depth)
+                    .Select(c => new { at = V(c.transform.position), way = V(c.transform.forward), up = V(c.transform.up), fov = c.fieldOfView, layers = c.cullingMask == 0 ? -1 : c.cullingMask }).ToArray();
+            var lights = Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude).Where(l => l.enabled)
+                .Select(l => new { type = l.type.ToString(), at = V(l.transform.position), way = V(l.transform.forward), color = C(l.color), power = l.intensity, l.range, angle = l.spotAngle, shadows = l.shadows != LightShadows.None }).ToArray();
+            var words = new List<object>();
+            if (eye == null)
+                foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude).Where(c => c.enabled).OrderBy(c => c.sortingOrder))
+                    Flat((RectTransform)c.transform, new Vector2(0, 0), words);
+            var all = new
+            {
+                things, cameras, lights, words,
+                around = C(RenderSettings.ambientMode == Rendering.AmbientMode.Flat ? RenderSettings.ambientLight : RenderSettings.ambientEquatorColor),
+                back = C(RenderSettings.fogColor),
+            };
+            File.WriteAllText(file, JsonSerializer.Serialize(all));
+        }
+
+        static void Flat(RectTransform t, Vector2 low, List<object> to)
+        {
+            var size = t.rect;
+            foreach (var g in t.GetComponents<Graphic>().Where(g => g.enabled))
+                to.Add(new
+                {
+                    x = low.x, y = 1080 - low.y - size.height, w = size.width, h = size.height,
+                    color = C(g.color),
+                    text = (g as Text)?.text, size = (g as Text)?.fontSize, wrap = g is Text { horizontalOverflow: HorizontalWrapMode.Wrap }, bold = (g as Text)?.fontStyle.ToString(), side = (g as Text)?.alignment.ToString(),
+                    file = ((g as RawImage)?.texture as Texture2D)?.from,
+                    picture = g is RawImage,
+                    cut = t.TryGetComponent<RectMask2D>(out _),
+                });
+            foreach (Transform k in t)
+                if (k is RectTransform r && k.gameObject.activeSelf)
+                {
+                    var own = r.rect;
+                    var anchor = new Vector2(Mathf.Lerp(r.anchorMin.x, r.anchorMax.x, r.pivot.x) * size.width, Mathf.Lerp(r.anchorMin.y, r.anchorMax.y, r.pivot.y) * size.height);
+                    Flat(r, low + anchor + r.anchoredPosition - Vector2.Scale(new Vector2(own.width, own.height), r.pivot), to);
+                }
+        }
+    }
+}
