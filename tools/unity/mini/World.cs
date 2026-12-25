@@ -199,6 +199,8 @@ namespace UnityEngine
         IEnumerable<int> Near(Vector3 low, Vector3 high)
         {
             static int In(float v) => Mathf.FloorToInt(v / Square);
+            if (m.triangles == null)
+                yield break;                            // from a model: those are only measured, not read
             if (faces == null)
             {
                 var all = new Dictionary<(int, int), List<int>>();

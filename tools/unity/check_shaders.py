@@ -49,7 +49,7 @@ def one_kind(m):
 def compile(code, here, stage, start, defines, work):
     a, b = os.path.join(work, "a.hlsl"), os.path.join(work, "b.hlsl")
     open(a, "w").write("".join(f"#define {d}\n" for d in ALWAYS + [f"SHADER_STAGE_{'VERTEX' if stage == 'vert' else 'FRAGMENT'} 1"] + [d + " 1" for d in defines]) + code)
-    c = subprocess.run(["cpp", "-P", "-undef", "-w", "-I" + KEPT, "-I" + here, a], capture_output=True, text=True)
+    c = subprocess.run(["cpp", "-P", "-undef", "-w", "-I" + KEPT, "-I" + here, "-I" + os.path.join(HERE, "mini/shaders"), a], capture_output=True, text=True)
     lines = [x for x in c.stdout.splitlines() if not x.startswith("#pragma")]
     for _ in range(60):
         open(b, "w").write("\n".join(lines))

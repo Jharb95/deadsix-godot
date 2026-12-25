@@ -42,6 +42,8 @@ static partial class Program
                 case "pvp-host": PvpHost(); break;
                 case "pvp-join": PvpJoin(args[1], args[2]); break;
                 case "raid": RaidAlone(); break;
+                case "raid-host": RaidHost(); break;
+                case "raid-join": RaidJoin(args[1], args[2]); break;
                 case "raid-ends": RaidEnds(); break;
                 case "raid-bots": RaidBots(); break;
                 case "net": NetHost(); break;

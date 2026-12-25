@@ -275,6 +275,7 @@ static partial class Program
         Until("you shot them", () => !foe.alive, 20f);
         Mini.Between = null;
         Mouse.current.leftButton.Set(false);
+        raid.Me.shield = 1e9f;                                  // shooting took it away
         Until("you have their body cam", () => raid.route != null, 3f);
         Console.WriteLine($"body cam: {string.Join(", ", raid.route.list.Select(r => $"{r.name} {r.at.Length}"))}");
         Press(Key.B);
@@ -290,7 +291,7 @@ static partial class Program
         var p = Only<Player>();
         p.move.Teleport(raid.exits[0].transform.position + Vector3.up * 0.1f, 0f);
         Until("you're out", () => raid.how != "", 12f);
-        Expect(raid.how == "left", "you left: " + raid.how);
+        Expect(raid.how == "left", $"you left: {raid.how} {raid.byWhom} {Inside<string>(raid, "lastGun")} {Only<Player>().transform.position}");
         Wait(1f);
         Click("Go home");
         Until("you're home", () => Home && Controls.enabled, 20f);
@@ -454,5 +455,129 @@ static partial class Program
         var empty = Boxes.Values.Count(b => b.rolled && b.OfCity);
         Console.WriteLine($"{walked:0} m walked, {empty} searched, {raid.fighters.Sum(f => f.kills)} kills, {Boxes.Values.Count(b => b.kind == "body")} bodies, {raid.fighters.Count(f => f.alive)} alive, {clock.Elapsed.TotalSeconds:0} s");
         Expect(walked > 3000f && empty > 15, "they go around and rob the city");
+    }
+
+    // ================================================================= several people
+    static Raider Person(string name) => (Raider)raid.fighters.FirstOrDefault(f => f.name == name && !f.bot);
+
+    static void IntoTheCityTogether(string role)
+    {
+        Profile.Me.role = role;
+        Home.Use(HomeSpot.What.Door);
+        Click("GO IN");
+    }
+
+    static void InTheCity() => Meanwhile("you're in the city", () => (raid = Only<RaidGame>()) && raid.Inside, 60f);
+
+    static void RaidHost()
+    {
+        Net.MyName = "Hanna";
+        FreshHome("hanna");
+        StartHome();
+        Click("Got it");
+        Home.Use(HomeSpot.What.Door);
+        Click("Open to friends");
+        Meanwhile("there's a code", () => Net.Code != "");
+        Process ann = Another("raid-join", Net.Code, "Ann"), cop = Another("raid-join", Net.Code, "Cop");
+        Meanwhile("they're in the group", () => Net.People.Values.Count(p => p.role == "squad" && p.name == "Ann" || p.role == "cop") == 2, 30f);
+        IntoTheCityTogether("squad");
+        InTheCity();
+        foreach (var f in raid.fighters)
+            f.shield = 1e9f;
+        Meanwhile("they're in the city too", () => Person("Ann") is Raider a && a.alive && Person("Cop") is Raider c && c.alive, 60f);
+        Raider Ann() => Person("Ann");
+        Expect(Ann().team == 0 && Person("Cop").team == RaidGame.Cops && raid.fighters.Count == 25, "Ann is in your squad, Cop is with the police");
+        Meanwhile("Ann has robbed something", () => Ann().Is(Raider.Wanted) && Boxes.Values.Any(b => b.empty && b.lookers.Contains(Ann().id)), 40f);
+        Rest(2f);
+        // Ann dies, and comes back
+        var foe = raid.fighters.First(f => f.bot && f.team == 3);
+        Ann().shield = 0f;
+        typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { foe, Ann(), 900f, false, false, Vector3.forward });
+        Meanwhile("Ann is dead", () => Boxes.Values.Any(b => b.kind == "body" && b.title.Contains("Ann")), 5f);
+        Expect(Boxes.Values.First(b => b.kind == "body").stacks.Any(s => s.id == "mp5"), "her gun is on her body");
+        Meanwhile("Ann is home", () => Ann() == null, 15f);
+        Meanwhile("Ann is back", () => Ann() is Raider a && a.alive, 60f);
+        // the cop gets you
+        typeof(RaidGame).GetMethod("MakeWanted", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { raid.Me, "test" });
+        Meanwhile("the cop is there", () => Vector3.Distance(Person("Cop").At, raid.Me.At) < 3f, 20f);
+        Press(Key.X);
+        Meanwhile("you're arrested", () => raid.how != "", 20f);
+        Expect(raid.how == "arrested" && raid.byWhom == "Cop", $"by Cop: {raid.how} {raid.byWhom}");
+        Rest(1f);
+        Meanwhile("Ann gets out", () => Ann() == null, 30f);
+        Rest(1f);
+        Click("Go home");
+        Meanwhile("you're home", () => Home, 20f);
+        Rest(1f);
+        Ends(ann, "Ann");
+        Ends(cop, "Cop");
+    }
+
+    static void RaidJoin(string code, string name)
+    {
+        Net.MyName = name;
+        FreshHome(name);
+        StartHome();
+        Click("Got it");
+        Profile.Me.role = name == "Cop" ? "cop" : "squad";
+        Home.Join(code);
+        Meanwhile("you're connected", () => Net.Online && Net.People.Count > 0 && !Net.IsHost);
+        IntoTheCityTogether(Profile.Me.role);
+        InTheCity();
+        Expect(raid.fighters.Count == 25 && raid.exits.Count == 3 && Boxes.Count > 200, $"you know everybody and everything: {raid.fighters.Count}, {raid.exits.Count}, {Boxes.Count}");
+        var p = Only<Player>();
+        if (name == "Cop")
+        {
+            Meanwhile("Hanna is wanted", () => Person("Hanna") is Raider h && h.Is(Raider.Wanted), 120f);
+            Mini.Between = () =>
+            {
+                if (!(Person("Hanna") is Raider h) || !h.alive || !raid.Inside)
+                    return;
+                if (Vector3.Distance(p.transform.position, h.At) > 2f)
+                    p.move.Teleport(h.At + h.body.transform.forward * 1.4f + Vector3.up * 0.05f, 0f);
+                Turn(h.Chest);
+                Keyboard.current[Key.E].Set(raid.GaveUp(h) && Time.frameCount % 30 < 3);
+            };
+            Meanwhile("you're paid for her", () => raid.pay > 0, 60f);
+            Mini.Between = null;
+            Console.WriteLine($"paid {raid.pay}");
+            Meanwhile("the host goes home", () => raid.how != "", 60f);
+            Expect(raid.how == "shift" && raid.pay >= 2500, "your shift ends: " + raid.how);
+            Click("Go home");
+            Meanwhile("you're home", () => Home, 20f);
+            Rest(0.5f);
+            return;
+        }
+        Expect(Person("Hanna").team == raid.Me.team, "you're with Hanna");
+        var b = Boxes.Values.First(b => b.bare && b.open && !b.empty);
+        GoTo(b);
+        Rest(0.4f);                                 // until the host has seen you there
+        Press(Key.E);
+        Meanwhile("you see what's in it", () => raid.lookingIn == b && b.stacks.Count > 0, 10f);
+        Rest(3f);
+        var had = Items.Total(raid.kit.Everything);
+        var inside = Items.Total(b.stacks);
+        Press(Key.F);
+        Meanwhile("it's yours", () => b.stacks.Count == 0 && b.empty && Items.Total(raid.kit.Everything) == had + inside, 5f);
+        Press(Key.Tab);
+        Meanwhile("somebody shoots you", () => raid.how == "died", 30f);
+        Rest(1f);
+        Click("Go home");
+        Meanwhile("you're home", () => Home && Controls.enabled, 20f);
+        Rest(1f);
+        Expect(Net.Online, "you're still in the group");
+        IntoTheCityTogether("squad");
+        InTheCity();
+        Expect(Boxes.Values.Any(b => b.kind == "body"), "your old body is still there");
+        Meanwhile("you see Hanna", () => Vector3.Distance(raid.Me.At, Person("Hanna").At) < 20f, 3f);
+        Meanwhile("Hanna is arrested", () => !Person("Hanna").alive, 60f);
+        p = Only<Player>();
+        p.move.Teleport(raid.exits[0].transform.position + Vector3.up * 0.1f, 0f);
+        Meanwhile("you're out", () => raid.how != "", 15f);
+        Expect(raid.how == "left", raid.how);
+        Rest(0.5f);
+        Click("Go home");
+        Meanwhile("you're home", () => Home && Controls.enabled, 20f);
+        Rest(1f);
     }
 }

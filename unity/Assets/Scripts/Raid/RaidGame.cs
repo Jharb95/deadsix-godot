@@ -134,6 +134,14 @@ namespace DeadSix
             (cuffs.game, cuffs.who) = (this, R(f));
         }
 
+        protected override void AfterRoster()
+        {
+            base.AfterRoster();
+            foreach (var f in fighters)             // a new list, but the same bodies
+                if (f.body && f.body.TryGetComponent<CuffPoint>(out var cuffs))
+                    cuffs.who = R(f);
+        }
+
         /// <summary>The plain soldier in cloth of another color: a stand-in until robbers and cops have soldiers of their own.</summary>
         public static void Dress(Soldier s, int team) => Looks.Tint(s.Model.gameObject, cloth[Mathf.Clamp(team, 0, cloth.Length - 1)], "Head");
 
