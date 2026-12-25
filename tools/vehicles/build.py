@@ -12,8 +12,8 @@ UP = lambda m, n: n[:, 2] > .55
 
 
 class Car:
-    def __init__(s, b, h=.014):
-        s.b = b; s.p = Parts(); s.m = Mesh(b, ((-b.L - .06, b.L + .06), (-.03, b.w + .08), (.08, b.H + .06)), h); s.treat = {}
+    def __init__(s, b, h=.014, far=False):
+        s.b = b; s.p = Parts(); s.p.far = s.far = far; s.m = Mesh(b, ((-b.L - .06, b.L + .06), (-.03, b.w + .08), (.08, b.H + .06)), h); s.treat = {}
         b_ = b
         s.side = lambda v: (v[:, 0], v[:, 2])
         s.top = lambda v: (v[:, 0], v[:, 1])
@@ -34,9 +34,12 @@ class Car:
         a = LinearNDInterpolator(k, q)(u, v); b = NearestNDInterpolator(k, q)(u, v); return np.where(np.isnan(a), b, a)
     # ---- what becomes of each label
     def finish(s):
-        m = s.m; p = s.p
+        m = s.m; p = s.p; p.group = "skin"
+        if s.far: m.lab[m.is_("gap", "handle", "dent")] = 0
         for lab in m.names:
-            how = dict(s.treat.get(lab, {})); look = how.get("look", "paint" if lab == "paint" else "black"); deep = how.get("deep", 0)
+            how = dict(s.treat.get(lab, {})); look = how.get("look", "paint" if lab == "paint" else "black"); deep = 0 if s.far and lab != "arch" else how.get("deep", 0)
+            if s.far and look in ("glass", "glass_dark"): look = "gloss"
+            if s.far and lab == "f_lamp": look = "alloy_far"
             v, n, f = m.take(lab)
             if not len(f): continue
             if how.get("gone"): continue
@@ -45,8 +48,10 @@ class Car:
                 e = m.rim(lab)
                 if len(e):
                     a, b = m.v[e[:, 0]], m.v[e[:, 1]]; na, nb = m.normals(a), m.normals(b); oa, ob = (-na * deep, -nb * deep) if way is None else (np.asarray(way) * deep,) * 2
-                    V = np.stack([a, b, b + ob, a + oa], 1).reshape(-1, 3); i = np.arange(len(e)) * 4; F = np.concatenate([np.stack([i, i + 1, i + 2], 1), np.stack([i, i + 2, i + 3], 1)])
-                    p.add(V, F[:, ::-1], look=how.get("wall", look), flat=True, mirror=True)
+                    wn = unit(np.cross(b - a, oa)); u, k = np.unique(e, return_inverse=True); k = k.reshape(-1, 2); nn = np.zeros((len(u), 3))
+                    for q in (0, 1): np.add.at(nn, k[:, q], wn)
+                    top = m.v[u]; bot = top + (-m.normals(top) * deep if way is None else np.asarray(way, float) * deep); L = len(u); F = np.concatenate([np.stack([k[:, 0], k[:, 1], k[:, 1] + L], 1), np.stack([k[:, 0], k[:, 1] + L, k[:, 0] + L], 1)])
+                    p.add(np.concatenate([top, bot]), F[:, ::-1], np.tile(-unit(nn), (2, 1)), look=how.get("wall", look), mirror=True)
                 lid = how.get("lid")
                 if lid: p.add(v - n * .002, f, n, look=lid, mirror=True)
                 v = v + off
@@ -72,13 +77,13 @@ def windows(c, panes, screen, back, trim=.016, tint="glass", rear_tint="glass_da
     whole = Outline(np.concatenate(panes), 0).poly.convex_hull if len(panes) == 1 else None
     from shapely.ops import unary_union
     u = unary_union([Outline(q, r=.035).poly.buffer(.5, 48) for q in panes]).buffer(-.5 + trim, 48)
-    o = Outline.__new__(Outline); o.set(u); m.region(c.side, o, "trim", side); c.treat["trim"] = dict(look="gloss", deep=.003); c.dlo = o
+    o = Outline.__new__(Outline); o.set(u); m.region(c.side, o, "trim", side); c.treat["trim"] = dict(look="gloss"); c.dlo = o
     for i, q in enumerate(panes):
         n = f"pane{i}"; m.region(c.side, Outline(q, r=.03), n, side, over=("trim",)); c.treat[n] = dict(look=tint if i == 0 else rear_tint, deep=.009, wall="rubber")
     for name, (q0, q1, v), look in (("screen", screen, tint), ("back", back, rear_tint)):
         if q0 is None: continue
         w = (lambda mid, n: (n[:, 0] > .08) & (mid[:, 2] > b.belt - .1)) if name == "screen" else (lambda mid, n: (n[:, 0] < -.08) & (mid[:, 2] > b.belt - .1))
-        m.region(c.glassy, Outline([(q0, v), (q1, v), (q1, 3), (q0, 3)], .06), name + "_edge", w); c.treat[name + "_edge"] = dict(look="frit", deep=.004, wall="rubber")
+        m.region(c.glassy, Outline([(q0, v), (q1, v), (q1, 3), (q0, 3)], .06), name + "_edge", w); c.treat[name + "_edge"] = dict(look="frit")
         d = .045 if name == "screen" else .035; m.region(c.glassy, Outline([(q0 + d * 1.2, v + d), (q1 - d, v + d), (q1 - d, 3), (q0 + d * 1.2, 3)], .05), name, w, over=(name + "_edge",)); c.treat[name] = dict(look=look, deep=.0045)
 
 
@@ -106,15 +111,16 @@ def under(c):
 def cabin(c, rows, floor, dash_x, seat_z, wheel_y=.37, roof_to=None):
     """What you see through the glass."""
     b = c.b; p = c.p; m = c.m
+    if c.far: return
     f = m.f[(m.mid()[:, 2] > floor + .05) & (m.mid()[:, 0] < dash_x + .30) & (m.mid()[:, 0] > (roof_to or -b.L + .10)) & m.is_("paint", "trim", "gap", "handle", "lid", "screen_edge", "back_edge")]
     f = f[(m.normals(m.v[f].mean(1))[:, 2] > -.5)]; u, i = np.unique(f, return_inverse=True); v = m.v[u]; n = m.normals(v); above = v[:, 2] > b.belt; q = v - n * np.where(above, .022, .055)[:, None]
-    i = i.reshape(-1, 3); hi = above[i].all(1); p.add(q, i[hi][:, ::-1], -n, look="liner", mirror=True); p.add(q, i[~hi][:, ::-1], -n, look="dash", mirror=True)
+    i = i.reshape(-1, 3); hi = above[i].all(1); p.group = "lining"; p.add(q, i[hi][:, ::-1], -n, look="liner", mirror=True); p.add(q, i[~hi][:, ::-1], -n, look="dash", mirror=True); p.group = "fixed"
     wi = float(b.w) - .09; p.box((dash_x, -wi, floor - .02), (roof_to or -b.L + .35, wi, floor), "liner")
     y = np.linspace(0, float(b.cab_side(np.array([dash_x]), np.array([b.belt]))[0]) - .03, 7); pr = [(.34, -.02), (.10, .010), (-.02, -.005), (-.09, -.05), (-.10, -.13), (-.03, -.26), (.03, -.45)]
     p.grid([[(dash_x + dx - .12 * (q / .8) ** 2, q, b.belt - .02 + dz) for dx, dz in pr] for q in y], "dash", mirror=True)
     p.box((dash_x - .115, -.13, b.belt - .10), (dash_x - .085, .13, b.belt + .07), "screen", .008)
     p.box((dash_x - .10, wheel_y - .17, b.belt - .02), (dash_x + .06, wheel_y + .17, b.belt + .055), "dash", .03)
-    o = np.array([dash_x - .22, wheel_y, b.belt - .07]); T = turn_y(-.42); t = np.linspace(0, 2 * math.pi, 25); p.tube([o + T @ np.array([0, .185 * math.sin(k), .185 * math.cos(k)]) for k in t], .015, "dash", 6)
+    o = np.array([dash_x - .22, wheel_y, b.belt - .07]); T = turn_y(-.42); t = np.linspace(0, 2 * math.pi, 19); p.tube([o + T @ np.array([0, .185 * math.sin(k), .185 * math.cos(k)]) for k in t], .015, "dash", 6)
     p.box((-.03, -.07, -.06), (.03, .07, .05), "dash", .02, turn=T, at=o); p.box((-.012, -.18, -.02), (.012, .18, .015), "dash", .005, turn=T, at=o); p.box((-.012, -.02, -.18), (.012, .02, 0), "dash", .005, turn=T, at=o)
     p.box((dash_x - .85, -.12, floor), (dash_x - .05, .12, floor + .30), "dash", .04); p.tube([(dash_x - .38, 0, floor + .29), (dash_x - .40, 0, floor + .42)], [.012, .024], "gloss", 8)
     for x, bench in rows:
@@ -127,15 +133,15 @@ def cabin(c, rows, floor, dash_x, seat_z, wheel_y=.37, roof_to=None):
 def mirror(c, x, z, size=(.115, .20, .135), look="paint"):
     """A door mirror: a rounded shell with the glass facing back, on a short foot."""
     p = c.p; b = c.b; y = float(b.cab_side(np.array([x]), np.array([z]))[0]); d, w, h = size; o = np.array([x, y + .022 + w / 2, z + h * .42]); G = []
-    for t in np.linspace(0, 1, 8):                                     # front (nose) to back (opening)
+    for t in np.linspace(0, 1, 6):                                     # front (nose) to back (opening)
         k = math.sin(math.pi / 2 * min(1, t * 1.25)) ** .75 if t < .8 else 1 - .02 * (t - .8) / .2; ring = []
-        for a in np.linspace(0, 2 * math.pi, 25):
+        for a in np.linspace(0, 2 * math.pi, 17):
             ca, sa = math.cos(a), math.sin(a); e = 2 / 3.2; yy = math.copysign(abs(ca) ** e, ca); zz = math.copysign(abs(sa) ** e, sa)
             ring.append(o + np.array([d * (.5 - t) - .035 * (yy + 1) * .5, yy * w / 2 * k, zz * h / 2 * k * (1 - .10 * yy)]))
         G.append(ring)
     p.grid(G, look, mirror=True); back = np.array(G[-1]); mid = back.mean(0); r2 = mid + (back - mid) * .90; r3 = r2 + [.012, 0, 0]
-    p.grid([back, r2], "black", mirror=True); p.grid([r2, r3, np.repeat([mid + [.012, 0, 0]], 25, 0)], "chrome", mirror=True)
-    lo = np.array(G[4]); p.box((-.045, -.075, -.02), (.03, .055, .014), "black", .012, at=(x - .005, y + .02, z + .004), mirror=True)
+    p.grid([back, r2], "black", mirror=True); p.grid([r2, r3, np.repeat([mid + [.012, 0, 0]], 17, 0)], "chrome", mirror=True)
+    p.box((-.045, -.075, -.02), (.03, .055, .014), "black", .012, at=(x - .005, y + .02, z + .004), mirror=True)
 
 
 def handle(c, x, z, look="paint", length=.20):
@@ -156,7 +162,7 @@ def grille(c, outline, deep=.05, bars=6, look="gloss", bar_h=.011, out=.004, upr
     for z in np.linspace(z0, z1, bars + 2)[1:-1]:
         ys = np.linspace(0, y1, 60); ok = ys[outline(ys, np.full(60, z)) < -.002]
         if len(ok) < 4: continue
-        ys = np.linspace(0, ok.max(), 12); q = c.hit(np.stack([ys * 0 + c.b.L + .5, ys, ys * 0 + z], 1), (-1, 0, 0)); q[:, 0] -= out; h = bar_h; g = np.stack([q + [-.035, 0, h * .8], q + [-.004, 0, h], q + [0, 0, h * .2], q + [-.002, 0, -h * .7], q + [-.035, 0, -h * .8]], 1)
+        ys = np.linspace(0, ok.max(), 6); q = c.hit(np.stack([ys * 0 + c.b.L + .5, ys, ys * 0 + z], 1), (-1, 0, 0)); q[:, 0] -= out; h = bar_h; g = np.stack([q + [-.035, 0, h * .8], q + [-.004, 0, h], q + [0, 0, h * .2], q + [-.002, 0, -h * .7], q + [-.035, 0, -h * .8]], 1)
         c.p.grid(g, look, mirror=True, flip=True)
     if frame:
         o = outline.poly.exterior; k = int(o.length / .025); r = np.array([o.interpolate(i / k, True).coords[0] for i in range(k)])
@@ -190,9 +196,9 @@ def fin(c, x):
 
 def wipers(c, q0, sides=((.62, -.02), (-.02, -.60))):
     for a, b_ in sides:
-        ys = np.linspace(a, b_, 12); v = []
+        ys = np.linspace(a, b_, 7); v = []
         for y in ys: v.append(c.hit([(q0 - .06 - b_bow(c, y), y, 2.5)], (0, 0, -1))[0])
-        v = np.array(v); n = c.m.normals(v); c.p.tube(v + n * .014, .0075, "rubber", 5); c.p.tube(np.array([v[1] + n[1] * .004 + [.05, 0, -.01], v[2] + n[2] * .022 + [.02, 0, 0], v[6] + n[6] * .024]), [.010, .008, .005], "black", 5)
+        v = np.array(v); n = c.m.normals(v); c.p.tube(v + n * .014, .0075, "rubber", 5); c.p.tube(np.array([v[1] + n[1] * .004 + [.05, 0, -.01], v[1] + n[1] * .022 + [.02, 0, 0], v[3] + n[3] * .024]), [.010, .008, .005], "black", 5)
 
 
 def bumper_corner(c, z, x_from, front): pass
@@ -203,15 +209,16 @@ ALLOYS = {"ten": dict(spokes=5, pair=.17, width=(.030, .040), lean=.06), "five":
 
 
 def wheels(c, style):
-    b = c.b
+    b = c.b; c.p.group = "wheel"
     for i, a in enumerate(b.axles):
         for s_ in (1, -1): wheel(c.p, a, s_ * (b.w - .012), b.wheel, ALLOYS[style], b.tire, s_, spin=.3 + i * 1.3 + s_ * .4)
+    c.p.group = "fixed"
 
 
 def bulbs_front(c, us, z, r=.036, d=.05, strip=None):
     def inside(at):
         for u, zz in zip(us, z):
-            o = at([u], [zz], d)[0]; ax = np.array([1, .05, 0]); c.p.lathe([(r * 1.25, -.02), (r * 1.22, .012), (r * 1.02, .012), (r, 0)], o, ax, "chrome", 20, True, mirror=True); c.p.lathe([(r * (1 - k * k) ** .5 if k < 1 else 0, .022 * k) for k in np.linspace(0, 1, 6)], o, ax, "bowl", 20, True, mirror=True)
+            o = at([u], [zz], d)[0]; ax = np.array([1, .05, 0]); c.p.lathe([(r * 1.25, -.02), (r * 1.22, .012), (r * 1.02, .012), (r, 0)], o, ax, "chrome", 14, True, mirror=True); c.p.lathe([(r * (1 - k * k) ** .5 if k < 1 else 0, .022 * k) for k in np.linspace(0, 1, 4)], o, ax, "bowl", 14, True, mirror=True)
         if strip: u, zz = np.array(strip).T; t = np.linspace(0, 1, 16); i = np.linspace(0, 1, len(u)); uu, vv = np.interp(t, i, u), np.interp(t, i, zz); q = at(uu, vv, .022); c.rod(q, np.tile([.9, .3, .2], (16, 1)) / .97, .013, .008, "led")
     return inside
 
@@ -234,7 +241,7 @@ def sedan(c):
     m.gap(c.end, Outline([(-.66, 1.2), (.66, 1.2), (.64, .83), (.55, .655), (-.55, .655), (-.64, .83)], .04), at_back)
     m.region(c.end, Outline([(-.27, .70), (.27, .70), (.25, .83), (-.25, .83)], .02), "dent", at_back); c.treat["dent"] = dict(look="paint", deep=.022, wall="paint")
     m.gap(c.rear, Outline([(-.1, .10), (1.62, .10), (1.62, .60), (1.40, .775), (1.0, .79), (.60, .655), (-.1, .655)], .02), lambda q, n: q[:, 0] < -1.5)
-    m.region(c.rear, Outline([(-.2, .1), (1.30, .1), (1.18, .30), (.9, .345), (-.2, .345)], .03), "skirt", lambda q, n: (q[:, 0] < -1.75)); c.treat["skirt"] = dict(look="plastic", deep=.004)
+    m.region(c.rear, Outline([(-.2, .1), (1.30, .1), (1.18, .30), (.9, .345), (-.2, .345)], .03), "skirt", lambda q, n: (q[:, 0] < -1.75)); c.treat["skirt"] = dict(look="plastic")
     m.region(c.rear, Outline([(.66, .44), (1.02, .455), (1.00, .485), (.66, .475)], .008), "reflector", lambda q, n: q[:, 0] < -1.8); c.treat["reflector"] = dict(look="red_back", deep=.004)
     for y in (.52, .44): c.p.tube([(-2.10, y, .285), (-2.27, y, .285)], .032, "chrome", 14, mirror=True); c.p.tube([(-2.265, y, .285), (-2.12, y, .285)], .027, "under", 14, mirror=True)
     # nose: lamps, grille, air intakes
@@ -254,14 +261,14 @@ def sedan(c):
     cabin(c, [(.02, False), (-.88, True)], .30, .72, .42, roof_to=-1.75); c.p.box((-1.95, -.70, .93), (-1.15, .70, .95), "liner"); under(c); wheels(c, "ten")
 
 
-def build(name, h=.014):
-    t = time.time(); b = getattr(kinds, name)(); c = Car(b, h); globals()[b.name](c) if name not in globals() else globals()[name](c); c.finish(); out = {}
+def build(name, h=.021, far=False):
+    t = time.time(); b = getattr(kinds, name)(); c = Car(b, h, far); globals()[b.name](c) if name not in globals() else globals()[name](c); c.finish(); out = {}
     for mat, l in c.p.of.items():
         o = 0; V, N, U, F = [], [], [], []
         for v, n, u, f in l: V.append(v); N.append(n); U.append(u); F.append(f + o); o += len(v)
         out.update({mat + "_v": np.concatenate(V), mat + "_n": np.concatenate(N), mat + "_u": np.concatenate(U), mat + "_f": np.concatenate(F)})
-    print(name, {k[:-2]: len(v) for k, v in out.items() if k.endswith("_f")}, round(time.time() - t, 1), "s", flush=True); return out
+    print(name, "far" if far else "", {k[:-2]: len(v) for k, v in out.items() if k.endswith("_f")}, round(time.time() - t, 1), "s", flush=True); return out
 
 
 if __name__ == "__main__":
-    for k in sys.argv[2:]: os.makedirs(sys.argv[1], exist_ok=True); np.savez(f"{sys.argv[1]}/{k}.npz", **build(k))
+    for k in sys.argv[2:]: os.makedirs(sys.argv[1], exist_ok=True); np.savez(f"{sys.argv[1]}/{k}.npz", **build(k)); np.savez(f"{sys.argv[1]}/{k}_plain.npz", **build(k, .045, True))

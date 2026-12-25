@@ -1,6 +1,6 @@
 """Turns the built vehicles into the game's files: a "Near" and a lighter "Far" version in one glTF, sharing one set of pictures.
    python3 tools/vehicles/pack.py <folder with npz> <gltfpack folder> <out folder> kind ...
-   near = about 24,000 triangles, far = about 1,500. Needs `npm install gltfpack meshoptimizer` in the gltfpack folder."""
+   near = about 30,000 triangles, far = about 1,500. Needs `npm install gltfpack meshoptimizer` in the gltfpack folder."""
 import json, os, struct, subprocess, sys, tempfile
 import numpy as np
 
@@ -9,22 +9,35 @@ MATS = {"paint": {"name": "Paint", "pbrMetallicRoughness": {"baseColorFactor": [
         "parts": {"name": "Parts", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicRoughnessTexture": {"index": 1}}, "normalTexture": {"index": 2}},
         "glass": {"name": "Glass", "alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorTexture": {"index": 3}, "metallicFactor": 0, "roughnessFactor": .05}}}
 IMAGES = ["vehicle_albedo.jpg", "vehicle_orm.jpg", "vehicle_normal.jpg", "vehicle_glass.png"]
-BUDGET = {"near": 24000, "far": 1500}
+BUDGET = {"near": 30000, "far": 1500}
 
 
 def lighter(tool, d, budget):
-    """Fewer triangles where the shape is plain. Runs meshoptimizer over all materials with one shared error limit."""
-    work = tempfile.mkdtemp(); info = []
-    for m in MATS:
-        if m + "_v" not in d: continue
-        v, n, u, f = d[m + "_v"].astype("<f4"), d[m + "_n"].astype("<f4"), d[m + "_u"].astype("<f4"), d[m + "_f"].astype("<u4")
-        key = np.concatenate([np.round(v, 5), np.round(n, 2), np.round(u, 4)], 1); _, at, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); v, n, u, f = v[at], n[at], u[at], inv.ravel()[f].astype("<u4")
-        f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]; open(f"{work}/{m}.bin", "wb").write(v.tobytes() + n.tobytes() + u.tobytes() + f.tobytes()); info.append([m, len(v), len(f)])
-    subprocess.run(["node", f"{HERE}/lighter.mjs", tool, work, json.dumps(info), str(budget)], check=True); out = {}
-    for m, k, _ in info:
-        raw = open(f"{work}/{m}.out", "rb").read(); f = np.frombuffer(raw, "<u4").reshape(-1, 3); a = np.frombuffer(open(f"{work}/{m}.bin", "rb").read(), "<f4", k * 8); v, n, u = a[:k * 3].reshape(-1, 3), a[k * 3:k * 6].reshape(-1, 3), a[k * 6:].reshape(-1, 2)
-        use, i = np.unique(f, return_inverse=True); out.update({m + "_v": v[use], m + "_n": n[use], m + "_u": u[use], m + "_f": i.reshape(-1, 3)})
-    return out
+    """Fewer triangles where the shape is plain. All materials go in as one mesh, so nothing tears along the borders between them.
+    The skin gets as much as the budget leaves; the lining of the cabin is only seen through the glass, so it gets little."""
+    work = tempfile.mkdtemp(); names = {k[:-2] for k in d}; info = []; out = {m: [] for m in MATS}; sets = {}; res = {}
+    for g in ("skin", "lining", "wheel", "fixed"):
+        V, F, o = [], [], 0
+        for i, m in enumerate(MATS):
+            k = f"{m}@{g}"
+            if k not in names: continue
+            V.append(np.concatenate([d[k + "_v"], d[k + "_n"], d[k + "_u"], np.full((len(d[k + "_v"]), 1), i)], 1)); F.append(d[k + "_f"] + o); o += len(V[-1])
+        if not V: continue
+        v, f = np.concatenate(V), np.concatenate(F); v[:, :3] = np.round(v[:, :3], 5) + 0.; _, at, inv = np.unique(np.concatenate([np.round(v[:, :3], 5), np.round(v[:, 3:6], 2), np.round(v[:, 6:8], 3), v[:, 8:]], 1), axis=0, return_index=True, return_inverse=True)
+        v = v[at]; f = inv.ravel()[f]; f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]; use, f = np.unique(f, return_inverse=True); v = v[use]; f = f.reshape(-1, 3); sets[g] = v, f          # leftover points would hold the others in place
+        if g in ("skin", "lining"): open(f"{work}/{g}.bin", "wb").write(v.astype("<f4").tobytes() + f.astype("<u4").tobytes()); info.append([g, len(v), len(f)])
+    if os.environ.get("KEEP_WORK"): print(work, info)
+    fixed = {g: len(sets[g][1]) for g in ("wheel", "fixed") if g in sets}
+    print("  made light:", fixed, end="  ", flush=True); subprocess.run(["node", f"{HERE}/lighter.mjs", tool, work, json.dumps(info), str(budget - sum(fixed.values())), str(budget)], check=True)
+    for g, (v, f) in sets.items():
+        if g in ("skin", "lining"): f = np.frombuffer(open(f"{work}/{g}.out", "rb").read(), "<u4").reshape(-1, 3)
+        for i, m in enumerate(MATS): out[m].append((v, f[v[f[:, 0], 8] == i]))
+    for m, l in out.items():
+        V, F, o = [], [], 0
+        for v, f in l:
+            if len(f): use, i = np.unique(f, return_inverse=True); V.append(v[use]); F.append(i.reshape(-1, 3) + o); o += len(use)
+        if V: a = np.concatenate(V); res.update({m + "_v": a[:, :3], m + "_n": a[:, 3:6], m + "_u": a[:, 6:8], m + "_f": np.concatenate(F)})
+    return res
 
 
 def write(path, levels):
@@ -49,6 +62,6 @@ def write(path, levels):
 if __name__ == "__main__":
     src, tool, out = sys.argv[1:4]; os.makedirs(out, exist_ok=True)
     for k in sys.argv[4:]:
-        d = dict(np.load(f"{src}/{k}.npz")); lv = {}
-        for name, b in BUDGET.items(): lv[name.capitalize()] = lighter(tool, d if name == "near" else lv["Near"], b); np.savez(f"{src}/{k}_{name}.npz", **lv[name.capitalize()])
+        lv = {}
+        for name, b in BUDGET.items(): lv[name.capitalize()] = lighter(tool, dict(np.load(f"{src}/{k}" + ("" if name == "near" else "_plain") + ".npz")), b); np.savez(f"{src}/{k}_{name}.npz", **lv[name.capitalize()])
         write(f"{out}/{k}.gltf", lv); print(k, {n: {m: len(q[m + "_f"]) for m in MATS if m + "_f" in q} for n, q in lv.items()}, os.path.getsize(f"{out}/{k}.bin") // 1024, "KB", flush=True)

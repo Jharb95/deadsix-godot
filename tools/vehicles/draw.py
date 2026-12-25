@@ -14,8 +14,9 @@ def load(folder, kind, color):
     d = np.load(f"{folder}/{kind}.npz")
     img = lambda n, data=False: (lambda i: (setattr(i.colorspace_settings, "name", "Non-Color") if data else None, i)[1])(bpy.data.images.load(f"{folder}/{n}", check_existing=True))
     for m in ("paint", "parts", "glass"):
-        if m + "_v" not in d: continue
-        v, n, u, f = (d[m + "_" + k] for k in "vnuf"); me = bpy.data.meshes.new(m); me.from_pydata(v, [], f.tolist()); me.shade_smooth()
+        ks = [k[:-2] for k in d if k.endswith("_v") and k[:-2].split("@")[0] == m]
+        if not ks: continue
+        o = np.cumsum([0] + [len(d[k + "_v"]) for k in ks]); v, n, u = (np.concatenate([d[k + "_" + q] for k in ks]) for q in "vnu"); f = np.concatenate([d[k + "_f"] + a for k, a in zip(ks, o)]); me = bpy.data.meshes.new(m); me.from_pydata(v, [], f.tolist()); me.shade_smooth()
         uv = me.uv_layers.new(); uv.data.foreach_set("uv", np.stack([u[:, 0], 1 - u[:, 1]], 1)[f.ravel()].astype(np.float32).ravel()); me.normals_split_custom_set_from_vertices(n)
         ob = bpy.data.objects.new(m, me); bpy.context.collection.objects.link(ob); mt = bpy.data.materials.new(m); mt.use_nodes = True; nt = mt.node_tree; p = nt.nodes["Principled BSDF"]; me.materials.append(mt)
         def tex(name, data=False): t = nt.nodes.new("ShaderNodeTexImage"); t.image = img(name, data); return t
