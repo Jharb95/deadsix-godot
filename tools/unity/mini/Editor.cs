@@ -9,6 +9,8 @@ namespace UnityEditor
     public class MenuItem : Attribute { public MenuItem(string path) { } }
     public class InitializeOnLoadAttribute : Attribute { }
     public static class EditorApplication { public static event Action update; public static bool isCompiling, isUpdating, isPlayingOrWillChangePlaymode; }
+    public static class SessionState { public static bool GetBool(string k, bool v) => v; public static void SetBool(string k, bool v) { } public static void EraseBool(string k) { } }
+    public static class EditorUtility { public static void RequestScriptReload() { } }
     public enum ImportAssetOptions { Default, ForceUpdate }
     public class EditorBuildSettingsScene { public string path; public EditorBuildSettingsScene(string path, bool on) => this.path = path; }
     public static class EditorBuildSettings { public static EditorBuildSettingsScene[] scenes = new EditorBuildSettingsScene[0]; }

@@ -12,6 +12,9 @@ online), and a shooting range with all 13 guns.
 4. The main menu opens. Press the **Play** button at the top and choose what to play. If another place is open, use the
    menu **Dead Six**, **Open the main menu**. While playing: Esc, then M goes back to the menu.
 
+If red lines say that models did not import properly: menu **Dead Six**, **Repair the models and build everything again**, and wait
+until the main menu is on the screen.
+
 ## Play with friends
 
 **PVP**, **HOST A MATCH** starts a match with bots and shows a join code (Esc, then C copies it). Friends type it under

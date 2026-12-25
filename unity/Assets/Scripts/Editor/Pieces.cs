@@ -26,13 +26,45 @@ namespace DeadSix.Editing
             if (EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode)
                 return;                     // still busy: look again in a moment
             EditorApplication.update -= FirstTime;
-            if (!File.Exists(RangeBuilder.ScenePath))
+            var all = SessionState.GetBool(Repairing, false);
+            SessionState.EraseBool(Repairing);
+            var range = all || !File.Exists(RangeBuilder.ScenePath);
+            var downtown = all || !File.Exists(DowntownBuilder.ScenePath);
+            var menu = all || !File.Exists(MenuBuilder.ScenePath);
+            if (!range && !downtown && !menu)
+                return;
+            if (!all && Models().Any(p => !Complete(p)))
+            {
+                Repair();
+                return;
+            }
+            if (range)
                 RangeBuilder.Build();
-            if (!File.Exists(DowntownBuilder.ScenePath))
+            if (downtown)
                 DowntownBuilder.Build();
-            if (!File.Exists(MenuBuilder.ScenePath))
+            if (menu)
                 MenuBuilder.Build();
         }
+
+        const string Repairing = "Dead Six repairing";
+
+        /// <summary>
+        /// On the very first open, models can be imported before the shader they need. glTFast looks for that shader only once and
+        /// remembers that it wasn't there, so importing them again doesn't help until the scripts have been loaded again. This
+        /// does that, and then FirstTime imports the broken models again and builds every scene again.
+        /// </summary>
+        [MenuItem("Dead Six/Repair the models and build everything again")]
+        static void Repair()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+            Debug.Log("Some models have to be imported again. This takes a few minutes.");
+            SessionState.SetBool(Repairing, true);
+            EditorUtility.RequestScriptReload();
+        }
+
+        static string[] Models() => Directory.GetFiles("Assets/Resources", "*.gltf", SearchOption.AllDirectories)
+            .Concat(Directory.GetFiles("Assets/Downtown/Models", "*.gltf")).Select(p => p.Replace('\\', '/')).ToArray();
 
         public static void Open(string path, Action build)
         {
@@ -58,14 +90,14 @@ namespace DeadSix.Editing
         }
 
         /// <summary>
-        /// On the very first import a model can come in before its pictures. This finds such models and imports them again.
+        /// On the very first import a model can come in before its pictures. This finds such models and imports them again. If that
+        /// doesn't help, see Repair.
         /// </summary>
         [MenuItem("Dead Six/Check the models")]
         public static void CheckModels()
         {
             var bad = 0;
-            var all = Directory.GetFiles("Assets/Resources", "*.gltf", SearchOption.AllDirectories).Concat(Directory.GetFiles("Assets/Downtown/Models", "*.gltf"));
-            foreach (var path in all.Select(p => p.Replace('\\', '/')))
+            foreach (var path in Models())
             {
                 if (Complete(path))
                     continue;
@@ -77,6 +109,8 @@ namespace DeadSix.Editing
             }
             if (bad == 0)
                 Debug.Log("All models are fine.");
+            else
+                Debug.LogError($"{bad} models did not import properly. Try the menu Dead Six, Repair the models and build everything again.");
         }
 
         static bool Complete(string path)
@@ -85,9 +119,12 @@ namespace DeadSix.Editing
             if (!model)
                 return false;
             var pictures = File.ReadAllText(path).Contains("\"images\"");       // the power-ups are plain gold and have none
-            return model.GetComponentsInChildren<Renderer>(true).All(r => r.sharedMaterials.All(m => m)) &&
+            return model.GetComponentsInChildren<Renderer>(true).All(r => r.sharedMaterials.All(Right)) &&
                 (!pictures || model.GetComponentsInChildren<Renderer>(true).Any(r => r.sharedMaterials.Any(HasPicture)));
         }
+
+        /// <summary>There, and made for the renderer this project uses. The importer can get that wrong on the first open, too.</summary>
+        static bool Right(Material m) => m && m.shader && !m.shader.name.StartsWith("glTF/");
 
         static bool HasPicture(Material m) => m.GetTexturePropertyNameIDs().Any(id => m.GetTexture(id));
 
