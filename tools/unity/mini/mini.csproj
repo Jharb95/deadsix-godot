@@ -13,12 +13,13 @@
     <NoWarn>CS0660;CS0661;CS0649;CS0067;CS0114;CS0108;CS0169;CS0414;CS8981</NoWarn>
     <InvariantGlobalization>true</InvariantGlobalization>
     <TieredPGO>true</TieredPGO>
+    <Optimize>true</Optimize>
     <Scripts>$(MSBuildThisFileDirectory)../../../unity/Assets</Scripts>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="$(Scripts)/Scripts/**/*.cs" Exclude="$(Scripts)/Scripts/Editor/**" />
-    <Compile Include="$(Scripts)/Scripts/Editor/DowntownBuilder.cs;$(Scripts)/Scripts/Editor/MenuBuilder.cs;$(Scripts)/Scripts/Editor/Pieces.cs;$(Scripts)/Scripts/Editor/RangeBuilder.cs" />
+    <Compile Include="$(Scripts)/Scripts/Editor/DowntownBuilder.cs;$(Scripts)/Scripts/Editor/MenuBuilder.cs;$(Scripts)/Scripts/Editor/Pieces.cs;$(Scripts)/Scripts/Editor/RangeBuilder.cs;$(Scripts)/Scripts/Editor/HomeBuilder.cs;$(Scripts)/Scripts/Editor/CityBuilder.cs" />
     <Reference Include="$(Scripts)/Plugins/LiteNetLib/LiteNetLib.dll" />
   </ItemGroup>
 </Project>

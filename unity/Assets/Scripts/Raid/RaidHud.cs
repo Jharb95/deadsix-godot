@@ -1,0 +1,401 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DeadSix
+{
+    /// <summary>
+    /// The screen in a raid: the clock, the ways out, what you're busy with, your bag (Tab), the map (M), body cam footage (B),
+    /// a cop telling you to stop, and how it all ended.
+    /// </summary>
+    public class RaidHud : PvpHud
+    {
+        static readonly Color police = new Color(0.45f, 0.65f, 1f), alarm = new Color(1f, 0.4f, 0.3f), good = new Color(0.45f, 0.95f, 0.55f), bad = new Color(1f, 0.42f, 0.36f);
+        static readonly Vector2 top = new Vector2(0.5f, 1f), middle = new Vector2(0.5f, 0.5f), topLeft = new Vector2(0, 1), bottomRight = new Vector2(1, 0);
+
+        /// <summary>For the pause screen.</summary>
+        public const string Rules = "Get your loot to a green smoke exit. Die and everything you carry is gone.\nArrested: the loot is gone, but you keep your guns, armor and backpack.";
+
+        static readonly (string, string)[] how =
+        {
+            ("Go in", "Pack at home, then go into the city with your squad of three. Everybody else in there is after the same loot."),
+            ("Loot", "Search containers, shelves and bodies with E. Tab opens your bag, and M the map."),
+            ("Safes", "The small light on a safe shows the key it needs. Green keys lie in drawers, tills and bags, purple keys in green safes, gold keys in purple ones. An orange light needs a drill: the trader sells them. It takes a minute, and everybody hears it."),
+            ("Get out", "Stand in the ring at a green smoke exit for 8 seconds. Then everything you carry is yours: use it, or sell it."),
+            ("Die", "Everything you're carrying is gone, and somebody else can take it from your body."),
+            ("The police", "Rob something or shoot somebody and you're wanted. When a cop tells you to stop, press X for hands up. You lose the loot, but keep your guns, armor, backpack and pocket ammo."),
+            ("Body cam", "Kill somebody and the map shows the way they came and where their squad was. Press B to see it through their camera."),
+            ("Be a cop", "Choose it at the door. Press X to order wanted people to stop, then hold them up and arrest them with E. Arrests pay best."),
+        };
+
+        RaidGame Raid => (RaidGame)game;
+        Transform screens;
+        BodyCam cam;
+        Text wanted, loot, heal, tip, jobWords;
+        readonly List<Text> ways = new List<Text>();
+        GameObject job, order;
+        Image jobBar, orderBar;
+        float orderLeft;
+        BagScreen bag;
+        Transform mapSheet, result;
+        MapMarks marks;
+        readonly List<Text> mapNames = new List<Text>();
+
+        public bool Bag => bag;
+        public bool MapOpen => mapSheet;
+        protected override bool HasTable => false;
+
+        public override void Build(Hud hud, PvpGame game)
+        {
+            base.Build(hud, game);
+            screens = Ui.Canvas("Raid screens", 5);
+            wanted = hud.Words("Wanted", 22, TextAnchor.MiddleCenter, top, new Vector2(0, -62), new Vector2(400, 30));
+            loot = hud.Words("Carrying", 24, TextAnchor.LowerLeft, Vector2.zero, new Vector2(40, 104), new Vector2(500, 34));
+            loot.color = MenuScreen.gold;
+            heal = hud.Words("Heal", 20, TextAnchor.LowerLeft, Vector2.zero, new Vector2(40, 76), new Vector2(500, 28));
+            heal.color = new Color(0.6f, 0.95f, 0.68f);
+            tip = hud.Words("Keys", 18, TextAnchor.LowerRight, bottomRight, new Vector2(-40, 140), new Vector2(800, 28));
+
+            var back = hud.Box("Job", new Color(0.04f, 0.05f, 0.07f, 0.8f), middle, middle, new Vector2(0, -130), new Vector2(340, 62));
+            job = back.gameObject;
+            jobWords = In(back, "", 22, 12);
+            jobBar = Bar(back, MenuScreen.gold);
+            back = hud.Box("Order", new Color(0.06f, 0.12f, 0.30f, 0.92f), top, top, new Vector2(0, -300), new Vector2(700, 150));
+            order = back.gameObject;
+            In(back, "POLICE! HANDS UP!", 44, 38);
+            In(back, "Press X to surrender. You lose the loot, but keep your guns and armor.", 20, -14);
+            orderBar = Bar(back, new Color(1f, 0.35f, 0.25f));
+            job.SetActive(false);
+            order.SetActive(false);
+            cam = BodyCam.Make(hud, Raid);
+        }
+
+        /// <summary>A line in the middle of a panel.</summary>
+        Text In(Image panel, string words, int size, float y)
+        {
+            var t = hud.Words("Words", size, TextAnchor.MiddleCenter, middle, new Vector2(0, y), new Vector2(panel.rectTransform.sizeDelta.x, size * 1.6f));
+            t.transform.SetParent(panel.transform, false);
+            t.text = words;
+            return t;
+        }
+
+        /// <summary>At the bottom of a panel. Its width says how far along it is, see Fill.</summary>
+        Image Bar(Image panel, Color color)
+        {
+            Image Strip(Color c)
+            {
+                var i = hud.Box("Bar", c, Vector2.zero, Vector2.zero, new Vector2(16, 16), new Vector2(panel.rectTransform.sizeDelta.x - 32, 8));
+                i.transform.SetParent(panel.transform, false);
+                i.rectTransform.pivot = new Vector2(0, 0.5f);
+                i.rectTransform.anchoredPosition = new Vector2(16, 16);
+                return i;
+            }
+            Strip(new Color(1, 1, 1, 0.15f));
+            return Strip(color);
+        }
+
+        static void Fill(Image bar, float part) =>
+            bar.rectTransform.sizeDelta = new Vector2((((RectTransform)bar.transform.parent).sizeDelta.x - 32) * Mathf.Clamp01(part), 8);
+
+        protected override void Scores() { }
+        public override void Refresh() { }
+
+        // ================================================================= every frame
+        protected override void Update()
+        {
+            base.Update();
+            if (!Raid.running)
+                clock.text = "";
+            var inside = Raid.Inside;
+            foreach (var t in ways.Append(wanted).Append(loot).Append(heal).Append(tip))
+                t.enabled = inside;
+            orderLeft -= Time.deltaTime;
+            order.SetActive(inside && orderLeft > 0f && !Raid.handsUp);
+            Fill(orderBar, orderLeft / RaidBot.OrderTime);
+            job.SetActive(inside && (Raid.leaving > 0f || Raid.job != null));
+            DrawMap();
+            if (!inside)
+                return;
+            if (Raid.leaving > 0f)
+            {
+                jobWords.text = $"Leaving the city   {Mathf.CeilToInt(ExitZone.Hold - Raid.leaving)}";
+                Fill(jobBar, Raid.leaving / ExitZone.Hold);
+            }
+            else if (Raid.job != null)
+            {
+                jobWords.text = Raid.job.words;
+                Fill(jobBar, Raid.job.t / Raid.job.time);
+            }
+            var hot = ((Raider)Raid.Me).Is(Raider.Wanted);
+            wanted.text = Raid.cop ? "ON DUTY" : hot ? "WANTED" : "Not wanted";
+            wanted.color = Raid.cop ? police : hot ? alarm : new Color(1, 1, 1, 0.5f);
+            loot.text = Raid.cop ? "Pay  " + Ui.Money(Raid.pay) : "Carrying  " + Ui.Money(Items.Total(Raid.kit.Everything));
+            var best = Raid.You.vitals.health < Raid.You.vitals.Most - 1f ? Raid.BestHeal() : null;
+            heal.text = best == null ? "" : $"[H] {Items.Title(best)}  \u00d7{Raid.kit.Count(best)}";
+            tip.text = "[Tab] Bag     [M] Map" + (Raid.cop ? "     [X] Order to stop" : hot ? "     [X] Hands up" : "") +
+                (Raid.route != null ? $"     [B] Body cam  {Mathf.CeilToInt(Raid.route.left)}" : "");
+            Ways();
+        }
+
+        /// <summary>The open exits: which way to turn, and how far.</summary>
+        void Ways()
+        {
+            const string arrows = "\u2191\u2197\u2192\u2198\u2193\u2199\u2190\u2196";
+            while (ways.Count < Raid.exits.Count)
+            {
+                var t = hud.Words("Exit", 20, TextAnchor.UpperLeft, topLeft, new Vector2(40, -64 - ways.Count * 27), new Vector2(500, 28));
+                t.color = Color.Lerp(ExitZone.green, Color.white, 0.25f);
+                ways.Add(t);
+            }
+            var you = Raid.You.transform;
+            for (var i = 0; i < ways.Count; i++)
+            {
+                if (i >= Raid.exits.Count)
+                {
+                    ways[i].text = "";
+                    continue;
+                }
+                var to = Raid.exits[i].transform.position - you.position;
+                to.y = 0f;
+                var turn = Mathf.DeltaAngle(you.eulerAngles.y, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg);
+                ways[i].text = $"{arrows[(Mathf.RoundToInt(turn / 45f) + 8) % 8]}  {Raid.exits[i].title}  {to.magnitude:0} m";
+            }
+        }
+
+        public void ShowOrder(float seconds) => orderLeft = seconds;
+
+        // ================================================================= the bag, the map and the body cam
+        public void CloseAll()
+        {
+            if (bag)
+                Destroy(bag.gameObject);
+            if (mapSheet)
+                Destroy(mapSheet.gameObject);
+            bag = null;
+            mapSheet = null;
+            mapNames.Clear();
+        }
+
+        /// <summary>b: the container next to it, or null.</summary>
+        public void OpenBag(LootBox b)
+        {
+            bag = BagScreen.Open(screens, Raid.kit, b ? new BoxSide(Raid, b) : new Ground(Raid), s =>
+            {
+                s.keepAGun = true;
+                s.searching = b && !b.searched;
+                s.use = id =>
+                {
+                    Raid.CloseMenu();
+                    Raid.Heal(id);
+                };
+            });
+            if (b)
+                b.searched = true;
+        }
+
+        public void BoxChanged(LootBox b)
+        {
+            if (bag && Raid.lookingIn == b)
+                bag.Refresh();
+        }
+
+        const float Side = 860f;                        // of the big map, on the screen
+
+        public void OpenMap()
+        {
+            mapSheet = Ui.Dim(screens, 0.45f);
+            var sheet = Ui.Sheet(mapSheet, Side + 40, Side + 74);
+            var paper = new GameObject("Map", typeof(RawImage)).GetComponent<RawImage>();
+            paper.transform.SetParent(sheet, false);
+            paper.texture = Raid.Map.Picture;
+            paper.color = new Color(1.6f, 1.6f, 1.6f);
+            paper.raycastTarget = false;
+            var r = paper.rectTransform;
+            r.anchorMin = r.anchorMax = r.pivot = middle;
+            r.anchoredPosition = new Vector2(0, 17);
+            r.sizeDelta = Vector2.one * Side;
+            var go = new GameObject("Marks", typeof(CanvasRenderer), typeof(MapMarks));
+            go.transform.SetParent(paper.transform, false);
+            marks = go.GetComponent<MapMarks>();
+            marks.raycastTarget = false;
+            marks.rectTransform.sizeDelta = Vector2.zero;
+            Ui.Words(sheet, "Green: exits open this raid     Blue: your squad     Red: body cam     Orange: alarm", 20, Side + 38, Side, 18, MenuScreen.dim);
+        }
+
+        void DrawMap()
+        {
+            if (!mapSheet)
+                return;
+            var map = Raid.Map;
+            Vector2 At(Vector3 p) => new Vector2(p.x - map.Center.x, p.z - map.Center.z) * (Side / map.Metres);
+            var used = 0;
+            void Name(Vector3 p, string words, Color color)
+            {
+                marks.Disc(At(p), 11f, new Color(0, 0, 0, 0.6f));
+                marks.Disc(At(p), 8f, color);
+                if (used == mapNames.Count)
+                {
+                    var t = hud.Words("Map name", 20, TextAnchor.MiddleCenter, middle, Vector2.zero, new Vector2(260, 28));
+                    t.transform.SetParent(marks.transform.parent, false);
+                    mapNames.Add(t);
+                }
+                var name = mapNames[used++];
+                name.text = words;
+                name.color = Color.Lerp(color, Color.white, 0.4f);
+                name.rectTransform.anchoredPosition = At(p) + new Vector2(0, 24);
+            }
+            marks.Clear();
+            if (Raid.route != null)
+            {
+                var way = Raid.route.list[0].at;
+                for (var i = 1; i < way.Length; i++)
+                    marks.Line(At(way[i - 1]), At(way[i]), 4f, new Color(1f, 0.35f, 0.2f, 0.25f + 0.75f * i / way.Length));
+                foreach (var who in Raid.route.list.Skip(1))
+                    Name(who.at[who.at.Length - 1], who.name, new Color(1f, 0.35f, 0.25f));
+            }
+            foreach (var e in Raid.exits)
+                Name(e.transform.position, e.title, ExitZone.green);
+            if (Raid.callAt is Vector3 call)
+                Name(call, "Alarm", new Color(1f, 0.7f, 0.2f));
+            foreach (var f in Raid.fighters)
+                if (f != Raid.Me && Raid.Me != null && f.team == Raid.Me.team && f.alive && f.body)
+                    marks.Arrow(At(f.At), f.body.now.yaw * Mathf.Deg2Rad, 10f, new Color(0.45f, 0.8f, 1f));
+            marks.Arrow(At(Raid.You.transform.position), Raid.You.transform.eulerAngles.y * Mathf.Deg2Rad, 14f, Color.black);
+            marks.Arrow(At(Raid.You.transform.position), Raid.You.transform.eulerAngles.y * Mathf.Deg2Rad, 12f, Color.white);
+            marks.SetVerticesDirty();
+        }
+
+        public void NewFootage()
+        {
+            cam.Stop();
+            if (Raid.route == null)
+                return;
+            Sfx.Play("power_drop", -12f, 1.4f);
+            var mates = Raid.route.list.Count - 1;
+            Line($"Body cam: {Raid.route.list[0].name} came this way.{(mates > 0 ? $" {mates} more in the squad" : "")}");
+        }
+
+        public void ToggleFootage()
+        {
+            if (cam.Playing)
+                cam.Stop();
+            else if (Raid.route != null)
+                cam.Play(Raid.route);
+        }
+
+        // ================================================================= the end, and help
+        /// <summary>How the mode works, over whatever is on the canvas.</summary>
+        public static void Help(Transform canvas, Action closed)
+        {
+            var all = Ui.Dim(canvas, 0.72f);
+            var sheet = Ui.Sheet(all, 960, 130 + how.Length * 88);
+            Ui.Words(sheet, "HOW IT WORKS", Ui.Edge, 16, 600, 36, null, true);
+            for (var i = 0; i < how.Length; i++)
+            {
+                Ui.Words(sheet, how[i].Item1, Ui.Edge, 76 + i * 88, 150, 22, MenuScreen.gold, true);
+                Ui.Note(sheet, how[i].Item2, 180, 80 + i * 88, 750, 84, 19);
+            }
+            Ui.Button(sheet, "Got it", 960 - Ui.Edge - 200, 20, 200, 48, MenuScreen.play, () =>
+            {
+                Destroy(all.gameObject);
+                closed?.Invoke();
+            });
+        }
+
+        public void ShowResult(int found)
+        {
+            cam.Stop();
+            var by = Raid.byWhom;
+            var (title, color, words) = Raid.how switch
+            {
+                "left" => ("YOU GOT OUT", good, $"Through: {by}. Everything you carried is yours."),
+                "lost" => ("RAID OVER", good, $"{by}. You keep everything you carried."),
+                "shift" => ("SHIFT OVER", police, "Good work, officer."),
+                "arrested" => ("ARRESTED", police, $"By {by}. The loot is gone, but your guns, armor, backpack and pocket ammo are still yours."),
+                "lockdown" => ("LOCKED DOWN", police, "Time ran out and the police arrested everybody. The loot is gone, but you keep your gear."),
+                "died" => ("KILLED" + (by != "" ? " BY " + by.ToUpperInvariant() : ""), bad, Raid.cop ? "Half of your shift's pay goes home." : "Everything you carried stays in the city."),
+                _ => ("YOU GAVE UP", bad, "Everything you carried stays in the city."),
+            };
+            result = Ui.Dim(screens, 0.8f);
+            var gotOut = Raid.how == "left" || Raid.how == "lost";
+            var things = Raid.cop ? new List<Stack>() : gotOut ? Raid.kit.Loot : Raid.seized;
+            const int across = 10;
+            var rows = Mathf.Min((things.Count + across - 1) / across, 3);
+            var sheet = Ui.Sheet(result, 880, 330 + rows * (ItemSlot.Size + ItemSlot.Gap) + (rows > 0 ? 36 : 0) + (Raid.OthersInside ? 66 : 0));
+            Ui.Words(sheet, title, Ui.Edge, 18, 830, 42, color, true);
+            Ui.Note(sheet, words, Ui.Edge, 88, 830, 56);
+            var y = 146f;
+            if (Raid.cop)
+                Ui.Words(sheet, "Pay   " + Ui.Money(Raid.pay), Ui.Edge, y, 800, 30, MenuScreen.gold, true);
+            else if (gotOut)
+                Ui.Words(sheet, $"You came out {Ui.Money(Mathf.Abs(found))} {(found >= 0 ? "richer" : "poorer")} than you went in", Ui.Edge, y, 800, 26, MenuScreen.gold, true);
+            else if (things.Count > 0)
+                Ui.Words(sheet, "The police took " + Ui.Money(Items.Total(things)), Ui.Edge, y, 800, 26, MenuScreen.gold, true);
+            y += 54;
+            if (rows > 0)
+            {
+                Ui.Words(sheet, gotOut ? "What you carried out" : "What they took", Ui.Edge, y - 4, 400, 18, MenuScreen.dim);
+                y += 32;
+                for (var i = 0; i < Mathf.Min(things.Count, rows * across); i++)
+                    ItemSlot.Make(sheet, Ui.Edge + i % across * (ItemSlot.Size + ItemSlot.Gap), y + i / across * (ItemSlot.Size + ItemSlot.Gap)).Show(things[i]);
+                y += rows * (ItemSlot.Size + ItemSlot.Gap) + 4;
+            }
+            Ui.Words(sheet, $"Kills {Raid.Me?.kills ?? 0}     Time in the city {Mathf.RoundToInt((RaidGame.RaidTime - Raid.timeLeft) / 60f)} min", Ui.Edge, y, 800, 18, MenuScreen.dim);
+            y += 36;
+            if (Raid.OthersInside)
+            {
+                Ui.Note(sheet, "Your friends are still in the city. If you go home now the raid ends for them too, and they keep what they're carrying. You can wait here and watch.", Ui.Edge, y, 830, 60);
+                y += 66;
+            }
+            Ui.Button(sheet, "Go home", Ui.Edge, y, 260, 54, MenuScreen.play, Raid.GoHome);
+            if (Net.Online)
+                Ui.Button(sheet, "Watch the others", Ui.Edge + 272, y, 260, 54, MenuScreen.plain, () => Watch(sheet));
+        }
+
+        /// <summary>Out of the way, with a small button to come back.</summary>
+        void Watch(Transform sheet)
+        {
+            sheet.gameObject.SetActive(false);
+            var dim = result.GetComponent<Image>();
+            dim.enabled = false;
+            Image home = null;
+            home = Ui.Button(result, "Back", 40, 980, 200, 54, MenuScreen.plain, () =>
+            {
+                Destroy(home.gameObject);
+                sheet.gameObject.SetActive(true);
+                dim.enabled = true;
+            });
+        }
+
+        // ================================================================= the other half of the bag
+        /// <summary>A container, a body or a bag in the city.</summary>
+        class BoxSide : BagScreen.OtherSide
+        {
+            readonly RaidGame raid;
+            readonly LootBox box;
+
+            public BoxSide(RaidGame raid, LootBox box) => (this.raid, this.box) = (raid, box);
+
+            public override string Title => box ? box.title : "";
+            public override int Size => LootBox.Room;
+            public override IReadOnlyList<Stack> List => box ? box.stacks : (IReadOnlyList<Stack>)Array.Empty<Stack>();
+            public override void Take(int i, int n, string where, int slot) => raid.Take(box, i, n, where, slot);
+            public override void Give(Stack s, int at) => raid.Give(box, s);
+            public override bool Drops => true;
+            public override void Drop(Stack s) => raid.Drop(s);
+        }
+
+        /// <summary>Nothing open: what you let go of falls on the ground.</summary>
+        class Ground : BagScreen.OtherSide
+        {
+            readonly RaidGame raid;
+
+            public Ground(RaidGame raid) => this.raid = raid;
+
+            public override bool Drops => true;
+            public override void Drop(Stack s) => raid.Drop(s);
+        }
+    }
+}

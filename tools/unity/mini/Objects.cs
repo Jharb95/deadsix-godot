@@ -11,6 +11,7 @@ namespace UnityEngine
     {
         internal bool gone;
         public string name { get; set; } = "";
+        public HideFlags hideFlags { get; set; }
         public static implicit operator bool(Object o) => !(o is null) && !o.gone;
         public static bool operator ==(Object a, Object b) => a ? ReferenceEquals(a, b) : !(b);
         public static bool operator !=(Object a, Object b) => !(a == b);
@@ -26,6 +27,12 @@ namespace UnityEngine
 
         public static T Instantiate<T>(T what) where T : Object => Instantiate(what, null, false);
         public static T Instantiate<T>(T what, Transform parent) where T : Object => Instantiate(what, parent, false);
+        public static T Instantiate<T>(T what, Vector3 at, Quaternion turn, Transform parent = null) where T : Object
+        {
+            var o = Instantiate(what, parent, true);
+            ((o as GameObject) ?? ((Component)(Object)o).gameObject).transform.SetPositionAndRotation(at, turn);
+            return o;
+        }
         public static T Instantiate<T>(T what, Transform parent, bool worldStays) where T : Object
         {
             if (!what)
@@ -156,6 +163,12 @@ namespace UnityEngine
             return c;
         }
 
+        public void Invoke(string what, float wait)
+        {
+            IEnumerator Later() { yield return new WaitForSeconds(wait); Call(what); }
+            StartCoroutine(Later());
+        }
+
         public void StopCoroutine(Coroutine c) => routines.Remove(c);
         public void StopAllCoroutines() => routines.Clear();
 
@@ -254,6 +267,10 @@ namespace UnityEngine
             c.gameObject = this;
             parts.Add(c);
             c.Added();
+            if (c is MonoBehaviour m)
+                Mini.Scripts.Add(m);
+            if (c is Rigidbody r)
+                Mini.Bodies.Add(r);
             (c as MonoBehaviour)?.Wakes();
             return c;
         }
@@ -296,7 +313,7 @@ namespace UnityEngine
             gone = true;
             Mini.Everything.Remove(this);
             foreach (var c in parts.OfType<Collider>())
-                Physics.All.Remove(c);
+                Physics.Forget(c);
         }
 
         internal void Wake()
@@ -534,7 +551,7 @@ namespace UnityEngine
         public static bool isFocused => true;
         public static bool runInBackground { get; set; }
         public static int targetFrameRate { get; set; }
-        public static string persistentDataPath => System.IO.Path.GetTempPath();
+        public static string persistentDataPath { get; set; } = System.IO.Path.GetTempPath();
         public static string version => "mini";
         public static event Action quitting;
         public static void Quit() { Mini.Quit = true; quitting?.Invoke(); }
@@ -559,6 +576,8 @@ namespace UnityEngine
     public static class Mini
     {
         internal static readonly List<GameObject> Everything = new List<GameObject>();
+        internal static readonly List<MonoBehaviour> Scripts = new List<MonoBehaviour>();
+        internal static readonly List<Rigidbody> Bodies = new List<Rigidbody>();
         internal static readonly List<(Object what, float when)> Doomed = new List<(Object, float)>();
         internal static string NextScene;
         internal static bool Building;
@@ -627,7 +646,12 @@ namespace UnityEngine
                     m.Wakes();
         }
 
-        static List<MonoBehaviour> Live() => Everything.Where(g => g.activeInHierarchy).SelectMany(g => g.parts).OfType<MonoBehaviour>().Where(m => m.enabled).ToList();
+        static List<MonoBehaviour> Live()
+        {
+            Scripts.RemoveAll(m => m.gone);
+            Bodies.RemoveAll(b => b.gone);
+            return Scripts.Where(m => m.isActiveAndEnabled).ToList();
+        }
 
         public static void Frame(float dt)
         {

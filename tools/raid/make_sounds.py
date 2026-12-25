@@ -89,8 +89,34 @@ def dial():
     return out
 
 
+def drill():
+    """Two seconds of a drill in a steel door, made to go round and round: a motor's whine that sinks under the load, and the bit chattering."""
+    x = t(2.0)
+    load = 1 + .05 * np.sin(2 * np.pi * x * 1.5) + .03 * np.sin(2 * np.pi * x * 4 + 1)
+    ph = 2 * np.pi * np.cumsum(210 * load) / R
+    s = sum(np.sin(ph * k + k) / k ** .8 for k in (1, 2, 3, 5, 8, 13)) * .32
+    n = rng.normal(size=len(x))
+    s += band(n, 1800, 7500) * (.55 + .45 * np.sin(ph / 4)) * .9
+    s += np.sin(2 * np.pi * 3150 * x + 2 * np.sin(2 * np.pi * 27 * x)) * .16 * (.6 + .4 * np.sin(2 * np.pi * .5 * x))
+    k = int(.15 * R)                    # the end fades into the start, so you don't hear where it goes round
+    fade = np.linspace(0, 1, k)
+    s[:k] = s[:k] * fade + s[-k:] * (1 - fade)
+    return np.tanh(s[:-k])
+
+
+def unlock():
+    out = np.zeros(int(.8 * R))
+    for a in (.02, .06, .11):           # the key slides over the pins
+        put(out, click(.03, (3300, 5200, 7600), 240, .5), a, .4)
+    put(out, click(.12, (900, 1900, 3300), 70, .8), .32, .8)
+    put(out, click(.3, (190, 420, 1050), 26, .7), .46, 1.2)          # the bolt falls back
+    return out
+
+
 if __name__ == "__main__":
-    for f in (alarm, whistle, cuffs, rustle, dial):
+    for f in (alarm, whistle, cuffs, rustle, dial, drill, unlock):
+        if len(sys.argv) > 2 and f.__name__ not in sys.argv[2:]:
+            continue
         s = f()
         s = s / np.abs(s).max() * .85
         w = wave.open(os.path.join(sys.argv[1], f.__name__ + ".wav"), "wb")
