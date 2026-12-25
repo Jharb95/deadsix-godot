@@ -8,7 +8,7 @@ Never edit the copies by hand: change the original (see the other folders in `to
    `godot --headless --path . -s tools/unity/dump_animations.gd -- /tmp/anims`
 3. Make the copies: `python tools/unity/pack.py --gltfpack FOLDER --animations /tmp/anims`
    Add names to make only some: `guns arms soldiers zombies props things map surfaces sounds data moves`.
-4. `python tools/unity/metas.py` gives new files their Unity ids. Commit the `.meta` files too.
+4. `python tools/unity/metas.py` gives new scripts and folders their Unity ids. Commit those `.meta` files too. Pictures, sounds and models must not have one.
 
 Downtown is built inside Unity from `unity/Assets/Downtown/map.json`. After changing the map in Godot, write that file again:
 `godot --headless --path . res://tools/unity/dump_map.tscn -- downtown unity/Assets/Downtown/map.json`, then use the menu
@@ -21,7 +21,7 @@ Downtown is built inside Unity from `unity/Assets/Downtown/map.json`. After chan
 models, scenes and how it plays can only be checked in Unity.
 
 `python3 tools/unity/check.py --play` runs the real game scripts with a small stand-in for Unity (`mini/`), so mistakes show up
-without the editor: zombies mode (also the map, AI teammates and helping each other up), the range, a PvP match against bots, and a hosted match that three others join. It needs the
+without the editor: zombies mode (also the map, AI teammates and helping each other up), the range, a PvP match against bots, a hosted match that three others join, and zombies mode with two friends. It needs the
 .NET 8 SDK. The stand-in has no joints, so rag dolls fall apart in it.
 
 To see where everything is: `python3 tools/unity/check.py --play /tmp/pics` writes down a few moments of a match, and

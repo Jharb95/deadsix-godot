@@ -192,7 +192,7 @@ namespace DeadSix
             buyer = by;
             paid = cost;
             swap = 0f;
-            asking = false;
+            asking &= !by;
             Go(State.Spin);
             Sfx.PlayAt("round_end", Spot, -6f, 1.6f);
         }

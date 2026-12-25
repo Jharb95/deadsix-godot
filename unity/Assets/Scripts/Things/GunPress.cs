@@ -26,7 +26,8 @@ namespace DeadSix
         string gun;
         int level;
         float t;
-        bool working, ready, asking;
+        bool working, ready;
+        (Player who, string gun, int level) asked;                      // handed over, and waiting for the host's answer
         Vector2 size;
 
         protected override Vector3 Spot => transform.TransformPoint(new Vector3(0, 1.05f, 0.25f));
@@ -55,7 +56,7 @@ namespace DeadSix
         {
             if (ready && owner)
                 return "Press E to take your " + WeaponData.Upgraded(gun, level).name;
-            if (working || ready || asking)
+            if (working || ready || asked.who)
                 return "";
             var g = p.guns.Current;
             if (g.loan)
@@ -70,7 +71,7 @@ namespace DeadSix
         {
             if (p.guns.left.Busy)
                 return;
-            if (working || asking || ready && !owner)
+            if (working || asked.who || ready && !owner)
                 return;
             if (ready)
             {
@@ -86,17 +87,15 @@ namespace DeadSix
             if (!p.Spend(WeaponData.Levels[g.level + 1].cost))
                 return;
             Sfx.Play("buy", -3f);
-            owner = p;
-            gun = g.stats.id;
-            level = g.level + 1;
+            var to = g.level + 1;
             p.guns.HandOver(g);
             if (ask != null)
             {
-                asking = true;
-                ask(gun, level);
+                asked = (p, g.stats.id, to);
+                ask(g.stats.id, to);
                 return;
             }
-            Begin(gun, level, p);
+            Begin(g.stats.id, to, p);
             Started?.Invoke(gun, level);
         }
 
@@ -105,11 +104,12 @@ namespace DeadSix
         /// <summary>The host says no: a friend was first. You get your gun and your points back.</summary>
         public void Refuse()
         {
-            if (!asking)
+            var (who, what, to) = asked;
+            asked = default;
+            if (!who)
                 return;
-            asking = false;
-            owner.guns.Take(gun, level - 1);
-            owner.Earn(WeaponData.Levels[level].cost);
+            who.guns.Take(what, to - 1);
+            who.Earn(WeaponData.Levels[to].cost);
             Sfx.Play("deny", -4f);
         }
 
@@ -120,7 +120,8 @@ namespace DeadSix
             owner = by;
             gun = what;
             level = to;
-            asking = false;
+            if (by)
+                asked = default;
             working = true;
             t = 0f;
             Sfx.PlayAt("press_start", transform.position + Vector3.up, -2f);
