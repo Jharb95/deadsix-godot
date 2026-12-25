@@ -23,6 +23,7 @@ namespace DeadSix
         public bool grounded = true;
         public float landDip;
         public float bobTime;
+        public bool flying;                     // for testing: through walls
         float airTime, stepLength;
 
         public float Speed => new Vector2(velocity.x, velocity.z).magnitude;
@@ -50,10 +51,17 @@ namespace DeadSix
         {
             body.enabled = false;               // or it would pull you back
             player.transform.position = at;
-            body.enabled = true;
+            body.enabled = !flying;
             yaw = turn;
             pitch = 0f;
             velocity = Vector3.zero;
+        }
+
+        /// <summary>Knocks you off your feet for a moment.</summary>
+        public void Push(Vector3 by)
+        {
+            velocity += by;
+            grounded = false;
         }
 
         public void Look(float slowdown)
@@ -64,13 +72,41 @@ namespace DeadSix
             player.transform.rotation = Quaternion.Euler(0, yaw, 0);
         }
 
+        public void Fly(bool on)
+        {
+            flying = on;
+            body.enabled = !on;
+            velocity = Vector3.zero;
+            // turning it off inside a wall or under the map puts you back on the ground nearby
+            if (!on && UnityEngine.AI.NavMesh.SamplePosition(player.transform.position, out var ground, 60f, UnityEngine.AI.NavMesh.AllAreas) &&
+                (Physics.CheckCapsule(player.transform.position + Vector3.up * 0.5f, player.transform.position + Vector3.up * 1.4f, 0.3f, 1 << Layers.World) ||
+                    !Physics.Raycast(player.transform.position + Vector3.up * 0.5f, Vector3.down, 200f, 1 << Layers.World)))
+                Teleport(ground.position + Vector3.up * 0.1f, yaw);
+        }
+
+        void FlyAlong(Vector2 want, float dt)
+        {
+            var up = (Controls.JumpHeld ? 1f : 0f) - (Controls.Crouch ? 1f : 0f);
+            var way = Quaternion.Euler(-pitch, yaw, 0) * new Vector3(want.x, 0, want.y) + Vector3.up * up;
+            velocity = Vector3.ClampMagnitude(way, 1f) * ((Controls.Sprint ? 22f : 9f) * Tuning.Of("player_speed"));
+            player.transform.position += velocity * dt;
+            crouch = Mathf.MoveTowards(crouch, 0f, dt * 7f);
+            sprinting = grounded = false;
+            airTime = 0f;
+        }
+
         public void Pitch(float up) => pitch = Mathf.Clamp(pitch + up, -Steepest, Steepest);
 
         public void Walk(float dt)
         {
             var guns = player.guns;
             var want = Controls.Walk;
-            sprinting = Controls.Sprint && want.y > 0.3f && crouch < 0.5f && guns.aim < 0.3f && !guns.triggerDown && grounded;
+            if (flying)
+            {
+                FlyAlong(want, dt);
+                return;
+            }
+            sprinting = Controls.Sprint && want.y > 0.3f && crouch < 0.5f && guns.aim < 0.3f && !guns.triggerDown && !guns.left.Busy && grounded;
 
             // crouch: shrink the body, but only stand back up if there's room
             var low = Controls.Crouch ? 1f : 0f;
@@ -80,7 +116,7 @@ namespace DeadSix
             SetHeight(Mathf.Lerp(StandHeight, CrouchHeight, crouch));
 
             var speed = Mathf.Lerp(sprinting ? SprintSpeed : WalkSpeed, CrouchSpeed, crouch);
-            speed *= Mathf.Lerp(1f, AimSpeed, guns.aim) * guns.Current.stats.speed;
+            speed *= Mathf.Lerp(1f, AimSpeed, guns.aim) * guns.Current.stats.speed * (player.vitals.Has("legs") ? Perks.Speed : 1f) * Tuning.Of("player_speed");
             var goal = player.transform.rotation * new Vector3(want.x, 0, want.y) * speed;
             var k = Calc.Toward(grounded ? GroundGrip : AirGrip, dt);
             velocity.x = Mathf.Lerp(velocity.x, goal.x, k);
@@ -94,7 +130,7 @@ namespace DeadSix
                     Sfx.Play("land", -6f);
                 }
                 airTime = 0f;
-                velocity.y = Controls.Jump && crouch < 0.5f ? JumpSpeed : -2f;      // a little down, so you stay on slopes and steps
+                velocity.y = Controls.Jump && crouch < 0.5f ? JumpSpeed * Mathf.Sqrt(Tuning.Of("jump")) : -2f;      // a little down, so you stay on slopes and steps
             }
             else
             {

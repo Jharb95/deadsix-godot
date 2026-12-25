@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 namespace DeadSix
@@ -149,6 +150,60 @@ namespace DeadSix
         {
             if (me)
                 Throw(me.dust, at + Vector3.up * 0.05f, Vector3.up, 26, 3.2f, 0.35f, new Color(0.28f, 0.22f, 0.16f, 0.9f), 0.9f);
+        }
+
+        /// <summary>Metal on metal.</summary>
+        public static void Sparks(Vector3 at, Vector3 way)
+        {
+            if (me)
+                Throw(me.sparks, at, way.normalized, 40, 4.5f, 0.03f, new Color(1f, 0.7f, 0.3f), 0.6f);
+        }
+
+        /// <summary>Something heavy hits the ground: lumps fly up and dust rolls outwards.</summary>
+        public static void GroundHit(Vector3 at, float reach)
+        {
+            if (!me)
+                return;
+            Throw(me.blood, at + Vector3.up * 0.1f, Vector3.up, 40, 6.5f, 0.11f, new Color(0.17f, 0.15f, 0.13f), 1.1f);
+            for (var i = 0; i < 34; i++)
+            {
+                var a = i * Calc.Tau / 34f;
+                Throw(me.dust, at + Vector3.up * 0.15f, new Vector3(Mathf.Cos(a), 0.12f, Mathf.Sin(a)), 1, reach * 1.6f, 1.3f, new Color(0.45f, 0.4f, 0.34f, 0.5f), 1f);
+            }
+            me.Stain(at, Vector3.up, Looks.Hole, reach * 0.5f, null);
+        }
+
+        /// <summary>A Nuke: a ring of light that rolls over the ground, and a flash.</summary>
+        public static void Blast(Vector3 at, float reach, float takes)
+        {
+            if (me)
+                me.StartCoroutine(me.Roll(at, reach, takes));
+        }
+
+        IEnumerator Roll(Vector3 at, float reach, float takes)
+        {
+            var ring = Looks.Quad("Blast", Looks.Ring, transform);
+            ring.transform.SetPositionAndRotation(at + Vector3.up * 0.25f, Quaternion.Euler(90, 0, 0));
+            var lamp = new GameObject("Blast light").AddComponent<Light>();
+            lamp.transform.SetParent(ring.transform, false);
+            lamp.transform.position = at + Vector3.up * 3f;
+            lamp.color = new Color(1f, 0.85f, 0.55f);
+            lamp.range = reach * 1.5f;
+            for (var t = 0f; t < takes; t += Time.deltaTime)
+            {
+                var k = t / takes;
+                ring.transform.localScale = Vector3.one * (2f * reach * Mathf.Max(k, 0.02f));
+                lamp.intensity = 60f * (1f - k) * (1f - k);
+                yield return null;
+            }
+            Destroy(ring.gameObject);
+        }
+
+        /// <summary>A burst of green light where a power-up was.</summary>
+        public static void PowerBurst(Vector3 at)
+        {
+            if (me)
+                Throw(me.sparks, at, Vector3.up, 34, 5f, 0.06f, new Color(0.4f, 1f, 0.15f), 0.8f);
         }
 
         public static void MuzzleLight(Vector3 at)

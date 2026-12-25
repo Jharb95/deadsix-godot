@@ -7,8 +7,18 @@ Never edit the copies by hand: change the original (see the other folders in `to
 2. Write the animations made in Godot to files (only needed for zombies and soldiers):
    `godot --headless --path . -s tools/unity/dump_animations.gd -- /tmp/anims`
 3. Make the copies: `python tools/unity/pack.py --gltfpack FOLDER --animations /tmp/anims`
-   Add names to make only some: `guns arms soldiers zombies props surfaces sounds data`.
+   Add names to make only some: `guns arms soldiers zombies props things map surfaces sounds data`.
 4. `python tools/unity/metas.py` gives new files their Unity ids. Commit the `.meta` files too.
+
+Downtown is built inside Unity from `unity/Assets/Downtown/map.json`. After changing the map in Godot, write that file again:
+`godot --headless --path . res://tools/unity/dump_map.tscn -- downtown unity/Assets/Downtown/map.json`, then use the menu
+**Dead Six > Build Downtown again** in Unity.
+
+## Checking without Unity
+
+`python3 tools/unity/check.py --fetch` once, then `python3 tools/unity/check.py` compiles all scripts, and
+`python3 tools/unity/check.py --rules` plays the rules of zombies mode (rounds, drops, the box, health, armor). Shaders,
+models, scenes and how it plays can only be checked in Unity.
 
 The hand positions, reload timings and gun placement are written in Godot's directions (x right, y up, -z forward).
 `Axes` in `unity/Assets/Scripts/Guns/Place.cs` turns them into Unity's.
