@@ -3,6 +3,9 @@
     python3 tools/unity/check.py --fetch      the first time: gets the parts of Unity 6.7 it compiles against (about 1 GB)
     python3 tools/unity/check.py              compiles unity/Assets/Scripts; no messages means no errors
     python3 tools/unity/check.py --rules      plays the rules of zombies mode (rules/RulesTest.cs) without Unity
+    python3 tools/unity/check.py --play       runs the real game with a stand-in for Unity (mini/): zombies mode, the range, PvP
+                                              against bots, and PvP with three friends joining. Needs the .NET 8 SDK. A minute.
+    python3 tools/unity/check.py --play FOLDER    writes down a few moments of a PvP match there, for picture.mjs to draw
 
 The parts come out of GameCI's public Unity image on Docker Hub (unityci/editor). Only the compiler and the libraries are
 taken: the editor itself isn't started, so this can't tell you whether shaders, models or scenes work.
@@ -12,7 +15,9 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
+import threading
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -95,6 +100,43 @@ def rules():
     return subprocess.run([sdk + "/dotnet", out]).returncode
 
 
+def play(folder):
+    """The game's own scripts, compiled against mini/ instead of Unity. No pictures, sound or real physics, but everything moves."""
+    out = os.path.join(ARGS.unity, "mini")
+    project = os.path.join(out, "project")          # links to the real one: scenes that the builders make there stay out of it
+    assets = os.path.abspath(os.path.join(SCRIPTS, ".."))
+    shutil.rmtree(project, ignore_errors=True)
+    os.makedirs(project + "/Assets/Range")
+    for at in os.listdir(assets):
+        if at != "Range":
+            os.symlink(os.path.join(assets, at), os.path.join(project, "Assets", at))
+    for at in os.listdir(assets + "/Range"):
+        os.symlink(os.path.join(assets, "Range", at), os.path.join(project, "Assets/Range", at))
+    dotnet = shutil.which("dotnet") or os.path.join(ARGS.unity, DATA, "DotNetSdk/dotnet")
+    built = subprocess.run([dotnet, "build", "-v", "q", "--nologo", "-p:Out=" + out, f"-p:BaseIntermediateOutputPath={out}/obj/",
+                            os.path.join(HERE, "mini/mini.csproj")], capture_output=True, text=True)
+    if built.returncode:
+        print("\n".join(sorted({x.split(" [")[0] for x in built.stdout.splitlines() if "error" in x})))
+        return 1
+    failed = []
+
+    def run(tests):
+        for t in tests:
+            said = subprocess.run([dotnet, out + "/bin/mini.dll"] + t, cwd=project, capture_output=True, text=True)
+            print(said.stdout[-6000:] if said.returncode else said.stdout.splitlines()[-1], flush=True)
+            if said.returncode:
+                failed.append(t)
+
+    # the online ones all use the same port, so they take turns
+    lanes = [[["picture", os.path.abspath(folder)]]] if folder else [[["zombies"], ["range"]], [["pvp"]], [["pvp-host"], ["net"], ["net-router"], ["net-nobody"]]]
+    threads = [threading.Thread(target=run, args=(x,)) for x in lanes]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return 1 if failed else 0
+
+
 def library(name, folder, needs):
     """One of Unity's own packages. Only once: these don't change."""
     out = os.path.join(ARGS.unity, "out", name + ".dll")
@@ -111,7 +153,10 @@ if __name__ == "__main__":
     ap.add_argument("--unity", default=os.path.expanduser("~/.cache/deadsix-unity"), help="where those parts are kept")
     ap.add_argument("--fetch", action="store_true")
     ap.add_argument("--rules", action="store_true")
+    ap.add_argument("--play", nargs="?", const="", metavar="FOLDER")
     ARGS = ap.parse_args()
+    if ARGS.play is not None:
+        raise SystemExit(play(ARGS.play))
     if ARGS.fetch:
         fetch(ARGS.unity)
     if ARGS.rules:

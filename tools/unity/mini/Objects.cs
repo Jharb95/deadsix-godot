@@ -480,9 +480,27 @@ namespace UnityEngine
         public Vector2 pivot { get; set; } = new Vector2(0.5f, 0.5f);
         public Vector2 anchoredPosition { get; set; }
         public Vector2 sizeDelta { get; set; } = new Vector2(100, 100);
-        public Vector2 offsetMin { get; set; }
-        public Vector2 offsetMax { get; set; }
-        public Rect rect => new Rect(0, 0, sizeDelta.x, sizeDelta.y);
+        public Vector2 offsetMin
+        {
+            get => anchoredPosition - Vector2.Scale(sizeDelta, pivot);
+            set { var by = value - offsetMin; sizeDelta -= by; anchoredPosition += Vector2.Scale(by, Vector2.one - pivot); }
+        }
+        public Vector2 offsetMax
+        {
+            get => anchoredPosition + Vector2.Scale(sizeDelta, Vector2.one - pivot);
+            set { var by = value - offsetMax; sizeDelta += by; anchoredPosition += Vector2.Scale(by, pivot); }
+        }
+        public Rect rect
+        {
+            get
+            {
+                if (!(parent is RectTransform over))
+                    return new Rect(0, 0, 1920, 1080);                  // a canvas
+                var room = over.rect;
+                var size = Vector2.Scale(new Vector2(room.width, room.height), anchorMax - anchorMin) + sizeDelta;
+                return new Rect(-size.x * pivot.x, -size.y * pivot.y, size.x, size.y);
+            }
+        }
     }
 
     public static class Time

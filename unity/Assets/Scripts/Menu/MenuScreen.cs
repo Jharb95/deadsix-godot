@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -14,10 +15,15 @@ namespace DeadSix
     /// </summary>
     public class MenuScreen : MonoBehaviour
     {
-        static readonly Color panel = new Color(0.055f, 0.068f, 0.092f, 0.92f), plain = new Color(0.17f, 0.19f, 0.23f), play = new Color(0.62f, 0.13f, 0.09f),
+        public static readonly Color panel = new Color(0.055f, 0.068f, 0.092f, 0.92f), plain = new Color(0.17f, 0.19f, 0.23f), play = new Color(0.62f, 0.13f, 0.09f),
             blue = new Color(0.13f, 0.32f, 0.55f), white = new Color(0.93f, 0.92f, 0.88f), dim = new Color(0.65f, 0.67f, 0.70f), gold = new Color(1f, 0.85f, 0.4f);
-        const float Left = 90f, Wide = 760f;
-        static readonly string[] maps = { "Downtown" };         // the scenes a host can send you to
+        public const float Left = 90f, Wide = 760f;
+
+        /// <summary>What a host can send you to: the kind of game that runs it, and the scenes it can be played in.</summary>
+        public static readonly Dictionary<string, (Type game, string[] maps)> modes = new Dictionary<string, (Type, string[])>
+        {
+            ["pvp"] = (typeof(PvpGame), new[] { "Downtown" }),
+        };
 
         /// <summary>Why you ended up here, if there's something to tell.</summary>
         public static string news;
@@ -25,10 +31,11 @@ namespace DeadSix
         public Transform[] standing;                            // where the soldiers stand, one for each team
 
         Font font;
+        readonly List<Transform> pages = new List<Transform>();
         Transform home, pvp;
         Text status;
         InputField code;
-        Action refresh;
+        public Action refresh;                                  // shows the choices again, after every button
 
         void Start()
         {
@@ -75,33 +82,33 @@ namespace DeadSix
         }
 
         // ================================================================= going somewhere
-        void Go(string map, string mode)
+        public void Go(string map, string mode)
         {
-            if (mode != "pvp" || Array.IndexOf(maps, map) < 0)
+            if (!modes.TryGetValue(mode, out var m) || Array.IndexOf(m.maps, map) < 0)
             {
                 Net.Leave();
                 Tell("That game is something this version doesn't have.");
                 return;
             }
-            GameBase.wanted = typeof(PvpGame);
+            GameBase.wanted = m.game;
             SceneManager.LoadScene(map);
         }
 
-        void Tell(string words) => status.text = words;
+        public void Tell(string words) => status.text = words;
 
         void Connected() => Tell("Connected. Waiting for the host's match...");
 
         void PlayAlone()
         {
             Net.Leave();
-            Go(maps[0], "pvp");
+            Go("Downtown", "pvp");
         }
 
         void Host()
         {
             Net.Leave();
             if (Net.Host(Net.MaxPvp))
-                Net.StartGame(maps[0], "pvp");
+                Net.StartGame("Downtown", "pvp");
         }
 
         void Join()
@@ -167,17 +174,19 @@ namespace DeadSix
             Open(home);
         }
 
-        void Open(Transform page)
+        public void Open(Transform page)
         {
-            home.gameObject.SetActive(page == home);
-            pvp.gameObject.SetActive(page == pvp);
-            refresh();
+            foreach (var p in pages)
+                p.gameObject.SetActive(p == page);
+            refresh?.Invoke();
         }
 
-        static Transform Page(Transform canvas)
+        /// <summary>Another page of the menu. Fill it with the pieces below, and give the home page a button that opens it.</summary>
+        public Transform Page(Transform canvas)
         {
             var r = new GameObject("Page", typeof(RectTransform)).GetComponent<RectTransform>();
             r.SetParent(canvas, false);
+            pages.Add(r);
             return Put(r, Left, 230, Wide, 700);
         }
 
@@ -190,7 +199,7 @@ namespace DeadSix
             return r;
         }
 
-        static Image Box(Transform on, float x, float y, float wide, float tall, Color color)
+        public static Image Box(Transform on, float x, float y, float wide, float tall, Color color)
         {
             var i = new GameObject("Box", typeof(Image)).GetComponent<Image>();
             i.transform.SetParent(on, false);
@@ -199,7 +208,7 @@ namespace DeadSix
             return i;
         }
 
-        Text Words(Transform on, string words, float x, float y, float wide, float tall, int size, Color color, FontStyle style = FontStyle.Normal)
+        public Text Words(Transform on, string words, float x, float y, float wide, float tall, int size, Color color, FontStyle style = FontStyle.Normal)
         {
             var t = new GameObject("Words", typeof(Text)).GetComponent<Text>();
             t.transform.SetParent(on, false);
@@ -214,7 +223,7 @@ namespace DeadSix
             return t;
         }
 
-        Image Button(Transform on, string words, float x, float y, float wide, float tall, Color color, Action does, int size)
+        public Image Button(Transform on, string words, float x, float y, float wide, float tall, Color color, Action does, int size)
         {
             var back = Box(on, x, y, wide, tall, color);
             back.gameObject.name = words;
@@ -222,13 +231,13 @@ namespace DeadSix
             {
                 Sfx.Play("ui_click", -8f);
                 does();
-                refresh();
+                refresh?.Invoke();
             });
             Words(back.transform, words, 0, 0, wide, tall, size, white, FontStyle.Bold).alignment = TextAnchor.MiddleCenter;
             return back;
         }
 
-        InputField Field(Transform on, string words, string example, float x, float y, float wide, int most)
+        public InputField Field(Transform on, string words, string example, float x, float y, float wide, int most)
         {
             var back = Box(on, x, y, wide, 50, new Color(0.02f, 0.025f, 0.035f, 1f));
             var f = back.gameObject.AddComponent<InputField>();

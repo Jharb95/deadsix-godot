@@ -1,0 +1,127 @@
+<!doctype html><meta charset="utf-8">
+<style>body{margin:0;background:#000;overflow:hidden}canvas{position:absolute;left:0;top:0}#w{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;font-family:"Liberation Sans",Arial}#w div{position:absolute;white-space:pre;display:flex}</style>
+<div id="w"></div>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+// Draws what Picture.Write in tools/unity/mini wrote down. Unity counts x the other way round, so everything is mirrored.
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+const V = a => new THREE.Vector3(-a[0], a[1], a[2])
+const place = a => new THREE.Matrix4().makeBasis(new THREE.Vector3(a[3], -a[4], -a[5]), new THREE.Vector3(-a[6], a[7], a[8]), new THREE.Vector3(-a[9], a[10], a[11])).setPosition(V(a))
+const color = c => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace)
+const gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+gl.toneMapping = THREE.ACESFilmicToneMapping
+gl.shadowMap.enabled = true
+gl.autoClear = false
+document.body.prepend(gl.domElement)
+const around = new THREE.PMREMGenerator(gl).fromScene(new RoomEnvironment(), 0.04).texture
+const files = {}, pictures = {}
+const model = f => files[f] ??= new GLTFLoader().loadAsync('/file' + f)
+const picture = f => pictures[f] ??= new THREE.TextureLoader().loadAsync('/file' + f).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t })
+
+async function look(l, own) {
+  if (own && (!l || l.own)) return own
+  const glow = /Glow|Stain|Dot/.test(l?.shader ?? '')
+  const m = new (glow ? THREE.MeshBasicMaterial : THREE.MeshStandardMaterial)({ color: l ? color(l.color) : 0x888888, side: THREE.DoubleSide })
+  if (l?.file) m.map = await picture(l.file)
+  if (l?.dots) {
+    const n = Math.sqrt(l.dots.length / 4)
+    m.map = new THREE.DataTexture(new Uint8Array(l.dots.map(v => Math.min(v, 1) * 255)), n, n)
+    m.map.needsUpdate = true
+  }
+  if (glow) Object.assign(m, { transparent: true, depthWrite: false, opacity: l.color[3], blending: /Glow/.test(l.shader) ? THREE.AdditiveBlending : THREE.NormalBlending })
+  else m.roughness = 0.75
+  return m
+}
+
+window.draw = async (file, w, h) => {
+  const d = await (await fetch('/file' + file)).json()
+  gl.setSize(w, h)
+  const scene = new THREE.Scene()
+  scene.background = color(d.back)
+  scene.environment = around
+  const dark = d.lights.every(l => l.type == 'Spot')
+  scene.environmentIntensity = dark ? 0.12 : 0.45
+  for (const l of d.lights) {
+    const at = V(l.at), sun = l.type == 'Directional'
+    if (l.type == 'Point') continue
+    const o = sun ? new THREE.DirectionalLight(color(l.color), 2.6) : new THREE.SpotLight(color(l.color), l.power * 1.4, l.range, l.angle * Math.PI / 360, 0.5)
+    const mid = sun ? V(d.cameras[0].at) : at
+    o.position.copy(sun ? mid.clone().addScaledVector(V(l.way), -60) : at)
+    o.target.position.copy(sun ? mid : at.clone().add(V(l.way)))
+    if (l.shadows) {
+      o.castShadow = true
+      o.shadow.mapSize.set(4096, 4096)
+      if (sun) Object.assign(o.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, far: 150 })
+      o.shadow.bias = -0.0005; o.shadow.normalBias = 0.02
+    }
+    scene.add(o, o.target)
+  }
+  for (const t of d.things) {
+    let parts = []
+    if (t.from) {
+      const [f, n] = t.from.split('#')
+      const m = await (await model(f)).parser.getDependency('mesh', +n)
+      parts = m.isMesh ? [m] : m.children
+    } else {
+      let g
+      if (t.points.length) {
+        g = new THREE.BufferGeometry()
+        g.setAttribute('position', new THREE.Float32BufferAttribute(t.points.map((v, i) => i % 3 ? v : -v), 3))
+        if (t.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(t.uv, 2))
+        const f = t.faces.slice()
+        for (let i = 0; i < f.length; i += 3) [f[i], f[i + 1]] = [f[i + 1], f[i]]
+        g.setIndex(f); g.computeVertexNormals()
+      } else g = { Sphere: () => new THREE.SphereGeometry(0.5), Quad: () => new THREE.PlaneGeometry(), Cylinder: () => new THREE.CylinderGeometry(0.5, 0.5, 2) }[t.shape]?.() ?? new THREE.BoxGeometry()
+      parts = [new THREE.Mesh(g)]
+    }
+    for (const [i, p] of parts.entries()) {
+      const mat = await look(t.looks[i] ?? t.looks[0], t.from && p.material)
+      let o
+      if (t.bones) {
+        const [f] = t.from.split('#')
+        const j = (await model(f)).parser.json, s = j.skins[0]
+        const inv = await (await model(f)).parser.getDependency('accessor', s.inverseBindMatrices)
+        const bones = t.bones.map(b => { const k = new THREE.Bone(); k.matrixAutoUpdate = false; k.matrix.copy(place(b)); k.matrixWorld.copy(k.matrix); scene.add(k); return k })
+        o = new THREE.SkinnedMesh(p.geometry, mat)
+        o.bindMode = 'detached'; o.bindMatrix.identity(); o.bindMatrixInverse.identity()
+        o.skeleton = new THREE.Skeleton(bones, s.joints.map((_, n) => new THREE.Matrix4().fromArray(inv.array, n * 16)))
+      } else {
+        o = new THREE.Mesh(p.geometry, mat)
+        o.matrix.copy(place(t.at))
+      }
+      o.matrixAutoUpdate = false; o.frustumCulled = false
+      o.castShadow = o.receiveShadow = !mat.transparent
+      o.userData.layer = t.layer
+      scene.add(o)
+    }
+  }
+  gl.clear()
+  for (const [i, c] of d.cameras.entries()) {
+    const cam = new THREE.PerspectiveCamera(c.fov, w / h, 0.02, 400)
+    cam.position.copy(V(c.at)); cam.up.copy(V(c.up)); cam.lookAt(V(c.at).add(V(c.way)))
+    for (const o of scene.children) if (o.userData.layer != null) o.visible = (c.layers >> o.userData.layer & 1) == 1
+    if (i) { scene.background = null; gl.clearDepth() }
+    gl.render(scene, cam)
+  }
+  const box = document.getElementById('w')
+  box.innerHTML = ''; box.style.transform = `scale(${w / 1920})`
+  for (const t of d.words) {
+    const e = document.createElement('div'), c = t.color, css = `rgba(${c.slice(0, 3).map(v => v * 255)},${c[3]})`
+    Object.assign(e.style, { left: t.x + 'px', top: t.y + 'px', width: t.w + 'px', height: t.h + 'px' })
+    if (t.text != null) {
+      Object.assign(e.style, { color: css, fontSize: t.size + 'px', fontWeight: /Bold/.test(t.bold) ? 700 : 400, lineHeight: 1.15,
+        justifyContent: /Left/.test(t.side) ? 'start' : /Right/.test(t.side) ? 'end' : 'center', alignItems: /Upper/.test(t.side) ? 'start' : /Lower/.test(t.side) ? 'end' : 'center',
+        textAlign: /Left/.test(t.side) ? 'left' : /Right/.test(t.side) ? 'right' : 'center' })
+      if (t.wrap) e.style.whiteSpace = 'pre-wrap'
+      const s = document.createElement('span')
+      s.innerHTML = t.text.replace(/<(?!\/?(b|i|color)\b)/g, '&lt;').replace(/<color=([^>]*)>/g, '<span style="color:$1">').replace(/<\/color>/g, '</span>')
+      e.append(s)
+    } else if (t.file) Object.assign(e.style, { backgroundImage: `url(/file${t.file})`, backgroundSize: '100% 100%', opacity: c[3] })
+    else if (!t.picture) e.style.background = css
+    box.append(e)
+  }
+  return { drawn: gl.info.render.triangles }
+}
+</script>

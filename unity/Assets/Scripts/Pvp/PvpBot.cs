@@ -42,8 +42,8 @@ namespace DeadSix
 
         protected Fighter enemy;
         protected bool sees;
-        float look, watched, lost = 99f;        // until the next look around; how long it has had this enemy in sight; since it last saw them
-        Vector3 lastSeen, goal;
+        protected float look, watched, lost = 99f;        // until the next look around; how long it has had this enemy in sight; since it last saw them
+        protected Vector3 lastSeen, goal;
         int burst;
         float sideWay = 1f, sideTime, goalTime;
 
@@ -52,6 +52,9 @@ namespace DeadSix
         /// <summary>How close somebody has to be before it wants to fight them.</summary>
         protected virtual float PicksFights(Fighter who) => FarSight;
         /// <summary>What it does with nobody to fight or look for.</summary>
+        /// <summary>Whether it shoots at somebody it's looking at.</summary>
+        protected virtual bool MayShoot(Fighter who) => true;
+
         protected virtual void Idle(float dt)
         {
             goalTime -= dt;
@@ -95,7 +98,7 @@ namespace DeadSix
                 lastSeen = enemy.At;
                 Dodge(dt);
                 now.yaw = YawTo(enemy.At - now.at);
-                if (!busy)
+                if (!busy && MayShoot(enemy))
                     TryShot();
             }
             else
@@ -147,7 +150,7 @@ namespace DeadSix
 
         // ================================================================= moving
         /// <summary>Side to side while shooting, closer if they're far away, back if they're in your face.</summary>
-        void Dodge(float dt)
+        protected virtual void Dodge(float dt)
         {
             sideTime -= dt;
             if (sideTime <= 0f)
@@ -167,7 +170,7 @@ namespace DeadSix
                 WalkTo(now.at + go, Walk * 0.8f, dt);
         }
 
-        void Roam(float dt)
+        protected virtual void Roam(float dt)
         {
             if (lost >= Forgets)
             {
@@ -188,7 +191,7 @@ namespace DeadSix
         // ================================================================= shooting
         static float Bell(float wide) => wide * Mathf.Sqrt(-2f * Mathf.Log(Mathf.Max(Random.value, 1e-6f))) * Mathf.Cos(Random.value * Calc.Tau);
 
-        void TryShot()
+        protected virtual void TryShot()
         {
             var good = HowGood;
             if (watched < good.react || cooldown > 0f || !body.ReadyToShoot ||

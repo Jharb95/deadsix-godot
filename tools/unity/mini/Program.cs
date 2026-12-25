@@ -32,6 +32,7 @@ static partial class Program
                 case "zombies": Zombies(); break;
                 case "range": Range(); break;
                 case "pvp": Pvp(); break;
+                case "picture": Pictures(args[1]); break;
                 case "pvp-host": PvpHost(); break;
                 case "pvp-join": PvpJoin(args[1], args[2]); break;
                 case "net": NetHost(); break;

@@ -72,7 +72,7 @@ namespace DeadSix
                 parts.Add(t.gameObject);
                 return t;
             }
-            parts.Add(hud.Box("Table", new Color(0.055f, 0.068f, 0.092f, 0.94f), middle, middle, new Vector2(0, 20), new Vector2(1040, 440)).gameObject);
+            parts.Add(hud.Box("Table", new Color(0.055f, 0.068f, 0.092f, 0.94f), middle, middle, new Vector2(0, 75), new Vector2(1040, 330)).gameObject);
             head = Put("Head", 52, TextAnchor.MiddleCenter, 0, 190, 1000, 70);
             under = Put("Under", 22, TextAnchor.MiddleCenter, 0, 140, 1000, 40);
             columns = new Text[2, 3];
@@ -80,7 +80,7 @@ namespace DeadSix
             {
                 var x = t == 0 ? -255f : 255f;
                 columns[t, 0] = Put("Names", 24, TextAnchor.UpperLeft, x - 75, -40, 310, 270);
-                columns[t, 1] = Put("Kills", 24, TextAnchor.UpperRight, x + 125, -40, 90, 270);
+                columns[t, 1] = Put("Kills", 24, TextAnchor.UpperRight, x + 85, -40, 90, 270);
                 columns[t, 2] = Put("Deaths", 24, TextAnchor.UpperRight, x + 185, -40, 110, 270);
             }
             table = parts.ToArray();
