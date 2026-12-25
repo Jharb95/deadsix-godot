@@ -319,9 +319,19 @@ namespace UnityEngine
 
         public static void UnloadAsset(Object o) { }
 
+        static readonly string[] Texts = { ".json", ".bytes", ".txt", ".csv", ".xml", ".html", ".hlsl", ".cginc", ".glslinc" };
+
         static Object Read(Type kind, string at)
         {
             Object o = null;
+            if (kind == typeof(TextAsset) && Directory.Exists(Path.GetDirectoryName(at)))
+            {
+                // Unity doesn't look at capitals or at what comes after the dot, and code for shaders is a TextAsset to it, too
+                var same = Directory.GetFiles(Path.GetDirectoryName(at)).Where(f => Texts.Contains(Path.GetExtension(f)) &&
+                    string.Equals(Path.GetFileNameWithoutExtension(f), Path.GetFileName(at), StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (same.Length > 1)
+                    Debug.LogError("Unity can't tell these apart: " + string.Join(", ", same.Select(Path.GetFileName)));
+            }
             if (kind == typeof(GameObject) && File.Exists(at + ".gltf"))
                 o = Model.Read(at + ".gltf");
             else if (kind == typeof(TextAsset) && File.Exists(at + ".json"))

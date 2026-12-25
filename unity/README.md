@@ -9,11 +9,17 @@ online), extraction in the loot city (alone or with friends), and a shooting ran
 2. Get this project (green **Code** button on GitHub, or GitHub Desktop).
 3. In Unity Hub: **Add**, **Add project from disk**, and pick this `unity` folder (not the one above it). Open it.
    The first time takes several minutes while Unity prepares the models and builds the menu and both places.
-4. The main menu opens. Press the **Play** button at the top and choose what to play. If another place is open, use the
-   menu **Dead Six**, **Open the main menu**. While playing: Esc, then M goes back to the menu.
+4. Press the **Play** button at the top and choose what to play. Play always starts in the main menu, whatever is open. To start in
+   the place that is open instead, untick **Play starts in the main menu** in the menu **Dead Six**. While playing: Esc, then M goes
+   back to the menu.
 
 If red lines say that models did not import properly: menu **Dead Six**, **Repair the models and build everything again**, and wait
 until the main menu is on the screen.
+
+## Play without Unity
+
+Menu **Dead Six**, **Make the game (an .exe you can double-click)**. The first time takes a while. Then the folder opens: start
+**Dead Six**. To give the game to a friend, zip that whole folder and send it. It's in `unity/Build`.
 
 ## Play with friends
 

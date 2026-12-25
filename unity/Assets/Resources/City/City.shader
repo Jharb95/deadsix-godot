@@ -1,4 +1,4 @@
-// Everything in the loot city. How it looks is in City.hlsl; this lets Unity's lights and shadows fall on it.
+// Everything in the loot city. How it looks is in CityLook.hlsl; this lets Unity's lights and shadows fall on it.
 // _Kind: 0 solid, 1 windows, 2 things with holes, 3 glass, 4 water. CityMap.cs makes the five materials.
 Shader "DeadSix/City"
 {
@@ -25,7 +25,7 @@ Shader "DeadSix/City"
             float _Sides;
         CBUFFER_END
 
-        #include "City.hlsl"
+        #include "CityLook.hlsl"
 
         struct Attributes
         {

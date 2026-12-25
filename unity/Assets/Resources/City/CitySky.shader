@@ -1,4 +1,4 @@
-// The sky over the loot city, see Heaven in City.hlsl.
+// The sky over the loot city, see Heaven in CityLook.hlsl.
 Shader "DeadSix/CitySky"
 {
     SubShader
@@ -13,7 +13,7 @@ Shader "DeadSix/CitySky"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "City.hlsl"
+            #include "CityLook.hlsl"
 
             struct Attributes
             {
