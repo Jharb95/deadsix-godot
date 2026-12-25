@@ -11,6 +11,9 @@ namespace DeadSix
         public const int Hit = 8;           // the shapes a bullet hits
         public const int Loose = 9;         // things that only touch the world, like a dropped magazine
 
+        public const int People = 10;       // raids: everybody you see, so that body cam footage can leave them out
+        public const int Ghosts = 11;       // and the soldiers in the footage
+
         public const int Shootable = 1 << World | 1 << Hit;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

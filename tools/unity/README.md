@@ -7,12 +7,19 @@ Never edit the copies by hand: change the original (see the other folders in `to
 2. Write the animations made in Godot to files (only needed for zombies and soldiers):
    `godot --headless --path . -s tools/unity/dump_animations.gd -- /tmp/anims`
 3. Make the copies: `python tools/unity/pack.py --gltfpack FOLDER --animations /tmp/anims`
-   Add names to make only some: `guns arms soldiers zombies props things map surfaces sounds data moves`.
-4. `python tools/unity/metas.py` gives new files their Unity ids. Commit the `.meta` files too.
+   Add names to make only some: `guns arms soldiers zombies props things map surfaces sounds data moves raid`.
+4. `python tools/unity/metas.py` gives new scripts and folders their Unity ids. Commit those `.meta` files too. Pictures, sounds and models must not have one.
 
 Downtown is built inside Unity from `unity/Assets/Downtown/map.json`. After changing the map in Godot, write that file again:
 `godot --headless --path . res://tools/unity/dump_map.tscn -- downtown unity/Assets/Downtown/map.json`, then use the menu
 **Dead Six > Build Downtown again** in Unity.
+
+The loot city is a packed file. After changing it in Godot:
+`godot --headless --path . -s res://tools/unity/dump_city.gd -- /tmp/city`, then `python3 tools/unity/pack_city.py /tmp/city`.
+Which shelves can be searched and what each safe needs is at the top of `pack_city.py` (SHELVES, LOCKS). The scene has a
+`LootSpot` for each of them, made by **Dead Six > Build the loot city again**; changes made by hand in the scene are lost then.
+Parked cars use `Resources/City/Cars/{car_sedan,car_hatch,car_suv,car_van}.gltf` once those exist: with a node Near and a node
+Far, and a material Paint that gets each car's own color.
 
 ## Checking without Unity
 
@@ -21,11 +28,13 @@ Downtown is built inside Unity from `unity/Assets/Downtown/map.json`. After chan
 models, scenes and how it plays can only be checked in Unity.
 
 `python3 tools/unity/check.py --play` runs the real game scripts with a small stand-in for Unity (`mini/`), so mistakes show up
-without the editor: zombies mode (also the map, AI teammates and helping each other up), the range, a PvP match against bots, and a hosted match that three others join. It needs the
+without the editor: zombies mode (also the map, AI teammates and helping each other up), the range, a PvP match against bots, a hosted match that three others join, the home base, and raids alone, with a friend and with a cop. It needs the
 .NET 8 SDK. The stand-in has no joints, so rag dolls fall apart in it.
 
 To see where everything is: `python3 tools/unity/check.py --play /tmp/pics` writes down a few moments of a match, and
 `node tools/unity/picture.mjs /tmp/pics FOLDER/node_modules/three` draws them (`npm install three` in FOLDER, and Playwright).
+The same for the home base and its screens: `mini.dll raid-picture /tmp/pics`. The city: `python3 tools/unity/draw_city.py`.
+`python3 tools/unity/check_shaders.py` finds mistakes in shaders (`--fetch` the first time).
 Light and colors are not Unity's: say so when you show these to anyone.
 
 The hand positions, reload timings and gun placement are written in Godot's directions (x right, y up, -z forward).

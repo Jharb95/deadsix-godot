@@ -38,6 +38,20 @@ namespace DeadSix
         public static Material Spark => Once("spark", () => Make("Glow", new Color(2.5f, 2.2f, 1.8f), SoftDot()));
         public static Material Dust => Once("dust", () => Make("Stain", Color.white, SoftDot()));
 
+        /// <summary>A puff of smoke that can be seen at night: round, with cloudy edges.</summary>
+        public static Material Smoke => Once("smoke", () =>
+        {
+            var m = Make("Stain", Color.white, Picture(96, (u, v) =>
+            {
+                var r = Mathf.Sqrt(u * u + v * v);
+                var cloud = Mathf.PerlinNoise(u * 2.2f + 7f, v * 2.2f + 7f) * 0.7f + Mathf.PerlinNoise(u * 5f + 40f, v * 5f + 40f) * 0.3f - 0.5f;
+                var c = Mathf.Clamp01(0.8f + cloud * 0.6f);
+                return new Color(c, c, c, Mathf.Clamp01((1f - r) * 1.7f + cloud * 1.2f - 0.12f) * Mathf.SmoothStep(0f, 1f, (1f - r) / 0.28f));
+            }));
+            m.SetFloat("_Lit", 0f);
+            return m;
+        });
+
         public static Material Hole => Once("hole", () => Make("Stain", Color.white, Picture(32, (u, v) =>
         {
             var r = Mathf.Sqrt(u * u + v * v);
@@ -75,6 +89,15 @@ namespace DeadSix
 
         /// <summary>Glowing in one color.</summary>
         public static Material Glow(Color color) => Once($"glow {color}", () => Make("Glow", color, SoftDot()));
+
+        /// <summary>A small lamp behind colored plastic: you can read it in the dark.</summary>
+        public static Material Sign(Color color) => Once($"sign {color}", () =>
+        {
+            var m = Make("Stain", color * 1.6f, Texture2D.whiteTexture);
+            m.SetFloat("_Lit", 0f);
+            return m;
+        });
+
         public static Material Beam(Color color) => Once($"beam {color}", () => Make("Glow", color, Texture2D.whiteTexture));
 
         /// <summary>A picture that always has the same brightness, like a lit sign.</summary>
@@ -121,8 +144,8 @@ namespace DeadSix
 
         public static Color FromHex(uint rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
 
-        /// <summary>Paints a model over in a color, like clear varnish. White takes it off again.</summary>
-        public static void Tint(GameObject model, Color color)
+        /// <summary>Paints a model over in a color, like clear varnish. White takes it off again. except: leaves out what has this in its name.</summary>
+        public static void Tint(GameObject model, Color color, string except = null)
         {
             foreach (var r in model.GetComponentsInChildren<Renderer>(true))
             {
@@ -132,7 +155,7 @@ namespace DeadSix
                     var plain = all[i];
                     if (plain && untinted.TryGetValue(plain, out var was))
                         plain = was;
-                    if (!plain || !plain.HasColor(gltfColor))
+                    if (!plain || !plain.HasColor(gltfColor) || except != null && plain.name.Contains(except))
                         continue;                       // the red dot, the muzzle flash
                     all[i] = color == Color.white ? plain : Once($"{plain.GetHashCode()} {color}", () =>
                     {

@@ -12,6 +12,9 @@ namespace UnityEngine
         static readonly List<string> names = new List<string>();
         public static int PropertyToID(string n) { if (!names.Contains(n)) names.Add(n); return names.IndexOf(n); }
         public static Shader Find(string n) => new Shader { name = n };
+        public static void SetGlobalFloat(string n, float v) { }
+        public static void SetGlobalTexture(string n, Texture t) { if (!t) throw new ArgumentNullException(n); }
+        public static void SetGlobalVectorArray(string n, Vector4[] v) { }
     }
 
     public class Material : Object
@@ -28,6 +31,7 @@ namespace UnityEngine
         public Color GetColor(int id) => kept.TryGetValue(id, out var v) ? (Color)v : Color.white;
         public Color GetColor(string n) => GetColor(Shader.PropertyToID(n));
         public bool HasColor(int id) => kept.TryGetValue(id, out var v) && v is Color;
+        public bool HasColor(string n) => HasColor(Shader.PropertyToID(n));
         public bool HasProperty(int id) => kept.ContainsKey(id);
         public void SetFloat(int id, float v) { }
         public void SetFloat(string n, float v) { }
@@ -58,6 +62,18 @@ namespace UnityEngine
         public void SetTriangles(List<int> v, int i) => triangles = v.ToArray();
         public void SetTriangles(int[] v, int i) => triangles = v;
         public void RecalculateNormals() { }
+        public int subMeshCount { get; set; }
+        int size, indices;
+        public void SetVertexBufferParams(int n, params Rendering.VertexAttributeDescriptor[] each) => size = each.Sum(e => e.size);
+        public void SetVertexBufferData<T>(T[] from, int a, int b, int n, int stream, Rendering.MeshUpdateFlags f) where T : struct
+        {
+            if (System.Runtime.CompilerServices.Unsafe.SizeOf<T>() != size)
+                throw new ArgumentException($"a corner is {System.Runtime.CompilerServices.Unsafe.SizeOf<T>()} bytes and not {size}");
+        }
+        public void SetIndexBufferParams(int n, Rendering.IndexFormat f) => indices = n;
+        public void SetIndexBufferData<T>(T[] from, int a, int b, int n, Rendering.MeshUpdateFlags f) { }
+        public void SetSubMesh(int i, Rendering.SubMeshDescriptor d, Rendering.MeshUpdateFlags f) { if (d.from + d.count > indices) throw new ArgumentException("too many faces"); }
+        public void UploadMeshData(bool done) { }
         public void RecalculateTangents() { }
         public void RecalculateBounds()
         {
@@ -113,6 +129,8 @@ namespace UnityEngine
         Material[] all = new Material[1];
         public bool enabled { get; set; } = true;
         public bool receiveShadows { get; set; }
+        public Rendering.LightProbeUsage lightProbeUsage { get; set; }
+        public MotionVectorGenerationMode motionVectorGenerationMode { get; set; }
         public Rendering.ShadowCastingMode shadowCastingMode { get; set; }
         public Material sharedMaterial { get => all.Length > 0 ? all[0] : null; set => all = new[] { value }; }
         public Material material { get => sharedMaterial; set => sharedMaterial = value; }
@@ -162,6 +180,7 @@ namespace UnityEngine
         public float intensity { get; set; }
         public float range { get; set; }
         public float spotAngle { get; set; }
+        public float innerSpotAngle { get; set; }
         public LightShadows shadows { get; set; }
     }
 
@@ -179,6 +198,7 @@ namespace UnityEngine
         public bool orthographic { get; set; }
         public float orthographicSize { get; set; }
         public RenderTexture targetTexture { get; set; }
+        public void CopyFrom(Camera c) => (cullingMask, fieldOfView, nearClipPlane, farClipPlane) = (c.cullingMask, c.fieldOfView, c.nearClipPlane, c.farClipPlane);
         public static Camera main => FindObjectsByType<Camera>(FindObjectsInactive.Exclude).FirstOrDefault(c => c.tag == "MainCamera" && c.enabled);
         public Vector3 WorldToViewportPoint(Vector3 p)
         {
@@ -194,7 +214,7 @@ namespace UnityEngine
     public static class Cursor { public static CursorLockMode lockState { get; set; } public static bool visible { get; set; } }
     public static class QualitySettings { public static int vSyncCount { get; set; } }
     public static class GUIUtility { public static string systemCopyBuffer { get; set; } = ""; }
-    public class Texture : Object { public int width { get; set; } public int height { get; set; } public TextureWrapMode wrapMode { get; set; } }
+    public class Texture : Object { public int width { get; set; } public int height { get; set; } public TextureWrapMode wrapMode { get; set; } public FilterMode filterMode { get; set; } public int anisoLevel { get; set; } public int mipmapCount => 1; public Experimental.Rendering.GraphicsFormat graphicsFormat => 0; }
     public enum TextureWrapMode { Repeat, Clamp }
     public enum TextureFormat { RGBA32, RGB24 }
     public class Texture2D : Texture
@@ -211,7 +231,7 @@ namespace UnityEngine
     public class RenderTexture : Texture
     {
         public RenderTexture(int w, int h, int depth) { width = w; height = h; }
-        public bool useMipMap { get; set; } public bool autoGenerateMips { get; set; } public FilterMode filterMode { get; set; }
+        public bool useMipMap { get; set; } public bool autoGenerateMips { get; set; }
         public void Release() { }
     }
     public class CanvasRenderer : Component { }
@@ -250,18 +270,26 @@ namespace UnityEngine
     public enum ParticleSystemSimulationSpace { Local, World }
     public struct GradientColorKey { public GradientColorKey(Color c, float t) { } }
     public struct GradientAlphaKey { public GradientAlphaKey(float a, float t) { } }
+    public enum ParticleSystemShapeType { Sphere, Cone, Box }
+    public struct Keyframe { public Keyframe(float t, float v) { } }
+    public class AnimationCurve { public AnimationCurve(params Keyframe[] all) { } }
     public class Gradient { public void SetKeys(GradientColorKey[] c, GradientAlphaKey[] a) { } }
     public class ParticleSystemRenderer : Renderer { }
     [RequireComponent(typeof(ParticleSystemRenderer))]
     public class ParticleSystem : Component
     {
-        public struct MinMaxCurve { public static implicit operator MinMaxCurve(float v) => default; }
+        public struct MinMaxCurve { public MinMaxCurve(float a, float b) { } public MinMaxCurve(float a, AnimationCurve b) { } public static implicit operator MinMaxCurve(float v) => default; }
         public struct MinMaxGradient { public static implicit operator MinMaxGradient(Gradient g) => default; public static implicit operator MinMaxGradient(Color g) => default; }
-        public class MainModule { public bool playOnAwake { get; set; } public bool loop { get; set; } public int maxParticles { get; set; } public ParticleSystemSimulationSpace simulationSpace { get; set; } public MinMaxCurve gravityModifier { get; set; } }
-        public class EmissionModule { public bool enabled { get; set; } }
-        public class ShapeModule { public bool enabled { get; set; } }
+        public class MainModule { public bool playOnAwake { get; set; } public bool loop { get; set; } public int maxParticles { get; set; } public ParticleSystemSimulationSpace simulationSpace { get; set; } public MinMaxCurve gravityModifier { get; set; } public bool prewarm { get; set; } public MinMaxCurve startLifetime { get; set; } public MinMaxCurve startSpeed { get; set; } public MinMaxCurve startSize { get; set; } public MinMaxCurve startRotation { get; set; } }
+        public class EmissionModule { public MinMaxCurve rateOverTime { get; set; } public bool enabled { get; set; } }
+        public class ShapeModule { public ParticleSystemShapeType shapeType { get; set; } public float angle { get; set; } public float radius { get; set; } public Vector3 rotation { get; set; } public bool enabled { get; set; } }
         public class ColorOverLifetimeModule { public bool enabled { get; set; } public MinMaxGradient color { get; set; } }
         public struct EmitParams { public Vector3 position { get; set; } public Vector3 velocity { get; set; } public float startSize { get; set; } public float startLifetime { get; set; } public Color32 startColor { get; set; } }
+        public class ForceModule { public bool enabled { get; set; } public ParticleSystemSimulationSpace space { get; set; } public MinMaxCurve x { get; set; } public MinMaxCurve y { get; set; } public MinMaxCurve z { get; set; } }
+        public class SizeModule { public bool enabled { get; set; } public MinMaxCurve size { get; set; } }
+        public ForceModule forceOverLifetime { get; } = new ForceModule();
+        public SizeModule sizeOverLifetime { get; } = new SizeModule();
+        public void Play() { }
         public MainModule main { get; } = new MainModule();
         public EmissionModule emission { get; } = new EmissionModule();
         public ShapeModule shape { get; } = new ShapeModule();
@@ -289,6 +317,8 @@ namespace UnityEngine
             return (T)o;
         }
 
+        public static void UnloadAsset(Object o) { }
+
         static Object Read(Type kind, string at)
         {
             Object o = null;
@@ -296,10 +326,14 @@ namespace UnityEngine
                 o = Model.Read(at + ".gltf");
             else if (kind == typeof(TextAsset) && File.Exists(at + ".json"))
                 o = new TextAsset { text = File.ReadAllText(at + ".json") };
+            else if (kind == typeof(TextAsset) && File.Exists(at + ".bytes"))
+                o = new TextAsset { bytes = File.ReadAllBytes(at + ".bytes") };
             else if (kind == typeof(Shader) && File.Exists(at + ".shader"))
                 o = new Shader();
             else if (typeof(Texture).IsAssignableFrom(kind) && (File.Exists(at + ".png") || File.Exists(at + ".jpg")))
                 o = new Texture2D(4, 4) { from = File.Exists(at + ".png") ? at + ".png" : at + ".jpg" };
+            if (o is null && at.Contains("/City/Cars/"))
+                return null;                    // the game asks if they're there
             if (o is null)
                 Debug.LogError($"There is no {kind.Name} at {at}");
             else
@@ -317,14 +351,14 @@ namespace UnityEngine
             throw new NotSupportedException();
         }
 
-        public static T GetBuiltinResource<T>(string name) where T : Object => (T)(Object)new Font { name = name };
+        public static T GetBuiltinResource<T>(string name) where T : Object => typeof(T) == typeof(Mesh) ? (T)(Object)new Mesh { name = name } : (T)(Object)new Font { name = name };
     }
 
     public static class JsonUtility
     {
         static readonly JsonSerializerOptions how = new JsonSerializerOptions { IncludeFields = true };
         public static T FromJson<T>(string text) => JsonSerializer.Deserialize<T>(text, how);
-        public static string ToJson(object o) => JsonSerializer.Serialize(o, how);
+        public static string ToJson(object o, bool pretty = false) => JsonSerializer.Serialize(o, how);
     }
 
     /// <summary>Reads a glTF the way glTFast does: mirrored left to right.</summary>
@@ -567,7 +601,7 @@ namespace UnityEngine.UI
     }
     public struct Navigation { public enum Mode { None, Automatic } public Mode mode { get; set; } }
     public struct ColorBlock { public Color normalColor { get; set; } public Color highlightedColor { get; set; } public Color pressedColor { get; set; } public Color selectedColor { get; set; } public Color disabledColor { get; set; } public float colorMultiplier { get; set; } public float fadeDuration { get; set; } }
-    public class Selectable : Behaviour { public Navigation navigation { get; set; } public Graphic targetGraphic { get; set; } public bool interactable { get; set; } = true; public ColorBlock colors { get; set; } }
+    public class Selectable : Behaviour { public Navigation navigation { get; set; } public Graphic targetGraphic { get; set; } public enum Transition { None, ColorTint } public Transition transition { get; set; } public bool interactable { get; set; } = true; public ColorBlock colors { get; set; } }
     public class Button : Selectable { public UnityEvent onClick { get; } = new UnityEvent(); }
     public class Slider : Selectable { public RectTransform handleRect { get; set; } public float minValue { get; set; } public float maxValue { get; set; } public float value { get; set; } public void SetValueWithoutNotify(float v) => value = v; public UnityEvent<float> onValueChanged { get; } = new UnityEvent<float>(); }
     public class ScrollRect : Behaviour { public enum MovementType { Unrestricted, Elastic, Clamped } public RectTransform viewport { get; set; } public RectTransform content { get; set; } public bool horizontal { get; set; } public bool vertical { get; set; } public MovementType movementType { get; set; } public float scrollSensitivity { get; set; } }

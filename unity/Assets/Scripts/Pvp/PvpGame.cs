@@ -60,7 +60,7 @@ namespace DeadSix
         protected readonly List<Vector3> places = new List<Vector3>();
         readonly Vector3[] sides = new Vector3[2];  // where each team starts the match
         bool firstWave;
-        int nextLife = 1;
+        protected int nextLife = 1;
         float nextMatch, sendIn, played;
 
         class Struck
@@ -191,7 +191,7 @@ namespace DeadSix
             Net.StopListening();
         }
 
-        void HostWent(string why)
+        protected virtual void HostWent(string why)
         {
             MenuScreen.news = why;
             SceneManager.LoadScene("Menu");

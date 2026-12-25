@@ -2,7 +2,7 @@
 
     npm install gltfpack                                    (in some folder; give it with --gltfpack <folder>)
     godot --headless --path . -s res://tools/unity/dump_animations.gd -- <animations>
-    python tools/unity/pack.py --gltfpack <folder> --animations <animations> [guns arms soldiers zombies props things map surfaces sounds data moves]
+    python tools/unity/pack.py --gltfpack <folder> --animations <animations> [guns arms soldiers zombies props things map surfaces sounds data moves raid]
 
 Models keep their names, bones and markers. They get fewer triangles (KEEP) and smaller pictures (SIZE).
 Needs numpy, scipy and pillow.
@@ -24,8 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets")
 
-KEEP = {"guns": 0.40, "arms": 0.6, "soldiers": 0.40, "zombies": 0.42, "props": 0.2, "things": 0.3, "map": 0.3}      # share of the triangles
-SIZE = {"guns": 2048, "arms": 1024, "soldiers": 1024, "zombies": 1024, "props": 1024, "things": 1024, "map": 1024}     # most pixels a picture is wide
+KEEP = {"guns": 0.40, "arms": 0.6, "soldiers": 0.40, "zombies": 0.42, "props": 0.2, "things": 0.3, "map": 0.3, "raid": 0.35}      # share of the triangles
+SIZE = {"guns": 2048, "arms": 1024, "soldiers": 1024, "zombies": 1024, "props": 1024, "things": 1024, "map": 1024, "raid": 1024}     # most pixels a picture is wide
 
 GUNS = ["jericho", "glock", "mp5", "uzi", "m4", "ak47", "scar", "rpk", "m870", "saiga", "aa12", "svd", "barrett"]
 ZOMBIES = {"walker": 1.78, "runner": 1.70, "brute": 2.10, "boss": 2.95}     # and how tall each stands
@@ -36,6 +36,7 @@ THINGS = {"props/Chest_Special.gltf": "box", "perks/machine.gltf": "machine", "p
           "press/press.gltf": "press", "armor/vest.gltf": "vest", "armor/plate.gltf": "plate", "melee/Knife.gltf": "knife",
           "power_ups/ammo.glb": "drop_ammo", "power_ups/double.glb": "drop_double", "power_ups/nuke.glb": "drop_nuke",
           "power_ups/skull.glb": "drop_skull", "power_ups/perk.glb": "drop_perk"}
+RAID = ["ammo", "bench", "crate", "door", "drill", "duffel", "medical", "rack", "register", "safe", "toolbox"]
 SURFACES = ["concrete", "asphalt", "dirt", "steel", "brick", "tiles"]
 OWN_CLIPS = ["Idle", "HitReact", "Death", "Crawl"]      # from inside the model; walks, runs and swings are the baked ones
 
@@ -182,6 +183,16 @@ def things():
             p = Image.open(os.path.join(GAME, "assets", folder, f))
             p.thumbnail((512, 512), Image.LANCZOS)
             p.save(os.path.join(to, f))
+
+
+def raid():
+    """What you search in the city and what stands around at home, and the pictures of everything you can carry."""
+    src, to = os.path.join(GAME, "assets", "raid"), os.path.join(OUT, "Resources", "Raid")
+    for name in RAID:
+        pack(*read(os.path.join(src, name + ".gltf")), src, to, name, "raid")
+    for f in sorted(os.listdir(os.path.join(src, "icons"))):
+        if f.endswith(".png"):
+            shutil.copy(os.path.join(src, "icons", f), os.path.join(to, "item_" + f))
 
 
 def cut(path, y):
@@ -408,7 +419,7 @@ if __name__ == "__main__":
     ARGS = ap.parse_args()
     ARGS.cli = next(p for p in [os.path.join(ARGS.gltfpack, x) for x in ("cli.js", "node_modules/gltfpack/cli.js")] if os.path.exists(p))
     JOBS = {"guns": guns, "zombies": zombies, "props": props, "things": things, "map": city, "surfaces": surfaces, "sounds": sounds, "data": data,
-            "moves": moves, "arms": lambda: people({"fp_arms": "arms", "plo_arms": "arms_plo"}, "arms"),
+            "moves": moves, "raid": raid, "arms": lambda: people({"fp_arms": "arms", "plo_arms": "arms_plo"}, "arms"),
             "soldiers": lambda: people({"Soldier": "soldier", "Plo": "plo", "armbands_blue": "armbands_blue"}, "soldiers")}
     for job in ARGS.what or JOBS:
         JOBS[job]()

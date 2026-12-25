@@ -25,6 +25,7 @@ namespace DeadSix
         public float bobTime;
         public bool flying;                     // for testing: through walls
         public float airTime;
+        public float pace = 1f;                 // how fast you can go now: less with your hands full
         float stepLength;
 
         public float Speed => new Vector2(velocity.x, velocity.z).magnitude;
@@ -107,7 +108,7 @@ namespace DeadSix
                 FlyAlong(want, dt);
                 return;
             }
-            sprinting = Controls.Sprint && want.y > 0.3f && crouch < 0.5f && guns.aim < 0.3f && !guns.triggerDown && !guns.left.Busy && grounded;
+            sprinting = Controls.Sprint && want.y > 0.3f && crouch < 0.5f && guns.aim < 0.3f && pace >= 1f && !guns.triggerDown && !guns.left.Busy && grounded;
 
             // crouch: shrink the body, but only stand back up if there's room
             var low = Controls.Crouch ? 1f : 0f;
@@ -117,7 +118,7 @@ namespace DeadSix
             SetHeight(Mathf.Lerp(StandHeight, CrouchHeight, crouch));
 
             var speed = Mathf.Lerp(sprinting ? SprintSpeed : WalkSpeed, CrouchSpeed, crouch);
-            speed *= Mathf.Lerp(1f, AimSpeed, guns.aim) * guns.Current.stats.speed * (player.vitals.Has("legs") ? Perks.Speed : 1f) * Tuning.Of("player_speed");
+            speed *= Mathf.Lerp(1f, AimSpeed, guns.aim) * guns.Current.stats.speed * (player.vitals.Has("legs") ? Perks.Speed : 1f) * pace * Tuning.Of("player_speed");
             var goal = player.transform.rotation * new Vector3(want.x, 0, want.y) * speed;
             var k = Calc.Toward(grounded ? GroundGrip : AirGrip, dt);
             velocity.x = Mathf.Lerp(velocity.x, goal.x, k);

@@ -56,6 +56,7 @@ namespace DeadSix
         public float bloom;                             // extra spread from holding the trigger
         public bool endlessReserve = true;              // the shooting range never runs out of ammunition
 
+        public bool stowed;                             // put away: your hands are busy, or up
         public bool endlessMag;                         // for testing
 
         bool triggerWas, reloadEmpty, reloadStop;
@@ -234,6 +235,12 @@ namespace DeadSix
 
         public void StopReload() => reloading = false;
 
+        void PutAway()
+        {
+            reloading = false;
+            left.Stop();
+        }
+
         /// <summary>Knocks your view, for things other than your own shots.</summary>
         public void Shake(float view, float roll)
         {
@@ -256,39 +263,42 @@ namespace DeadSix
         // ================================================================= shooting and reloading
         public void Update(float dt)
         {
+            if (stowed)
+                PutAway();
             var g = Current;
             var s = g.stats;
             var step = Controls.NextGun;
             var place = Controls.GunPlace;
-            if (!left.Busy && (step != 0 && guns.Count > 1 || place > 0 && place <= guns.Count && place - 1 != current))
+            if (!left.Busy && !stowed && (step != 0 && guns.Count > 1 || place > 0 && place <= guns.Count && place - 1 != current))
             {
                 Show(place > 0 ? place - 1 : current + step);
                 return;
             }
-            left.Update(dt);
+            if (!stowed)
+                left.Update(dt);
             var quick = player.vitals.Has("trigger") ? Perks.Fire : 1f;
             var hands = player.vitals.Has("hands") ? Perks.Reload : 1f;
             cooldown -= dt;
             flash -= dt;
-            raise = Mathf.Min(1f, raise + dt * 3.2f);
+            raise = Mathf.MoveTowards(raise, stowed ? 0f : 1f, dt * 3.2f);
             pump = Mathf.Min(1f, pump + dt * PumpSpeed * quick);
             bloom = Mathf.MoveTowards(bloom, 0f, dt * 0.12f);
             if (pumpSoundIn > 0f && (pumpSoundIn -= dt) <= 0f)
                 Sfx.Play(s.id + "_pump", -5f);
             climb = Vector2.Lerp(climb, Vector2.zero, Calc.Toward(cooldown <= 0f ? 5f : 1.5f, dt));
 
-            var wantsAim = Controls.Aim && !player.move.sprinting && !reloading && !left.Busy;
+            var wantsAim = Controls.Aim && !stowed && !player.move.sprinting && !reloading && !left.Busy;
             aim = Mathf.MoveTowards(aim, wantsAim ? 1f : 0f, dt * 6.5f);
             triggerWas = triggerDown;
             triggerDown = Controls.Fire;
-            if (Controls.Reload && !left.Busy)
+            if (Controls.Reload && !left.Busy && !stowed)
                 StartReload();
 
             if (reloading && s.LoadsShells)
                 LoadShells(dt * hands, g);
             else if (reloading)
                 ChangeMag(dt * hands, g);
-            else if (triggerDown && (s.auto || !triggerWas) && cooldown <= 0f && raise > 0.6f && !player.move.sprinting && !left.Busy)
+            else if (triggerDown && (s.auto || !triggerWas) && cooldown <= 0f && raise > 0.6f && !stowed && !player.move.sprinting && !left.Busy)
             {
                 if (g.inMag > 0)
                     Fire(g);

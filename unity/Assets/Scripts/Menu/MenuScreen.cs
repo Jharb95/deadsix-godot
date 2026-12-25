@@ -23,6 +23,7 @@ namespace DeadSix
         public static readonly Dictionary<string, (Type game, string[] maps)> modes = new Dictionary<string, (Type, string[])>
         {
             ["pvp"] = (typeof(PvpGame), new[] { "Downtown" }),
+            ["raid"] = (typeof(RaidGame), new[] { "City" }),
         };
 
         /// <summary>Why you ended up here, if there's something to tell.</summary>
@@ -30,7 +31,7 @@ namespace DeadSix
 
         public Transform[] standing;                            // where the soldiers stand, one for each team
 
-        Font font;
+        static Font Letters => Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         readonly List<Transform> pages = new List<Transform>();
         Transform home, pvp;
         Text status;
@@ -84,14 +85,20 @@ namespace DeadSix
         // ================================================================= going somewhere
         public void Go(string map, string mode)
         {
-            if (!modes.TryGetValue(mode, out var m) || Array.IndexOf(m.maps, map) < 0)
-            {
-                Net.Leave();
-                Tell("That game is something this version doesn't have.");
+            if (Load(map, mode))
                 return;
-            }
+            Net.Leave();
+            Tell("That game is something this version doesn't have.");
+        }
+
+        /// <summary>False if there's no such game.</summary>
+        public static bool Load(string map, string mode)
+        {
+            if (!modes.TryGetValue(mode, out var m) || Array.IndexOf(m.maps, map) < 0)
+                return false;
             GameBase.wanted = m.game;
             SceneManager.LoadScene(map);
+            return true;
         }
 
         public void Tell(string words) => status.text = words;
@@ -120,7 +127,6 @@ namespace DeadSix
         // ================================================================= what's on the screen
         void Canvas()
         {
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var go = new GameObject("Menu", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             go.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = go.GetComponent<CanvasScaler>();
@@ -134,8 +140,9 @@ namespace DeadSix
             home = Page(go.transform);
             Button(home, "ZOMBIES", 0, 0, 460, 84, play, () => SceneManager.LoadScene("Downtown"), 34);
             Button(home, "PVP", 0, 100, 460, 84, blue, () => Open(pvp), 34);
-            Button(home, "SHOOTING RANGE", 0, 200, 460, 84, plain, () => SceneManager.LoadScene("Range"), 34);
-            Button(home, "QUIT", 0, 300, 460, 60, plain, Application.Quit, 24);
+            Button(home, "EXTRACTION", 0, 200, 460, 84, new Color(0.55f, 0.36f, 0.08f), () => SceneManager.LoadScene("Home"), 34);
+            Button(home, "SHOOTING RANGE", 0, 300, 460, 84, plain, () => SceneManager.LoadScene("Range"), 34);
+            Button(home, "QUIT", 0, 400, 460, 60, plain, Application.Quit, 24);
 
             pvp = Page(go.transform);
             Box(pvp, -30, -20, Wide + 60, 720, panel);
@@ -208,11 +215,11 @@ namespace DeadSix
             return i;
         }
 
-        public Text Words(Transform on, string words, float x, float y, float wide, float tall, int size, Color color, FontStyle style = FontStyle.Normal)
+        public static Text Words(Transform on, string words, float x, float y, float wide, float tall, int size, Color color, FontStyle style = FontStyle.Normal)
         {
             var t = new GameObject("Words", typeof(Text)).GetComponent<Text>();
             t.transform.SetParent(on, false);
-            t.font = font;
+            t.font = Letters;
             t.fontSize = size;
             t.fontStyle = style;
             t.color = color;
@@ -237,7 +244,7 @@ namespace DeadSix
             return back;
         }
 
-        public InputField Field(Transform on, string words, string example, float x, float y, float wide, int most)
+        public static InputField Field(Transform on, string words, string example, float x, float y, float wide, int most)
         {
             var back = Box(on, x, y, wide, 50, new Color(0.02f, 0.025f, 0.035f, 1f));
             var f = back.gameObject.AddComponent<InputField>();

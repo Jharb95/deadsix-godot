@@ -1,7 +1,7 @@
 # DEAD SIX in Unity
 
-Three things to play so far: zombies mode on the Downtown map (on your own), PvP (IDF against PLO, with bots and with friends
-online), and a shooting range with all 13 guns.
+Four things to play so far: zombies mode on the Downtown map (on your own), PvP (IDF against PLO, with bots and with friends
+online), extraction in the loot city (alone or with friends), and a shooting range with all 13 guns.
 
 ## Open it
 
@@ -12,11 +12,36 @@ online), and a shooting range with all 13 guns.
 4. The main menu opens. Press the **Play** button at the top and choose what to play. If another place is open, use the
    menu **Dead Six**, **Open the main menu**. While playing: Esc, then M goes back to the menu.
 
+If red lines say that models did not import properly: menu **Dead Six**, **Repair the models and build everything again**, and wait
+until the main menu is on the screen.
+
 ## Play with friends
 
 **PVP**, **HOST A MATCH** starts a match with bots and shows a join code (Esc, then C copies it). Friends type it under
 **PVP**, **Join code**, and each takes over a bot, also halfway through a match. Everyone needs the same version of the game.
 Hosting asks your router to let friends in. If it can't, forward UDP port 24567 to your computer in the router's settings.
+
+## Extraction
+
+**EXTRACTION** in the menu brings you to your hideout. Pack at the stash, buy and sell at the trader, and go to the city through
+the door. There you can also open your game to friends or join one, and choose to be a robber, a rival squad or a cop.
+
+- Search shelves, registers, crates and safes, then stand in green smoke for 8 seconds to keep what you carry. If you die you lose it all.
+- Robbing makes you wanted. If a cop arrests you, you lose the loot but keep your guns and armor.
+- **Orange** safes need a drill (from the trader): 60 seconds, and everybody hears it. **Green** keys lie in shops and houses. Green
+  safes can hold a **purple** key, purple ones a **gold** key. A drill and a key work once.
+- Kill somebody and B shows their body cam: where they and their squad walked.
+
+### Change what can be looted
+
+Menu **Dead Six**, **Open extraction: the loot city**. The city appears after a moment; **Show the city while editing** turns that on
+and off. In the Hierarchy, **Loot** has every container and shelf. Click one and change it in the Inspector: untick **Lootable** and
+nobody can search it, **Holds** is what's in it, **Needs** is the drill or key that opens it. In the Scene window what can be
+searched is green, what can't is gray, and locked things have the color of their key.
+
+To make something of your own lootable, put it in the scene, press **Add Component**, pick **Loot Spot**, and turn its blue arrow
+to where people stand. Save the scene. **Build the loot city again** undoes your changes, so only use that to start over.
+The buildings and furniture that are there already are one packed file (`Resources/City/city.bytes`) and can't be moved in Unity.
 
 ## Keys
 
@@ -27,9 +52,10 @@ Hosting asks your router to let friends in. If it can't, forward UDP port 24567 
 | R | Reload |
 | V or F | Knife |
 | Mouse wheel, Q, or 1 2 3 | Change gun |
-| E | Buy or use (zombies mode) |
-| G, held | Put armor plates in your vest (zombies mode) |
+| E | Buy, use, search or arrest (zombies mode and extraction) |
+| G, held | Put armor plates in your vest (zombies mode and extraction) |
 | Tab, held | Scores (PvP) |
+| Tab, M, B, H, X | Bag, map, body cam, heal, hands up or (as a cop) "stop, police" (extraction) |
 | F1, or the key above Tab | Debug menu (zombies mode) |
 | Z, T, X | Send zombies, walking or running, clear them (range) |
 | Esc | Pause: 1/2 mouse speed, 3/4 view width, 5/6 volume, M menu, click to go on. In PvP also: G next gun, T switch team, C copy the join code |
@@ -40,4 +66,4 @@ The map in the top right corner shows guns and armor for sale, perk machines, th
 The debug menu (F1) has everything from the Godot one, also AI teammates and third person. In a finished copy of the game it's hidden until you press Ctrl + Alt + Shift + D.
 
 Not here yet: zombies mode with friends online, the Lab Zeta map (with zombies climbing through its vents), hair and torn shirts that swing,
-extraction, the loot city.
+better parked cars, soldiers of their own for robbers and cops, and building at the hideout.

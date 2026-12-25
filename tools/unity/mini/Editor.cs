@@ -6,9 +6,11 @@ using Object = UnityEngine.Object;
 
 namespace UnityEditor
 {
-    public class MenuItem : Attribute { public MenuItem(string path) { } }
+    public class MenuItem : Attribute { public MenuItem(string path, bool check = false) { } }
     public class InitializeOnLoadAttribute : Attribute { }
-    public static class EditorApplication { public static event Action update; public static bool isCompiling, isUpdating, isPlayingOrWillChangePlaymode; }
+    public static class EditorApplication { public static event Action update, delayCall; public static event Action<PlayModeStateChange> playModeStateChanged; public static double timeSinceStartup => 0; public static bool isCompiling, isUpdating, isPlayingOrWillChangePlaymode; }
+    public static class SessionState { public static bool GetBool(string k, bool v) => v; public static void SetBool(string k, bool v) { } public static void EraseBool(string k) { } }
+    public static class EditorUtility { public static void RequestScriptReload() { } }
     public enum ImportAssetOptions { Default, ForceUpdate }
     public class EditorBuildSettingsScene { public string path; public EditorBuildSettingsScene(string path, bool on) => this.path = path; }
     public static class EditorBuildSettings { public static EditorBuildSettingsScene[] scenes = new EditorBuildSettingsScene[0]; }
@@ -32,7 +34,7 @@ namespace UnityEditor
         public static void SaveAssets() { }
     }
 
-    public static class PrefabUtility { public static Object InstantiatePrefab(Object o, Transform to) => Object.Instantiate((GameObject)o, to, false); }
+    public static class PrefabUtility { public static Object InstantiatePrefab(Object o, Transform to = null) => Object.Instantiate((GameObject)o, to, false); }
 }
 
 namespace UnityEditor.SceneManagement
@@ -41,6 +43,8 @@ namespace UnityEditor.SceneManagement
     public enum NewSceneMode { Single }
     public static class EditorSceneManager
     {
+        public static event Action<UnityEngine.SceneManagement.Scene, bool> sceneClosing;
+        public static event Action<UnityEngine.SceneManagement.Scene, int> sceneOpened;
         public static bool SaveCurrentModifiedScenesIfUserWantsTo() => true;
         public static UnityEngine.SceneManagement.Scene NewScene(NewSceneSetup a, NewSceneMode b) => default;
         public static UnityEngine.SceneManagement.Scene OpenScene(string path) => default;
