@@ -532,6 +532,7 @@ namespace UnityEngine.UI
     public class VertexHelper
     {
         public int currentVertCount { get; private set; }
+        internal float[] drawn = new float[0];         // for Picture: x, y, r, g, b, a of every corner of every triangle
         public void Clear() => currentVertCount = 0;
         public void AddUIVertexStream(List<UIVertex> corners, List<int> faces)
         {
@@ -540,11 +541,13 @@ namespace UnityEngine.UI
             foreach (var c in corners)
                 if (float.IsNaN(c.position.x + c.position.y)) throw new ArgumentException("a corner is nowhere");
             currentVertCount += corners.Count;
+            drawn = faces.Select(f => corners[f]).SelectMany(c => new[] { c.position.x, c.position.y, c.color.r, c.color.g, c.color.b, c.color.a }).ToArray();
         }
     }
     public class MaskableGraphic : Graphic
     {
-        public void SetVerticesDirty() => OnPopulateMesh(new VertexHelper());
+        internal VertexHelper mesh = new VertexHelper();
+        public void SetVerticesDirty() => OnPopulateMesh(mesh);
         protected virtual void OnPopulateMesh(VertexHelper mesh) { }
     }
     public class Image : Graphic { public Sprite sprite { get; set; } }

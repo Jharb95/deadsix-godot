@@ -7,6 +7,32 @@ using UnityEngine.InputSystem;
 
 static partial class Program
 {
+    /// <summary>For picture.mjs: you, your teammates and the map. The zombies are left out, the stand-in can't animate them.</summary>
+    static void ZombiesPictures(string folder)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
+        Until("zombies mode starts", () => Controls.enabled && Only<Player>());
+        var game = Only<ZombiesGame>();
+        game.Rounds.hold = true;
+        for (var i = 0; i < 3; i++)
+            game.AddMate();
+        var p = Only<Player>();
+        Wait(2f);
+        for (var i = 0; i < 4; i++)
+        {
+            var at = game.zombieSpots[i * 5 % game.zombieSpots.Length].position;
+            p.move.Teleport(at, Mathf.Atan2(-at.x, -at.z) * Mathf.Rad2Deg);
+            foreach (var m in game.mates)
+                m.Place(p.transform.TransformPoint(new Vector3(m.id * 1.3f + 2.6f, 0, 4.5f)), p.move.yaw + 150f + m.id * 40f);
+            game.PowerUps.Drop("ammo", p.transform.TransformPoint(new Vector3(3f, 0, 7f)), 30f);
+            Wait(0.3f);
+            Picture.Write($"{folder}/team{i}.json");
+        }
+        ((IPrey)game.mates[1]).Bite(1000f, Vector3.zero, null);
+        Wait(0.6f);
+        Picture.Write($"{folder}/down.json");
+    }
+
     static void ZombiesMore()
     {
         UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
@@ -28,6 +54,7 @@ static partial class Program
         Console.WriteLine($"teammates: {string.Join(", ", game.mates.Select(m => $"{m.title} {m.Points}"))}, round {game.Rounds.Now}");
 
         // every kind of zombie falls over, sinks and is gone
+        game.MatesGod(true);
         foreach (var m in game.mates)
             m.enabled = false;
         foreach (var kind in new[] { "walker", "runner", "brute", "boss" })
@@ -51,6 +78,7 @@ static partial class Program
             z.Vanish();
         Wait(3f);
         p.vitals.god = false;
+        game.MatesGod(false);
         p.TakeDamage(1000f);
         Expect(!p.alive, "you're down");
         Until("a teammate helps you up", () => p.alive, 15f);

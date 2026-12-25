@@ -99,8 +99,27 @@ namespace DeadSix
                 spots = z.zombieSpots;
         }
 
+        const float HeardFor = 1.6f;                // seconds somebody who fired shows on the other team's map
+        protected override float MapSize => ZombiesGame.DowntownSize;
+
+        /// <summary>What's on the map in the corner: your own team, and the others for a moment when they fire.</summary>
+        protected virtual void Mark(Minimap m)
+        {
+            foreach (var f in fighters)
+            {
+                if (Me == null || f == Me || !f.body || !f.alive)
+                    continue;
+                if (f.team == Me.team)
+                    m.Arrow(f.At, f.body.now.yaw, new Color(0.35f, 0.75f, 1f));
+                else if (Time.time - f.lastShot < HeardFor)
+                    m.Dot(f.At, new Color(1f, 0.2f, 0.15f), 5f, true);
+            }
+        }
+
         protected override void SetUp()
         {
+            if (map)
+                map.Marking += Mark;
             score = new int[TeamCount];
             hud.Help(Keys);
             board = MakeBoard();
@@ -674,6 +693,7 @@ namespace DeadSix
             if (!s)
                 return;
             s.ShowShot(gun);
+            f.lastShot = Time.time;
             if (end == null)
             {
                 var dir = Quaternion.Euler(-s.now.pitch, s.now.yaw, 0) * Vector3.forward;

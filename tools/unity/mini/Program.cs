@@ -31,6 +31,7 @@ static partial class Program
             {
                 case "zombies": Zombies(); break;
                 case "zombies-more": ZombiesMore(); break;
+                case "zombies-picture": ZombiesPictures(args[1]); break;
                 case "range": Range(); break;
                 case "pvp": Pvp(); break;
                 case "picture": Pictures(args[1]); break;

@@ -58,7 +58,9 @@ namespace DeadSix
             go.transform.SetParent(m.back.transform, false);
             m.marks = go.GetComponent<MapMarks>();
             m.marks.raycastTarget = false;
-            m.marks.rectTransform.sizeDelta = Vector2.zero;
+            var r = m.marks.rectTransform;
+            r.anchorMin = r.anchorMax = r.pivot = new Vector2(0.5f, 0.5f);
+            r.anchoredPosition = r.sizeDelta = Vector2.zero;
             return m;
         }
 

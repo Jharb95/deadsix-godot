@@ -63,7 +63,7 @@ namespace UnityEngine
                 .Select(l => new { type = l.type.ToString(), at = V(l.transform.position), way = V(l.transform.forward), color = C(l.color), power = l.intensity, l.range, angle = l.spotAngle, shadows = l.shadows != LightShadows.None }).ToArray();
             var words = new List<object>();
             if (eye == null)
-                foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude).Where(c => c.enabled).OrderBy(c => c.sortingOrder))
+                foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude).Where(c => c.enabled && c.renderMode == RenderMode.ScreenSpaceOverlay).OrderBy(c => c.sortingOrder))
                     Flat((RectTransform)c.transform, new Vector2(0, 0), words);
             var all = new
             {
@@ -72,6 +72,13 @@ namespace UnityEngine
                 back = C(RenderSettings.fogColor),
             };
             File.WriteAllText(file, JsonSerializer.Serialize(all));
+        }
+
+        /// <summary>The round map: what it shows a picture of.</summary>
+        static object Map()
+        {
+            var p = Object.FindFirstObjectByType<DeadSix.Player>();
+            return new { at = V(p.transform.position), yaw = p.move.yaw, across = 46f };
         }
 
         static void Flat(RectTransform t, Vector2 low, List<object> to)
@@ -85,6 +92,8 @@ namespace UnityEngine
                     text = (g as Text)?.text, size = (g as Text)?.fontSize, wrap = g is Text { horizontalOverflow: HorizontalWrapMode.Wrap }, bold = (g as Text)?.fontStyle.ToString(), side = (g as Text)?.alignment.ToString(),
                     file = ((g as RawImage)?.texture as Texture2D)?.from,
                     picture = g is RawImage,
+                    marks = (g as MaskableGraphic)?.mesh.drawn,
+                    map = g.name == "Map" ? Map() : null,
                     cut = t.TryGetComponent<RectMask2D>(out _),
                 });
             foreach (Transform k in t)

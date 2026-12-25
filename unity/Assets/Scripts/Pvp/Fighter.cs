@@ -18,6 +18,8 @@ namespace DeadSix
         public Soldier body;            // what you see of them; null for yourself and the dead
         public Player you;              // only for yourself
 
+        public float lastShot = -99f;   // Time.time when you last heard them fire: they show on the map then
+
         // only the host keeps these
         public float health, sinceHurt = 99f, backIn = 1f, shield;
 
