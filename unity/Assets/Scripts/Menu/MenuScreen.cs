@@ -10,7 +10,7 @@ using UnityEngine.UI;
 namespace DeadSix
 {
     /// <summary>
-    /// The first screen: choose what to play, alone or with friends, who join with a code. The scene is made by
+    /// The first screen: choose what to play, set up a PvP match, host one or join a friend's with a code. The scene is made by
     /// Editor/MenuBuilder.cs.
     /// </summary>
     public class MenuScreen : MonoBehaviour
@@ -22,7 +22,6 @@ namespace DeadSix
         /// <summary>What a host can send you to: the kind of game that runs it, and the scenes it can be played in.</summary>
         public static readonly Dictionary<string, (Type game, string[] maps)> modes = new Dictionary<string, (Type, string[])>
         {
-            ["zombies"] = (typeof(ZombiesGame), new[] { "Downtown" }),
             ["pvp"] = (typeof(PvpGame), new[] { "Downtown" }),
         };
 
@@ -33,10 +32,9 @@ namespace DeadSix
 
         Font font;
         readonly List<Transform> pages = new List<Transform>();
-        Transform home, zombies, pvp, lobby;
-        readonly List<Text> status = new List<Text>();          // one on every page that needs it
-        Text lobbyCode, lobbyPeople;
-        Image lobbyStart;
+        Transform home, pvp;
+        Text status;
+        InputField code;
         public Action refresh;                                  // shows the choices again, after every button
 
         void Start()
@@ -55,13 +53,11 @@ namespace DeadSix
             Canvas();
             Net.Started += Go;
             Net.Failed += Tell;
-            Net.Left += Kicked;
+            Net.Left += Tell;
             Net.Joined += Connected;
-            Net.PeopleChanged += Refresh;
-            Net.CodeReady += Refresh;
             if (news == null)
                 return;
-            Open(Net.Mode == "zombies" ? zombies : pvp);
+            Open(pvp);
             Tell(news);
             news = null;
         }
@@ -70,10 +66,8 @@ namespace DeadSix
         {
             Net.Started -= Go;
             Net.Failed -= Tell;
-            Net.Left -= Kicked;
+            Net.Left -= Tell;
             Net.Joined -= Connected;
-            Net.PeopleChanged -= Refresh;
-            Net.CodeReady -= Refresh;
         }
 
         /// <summary>One of each team, breathing and looking around.</summary>
@@ -90,66 +84,24 @@ namespace DeadSix
         // ================================================================= going somewhere
         public void Go(string map, string mode)
         {
-            if (Load(map, mode))
-                return;
-            Net.Leave();
-            Kicked("That game is something this version doesn't have.");
-        }
-
-        /// <summary>To this map, to play this. False if there's no such thing.</summary>
-        public static bool Load(string map, string mode)
-        {
             if (!modes.TryGetValue(mode, out var m) || Array.IndexOf(m.maps, map) < 0)
-                return false;
+            {
+                Net.Leave();
+                Tell("That game is something this version doesn't have.");
+                return;
+            }
             GameBase.wanted = m.game;
             SceneManager.LoadScene(map);
-            return true;
         }
 
-        public void Tell(string words)
-        {
-            foreach (var s in status)
-                s.text = words;
-        }
+        public void Tell(string words) => status.text = words;
 
-        void Refresh() => refresh?.Invoke();
+        void Connected() => Tell("Connected. Waiting for the host's match...");
 
-        Transform from;                                         // the page you went to the lobby from
-
-        void Connected()
-        {
-            Tell("Connected. Waiting for the host to start...");
-            Wait();
-        }
-
-        /// <summary>To the page where you see who's there.</summary>
-        void Wait()
-        {
-            from = pvp.gameObject.activeSelf ? pvp : zombies;
-            Open(lobby);
-        }
-
-        /// <summary>You're not connected any more, and why.</summary>
-        void Kicked(string why)
-        {
-            if (lobby.gameObject.activeSelf)
-                Open(from);
-            Tell(why);
-        }
-
-        void PlayAlone(string mode)
+        void PlayAlone()
         {
             Net.Leave();
-            Go("Downtown", mode);
-        }
-
-        void HostZombies()
-        {
-            Net.Leave();
-            if (!Net.Host(Net.MaxZombies))
-                return;
-            Tell("Give your friends the code. Start when everybody is here: nobody can come in after that.");
-            Wait();
+            Go("Downtown", "pvp");
         }
 
         void Host()
@@ -159,10 +111,10 @@ namespace DeadSix
                 Net.StartGame("Downtown", "pvp");
         }
 
-        void Join(string code)
+        void Join()
         {
             Tell("Connecting...");
-            Net.Join(code);
+            Net.Join(code.text);
         }
 
         // ================================================================= what's on the screen
@@ -180,7 +132,7 @@ namespace DeadSix
             Words(go.transform, "DEAD SIX", Left, 80, Wide, 110, 96, white, FontStyle.Bold);
 
             home = Page(go.transform);
-            Button(home, "ZOMBIES", 0, 0, 460, 84, play, () => Open(zombies), 34);
+            Button(home, "ZOMBIES", 0, 0, 460, 84, play, () => SceneManager.LoadScene("Downtown"), 34);
             Button(home, "PVP", 0, 100, 460, 84, blue, () => Open(pvp), 34);
             Button(home, "SHOOTING RANGE", 0, 200, 460, 84, plain, () => SceneManager.LoadScene("Range"), 34);
             Button(home, "QUIT", 0, 300, 460, 60, plain, Application.Quit, 24);
@@ -207,69 +159,19 @@ namespace DeadSix
             gun.alignment = TextAnchor.MiddleCenter;
             refresh += () => gun.text = $"{WeaponData.Get(PvpGame.MyGun).name}   ({WeaponData.Get(PvpGame.MyGun).kind})";
             Button(pvp, ">", 700, 215, 60, 50, plain, () => Step(1), 24);
-            Button(pvp, "PLAY AGAINST BOTS", 0, 295, Wide, 76, play, () => PlayAlone("pvp"), 30);
+            Button(pvp, "PLAY AGAINST BOTS", 0, 295, Wide, 76, play, PlayAlone, 30);
 
-            Friends(pvp, 400, "HOST A MATCH", Host, "Hosting starts the match right away and shows a code for your friends.");
-
-            zombies = Page(go.transform);
-            Box(zombies, -30, -20, Wide + 60, 560, panel);
-            Words(zombies, "Zombies", 0, 0, 500, 50, 38, white, FontStyle.Bold);
-            Button(zombies, "BACK", Wide - 130, 0, 130, 46, plain, () => Open(home), 20);
-            Words(zombies, "Survive as many rounds as you can. With friends, up to four of you: more zombies come, and you can help each other up.",
-                0, 54, Wide, 60, 20, dim);
-            Button(zombies, "PLAY ALONE", 0, 140, Wide, 76, play, () => PlayAlone("zombies"), 30);
-            Friends(zombies, 245, "HOST A GAME", HostZombies, "Hosting gives you a code for your friends. You start when everybody is there.");
-
-            Lobby(go.transform);
-            Open(home);
-        }
-
-        /// <summary>Your name, hosting, and joining with a code.</summary>
-        void Friends(Transform on, float y, string host, Action hosts, string about)
-        {
-            Words(on, "With friends", 0, y, 400, 44, 24, gold);
-            Words(on, "Your name", 0, y + 50, 160, 50, 22, white);
-            var name = Field(on, Net.MyName, "Player", 170, y + 50, 330, 16);
+            Words(pvp, "With friends", 0, 400, 400, 44, 24, gold);
+            Words(pvp, "Your name", 0, 450, 160, 50, 22, white);
+            var name = Field(pvp, Net.MyName, "Player", 170, 450, 330, 16);
             name.onEndEdit.AddListener(s => Net.MyName = s);
-            refresh += () => name.text = Net.MyName;
-            Button(on, host, 520, y + 50, 240, 50, blue, hosts, 22);
-            Words(on, "Join code", 0, y + 120, 160, 50, 22, white);
-            var code = Field(on, "", "4KX9P-2M7QD", 170, y + 120, 330, 40);
-            code.onSubmit.AddListener(Join);
-            Button(on, "JOIN", 520, y + 120, 240, 50, blue, () => Join(code.text), 22);
-            status.Add(Words(on, about, 0, y + 190, Wide, 80, 20, dim));
-        }
-
-        /// <summary>Before a game starts: the code, and who's there.</summary>
-        void Lobby(Transform canvas)
-        {
-            lobby = Page(canvas);
-            Box(lobby, -30, -20, Wide + 60, 600, panel);
-            Words(lobby, "With friends", 0, 0, 500, 50, 38, white, FontStyle.Bold);
-            Button(lobby, "LEAVE", Wide - 130, 0, 130, 46, plain, () =>
-            {
-                Net.Leave();
-                Tell("");
-                Open(from);
-            }, 20);
-            lobbyCode = Words(lobby, "", 0, 70, Wide - 170, 60, 34, gold, FontStyle.Bold);
-            var copy = Button(lobby, "COPY", Wide - 130, 77, 130, 46, plain, () =>
-            {
-                GUIUtility.systemCopyBuffer = Net.Code;
-                Tell("Copied. Paste it in a message to your friends.");
-            }, 20);
-            lobbyPeople = Words(lobby, "", 0, 145, Wide, 200, 28, white);
-            lobbyPeople.alignment = TextAnchor.UpperLeft;
-            lobbyStart = Button(lobby, "START", 0, 370, Wide, 76, play, () => Net.StartGame("Downtown", "zombies"), 30);
-            status.Add(Words(lobby, "", 0, 460, Wide, 90, 20, dim));
-            refresh += () =>
-            {
-                var hosting = Net.Online && Net.IsHost;
-                lobbyStart.gameObject.SetActive(hosting);
-                copy.gameObject.SetActive(hosting && Net.Code != "");
-                lobbyCode.text = !hosting ? "" : Net.Code == "" ? "Getting your join code..." : Net.Code + (Net.FromOutside ? "" : "   (same Wi-Fi only)");
-                lobbyPeople.text = string.Join("\n", Net.People.Values.Select(p => p.name + (p.id == Net.Host1 ? "   (host)" : "") + (p.id == Net.MyId ? "   (you)" : "")));
-            };
+            Button(pvp, "HOST A MATCH", 520, 450, 240, 50, blue, Host, 22);
+            Words(pvp, "Join code", 0, 520, 160, 50, 22, white);
+            code = Field(pvp, "", "4KX9P-2M7QD", 170, 520, 330, 40);
+            code.onSubmit.AddListener(s => Join());
+            Button(pvp, "JOIN", 520, 520, 240, 50, blue, Join, 22);
+            status = Words(pvp, "Hosting starts the match right away and shows a code for your friends.", 0, 590, Wide, 80, 20, dim);
+            Open(home);
         }
 
         public void Open(Transform page)

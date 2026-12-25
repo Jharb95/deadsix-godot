@@ -14,7 +14,6 @@ namespace DeadSix
         const float BossCrowd = 0.5f;                   // share of the normal zombies that come along with him
         static readonly int[] first = { 6, 8, 13, 18, 24 };
         const int MorePerRound = 6;                     // after that list
-        const float MorePerFriend = 0.5f;               // share of those zombies that come on top for every friend
 
         readonly Random dice;
 
@@ -22,7 +21,6 @@ namespace DeadSix
         public bool Fighting { get; private set; }
         public int ToCome { get; private set; }         // zombies of this round that aren't here yet
         public float untilNext = 3f;                    // seconds to the next round, during a break
-        public int people = 1;                          // who are playing
         public bool hold;                               // for testing: nothing new comes
         float nextZombie, bossDue;
 
@@ -33,8 +31,6 @@ namespace DeadSix
 
         public static int Zombies(int round) =>
             round <= first.Length ? first[round - 1] : first[first.Length - 1] + (round - first.Length) * MorePerRound;
-
-        public static int Zombies(int round, int people) => (int)(Zombies(round) * (1f + MorePerFriend * (people - 1)));
 
         public static bool IsBossRound(int round) => round > 0 && round % BossEvery == 0;
 
@@ -96,7 +92,7 @@ namespace DeadSix
         {
             Now = round;
             Fighting = true;
-            ToCome = Zombies(round, people);
+            ToCome = Zombies(round);
             nextZombie = 1f;
             bossDue = 0f;
             if (IsBossRound(round))
@@ -105,18 +101,6 @@ namespace DeadSix
                 bossDue = BossWait;
             }
             Started?.Invoke(round);
-        }
-
-        /// <summary>For a friend's computer, where the host sends the zombies: this is the round, and is it still going?</summary>
-        public void Hear(int round, bool fighting)
-        {
-            var (was, fought) = (Now, Fighting);
-            Now = round;
-            Fighting = fighting;
-            if (fighting && (round != was || !fought))
-                Started?.Invoke(round);
-            else if (!fighting && fought)
-                Finished?.Invoke(round);
         }
 
         /// <summary>Nothing new comes up for this long (a Nuke gives you a breather).</summary>

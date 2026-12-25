@@ -44,9 +44,6 @@ namespace DeadSix
         public float Share => Mathf.Clamp01(health / most);
 
         public event System.Action MaskOff;
-        /// <summary>He starts something: for friends online, whose Welder does it too (see Act).</summary>
-        public event System.Action<string> Acts;
-        public event System.Action<Vector3, Vector3> Threw;     // his rock: from where, to where
 
         protected override void Build(ZombieKind kind, Player target, bool runs, int round)
         {
@@ -95,34 +92,7 @@ namespace DeadSix
             eyes.localScale = new Vector3(size.size.x, size.size.y, 1f);
         }
 
-        protected override void IsUp()
-        {
-            if (!Puppet)
-                Begin("roar");
-        }
-
-        // ================================================================= with friends online
-        protected override bool Busy => act != "";
-
-        /// <summary>The host's Welder does this now.</summary>
-        public void Act(string what)
-        {
-            if (!Alive)
-                return;
-            if (what == "mask")
-                GoBerserk();
-            else if (System.Array.IndexOf(moves, what) >= 0)
-                Begin(what);
-        }
-
-        static readonly string[] moves = { "swipe", "charge", "roar", "slam", "throw", "brace", "stun" };
-
-        protected override void Follow(float dt)
-        {
-            base.Follow(dt);
-            if (act != "")
-                Go(dt);
-        }
+        protected override void IsUp() => Begin("roar");
 
         // ================================================================= too tall for doorways
         static readonly (string bone, float bend)[] stoops = { ("spine04", 14f), ("spine03", 16f), ("spine02", 14f), ("neck01", -16f), ("neck02", -14f) };
@@ -202,7 +172,6 @@ namespace DeadSix
 
         void Begin(string what)
         {
-            Acts?.Invoke(what);
             act = what;
             actTime = 0f;
             actSpeed = Berserk && (what == "slam" || what == "throw" || what == "brace") ? 1.12f : 1f;
@@ -225,8 +194,6 @@ namespace DeadSix
                     aim = aim.normalized;
                     runs = true;
                     Say("boss_roar2", 3f, 1f);
-                    if (Puppet)
-                        act = "";               // he just runs
                     break;
                 case "roar":
                     clips.Play("Roar", 0.15f, 1f, false, true);
@@ -245,11 +212,6 @@ namespace DeadSix
                     Say("boss_throw", 3f, 0.75f);
                     break;
                 case "stun":
-                    var into = transform.position + transform.forward * 0.8f + Vector3.up * 1.4f;
-                    Sfx.PlayAt("boss_crash", into, 6f);
-                    Fx.Dirt(transform.position + transform.forward * 0.6f);
-                    Fx.Sparks(into + Vector3.up * 0.6f, -transform.forward);
-                    Shake(1.4f, 18f);
                     clips.Play("Stun", 0.15f, 1f, false, true);
                     Say("zombie_groan3", 6f, 0.6f);
                     break;
@@ -276,7 +238,7 @@ namespace DeadSix
             var to = target.Feet - transform.position;
             var high = Mathf.Abs(to.y);
             to.y = 0f;
-            if (!Puppet && (act == "brace" || act == "throw" && actTime < ThrowAt || (act == "swipe" || act == "slam") && actTime < 0.5f))
+            if (act == "brace" || act == "throw" && actTime < ThrowAt || (act == "swipe" || act == "slam") && actTime < 0.5f)
                 Face(to, 5f * dt);
             switch (act)
             {
@@ -284,7 +246,7 @@ namespace DeadSix
                     Shake(0.8f, 20f);
                     break;
                 case "swipe" when Now(SwipeAt):
-                    if (!Puppet && to.magnitude < SwipeReach && high < 2.2f && Sees() && Vector3.Dot(transform.forward, to.normalized) > 0.2f)
+                    if (to.magnitude < SwipeReach && high < 2.2f && Sees() && Vector3.Dot(transform.forward, to.normalized) > 0.2f)
                         target.Bite(SwipeDamage * Tuning.Of("zombie_damage"), Feet, this);
                     break;
                 case "slam" when Now(SlamAt):
@@ -312,8 +274,6 @@ namespace DeadSix
         {
             var was = act;
             act = "";
-            if (Puppet)
-                return;                         // the host says what comes next
             switch (was)
             {
                 case "brace":
@@ -354,18 +314,20 @@ namespace DeadSix
             if (actTime > 0.1f && Physics.Raycast(transform.position + Vector3.up * 1.2f, aim, 1.1f, 1 << Layers.World))
             {
                 chargeWait = 11f;
-                transform.rotation = Quaternion.LookRotation(aim);
+                var at = transform.position + aim * 0.8f + Vector3.up * 1.4f;
+                Sfx.PlayAt("boss_crash", at, 6f);
+                Fx.Dirt(transform.position + aim * 0.6f);
+                Fx.Sparks(at + Vector3.up * 0.6f, -aim);
+                Shake(1.4f, 18f);
                 Begin("stun");
             }
             else if (went < ChargeSpeed * dt * 0.3f && actTime > 0.1f || rammed && actTime > 0.9f)
                 actTime = ChargeLong;           // out of road, or he got you: he skids to a halt
         }
 
-        /// <summary>Hurts everybody who is near enough with nothing in between. jump: not if they're in the air. The host decides that.</summary>
+        /// <summary>Hurts everybody who is near enough with nothing in between. jump: not if they're in the air.</summary>
         public static void HitAround(Vector3 at, float reach, Vector2 damage, bool jump)
         {
-            if (!Net.IsHost)
-                return;
             foreach (var who in Prey.All)
             {
                 var to = who.Feet - at;
@@ -393,8 +355,6 @@ namespace DeadSix
         {
             var from = rock ? rock.position : transform.position + Vector3.up * 2.3f + transform.forward * 0.8f;
             DropRock();
-            if (Puppet)
-                return;
             // at where you're going to be, if you keep walking the way you are now. Change direction!
             var to = target.Feet;
             var going = target.Going;
@@ -403,7 +363,6 @@ namespace DeadSix
             if (Physics.Raycast(to + Vector3.up, Vector3.down, out var ground, 7f, 1 << Layers.World))
                 to = ground.point;
             BossRock.Throw(from, to);
-            Threw?.Invoke(from, to);
         }
 
         void DropRock()
@@ -436,11 +395,6 @@ namespace DeadSix
                 Fx.Blood(at, dir, head);
                 Sfx.PlayAt("zombie_hit" + Random.Range(1, 4), at, -6f, Random.Range(0.75f, 0.9f));
             }
-            if (Puppet)
-            {
-                struck?.Invoke(this, damage, head, at, dir, knife);
-                return false;
-            }
             if (anyHitKills)
                 damage *= SkullDamage;          // Instant Kill doesn't kill him, it does this
             if (act == "stun")
@@ -464,21 +418,15 @@ namespace DeadSix
             }
             if (Masked && (mask <= 0f || health < most * MaskOffAt))
             {
-                Acts?.Invoke("mask");
-                GoBerserk();
+                LoseMask();
+                Berserk = true;
+                DropRock();
                 chargeWait = Mathf.Min(chargeWait, 1f);
+                MaskOff?.Invoke();
                 if (rising <= 0f)
                     Begin("roar");
             }
             return false;
-        }
-
-        void GoBerserk()
-        {
-            LoseMask();
-            Berserk = true;
-            DropRock();
-            MaskOff?.Invoke();
         }
 
         void LoseMask()

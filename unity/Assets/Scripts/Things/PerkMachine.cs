@@ -48,9 +48,7 @@ namespace DeadSix
             Sfx.Loop(gameObject, "perk_hum", -6f, 1.6f, 12f);
         }
 
-        static bool Alone => !Net.Online;
-
-        static bool SoldOut(Player p, string perk) => perk == "wind" && Alone && p.vitals.windsBought >= Perks.MostWinds;
+        static bool SoldOut(Player p, string perk) => perk == "wind" && p.vitals.windsBought >= Perks.MostWinds;
 
         public override string Prompt(Player p)
         {
@@ -59,7 +57,7 @@ namespace DeadSix
                 return "";
             if (p.vitals.Has(perk))
                 return "You already have " + info.name;
-            return SoldOut(p, perk) ? "Sold out" : $"Press E for {info.name} [{info.Cost(Alone)}]   {info.Does(Alone)}";
+            return SoldOut(p, perk) ? "Sold out" : $"Press E for {info.name} [{info.cost}]   {info.does}";
         }
 
         public override void Use(Player p)
@@ -69,24 +67,14 @@ namespace DeadSix
                 Sfx.Play("deny", -4f);
                 return;
             }
-            if (!p.Spend(Perks.Get(perk).Cost(Alone)))
+            if (!p.Spend(Perks.Get(perk).cost))
                 return;
-            if (perk == "wind" && Alone)
+            if (perk == "wind")
                 p.vitals.windsBought++;
             Sfx.Play("buy", -5f);
-            Vend();
-            Used?.Invoke(this);
-            p.guns.left.Inject(perk);
-        }
-
-        /// <summary>You bought something here.</summary>
-        public event System.Action<PerkMachine> Used;
-
-        /// <summary>An injector drops into the hatch, for you or for a friend.</summary>
-        public void Vend()
-        {
             Sfx.PlayAt("perk_vend", transform.position + Vector3.up * 0.6f, 1f, Random.Range(0.97f, 1.03f));
             flapping = -0.28f;                          // it first has to fall
+            p.guns.left.Inject(perk);
         }
 
         void Update()

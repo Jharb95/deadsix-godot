@@ -77,7 +77,7 @@ namespace DeadSix
             teamWords.Clear();
             foreach (var m in game.mates)
             {
-                teamWords.Append(m.title).Append("   ").Append(m.Points).Append(m.Down ? "   DOWN" : m.Up ? "" : m is Friend f && !f.Here ? "   LOADING" : "   OUT").Append('\n');
+                teamWords.Append(m.title).Append("   ").Append(m.Points).Append(m.Down ? "   DOWN" : m.Up ? "" : "   OUT").Append('\n');
                 if (m.Up || m.Down)
                     names.Show(m.title + (m.Down ? "  (DOWN)" : ""), m.Down ? m.Feet + Vector3.up * 1.35f : m.Above, m.Down ? new Color(1f, 0.4f, 0.3f) : blue);
             }
@@ -108,7 +108,7 @@ namespace DeadSix
             over.text = "GAME OVER";
             overMore.text = $"You survived {Count(game.Rounds.Now, "round")} and killed {Count(game.Kills, "zombie")}.\n" +
                 (record ? "That's your best round ever!" : $"Your best: round {game.BestRound}, {Count(game.BestKills, "kill")} in one game.") +
-                (Net.IsHost ? "\n\nPress R to play again" : "\n\nThe host can start another game");
+                "\n\nPress R to play again";
         }
 
         static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";

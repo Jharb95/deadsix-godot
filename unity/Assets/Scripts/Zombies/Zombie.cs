@@ -35,16 +35,6 @@ namespace DeadSix
         /// <summary>Where a zombie that got stuck can come up again; set by the game.</summary>
         public static Func<Vector3?> newSpot;
 
-        /// <summary>Online, on a friend's computer: you hit one of the host's zombies. Which one, damage, head, where, which way, knife.</summary>
-        public static Action<Zombie, float, bool, Vector3, Vector3, bool> struck;
-
-        public int id;                          // online: its number, the same on every computer
-        /// <summary>The host decides everything it does (see Hear); here it only looks like it.</summary>
-        public bool Puppet { get; private set; }
-        public string Kind => kind.name;
-        public float Size => scale;
-        public bool Runs => runs;
-
         public bool Alive { get; private set; } = true;
         public bool IsBoss => this is Boss;
         public Vector3 Feet => transform.position;
@@ -79,25 +69,13 @@ namespace DeadSix
         protected float deep = 1.9f, riseTime = 1.3f;       // how far under the ground it starts, and how long it takes to come up
         int swipe, snarl, foot;
 
-        /// <summary>One that the host has. size: how big that one is.</summary>
-        public static Zombie Copy(int id, string kind, Vector3 at, Player you, bool runs, int round, float size)
-        {
-            var z = Spawn(kind, at, you, runs, round, true);
-            z.id = id;
-            z.scale = size;
-            z.model.localScale = Vector3.one * size;
-            return z;
-        }
-
-        public static Zombie Spawn(string kind, Vector3 at, Player target, bool runs, int round = 1, bool puppet = false)
+        public static Zombie Spawn(string kind, Vector3 at, Player target, bool runs, int round = 1)
         {
             var go = new GameObject("Zombie " + kind) { layer = Layers.Body };
             var to = (Prey.Nearest(at) ?? target).Feet - at;
             go.transform.SetPositionAndRotation(at, Quaternion.LookRotation(new Vector3(to.x, 0, to.z)));
             var z = kind == "boss" ? go.AddComponent<Boss>() : go.AddComponent<Zombie>();
-            z.Puppet = puppet;
             z.Build(ZombieKind.Get(kind), target, runs, round);
-            z.agent.enabled = !puppet;
             All.Add(z);
             Shootables.All.Add(z);
             return z;
@@ -154,8 +132,6 @@ namespace DeadSix
             agent.updateRotation = false;
             agent.autoBraking = false;
 
-            heardAt = transform.position;
-            heardYaw = transform.eulerAngles.y;
             gait = PickGait();
             groan = Random.Range(1f, 6f);
             snarl = Random.Range(0, 3);
@@ -237,12 +213,7 @@ namespace DeadSix
             groan -= dt;
             if (groan <= 0f)
                 Speak();
-            if (target is Component who && !who)
-                target = Prey.Nearest(transform.position) ?? you;       // they left the game
-            if (Puppet)
-                Follow(dt);
-            else
-                Think(dt);
+            Think(dt);
         }
 
         /// <summary>After the animation: what moves on top of it.</summary>
@@ -365,127 +336,18 @@ namespace DeadSix
             stepWas = now;
         }
 
-        // ================================================================= with friends online
-        const byte InGround = 1, Runner = 2, Odd = 4, Giant = 8;
-        const float Slowest = 0f, Fastest = 5f;         // how fast animations play
-
-        Vector3 heardAt, going;
-        float heardYaw;
-        int turn = -1;                                  // whether the animation it's showing was an odd one, so it notices the next one
-
-        /// <summary>Host: what the others need to draw this one, about 15 times a second.</summary>
-        public Msg Put(Msg m)
-        {
-            var flags = (rising > 0f ? InGround : 0) | (runs ? Runner : 0) | (clips.Started % 2 == 1 ? Odd : 0) | (IsBoss ? Giant : 0);
-            m.Put((ushort)id).Put((byte)flags).Put(transform.position).Small(Mathf.Repeat(transform.eulerAngles.y, 360f), 0f, 360f)
-                .Put((byte)Mathf.Max(0, Array.IndexOf(kind.moves, clips.Now))).Small(frozen && rising <= 0f ? 0f : clips.Speed, Slowest, Fastest);
-            return IsBoss ? m.Small(health / most, 0f, 1f) : m;
-        }
-
-        /// <summary>Reads what Put wrote. The zombie can be null, if it isn't here (any more).</summary>
-        public static void Hear(Func<int, Zombie> find, Msg m)
-        {
-            var z = find(m.Short());
-            var flags = m.Byte();
-            var at = m.Vector();
-            var yaw = m.Small(0f, 360f);
-            var move = m.Byte();
-            var speed = m.Small(Slowest, Fastest);
-            var share = (flags & Giant) != 0 ? m.Small(0f, 1f) : 1f;
-            if (z && z.Alive && z.Puppet)
-                z.Hear(flags, at, yaw, z.kind.moves[Mathf.Min(move, z.kind.moves.Length - 1)], speed, share);
-        }
-
-        void Hear(byte flags, Vector3 at, float yaw, string move, float speed, float share)
-        {
-            health = most * share;
-            (heardAt, heardYaw) = (at, yaw);
-            runs = (flags & Runner) != 0;
-            if (rising > 0f)
-                return;
-            if (Vector3.Distance(transform.position, at) > 4f)
-            {
-                transform.position = at;                // it dug itself in and came up somewhere else
-                if ((flags & InGround) != 0)
-                {
-                    rising = 1f;
-                    body.enabled = false;
-                    Fx.Dirt(at);
-                    return;
-                }
-            }
-            if (!Busy)
-                Show(move, speed, flags & Odd);
-        }
-
-        /// <summary>The Welder is in the middle of a move of his own.</summary>
-        protected virtual bool Busy => false;
-
-        void Show(string move, float speed, int odd)
-        {
-            var swings = move.Contains("Swipe");
-            var walk = swings ? null : Array.Find(kind.gaits, g => g.name == move);
-            var fresh = odd != turn || clips.Now != move;
-            turn = odd;
-            if (walk != null)
-            {
-                if (clips.Now != move)
-                    stepWas = -1f;
-                gait = walk;
-                clips.Play(move, 0.25f, speed, true, false, Random.value);
-            }
-            else if (move == "Idle")
-                clips.Play(move, 0.25f, speed, true);
-            else if (fresh)
-            {
-                clips.Play(move, 0.1f, speed, false, true);
-                if (swings)
-                    Snarl();
-            }
-            if (walk == null)
-                stepWas = -1f;
-        }
-
-        /// <summary>Goes where the host says it is.</summary>
-        protected virtual void Follow(float dt)
-        {
-            var was = transform.position;
-            transform.position = Vector3.Lerp(was, heardAt, Calc.Toward(12f, dt));
-            transform.rotation = Quaternion.Euler(0, Mathf.LerpAngle(transform.eulerAngles.y, heardYaw, Calc.Toward(12f, dt)), 0);
-            going = Vector3.Lerp(going, (transform.position - was) / dt, Calc.Toward(10f, dt));
-            if (clips.Now == gait.name && (kind.name == "brute" || kind.name == "boss"))
-                HeavySteps();
-        }
-
-        /// <summary>The host says it's dead.</summary>
-        public void Fall(Vector3 dir, bool head)
-        {
-            if (!Alive)
-                return;
-            (lastDir, lastHead) = (dir, head);
-            Die();
-        }
-
-        /// <summary>The way the last hit went, and whether it was in the head.</summary>
-        public (Vector3 dir, bool head) Last => (lastDir, lastHead);
-
         void StartSwing()
         {
             attack = 0f;
             swipe = (swipe + Random.Range(1, 3)) % 3;       // never the same swing twice in a row
             clips.Play((runs ? "Run_" : "") + swipes[swipe], 0.1f, Tuning.Of("swipe_speed"), false, true);
-            Snarl();
-            if (agent.isOnNavMesh)
-                agent.isStopped = true;
-        }
-
-        void Snarl()
-        {
             groan = Mathf.Max(groan, 1f);                   // don't groan over your own snarl
             snarl = (snarl + Random.Range(1, 3)) % 3;
             var pitch = Random.Range(0.9f, 1.1f);
             Sfx.SwipeAt("zombie_attack" + (snarl + 1), transform.position + Vector3.up * 1.6f, pitch);
             face.Say("zombie_attack" + (snarl + 1), pitch);
+            if (agent.isOnNavMesh)
+                agent.isStopped = true;
         }
 
         void Swing(float dt, Vector3 to, float near)
@@ -545,13 +407,6 @@ namespace DeadSix
         {
             if (!Alive)
                 return false;
-            if (Puppet)
-            {
-                Fx.Blood(at, dir, head);
-                Sfx.PlayAt("zombie_hit" + Random.Range(1, 4), at, -6f, Random.Range(0.9f, 1.15f));
-                struck?.Invoke(this, damage, head, at, dir, knife);
-                return false;                           // only the host knows whether that killed it
-            }
             health -= anyHitKills ? most * 10f : damage;
             (lastDir, lastHead) = (dir, head);
             Fx.Blood(at, dir, head);
@@ -573,7 +428,7 @@ namespace DeadSix
         {
             Alive = false;
             health = 0f;
-            var moving = Puppet ? going : agent.enabled ? agent.velocity : Vector3.zero;
+            var moving = agent.enabled ? agent.velocity : Vector3.zero;
             body.enabled = false;
             agent.enabled = false;
             foreach (var c in shapes)
