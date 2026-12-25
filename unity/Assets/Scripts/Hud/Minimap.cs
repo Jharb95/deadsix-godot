@@ -26,6 +26,11 @@ namespace DeadSix
         /// <summary>Every frame: draw your marks now. The later ones are on top; you yourself come last.</summary>
         public event Action<Minimap> Marking;
 
+        /// <summary>The picture itself, for a bigger map: how many metres it shows, and the place in its middle.</summary>
+        public Texture Picture => picture;
+        public float Metres => metres;
+        public Vector3 Center => center;
+
         /// <summary>Below the map, for other things in that corner.</summary>
         public const float Bottom = Margin + Size;
 

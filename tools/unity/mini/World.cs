@@ -34,7 +34,8 @@ namespace UnityEngine
         internal float radius;
         int seen = -1;
         internal override void Added() => Physics.All.Add(this);
-        internal override void Kill() { Physics.All.Remove(this); base.Kill(); }
+        internal override void Kill() { Physics.Forget(this); base.Kill(); }
+        internal int asked;
 
         /// <summary>In its own space: the middle, and how far it reaches at most.</summary>
         internal abstract (Vector3, float) Reach();
@@ -188,8 +189,95 @@ namespace UnityEngine
         public bool convex { get; set; }
         public Mesh sharedMesh { get => m; set { m = value; Changed(); } }
         internal override (Vector3, float) Reach() => (m.bounds.center, m.bounds.extents.magnitude);
-        internal override float Enter(Vector3 a, Vector3 b, out Vector3 n) => EnterPlanes(m.Hull, a, b, out n);
-        internal override float Outside(Vector3 p, out Vector3 way) => OutsidePlanes(m.Hull, p, out way);
+        internal override float Enter(Vector3 a, Vector3 b, out Vector3 n) => convex ? EnterPlanes(m.Hull, a, b, out n) : EnterFaces(a, b, out n);
+        internal override float Outside(Vector3 p, out Vector3 way) => convex ? OutsidePlanes(m.Hull, p, out way) : OutsideFaces(p, out way);
+
+        // loose triangles, in squares of 4 metres so we only look at a few
+        const float Square = 4f;
+        Dictionary<(int, int), List<int>> faces;
+
+        IEnumerable<int> Near(Vector3 low, Vector3 high)
+        {
+            static int In(float v) => Mathf.FloorToInt(v / Square);
+            if (m.triangles == null)
+                yield break;                            // from a model: those are only measured, not read
+            if (faces == null)
+            {
+                var all = new Dictionary<(int, int), List<int>>();
+                for (var i = 0; i < m.triangles.Length; i += 3)
+                {
+                    Vector3 a = m.points[m.triangles[i]], b = m.points[m.triangles[i + 1]], c = m.points[m.triangles[i + 2]];
+                    Vector3 l = Vector3.Min(a, Vector3.Min(b, c)), h = Vector3.Max(a, Vector3.Max(b, c));
+                    for (var x = In(l.x); x <= In(h.x); x++)
+                        for (var z = In(l.z); z <= In(h.z); z++)
+                            (all.TryGetValue((x, z), out var list) ? list : all[(x, z)] = new List<int>()).Add(i);
+                }
+                faces = all;
+            }
+            for (var x = In(low.x); x <= In(high.x); x++)
+                for (var z = In(low.z); z <= In(high.z); z++)
+                    if (faces.TryGetValue((x, z), out var list))
+                        foreach (var i in list)
+                            yield return i;
+        }
+
+        float EnterFaces(Vector3 from, Vector3 to, out Vector3 n)
+        {
+            var first = 2f;
+            n = Vector3.up;
+            var way = to - from;
+            // in steps, so a long ray doesn't look at everything around it
+            var steps = Mathf.Max(1, Mathf.CeilToInt(new Vector2(way.x, way.z).magnitude / Square));
+            for (var s = 0; s < steps && first > 1f; s++)
+            {
+                Vector3 p = from + way * (s / (float)steps), q = from + way * ((s + 1f) / steps);
+                foreach (var i in Near(Vector3.Min(p, q), Vector3.Max(p, q)))
+                {
+                    Vector3 a = m.points[m.triangles[i]], ab = m.points[m.triangles[i + 1]] - a, ac = m.points[m.triangles[i + 2]] - a;
+                    var side = Vector3.Cross(ab, ac);
+                    var by = Vector3.Dot(side, way);
+                    if (by > -1e-9f)
+                        continue;                           // from behind, as in Unity
+                    var k = Vector3.Dot(side, a - from) / by;
+                    if (k < 0f || k > 1f || k >= first)
+                        continue;
+                    var at = from + way * k - a;
+                    float u = Vector3.Dot(Vector3.Cross(at, ac), side) / side.sqrMagnitude, v = Vector3.Dot(Vector3.Cross(ab, at), side) / side.sqrMagnitude;
+                    if (u >= -1e-4f && v >= -1e-4f && u + v <= 1.0001f)
+                        (first, n) = (k, side.normalized);
+                }
+            }
+            return first <= 1f ? first : -1f;
+        }
+
+        float OutsideFaces(Vector3 p, out Vector3 way)
+        {
+            const float most = 1f;
+            var best = 99f;
+            way = Vector3.up;
+            foreach (var i in Near(p - Vector3.one * most, p + Vector3.one * most))
+            {
+                var on = Closest(p, m.points[m.triangles[i]], m.points[m.triangles[i + 1]], m.points[m.triangles[i + 2]]);
+                var d = (p - on).magnitude;
+                if (d < best && d > 1e-6f)
+                    (best, way) = (d, (p - on) / d);
+            }
+            return best;
+        }
+
+        static Vector3 Closest(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+        {
+            Vector3 ab = b - a, ac = c - a, side = Vector3.Cross(ab, ac);
+            var big = side.sqrMagnitude;
+            if (big > 1e-12f)
+            {
+                float u = Vector3.Dot(Vector3.Cross(p - a, ac), side) / big, v = Vector3.Dot(Vector3.Cross(ab, p - a), side) / big;
+                if (u >= 0f && v >= 0f && u + v <= 1f)
+                    return a + ab * u + ac * v;
+            }
+            Vector3 On(Vector3 s, Vector3 e) => Vector3.Lerp(s, e, Vector3.Dot(p - s, e - s) / Mathf.Max((e - s).sqrMagnitude, 1e-9f));
+            return new[] { On(a, b), On(b, c), On(c, a) }.OrderBy(q => (q - p).sqrMagnitude).First();
+        }
     }
 
     public class PhysicsMaterial : Object
@@ -286,13 +374,92 @@ namespace UnityEngine
         public static void IgnoreLayerCollision(int a, int b, bool ignore = true) { }
         public static void IgnoreCollision(Collider a, Collider b, bool ignore = true) { }
 
+        // The walls and floors stay where they are, so once the way through them is worked out they go in squares: with
+        // thousands of them you'd look at every one for every bullet.
+        const float Square = 8f;
+        static readonly Dictionary<(int, int), List<Collider>> still = new Dictionary<(int, int), List<Collider>>();
+        static int query;
+
+        static int In(float v) => Mathf.FloorToInt(v / Square);
+
+        internal static void Settle(List<Collider> solid)
+        {
+            foreach (var c in solid)
+            {
+                c.Refresh();
+                Vector3 low = c.middle - Vector3.one * c.radius, high = c.middle + Vector3.one * c.radius;
+                if (c is BoxCollider box)
+                {
+                    (low, high) = (Vector3.positiveInfinity, Vector3.negativeInfinity);
+                    for (var i = 0; i < 8; i++)
+                    {
+                        var p = c.transform.TransformPoint(box.center + Vector3.Scale(box.size * 0.5f, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1)));
+                        (low, high) = (Vector3.Min(low, p), Vector3.Max(high, p));
+                    }
+                }
+                for (var x = In(low.x); x <= In(high.x); x++)
+                    for (var z = In(low.z); z <= In(high.z); z++)
+                        (still.TryGetValue((x, z), out var list) ? list : still[(x, z)] = new List<Collider>()).Add(c);
+                c.asked = -1;
+            }
+            All.RemoveAll(c => c.asked == -1);
+        }
+
+        internal static void Forget(Collider c)
+        {
+            if (!All.Remove(c) && c.asked != 0)
+                foreach (var list in still.Values)
+                    list.Remove(c);
+        }
+
+        static List<Collider> Take(List<Collider> into, int x, int z)
+        {
+            if (still.TryGetValue((x, z), out var list))
+                foreach (var c in list)
+                    if (c.asked != query)
+                    {
+                        c.asked = query;
+                        into.Add(c);
+                    }
+            return into;
+        }
+
+        /// <summary>Everything that could be this close to a point.</summary>
+        static List<Collider> Around(Vector3 p, float r)
+        {
+            query++;
+            var near = new List<Collider>(All);
+            for (var x = In(p.x - r); x <= In(p.x + r); x++)
+                for (var z = In(p.z - r); z <= In(p.z + r); z++)
+                    Take(near, x, z);
+            return near;
+        }
+
+        /// <summary>Everything a line could hit.</summary>
+        static List<Collider> Along(Vector3 a, Vector3 way)
+        {
+            query++;
+            var near = new List<Collider>(All);
+            if (still.Count == 0)
+                return near;
+            var steps = Mathf.CeilToInt(new Vector2(way.x, way.z).magnitude / Square) + 1;
+            for (var i = 0; i < steps; i++)
+            {
+                Vector3 p = a + way * (i / (float)steps), q = a + way * ((i + 1f) / steps);
+                for (var x = In(Mathf.Min(p.x, q.x)); x <= In(Mathf.Max(p.x, q.x)); x++)
+                    for (var z = In(Mathf.Min(p.z, q.z)); z <= In(Mathf.Max(p.z, q.z)); z++)
+                        Take(near, x, z);
+            }
+            return near;
+        }
+
         static bool Counts(Collider c, int mask) => c.enabled && !c.isTrigger && (mask & 1 << c.gameObject.layer) != 0 && !c.gone && c.gameObject.activeInHierarchy;
 
         public static int RaycastNonAlloc(Vector3 from, Vector3 dir, RaycastHit[] into, float far, int mask, QueryTriggerInteraction t = 0)
         {
             var n = 0;
             dir = dir.normalized;
-            foreach (var c in All)
+            foreach (var c in Along(from, dir * far))
                 if (n < into.Length && (mask & 1 << c.gameObject.layer) != 0 && c.Ray(from, dir, far, out var h) && Counts(c, mask))
                     into[n++] = h;
             return n;
@@ -314,16 +481,17 @@ namespace UnityEngine
         public static bool Raycast(Vector3 from, Vector3 dir, float far = 1000f, int mask = ~0) => Raycast(from, dir, out _, far, mask);
         public static bool Linecast(Vector3 a, Vector3 b, out RaycastHit hit, int mask = ~0) => Raycast(a, b - a, out hit, (b - a).magnitude, mask);
         public static bool Linecast(Vector3 a, Vector3 b, int mask = ~0) => Linecast(a, b, out _, mask);
-        public static bool CheckSphere(Vector3 p, float r, int mask = ~0) => All.Any(c => Counts(c, mask) && c.Touches(p, r, out _));
+        public static bool CheckSphere(Vector3 p, float r, int mask = ~0) => Around(p, r).Any(c => Counts(c, mask) && c.Touches(p, r, out _));
         public static bool CheckCapsule(Vector3 a, Vector3 b, float r, int mask = ~0) => CheckSphere(a, r, mask) || CheckSphere(b, r, mask) || CheckSphere((a + b) / 2, r, mask);
-        public static Collider[] OverlapSphere(Vector3 p, float r, int mask = ~0) => All.Where(c => Counts(c, mask) && c.Touches(p, r, out _)).ToArray();
+        public static Collider[] OverlapSphere(Vector3 p, float r, int mask = ~0) => Around(p, r).Where(c => Counts(c, mask) && c.Touches(p, r, out _)).ToArray();
 
         public static bool SphereCast(Vector3 from, float r, Vector3 dir, out RaycastHit hit, float far = 100f, int mask = ~0)
         {
             hit = default;
             dir = dir.normalized;
+            var some = Around(from + dir * (far * 0.5f), far * 0.5f + r).ToArray();
             for (var d = 0f; d <= far; d += 0.05f)
-                foreach (var c in All)
+                foreach (var c in some)
                     if (Counts(c, mask) && c.Touches(from + dir * d, r, out var push) && d > 0f)
                     {
                         hit = new RaycastHit { collider = c, distance = d, point = from + dir * d, normal = push.normalized };
@@ -334,14 +502,14 @@ namespace UnityEngine
 
         internal static void Step(float dt)
         {
-            foreach (var g in Mini.Everything.ToArray())
-                if (g.activeInHierarchy && g.TryGetComponent<Rigidbody>(out var r))
+            foreach (var r in Mini.Bodies.ToArray())
+                if (!r.gone && r.gameObject.activeInHierarchy)
                     r.Step(dt);
         }
 
         internal static Vector3 PushOut(Vector3 p, float r, int mask)
         {
-            foreach (var c in All)
+            foreach (var c in Around(p, r + 0.5f))
                 if (Counts(c, mask) && c.Touches(p, r, out var push))
                     p += push;
             return p;
@@ -434,14 +602,15 @@ namespace UnityEngine.AI
         }
     }
 
-    /// <summary>Squares of half a metre you can stand on.</summary>
+    /// <summary>Squares of half a metre you can stand on, on every floor.</summary>
     public static class NavMesh
     {
         public const int AllAreas = -1;
         const float Cell = 0.5f;
         static int wide, deep;
         static float x0, z0;
-        static float[] floor;                       // NaN: you can't stand here
+        static (int x, int z, float y)[] spots;     // where you can stand, square by square: more than one where there's an upstairs
+        static int[] first;                         // the first spot of every square, and the end
         static int[] patch;                         // squares with the same number are connected
 
         public static NavMeshDataInstance AddNavMeshData(NavMeshData d) => new NavMeshDataInstance { valid = true };
@@ -454,10 +623,10 @@ namespace UnityEngine.AI
             foreach (var c in solid)
                 if (c.bounds.size.x < 150f)
                     all.Encapsulate(c.bounds);
+            var top = Mathf.Min(all.max.y, 14f);
             (x0, z0) = (all.min.x, all.min.z);
-            wide = Math.Min((int)(all.size.x / Cell) + 1, 500);
-            deep = Math.Min((int)(all.size.z / Cell) + 1, 500);
-            floor = new float[wide * deep];
+            wide = Math.Min((int)(all.size.x / Cell) + 1, 1100);
+            deep = Math.Min((int)(all.size.z / Cell) + 1, 1100);
             // only look at the shapes near each square
             var near = new List<Collider>[wide * deep / 64 + wide + deep + 64];
             int Block(int x, int z) => z / 8 * (wide / 8 + 1) + x / 8;
@@ -465,89 +634,155 @@ namespace UnityEngine.AI
                 for (var z = Math.Max(0, (int)((c.middle.z - c.radius - z0) / Cell) - 2); z < Math.Min(deep, (int)((c.middle.z + c.radius - z0) / Cell) + 10); z += 8)
                     for (var x = Math.Max(0, (int)((c.middle.x - c.radius - x0) / Cell) - 2); x < Math.Min(wide, (int)((c.middle.x + c.radius - x0) / Cell) + 10); x += 8)
                         (near[Block(x, z)] ??= new List<Collider>()).Add(c);
+            // working that out takes a while for a whole city, so it's kept for the next time
+            var kept = System.IO.Path.Combine(AppContext.BaseDirectory, $"floor{Stable(solid, r):x}.bin");
+            if (System.IO.File.Exists(kept))
+            {
+                var bytes = System.IO.File.ReadAllBytes(kept);
+                spots = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, (int, int, float)>(bytes).ToArray();
+                Connect();
+                Physics.Settle(solid);
+                return;
+            }
+            var rows = new List<(int x, float y)>[deep];
             System.Threading.Tasks.Parallel.For(0, deep, z =>
             {
+                var row = rows[z] = new List<(int, float)>();
                 for (var x = 0; x < wide; x++)
                 {
-                    var i = z * wide + x;
-                    floor[i] = float.NaN;
-                    var p = new Vector3(x0 + x * Cell, 1.6f, z0 + z * Cell);
-                    var top = float.NaN;
                     var close = near[Block(x, z)];
                     if (close == null)
                         continue;
-                    foreach (var c in close)
-                        if (c.Ray(p, Vector3.down, 4f, out var h) && h.normal.y > 0.7f && !(h.point.y <= top))
-                            top = h.point.y;
-                    if (float.IsNaN(top) || top > 0.6f)
-                        continue;
-                    var free = true;
-                    foreach (var up in new[] { 0.4f + r, 1.8f - r })
+                    // every floor here, from the top down
+                    var p = new Vector3(x0 + x * Cell, top, z0 + z * Cell);
+                    for (var storey = 0; storey < 12; storey++)
+                    {
+                        RaycastHit first = default;
                         foreach (var c in close)
-                            free &= !c.Touches(new Vector3(p.x, top + up, p.z), r, out _);
-                    if (free)
-                        floor[i] = top;
+                            if (c.Ray(p, Vector3.down, p.y + 5f, out var h) && (first.collider is null || h.point.y > first.point.y))
+                                first = h;
+                        if (first.collider is null)
+                            break;
+                        var y = first.point.y;
+                        p.y = y - 0.02f;
+                        if (first.normal.y < 0.7f)
+                            continue;
+                        var free = true;
+                        foreach (var up in new[] { 0.4f + r, 1.8f - r })
+                            foreach (var c in close)
+                                free = free && !c.Touches(new Vector3(p.x, y + up, p.z), r, out _);
+                        if (free)
+                            row.Add((x, y));
+                    }
                 }
             });
-            patch = new int[floor.Length];
+            spots = rows.SelectMany((row, z) => row.Select(s => (s.x, z, s.y))).ToArray();
+            System.IO.File.WriteAllBytes(kept + Environment.ProcessId, System.Runtime.InteropServices.MemoryMarshal.AsBytes(spots.AsSpan()).ToArray());
+            System.IO.File.Move(kept + Environment.ProcessId, kept, true);
+            Connect();
+            Physics.Settle(solid);
+        }
+
+        /// <summary>A number for this world that's the same the next time.</summary>
+        static ulong Stable(List<Collider> solid, float r)
+        {
+            var sum = 14695981039346656037UL;
+            void Add(float v) => sum = (sum ^ (uint)BitConverter.SingleToInt32Bits(v)) * 1099511628211UL;
+            Add(r);
+            foreach (var c in solid)
+            {
+                var (at, turn, size) = (c.middle, c.transform.rotation, c is BoxCollider b ? b.size : Vector3.one * c.radius);
+                foreach (var v in new[] { at.x, at.y, at.z, turn.x, turn.y, turn.z, turn.w, size.x, size.y, size.z })
+                    Add(v);
+            }
+            return sum;
+        }
+
+        static void Connect()
+        {
+            first = new int[wide * deep + 1];
+            foreach (var s in spots)
+                first[s.z * wide + s.x + 1]++;
+            for (var i = 1; i < first.Length; i++)
+                first[i] += first[i - 1];
+            beside = new int[spots.Length * 8];
+            System.Threading.Tasks.Parallel.For(0, spots.Length, a =>
+            {
+                var (x, z, y) = spots[a];
+                for (var i = 0; i < 8; i++)
+                {
+                    var (dx, dz) = ways[i];
+                    var b = Step(x + dx, z + dz, y);
+                    beside[a * 8 + i] = dx != 0 && dz != 0 && (Step(x + dx, z, y) < 0 || Step(x, z + dz, y) < 0) ? -1 : b;
+                }
+            });
+            (cost, came, asked) = (new float[spots.Length], new int[spots.Length], new int[spots.Length]);
+            patch = new int[spots.Length];
             var next = 0;
             var todo = new Stack<int>();
-            for (var i = 0; i < floor.Length; i++)
+            for (var i = 0; i < spots.Length; i++)
             {
-                if (patch[i] != 0 || float.IsNaN(floor[i]))
+                if (patch[i] != 0)
                     continue;
                 patch[i] = ++next;
                 todo.Push(i);
                 while (todo.Count > 0)
                 {
                     var a = todo.Pop();
-                    foreach (var (b, _) in Around(a))
-                        if (patch[b] == 0)
+                    for (var k = 0; k < 8; k++)
+                        if (beside[a * 8 + k] is var b && b >= 0 && patch[b] == 0)
                         {
                             patch[b] = next;
                             todo.Push(b);
                         }
                 }
             }
+            // tabletops and corners you can't get out of aren't places to stand, as in Unity
+            var size = new int[next + 1];
+            foreach (var n in patch)
+                size[n]++;
+            if (size.Skip(1).All(n => n >= Smallest))
+                return;
+            spots = spots.Where((_, i) => size[patch[i]] >= Smallest).ToArray();
+            Connect();
         }
 
-        static IEnumerable<(int, float)> Around(int a)
+        const int Smallest = 60;
+
+        static readonly (int, int)[] ways = { (-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1) };
+        static int[] beside;                        // the eight spots around every spot, or -1
+        static float[] cost;                        // for finding the way, with the number of the last time they were used
+        static int[] came, asked;
+        static int query;
+
+        /// <summary>The spot in this square that you can step to from this height, or -1.</summary>
+        static int Step(int x, int z, float y)
         {
-            int x = a % wide, z = a / wide;
-            for (var dz = -1; dz <= 1; dz++)
-                for (var dx = -1; dx <= 1; dx++)
-                {
-                    int nx = x + dx, nz = z + dz;
-                    if (dx == 0 && dz == 0 || nx < 0 || nz < 0 || nx >= wide || nz >= deep)
-                        continue;
-                    var b = nz * wide + nx;
-                    if (float.IsNaN(floor[b]) || MathF.Abs(floor[b] - floor[a]) > 0.4f)
-                        continue;
-                    if (dx != 0 && dz != 0 && (float.IsNaN(floor[z * wide + nx]) || float.IsNaN(floor[nz * wide + x])))
-                        continue;
-                    yield return (b, dx != 0 && dz != 0 ? 1.414f : 1f);
-                }
+            if (x < 0 || z < 0 || x >= wide || z >= deep)
+                return -1;
+            for (var i = first[z * wide + x]; i < first[z * wide + x + 1]; i++)
+                if (MathF.Abs(spots[i].y - y) <= 0.4f)
+                    return i;
+            return -1;
         }
 
-        static Vector3 At(int i) => new Vector3(x0 + i % wide * Cell, floor[i], z0 + i / wide * Cell);
+        static Vector3 At(int i) => new Vector3(x0 + spots[i].x * Cell, spots[i].y, z0 + spots[i].z * Cell);
 
         static int Nearest(Vector3 p, float reach)
         {
             int cx = Mathf.RoundToInt((p.x - x0) / Cell), cz = Mathf.RoundToInt((p.z - z0) / Cell), n = Mathf.CeilToInt(Mathf.Min(reach, 40f) / Cell);
             var best = -1;
             var far = reach + Cell;
-            if (floor == null)
+            if (spots == null)
                 return -1;
             for (var z = Math.Max(0, cz - n); z <= Math.Min(deep - 1, cz + n); z++)
                 for (var x = Math.Max(0, cx - n); x <= Math.Min(wide - 1, cx + n); x++)
-                {
-                    var i = z * wide + x;
-                    if (float.IsNaN(floor[i]))
-                        continue;
-                    var d = (At(i) - p).magnitude;
-                    if (d < far)
-                        (far, best) = (d, i);
-                }
+                    for (var i = first[z * wide + x]; i < first[z * wide + x + 1]; i++)
+                    {
+                        var d = (At(i) - p).magnitude;
+                        if (d < far)
+                            (far, best) = (d, i);
+                    }
             return best;
         }
 
@@ -566,7 +801,7 @@ namespace UnityEngine.AI
 
         public static NavMeshTriangulation CalculateTriangulation()
         {
-            var on = Enumerable.Range(0, floor.Length).Where(i => !float.IsNaN(floor[i])).ToArray();
+            var on = Enumerable.Range(0, spots.Length).ToArray();
             var v = on.SelectMany(i => new[] { At(i), At(i) + new Vector3(Cell, 0, 0), At(i) + new Vector3(0, 0, Cell) }).ToArray();
             return new NavMeshTriangulation { vertices = v, indices = Enumerable.Range(0, v.Length).ToArray(), areas = new int[on.Length] };
         }
@@ -574,14 +809,17 @@ namespace UnityEngine.AI
         static bool Straight(Vector3 a, Vector3 b)
         {
             var n = Mathf.CeilToInt((b - a).magnitude / 0.2f);
+            var y = a.y;
             for (var i = 0; i <= n; i++)
             {
                 var p = Vector3.Lerp(a, b, i / (float)Math.Max(n, 1));
                 int x = Mathf.RoundToInt((p.x - x0) / Cell), z = Mathf.RoundToInt((p.z - z0) / Cell);
-                if (x < 0 || z < 0 || x >= wide || z >= deep || float.IsNaN(floor[z * wide + x]))
+                var on = Step(x, z, y);
+                if (on < 0)
                     return false;
+                y = spots[on].y;
             }
-            return true;
+            return MathF.Abs(y - b.y) < 0.6f;
         }
 
         public static bool Raycast(Vector3 a, Vector3 b, out NavMeshHit hit, int areas) { hit = default; return !Straight(a, b); }
@@ -602,11 +840,11 @@ namespace UnityEngine.AI
             path.status = NavMeshPathStatus.PathComplete;
             if (Straight(a, b))
             {
-                path.corners = new[] { a, new Vector3(b.x, floor[to], b.z) };
+                path.corners = new[] { a, new Vector3(b.x, spots[to].y, b.z) };
                 return true;
             }
-            var cost = new Dictionary<int, float> { [from] = 0f };
-            var came = new Dictionary<int, int>();
+            query++;
+            (cost[from], came[from], asked[from]) = (0f, -1, query);
             var open = new PriorityQueue<int, float>();
             open.Enqueue(from, 0f);
             while (open.Count > 0)
@@ -614,19 +852,21 @@ namespace UnityEngine.AI
                 var i = open.Dequeue();
                 if (i == to)
                     break;
-                foreach (var (j, step) in Around(i))
+                for (var k = 0; k < 8; k++)
                 {
-                    var c = cost[i] + step;
-                    if (cost.TryGetValue(j, out var had) && had <= c)
+                    var j = beside[i * 8 + k];
+                    if (j < 0)
                         continue;
-                    cost[j] = c;
-                    came[j] = i;
-                    open.Enqueue(j, c + (At(j) - At(to)).magnitude / Cell);
+                    var c = cost[i] + (ways[k].Item1 != 0 && ways[k].Item2 != 0 ? 1.414f : 1f);
+                    if (asked[j] == query && cost[j] <= c)
+                        continue;
+                    (cost[j], came[j], asked[j]) = (c, i, query);
+                    open.Enqueue(j, c + (At(j) - At(to)).magnitude / Cell * 1.3f);
                 }
             }
-            var way = new List<Vector3> { new Vector3(b.x, floor[to], b.z) };
-            for (var i = to; came.TryGetValue(i, out var p); i = p)
-                way.Add(At(p));
+            var way = new List<Vector3> { new Vector3(b.x, spots[to].y, b.z) };
+            for (var i = came[to]; i >= 0; i = came[i])
+                way.Add(At(i));
             way.Reverse();
             var outp = new List<Vector3> { way[0] };
             for (var i = 0; i < way.Count - 1;)

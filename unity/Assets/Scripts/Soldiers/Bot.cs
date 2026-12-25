@@ -18,7 +18,8 @@ namespace DeadSix
         protected Weapon stats;
         protected bool facing;                          // it's looking at something, so walking doesn't turn it
 
-        float pathEvery = 0.3f, newPath;
+        protected float pathEvery = 0.3f;               // seconds between two looks for the way; more on big maps
+        float newPath;
         NavMeshPath path;
         readonly Vector3[] corners = new Vector3[64];
         int count, next;

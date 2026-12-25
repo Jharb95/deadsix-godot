@@ -31,7 +31,9 @@ namespace DeadSix.Editing
             var range = all || !File.Exists(RangeBuilder.ScenePath);
             var downtown = all || !File.Exists(DowntownBuilder.ScenePath);
             var menu = all || !File.Exists(MenuBuilder.ScenePath);
-            if (!range && !downtown && !menu)
+            var home = all || !File.Exists(HomeBuilder.ScenePath);
+            var city = all || !File.Exists(CityBuilder.ScenePath);
+            if (!range && !downtown && !menu && !home && !city)
                 return;
             if (!all && Models().Any(p => !Complete(p)))
             {
@@ -42,8 +44,14 @@ namespace DeadSix.Editing
                 RangeBuilder.Build();
             if (downtown)
                 DowntownBuilder.Build();
+            if (city)
+                CityBuilder.Build();
+            if (home)
+                HomeBuilder.Build();
             if (menu)
                 MenuBuilder.Build();
+            else
+                EditorSceneManager.OpenScene(MenuBuilder.ScenePath);
         }
 
         const string Repairing = "Dead Six repairing";

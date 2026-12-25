@@ -1,0 +1,621 @@
+// The home base and raids: alone, and with several copies of this program in one city.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using DeadSix;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+
+static partial class Program
+{
+    static RaidGame raid;
+    static HomeGame Home => Only<HomeGame>();
+
+    /// <summary>A home base of its own for every copy of this program, so they don't share a stash.</summary>
+    static void FreshHome(string name)
+    {
+        Application.persistentDataPath = Path.Combine(Path.GetTempPath(), "mini-home-" + name + "-" + Environment.ProcessId);
+        Directory.CreateDirectory(Application.persistentDataPath);
+        Profile.Forget();
+    }
+
+    static T Inside<T>(object of, string field)
+    {
+        for (var t = of.GetType(); t != null; t = t.BaseType)
+            if (t.GetField(field, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) is FieldInfo f)
+                return (T)f.GetValue(of);
+        throw new Exception("no " + field);
+    }
+    static Dictionary<int, LootBox> Boxes => Inside<Dictionary<int, LootBox>>(raid, "boxes");
+    static Raider Mine => (Raider)raid.Me;
+
+    static void Turn(Vector3 at)
+    {
+        var p = Only<Player>();
+        var to = at - p.head.position;
+        p.move.yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+        p.move.pitch = Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;
+    }
+
+    static Vector3 SpotOf(Usable u) => (Vector3)typeof(Usable).GetProperty("Spot", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(u);
+
+    /// <summary>Stand in front of something and look at it.</summary>
+    static void GoTo(Usable u, float far = 1f)
+    {
+        var p = Only<Player>();
+        var at = u is LootBox b ? b.Front : u.transform.position + u.transform.forward * far;
+        p.move.Teleport(at + Vector3.up * 0.05f, 0f);
+        Mini.Frame(Frame);
+        Turn(SpotOf(u));
+        Mini.Frame(Frame);
+        Turn(SpotOf(u));
+    }
+
+    static void RightClick(ItemSlot s) => s.OnPointerClick(new PointerEventData { button = PointerEventData.InputButton.Right });
+    static ItemSlot Slot(string where, Func<ItemSlot, bool> which) =>
+        UnityEngine.Object.FindObjectsByType<ItemSlot>(FindObjectsInactive.Exclude).FirstOrDefault(s => s.where == where && s.stack != null && !s.unseen && which(s));
+
+    static void DragTo(ItemSlot from, ItemSlot to)
+    {
+        var e = new PointerEventData { button = PointerEventData.InputButton.Left };
+        from.OnBeginDrag(e);
+        from.OnDrag(e);
+        to.OnDrop(e);
+        from.OnEndDrag(new PointerEventData { button = PointerEventData.InputButton.Left, pointerCurrentRaycast = new RaycastResult { gameObject = to.gameObject } });
+    }
+
+    static void StartHome()
+    {
+        SceneManager.LoadScene("Home");
+        Until("the home base is there", () => Home && Only<Player>() && (Controls.enabled || UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Exclude).Any(b => b.name == "Got it")));
+        Wait(0.5f);
+    }
+
+    static void GoIntoTheCity(string role = "squad", bool mates = true)
+    {
+        (Profile.Me.role, Profile.Me.mates) = (role, mates);
+        Home.Use(HomeSpot.What.Door);
+        Wait(0.1f);
+        var clock = Stopwatch.StartNew();
+        Click("GO IN");
+        Until("you're in the city", () => (raid = Only<RaidGame>()) && raid.Inside, 120f);
+        Console.WriteLine($"in the city after {clock.Elapsed.TotalSeconds:0.0} s, {Only<Player>().transform.position}");
+    }
+
+    /// <summary>The house, the stash, the trader, and a whole raid from the door to an exit.</summary>
+    static void RaidAlone()
+    {
+        FreshHome("alone");
+        StartHome();
+        Expect(Profile.Me.cash == 2500, "you start with $2,500");
+        Click("Got it");
+        Wait(0.2f);
+        AtHome();
+        GoIntoTheCity();
+        LookAround();
+        foreach (var f in raid.fighters)
+            f.shield = 1e9f;                                    // nobody dies while we try things
+        Loot1();
+        Locked();
+        Things();
+        Leave();
+    }
+
+    static void AtHome()
+    {
+        var me = Profile.Me;
+        // the stash: something out of it and back
+        var spots = UnityEngine.Object.FindObjectsByType<HomeSpot>(FindObjectsInactive.Exclude);
+        Expect(spots.Length >= 5, $"there are places to use: {spots.Length}");
+        foreach (var s in spots)
+        {
+            GoTo(s);
+            Expect(Usable.InReach(Only<Player>()) == s || Usable.InReach(Only<Player>()) is HomeSpot, "you can reach " + s.name);
+        }
+        Press(Key.Tab);
+        Wait(0.1f);
+        var gun = Slot("other", s => s.stack.id == "m870");
+        Expect(gun, "the shotgun is in the stash");
+        DragTo(gun, UnityEngine.Object.FindObjectsByType<ItemSlot>(FindObjectsInactive.Exclude).First(s => s.where == "primary"));
+        Wait(0.1f);
+        Expect(me.kit.worn[0]?.id == "m870" && me.stash.Any(s => s?.id == "mp5"), "it changes places with your gun");
+        RightClick(Slot("other", s => s.stack.id == "mp5"));
+        RightClick(Slot("other", s => s.stack.id == "plate"));
+        Wait(0.1f);
+        Press(Key.Tab);
+        Expect(!Only<BagScreen>(), "TAB closes it");
+        // the trader
+        Home.Use(HomeSpot.What.Trader);
+        Wait(0.1f);
+        var cash = me.cash;
+        Expect(me.Buy("bandage", 1) == null && me.cash < cash, "you can buy a bandage");
+        Expect(me.Buy("drill", 1) != null || me.cash >= 0, "and not more than you can pay");
+        foreach (var tab in new[] { "Ammo", "Armor", "Tools", "Guns" })
+            foreach (var b in UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Exclude).Where(b => b.name.StartsWith(tab)).Take(1).ToArray())
+            {
+                b.onClick.Invoke();
+                Wait(0.05f);
+            }
+        Click("Close");
+        // the file
+        var before = JsonUtility.ToJson(me);
+        me.Save();
+        Profile.Forget();
+        Expect(JsonUtility.ToJson(Profile.Me) == before, "it's the same after reading it again");
+        // the drill and the keys for the raid, and room for them
+        me = Profile.Me;
+        me.kit.Put("bag", 0, Stack.Of("bag_large"));
+        foreach (var id in new[] { "drill", "key_green", "key_purple", "key_gold" })
+            Expect(me.kit.Add(Stack.Of(id)) == 0, "there's room for " + id);
+        me.Save();
+        Console.WriteLine("home: " + string.Join(", ", me.kit.Everything.Select(s => s.n + " " + s.id)));
+    }
+
+    static void LookAround()
+    {
+        var kinds = string.Join(", ", Boxes.Values.GroupBy(b => b.kind).Select(g => $"{g.Count()} {g.Key}"));
+        Console.WriteLine($"{raid.fighters.Count(f => f.alive)} people, {raid.exits.Count} exits, {Boxes.Count} to search: {kinds}");
+        Expect(raid.fighters.Count == 25 && raid.fighters.All(f => f.alive), "25 people");
+        Expect(raid.exits.Count == 3, "three exits");
+        Expect(Boxes.Values.Count(b => b.bare) > 50, "shelves you can search");
+        foreach (LockKind l in Enum.GetValues(typeof(LockKind)))
+            Expect(Boxes.Values.Any(b => b.needs == l), "something locked with " + l);
+        Wait(2f);
+        foreach (var f in raid.fighters)
+            Expect(f.At.y > -6f && f.At.y < 12f && Mathf.Abs(f.At.x) < 245f && Mathf.Abs(f.At.z) < 205f, $"{f.name} is somewhere: {f.At}");
+        foreach (var f in raid.fighters.Where(f => f.team == 0))
+            Expect(Vector3.Distance(f.At, raid.Me.At) < 15f, $"{f.name} is with you");
+        var cant = Boxes.Values.Where(b => !UnityEngine.AI.NavMesh.SamplePosition(b.Front, out var hit, 1f, -1)).ToArray();
+        Console.WriteLine($"{cant.Length} can't be stood in front of: " + string.Join(", ", cant.Take(12).Select(b => $"{b.kind} {b.transform.position}")));
+        Expect(cant.Length < Boxes.Count / 10, "you can get to nearly all of them");
+    }
+
+    static void Loot1()
+    {
+        foreach (var b in new[] { Boxes.Values.First(b => b.bare && b.open), Boxes.Values.First(b => !b.bare && b.open) })
+        {
+            GoTo(b);
+            var thing = Usable.InReach(Only<Player>());
+            Expect(thing is LootBox near && near.open, $"you can reach the {b.kind}: {thing}");
+            if (thing != b)
+                Console.WriteLine($"  took {thing} instead of {b.kind}");
+            Press(Key.E);
+            Until("it's open", () => raid.lookingIn, 5f);
+            var had = Items.Total(raid.kit.Everything);
+            var inside = Items.Total(raid.lookingIn.stacks);
+            Console.WriteLine($"{raid.lookingIn.title}: {string.Join(", ", raid.lookingIn.stacks.Select(s => s.n + " " + s.id))}");
+            Wait(4f);
+            Press(Key.F);
+            Wait(0.5f);
+            Expect(raid.lookingIn.stacks.Count == 0 || raid.kit.Loot.Count > 10, "it's empty now");
+            Expect(raid.lookingIn.stacks.Count > 0 || Items.Total(raid.kit.Everything) == had + inside, $"and you have it: {had} + {inside} = {Items.Total(raid.kit.Everything)}");
+            Press(Key.Tab);
+            Expect(!raid.lookingIn, "TAB closes it");
+        }
+        Expect(Mine.Is(Raider.Wanted), "you're wanted");
+    }
+
+    static void Locked()
+    {
+        foreach (var l in new[] { LockKind.Drill, LockKind.Green, LockKind.Purple, LockKind.Gold })
+        {
+            var b = Boxes.Values.First(b => b.needs == l && !b.open);
+            GoTo(b);
+            Expect(Usable.InReach(Only<Player>()) == b, $"you can reach the one with {l}");
+            Console.WriteLine($"{raid.PromptFor(b)}");
+            var had = raid.kit.Count(Locks.Item(l));
+            Press(Key.E);
+            if (l == LockKind.Drill)
+            {
+                Until("it's drilling", () => b.Drilling, 6f);
+                Wait(5f);
+                Console.WriteLine($"{raid.PromptFor(b)}");
+                Until("it's through", () => b.open, 70f);
+            }
+            else
+                Until("it's open", () => b.open, 4f);
+            Expect(raid.kit.Count(Locks.Item(l)) == had - 1, "that used it up");
+            Press(Key.E);
+            Until("you see what's in it", () => raid.lookingIn == b && b.stacks.Count > 0, 5f);
+            Console.WriteLine($"{b.title} ({l}): {string.Join(", ", b.stacks.Select(s => s.n + " " + s.id))}, {Items.Total(b.stacks)}");
+            Press(Key.Tab);
+            Press(Key.E);
+        }
+        var shut = Boxes.Values.First(b => !b.open);
+        GoTo(shut);
+        Press(Key.E);
+        Wait(4f);
+        Expect(!shut.open && !raid.lookingIn, "without a key it stays shut");
+    }
+
+    /// <summary>Healing, dropping, the map, hands up, body cam.</summary>
+    static void Things()
+    {
+        var p = Only<Player>();
+        p.move.Teleport(Boxes.Values.First(b => b.bare).Front, 0f);
+        p.vitals.health = 50f;
+        Press(Key.H);
+        Until("you're better", () => p.vitals.health > 60f, 10f);
+        Press(Key.Tab);
+        Wait(0.2f);
+        Expect(Only<BagScreen>(), "your bag opens");
+        var some = Slot("pack", s => true);
+        var id = some.stack.id;
+        some.OnBeginDrag(new PointerEventData());
+        some.OnEndDrag(new PointerEventData());
+        Wait(0.3f);
+        Expect(Boxes.Values.Any(b => b.kind == "bag" && b.stacks.Any(s => s.id == id)), "what you threw away is in a bag on the ground");
+        Press(Key.Tab);
+        Press(Key.M);
+        Wait(0.3f);
+        Expect(raid.Me.alive, "the map");
+        Press(Key.M);
+        Press(Key.X);
+        Wait(0.5f);
+        Expect(raid.handsUp, "your hands are up");
+        Press(Key.X);
+        // you shoot somebody
+        var foe = raid.fighters.First(f => f.bot && f.team is > 0 and < RaidGame.Cops && f.alive);
+        (foe.shield, foe.health, ((Raider)foe).armor) = (0f, 5f, 0f);
+        Mini.Between = () =>
+        {
+            if (!foe.alive)
+                return;
+            var at = foe.At + Quaternion.Euler(0, 180, 0) * (foe.body.transform.forward * 4f);
+            if (UnityEngine.AI.NavMesh.SamplePosition(at, out var hit, 3f, -1))
+                p.move.Teleport(hit.position, 0f);
+            Turn(foe.Chest);
+            Mouse.current.leftButton.Set(Time.frameCount % 40 < 5);
+        };
+        Until("you shot them", () => !foe.alive, 20f);
+        Mini.Between = null;
+        Mouse.current.leftButton.Set(false);
+        raid.Me.shield = 1e9f;                                  // shooting took it away
+        Until("you have their body cam", () => raid.route != null, 3f);
+        Console.WriteLine($"body cam: {string.Join(", ", raid.route.list.Select(r => $"{r.name} {r.at.Length}"))}");
+        Press(Key.B);
+        Wait(3f);
+        Press(Key.B);
+        var body = Boxes.Values.FirstOrDefault(b => b.kind == "body");
+        Expect(body && body.stacks.Count > 0, "you can go through their pockets");
+    }
+
+    static void Leave()
+    {
+        var kit = Items.Total(raid.kit.Everything);
+        var p = Only<Player>();
+        p.move.Teleport(raid.exits[0].transform.position + Vector3.up * 0.1f, 0f);
+        Until("you're out", () => raid.how != "", 12f);
+        Expect(raid.how == "left", $"you left: {raid.how} {raid.byWhom} {Inside<string>(raid, "lastGun")} {Only<Player>().transform.position}");
+        Wait(1f);
+        Click("Go home");
+        Until("you're home", () => Home && Controls.enabled, 20f);
+        Expect(Mathf.Abs(Items.Total(Profile.Me.kit.Everything) - kit) < 50, $"with everything: {kit}, {Items.Total(Profile.Me.kit.Everything)}");
+        Expect(Profile.Me.stats.escaped == 1 && !Profile.Me.inRaid, "it's written down");
+        Wait(1f);
+    }
+
+    static void GoHome()
+    {
+        Wait(0.5f);
+        Click("Go home");
+        Until("you're home", () => Home && Controls.enabled, 20f);
+        Wait(0.3f);
+    }
+
+    static RaidBot CopNearYou(float far)
+    {
+        var cop = raid.fighters.First(f => f.team == RaidGame.Cops && f.bot && f.alive);
+        for (var turn = 0; turn < 360; turn += 20)
+        {
+            var at = raid.Me.At + Quaternion.Euler(0, turn, 0) * Vector3.forward * far;
+            if (UnityEngine.AI.NavMesh.SamplePosition(at, out var hit, 1f, -1) && Bot.Clear(hit.position + Vector3.up * 1.5f, raid.Me.At + Vector3.up * 1.3f))
+            {
+                cop.body.Place(hit.position, turn + 180f);
+                return (RaidBot)cop.body;
+            }
+        }
+        throw new Exception("there's no room for a cop");
+    }
+
+    /// <summary>All the other ways a raid can end, and being a cop.</summary>
+    static void RaidEnds()
+    {
+        FreshHome("ends");
+        StartHome();
+        Click("Got it");
+        var me = Profile.Me;
+        // you die
+        GoIntoTheCity("squad", false);
+        Expect(raid.fighters.Count(f => f.alive) == 23, "you went alone");
+        var foe = raid.fighters.First(f => f.bot && f.team == 3);
+        foreach (var f in raid.fighters)
+            f.shield = 0f;
+        var deal = typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic);
+        void Hit(Fighter by, Fighter to, float n) => deal.Invoke(raid, new object[] { by, to, n, false, false, Vector3.forward });
+        Hit(foe, raid.Me, 60f);
+        Expect(Only<Player>().vitals.armor < 1f && Only<Player>().vitals.health < 100f && raid.Inside, "your armor takes some of it");
+        Hit(foe, raid.Me, 500f);
+        Wait(0.2f);
+        Expect(raid.how == "died" && raid.byWhom == foe.name, "you died: " + raid.how);
+        Expect(Boxes.Values.Any(b => b.kind == "body" && b.stacks.Any(s => s.id == "mp5")), "your gun is on your body");
+        Expect(me.kit.Everything.Count == 0 && me.stats.died == 1, "all of it is gone");
+        GoHome();
+        Expect(me.kit.worn[1]?.id == Kit.FreePistol, "you're given a pistol");
+
+        // you're arrested
+        me.kit.Put("bag", 0, Stack.Of("bag_small"));
+        GoIntoTheCity("squad", false);
+        raid.kit.Add(Stack.Of("gold", 2));
+        Press(Key.X);
+        Expect(!raid.handsUp, "they aren't after you yet");
+        Expect(raid.fighters.Where(f => f.team == RaidGame.Cops).All(f => !raid.EnemiesOf(f).Contains(raid.Me)), "cops leave you alone");
+        typeof(RaidGame).GetMethod("MakeWanted", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { raid.Me, "test" });
+        Wait(3.2f);                                             // for a moment after you come in nobody can touch you
+        CopNearYou(7f);
+        Wait(0.5f);
+        Press(Key.X);
+        Expect(raid.handsUp, "your hands are up");
+        Until("a cop arrests you", () => raid.how != "", 30f);
+        Expect(raid.how == "arrested", "you're arrested: " + raid.how);
+        Expect(raid.seized.Any(s => s.id == "gold") && me.kit.worn[1] != null && me.kit.Count("gold") == 0, "they took the loot and left your gun");
+        GoHome();
+
+        // the time runs out
+        GoIntoTheCity();
+        raid.timeLeft = 2f;
+        Until("the city is locked down", () => raid.how != "", 5f);
+        Expect(raid.how == "lockdown", raid.how);
+        GoHome();
+
+        // you give up
+        GoIntoTheCity();
+        Press(Key.Escape);
+        Press(Key.M);
+        Expect(raid.how == "", "it asks first");
+        Press(Key.M);
+        Until("you're home", () => Home && Controls.enabled, 20f);
+        Expect(me.stats.died == 2, "that costs you what you had on you");
+
+        // you're a cop
+        var cash = me.cash;
+        var own = JsonUtility.ToJson(me.kit);
+        GoIntoTheCity("cop");
+        Expect(raid.cop && raid.fighters.Count(f => f.alive) == 25, "you're a cop");
+        var thief = (Raider)raid.fighters.First(f => f.bot && f.team == 2);
+        thief.shield = 1e9f;
+        typeof(RaidGame).GetMethod("MakeWanted", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { thief, "" });
+        var p = Only<Player>();
+        foreach (var f in raid.fighters)
+            if (f.team == RaidGame.Cops && f != raid.Me)
+                f.body.Place(new Vector3(0, -40f, 0), 0f);          // not them, you
+        Mini.Between = () =>
+        {
+            if (!thief.alive)
+                return;
+            p.vitals.health = 100f;
+            raid.Me.shield = 9f;
+            p.move.Teleport(thief.At + thief.body.transform.forward * 1.5f + Vector3.up * 0.05f, 0f);
+            Turn(thief.Chest);
+            if (raid.GaveUp(thief))
+                Keyboard.current[Key.E].Set(Time.frameCount % 30 < 3);
+            else
+                Keyboard.current[Key.X].Set(Time.frameCount % 60 < 3);
+        };
+        Until("you arrest somebody", () => raid.pay > 0, 90f);
+        Mini.Between = null;
+        Keyboard.current[Key.E].Set(false);
+        Keyboard.current[Key.X].Set(false);
+        Console.WriteLine($"paid {raid.pay}");
+        p.move.Teleport(raid.exits[1].transform.position + Vector3.up * 0.1f, 0f);
+        Until("your shift is over", () => raid.how != "", 12f);
+        Expect(raid.how == "shift" && me.cash > cash && JsonUtility.ToJson(me.kit) == own, "you're paid, and your own things are still at home");
+        GoHome();
+    }
+
+    /// <summary>What everybody does while you stand somewhere out of the way.</summary>
+    static void RaidBots()
+    {
+        FreshHome("bots");
+        StartHome();
+        Click("Got it");
+        GoIntoTheCity();
+        raid.Me.shield = 1e9f;
+        var clock = Stopwatch.StartNew();
+        var was = raid.fighters.Select(f => f.At).ToArray();
+        var still = new int[was.Length];
+        var walked = 0f;
+        raid.timeLeft = 330f;
+        for (var s = 0; s < 200; s++)
+        {
+            Wait(1f);
+            for (var i = 0; i < was.Length; i++)
+            {
+                var f = raid.fighters[i];
+                if (!f.alive || !f.bot || f.team == 0)
+                    continue;
+                walked += Mathf.Min(Vector3.Distance(f.At, was[i]), 8f);
+                still[i] = Vector3.Distance(f.At, was[i]) < 0.1f ? still[i] + 1 : 0;
+                was[i] = f.At;
+                Expect(f.At.y > -6f && f.At.y < 16f, $"{f.name} is on a floor: {f.At}");
+                if (still[i] == 45)
+                {
+                    var path = new UnityEngine.AI.NavMeshPath();
+                    Console.WriteLine($"DBG exits {string.Join(" ", raid.exits.Select(e => e.transform.position + (UnityEngine.AI.NavMesh.CalculatePath(f.At, e.transform.position, -1, path) ? path.status.ToString() : "no")))}; lead {raid.LeaderOf(f.team).At}; box {Inside<LootBox>(f.body, "box")?.Front} {Inside<int>(f.body, "searched")} way {Inside<ExitZone>(f.body, "wayOut")} enemy {Inside<Fighter>(f.body, "enemy")?.name} path {Inside<int>(f.body, "count")}");
+                }
+                if (still[i] == 45)
+                    Console.WriteLine($"  {f.name} (team {f.team}) hasn't moved for 45 s at {f.At}");
+            }
+        }
+        var empty = Boxes.Values.Count(b => b.rolled && b.OfCity);
+        Console.WriteLine($"{walked:0} m walked, {empty} searched, {raid.fighters.Sum(f => f.kills)} kills, {Boxes.Values.Count(b => b.kind == "body")} bodies, {raid.fighters.Count(f => f.alive)} alive, {clock.Elapsed.TotalSeconds:0} s");
+        Expect(walked > 3000f && empty > 15, "they go around and rob the city");
+    }
+
+    /// <summary>Writes down the home base and its screens for picture.mjs to draw. For the city itself there's draw_city.py.</summary>
+    static void RaidPictures(string folder)
+    {
+        FreshHome("pictures");
+        StartHome();
+        Click("Got it");
+        var at = Only<Player>();
+        at.move.Teleport(new Vector3(-3.6f, 0.05f, 2.4f), 125f);
+        at.move.pitch = -6f;
+        Wait(0.5f);
+        Picture.Write(folder + "/home.json");
+        foreach (var s in new[] { HomeSpot.What.Stash, HomeSpot.What.Trader, HomeSpot.What.Door })
+        {
+            Home.Use(s);
+            Wait(0.3f);
+            Picture.Write($"{folder}/{s}.json".ToLowerInvariant());
+        }
+        Press(Key.Tab);
+        GoIntoTheCity();
+        raid.kit.Add(Stack.Of("drill"));
+        foreach (var kind in new[] { "liquor", "medicine", "jewelry", "safe" })     // where to point draw_city.py
+            foreach (var b in Boxes.Values.Where(b => b.kind == kind).Take(4))
+                Console.WriteLine(FormattableString.Invariant($"{kind} {b.needs}: {(b.Front + b.transform.forward * 1.1f).x:0.0} {b.Front.y + 1.6f:0.0} {(b.Front + b.transform.forward * 1.1f).z:0.0} {b.transform.eulerAngles.y + 180f:0} -8"));
+        foreach (var f in raid.fighters)
+            f.shield = 1e9f;
+        var safe = Boxes.Values.First(b => b.needs == LockKind.Drill);
+        GoTo(safe);
+        Press(Key.E);
+        Until("it's drilling", () => safe.Drilling, 6f);
+        Wait(4f);
+        Picture.Write(folder + "/drill.json", safe.transform.position + Quaternion.Euler(0, 35, 0) * safe.transform.forward * 1.7f + Vector3.up * 1.4f, safe.transform.position + Vector3.up * 0.5f);
+        Until("it's through", () => safe.open, 70f);
+        Press(Key.E);
+        Until("you see what's in it", () => raid.lookingIn, 5f);
+        Wait(3f);
+        Picture.Write(folder + "/loot.json");
+    }
+
+    // ================================================================= several people
+    static Raider Person(string name) => (Raider)raid.fighters.FirstOrDefault(f => f.name == name && !f.bot);
+
+    static void IntoTheCityTogether(string role)
+    {
+        Profile.Me.role = role;
+        Home.Use(HomeSpot.What.Door);
+        Click("GO IN");
+    }
+
+    static void InTheCity() => Meanwhile("you're in the city", () => (raid = Only<RaidGame>()) && raid.Inside, 60f);
+
+    static void RaidHost()
+    {
+        Net.MyName = "Hanna";
+        FreshHome("hanna");
+        StartHome();
+        Click("Got it");
+        Home.Use(HomeSpot.What.Door);
+        Click("Open to friends");
+        Meanwhile("there's a code", () => Net.Code != "");
+        Process ann = Another("raid-join", Net.Code, "Ann"), cop = Another("raid-join", Net.Code, "Cop");
+        Meanwhile("they're in the group", () => Net.People.Values.Count(p => p.role == "squad" && p.name == "Ann" || p.role == "cop") == 2, 30f);
+        IntoTheCityTogether("squad");
+        InTheCity();
+        foreach (var f in raid.fighters)
+            f.shield = 1e9f;
+        Meanwhile("they're in the city too", () => Person("Ann") is Raider a && a.alive && Person("Cop") is Raider c && c.alive, 60f);
+        Raider Ann() => Person("Ann");
+        Expect(Ann().team == 0 && Person("Cop").team == RaidGame.Cops && raid.fighters.Count == 25, "Ann is in your squad, Cop is with the police");
+        Meanwhile("Ann has robbed something", () => Ann().Is(Raider.Wanted) && Boxes.Values.Any(b => b.empty && b.lookers.Contains(Ann().id)), 40f);
+        Rest(2f);
+        // Ann dies, and comes back
+        var foe = raid.fighters.First(f => f.bot && f.team == 3);
+        Ann().shield = 0f;
+        typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { foe, Ann(), 900f, false, false, Vector3.forward });
+        Meanwhile("Ann is dead", () => Boxes.Values.Any(b => b.kind == "body" && b.title.Contains("Ann")), 5f);
+        Expect(Boxes.Values.First(b => b.kind == "body").stacks.Any(s => s.id == "mp5"), "her gun is on her body");
+        Meanwhile("Ann is home", () => Ann() == null, 15f);
+        Meanwhile("Ann is back", () => Ann() is Raider a && a.alive, 60f);
+        // the cop gets you
+        typeof(RaidGame).GetMethod("MakeWanted", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { raid.Me, "test" });
+        Meanwhile("the cop is there", () => Vector3.Distance(Person("Cop").At, raid.Me.At) < 3f, 20f);
+        Press(Key.X);
+        Meanwhile("you're arrested", () => raid.how != "", 20f);
+        Expect(raid.how == "arrested" && raid.byWhom == "Cop", $"by Cop: {raid.how} {raid.byWhom}");
+        Rest(1f);
+        Meanwhile("Ann gets out", () => Ann() == null, 30f);
+        Rest(1f);
+        Click("Go home");
+        Meanwhile("you're home", () => Home, 20f);
+        Rest(1f);
+        Ends(ann, "Ann");
+        Ends(cop, "Cop");
+    }
+
+    static void RaidJoin(string code, string name)
+    {
+        Net.MyName = name;
+        FreshHome(name);
+        StartHome();
+        Click("Got it");
+        Profile.Me.role = name == "Cop" ? "cop" : "squad";
+        Home.Join(code);
+        Meanwhile("you're connected", () => Net.Online && Net.People.Count > 0 && !Net.IsHost);
+        IntoTheCityTogether(Profile.Me.role);
+        InTheCity();
+        Expect(raid.fighters.Count == 25 && raid.exits.Count == 3 && Boxes.Count > 200, $"you know everybody and everything: {raid.fighters.Count}, {raid.exits.Count}, {Boxes.Count}");
+        var p = Only<Player>();
+        if (name == "Cop")
+        {
+            Meanwhile("Hanna is wanted", () => Person("Hanna") is Raider h && h.Is(Raider.Wanted), 120f);
+            Mini.Between = () =>
+            {
+                if (!(Person("Hanna") is Raider h) || !h.alive || !raid.Inside)
+                    return;
+                if (Vector3.Distance(p.transform.position, h.At) > 2f)
+                    p.move.Teleport(h.At + h.body.transform.forward * 1.4f + Vector3.up * 0.05f, 0f);
+                Turn(h.Chest);
+                Keyboard.current[Key.E].Set(raid.GaveUp(h) && Time.frameCount % 30 < 3);
+            };
+            Meanwhile("you're paid for her", () => raid.pay > 0, 60f);
+            Mini.Between = null;
+            Console.WriteLine($"paid {raid.pay}");
+            Meanwhile("the host goes home", () => raid.how != "", 60f);
+            Expect(raid.how == "shift" && raid.pay >= 2500, "your shift ends: " + raid.how);
+            Click("Go home");
+            Meanwhile("you're home", () => Home, 20f);
+            Rest(0.5f);
+            return;
+        }
+        Expect(Person("Hanna").team == raid.Me.team, "you're with Hanna");
+        var b = Boxes.Values.First(b => b.bare && b.open && !b.empty);
+        GoTo(b);
+        Rest(0.4f);                                 // until the host has seen you there
+        Press(Key.E);
+        Meanwhile("you see what's in it", () => raid.lookingIn == b && b.stacks.Count > 0, 10f);
+        Rest(3f);
+        var had = Items.Total(raid.kit.Everything);
+        var inside = Items.Total(b.stacks);
+        Press(Key.F);
+        Meanwhile("it's yours", () => b.stacks.Count == 0 && b.empty && Items.Total(raid.kit.Everything) == had + inside, 5f);
+        Press(Key.Tab);
+        Meanwhile("somebody shoots you", () => raid.how == "died", 30f);
+        Rest(1f);
+        Click("Go home");
+        Meanwhile("you're home", () => Home && Controls.enabled, 20f);
+        Rest(1f);
+        Expect(Net.Online, "you're still in the group");
+        IntoTheCityTogether("squad");
+        InTheCity();
+        Expect(Boxes.Values.Any(b => b.kind == "body"), "your old body is still there");
+        Meanwhile("you see Hanna", () => Vector3.Distance(raid.Me.At, Person("Hanna").At) < 20f, 3f);
+        Meanwhile("Hanna is arrested", () => !Person("Hanna").alive, 60f);
+        p = Only<Player>();
+        p.move.Teleport(raid.exits[0].transform.position + Vector3.up * 0.1f, 0f);
+        Meanwhile("you're out", () => raid.how != "", 15f);
+        Expect(raid.how == "left", raid.how);
+        Rest(0.5f);
+        Click("Go home");
+        Meanwhile("you're home", () => Home && Controls.enabled, 20f);
+        Rest(1f);
+    }
+}

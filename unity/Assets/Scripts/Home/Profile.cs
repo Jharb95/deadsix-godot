@@ -1,0 +1,154 @@
+using System;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+
+namespace DeadSix
+{
+    /// <summary>
+    /// What is yours between raids: money, the stash at the home base, and what you're wearing. Saved as home.json in the
+    /// game's own folder on this computer (Application.persistentDataPath).
+    /// </summary>
+    [Serializable]
+    public class Profile
+    {
+        public const int StashSize = 60;
+        const int Version = 1;
+        public static readonly string[] Roles = { "squad", "rival", "cop" };
+
+        [Serializable]
+        public class Stats
+        {
+            public int raids, escaped, died, arrested, best;       // best: the most you ever came out richer
+        }
+
+        public int version = Version;
+        public int cash = 2500;
+        public Stack[] stash = new Stack[StashSize];
+        public Kit kit = new Kit();
+        public Stats stats = new Stats();
+        public string role = "squad";               // what you want to be in the city, see RaidGame.SlotFor
+        public bool mates = true;                   // two bots in your squad
+        public int skill = 1;                       // of the bots, see PvpBot.Skills
+        public bool inRaid;                         // you're in the city right now. If the game is closed there, you get back what you brought in
+
+        /// <summary>Something to tell you at the home base.</summary>
+        [NonSerialized] public string news;
+
+        static Profile me;
+        public static Profile Me => me ??= Open();
+
+        static string Place => Path.Combine(Application.persistentDataPath, "home.json");
+
+        static Profile Open()
+        {
+            Profile p = null;
+            if (File.Exists(Place))
+                try
+                {
+                    p = JsonUtility.FromJson<Profile>(File.ReadAllText(Place));
+                }
+                catch (Exception e)
+                {
+                    // don't write over a file that might still be saved by hand
+                    Debug.LogWarning("Couldn't read the home base: " + e.Message);
+                    File.Copy(Place, Place + ".broken", true);
+                }
+            if (p == null)
+            {
+                p = new Profile();
+                p.FirstTime();
+            }
+            else
+            {
+                p.cash = Mathf.Max(p.cash, 0);
+                p.stash = Kit.CheckAll(p.stash, StashSize);
+                p.kit = (p.kit ?? new Kit()).Checked();
+                p.stats ??= new Stats();
+                p.skill = Mathf.Clamp(p.skill, 0, PvpBot.Skills.Length - 1);
+                if (!Roles.Contains(p.role))
+                    p.role = Roles[0];
+                if (p.inRaid)
+                    p.news = "The game closed in the middle of a raid. You're back with what you brought in, without the loot.";
+            }
+            p.Save();
+            return p;
+        }
+
+        /// <summary>For testing: reads the file again.</summary>
+        public static void Forget() => me = null;
+
+        void FirstTime()
+        {
+            kit.worn = new[] { Stack.Loaded("mp5"), Stack.Loaded(Kit.FreePistol), new Stack { id = "vest", n = 1, armor = 50f }, Stack.Of("bag_small") };
+            kit.pockets = new[] { Stack.Of("ammo_9mm", 120), Stack.Of("bandage", 3), Stack.Of("plate"), null };
+            kit.pack = new Stack[kit.PackSize];
+            foreach (var s in new[] { Stack.Loaded("m870"), Stack.Of("ammo_12g", 40), Stack.Loaded("ak47"), Stack.Of("ammo_762", 90), Stack.Of("vest"),
+                Stack.Of("bag_small"), Stack.Of("bandage", 5), Stack.Of("plate", 3) })
+                Store(s);
+        }
+
+        /// <summary>raid: you're going into the city, or still there.</summary>
+        public void Save(bool raid = false)
+        {
+            inRaid = raid;
+            try
+            {
+                // written next to it first: a crash halfway leaves the old one whole
+                File.WriteAllText(Place + ".tmp", JsonUtility.ToJson(this, true));
+                if (File.Exists(Place))
+                    File.Replace(Place + ".tmp", Place, null);
+                else
+                    File.Move(Place + ".tmp", Place);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("Couldn't save the home base: " + e.Message);
+            }
+        }
+
+        /// <summary>Into the stash. Returns how many didn't fit.</summary>
+        public int Store(Stack s) => Kit.Fill(stash, s, s.Alone ? s.n : Kit.Pile(stash, s, s.n));
+
+        /// <summary>You always have something to shoot with.</summary>
+        public void Arm()
+        {
+            if (kit.worn[0] != null || kit.worn[1] != null)
+                return;
+            kit.Set("sidearm", 0, Stack.Loaded(Kit.FreePistol));
+            if (kit.Count("ammo_9mm") < 36)
+                kit.Add(Stack.Of("ammo_9mm", 36));
+        }
+
+        // ================================================================= the trader
+        /// <summary>Buys something into your stash. Returns why not, or null.</summary>
+        public string Buy(string id, int n)
+        {
+            var cost = Items.Price(id) * n;
+            if (cash < cost)
+                return "You can't afford that";
+            var s = Items.Kind(id) == "gun" ? Stack.Loaded(id) : Stack.Of(id, n);
+            var left = Store(s);
+            if (left > 0)
+            {
+                Kit.Out(stash, id, n - left);       // all or nothing
+                return "Your stash is full. Sell something first";
+            }
+            cash -= cost;
+            Save();
+            return null;
+        }
+
+        public void Sell(Func<Stack, bool> which)
+        {
+            for (var i = 0; i < stash.Length; i++)
+            {
+                if (stash[i] == null || !which(stash[i]))
+                    continue;
+                cash += Items.Worth(stash[i]);
+                stash[i] = null;
+            }
+            Save();
+        }
+    }
+}

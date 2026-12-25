@@ -21,6 +21,10 @@ static partial class Program
                 DeadSix.Editing.MenuBuilder.Build();
             else if (name == "Range")
                 DeadSix.Editing.RangeBuilder.Build();
+            else if (name == "Home")
+                DeadSix.Editing.HomeBuilder.Build();
+            else if (name == "City")
+                DeadSix.Editing.CityBuilder.Build();
             else
                 throw new Exception("There is no scene called " + name);
         };
@@ -39,6 +43,12 @@ static partial class Program
                 case "picture": Pictures(args[1]); break;
                 case "pvp-host": PvpHost(); break;
                 case "pvp-join": PvpJoin(args[1], args[2]); break;
+                case "raid": RaidAlone(); break;
+                case "raid-host": RaidHost(); break;
+                case "raid-join": RaidJoin(args[1], args[2]); break;
+                case "raid-picture": RaidPictures(args[1]); break;
+                case "raid-ends": RaidEnds(); break;
+                case "raid-bots": RaidBots(); break;
                 case "net": NetHost(); break;
                 case "net-join": NetJoin(args[1], args[2]); break;
                 case "net-full": NetFull(args[1]); break;

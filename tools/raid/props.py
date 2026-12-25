@@ -595,6 +595,114 @@ def painkillers():
             q.co.x, q.co.y = r * math.sin(a) * K.MM, -r * math.cos(a) * K.MM
 
 
+def _key(c):
+    """A flat safe key with a coloured plastic head, on a split ring. It lies on its side."""
+    look("head", L.plastic, c, gloss=.42, foot=.0, scuffs=.3, dirt=.15)
+    look("brass", lambda n: _metal(n, (.80, .62, .34), .24))
+    look("steel", lambda n: _metal(n, (.66, .66, .67), .22))
+    look("ink", _paper((.92, .91, .86)))
+    flat = lambda pts: [(p[1], p[0], *p[2:]) for p in pts]
+    with K.group() as g:
+        # the blade, with the cuts that fit the lock
+        K.plate(flat([(14, -4), (14, 4), (58, 4), (62, 0), (58, -4), (53, -4), (50, -1.6), (47, -4), (43, -4), (40, -.8), (36, -2.6), (33, -4), (29, -1.4), (25, -4)]), 2.2, "brass", .3, x=3.0, axis="v")
+        slab(16, 56, 1.4, 2.4, 1.6, 4.4, "brass", .2)
+        K.plate(flat([(-24, -9, 7), (12, -12, 7), (18, -6, 3), (18, 6, 3), (12, 12, 7), (-24, 9, 7)]), 7.0, "head", 1.6, [flat([(-21, -4, 3.5), (-14, -4, 3.5), (-14, 4, 3.5), (-21, 4, 3.5)])], x=3.0, axis="v")
+        for x0, x1 in ((-8, 8), (-8, 2)):
+            u = 2.4 if x1 == 8 else -2.4
+            slab(x0, x1, u - .9, u + .9, 6.4, 6.7, "ink", .1)
+    turned(g.obs, 24)
+    n = 40
+    for r, lift in ((11.5, 0), (12.6, 1.6)):
+        pts = [(-26 + r * math.cos(2 * math.pi * k / n), -8 + r * math.sin(2 * math.pi * k / n), 3 + lift + 1.8 * math.cos(2 * math.pi * k / n)) for k in range(n + 1)]
+        for a, b in zip(pts, pts[1:]):
+            ball(a, 1.1, "steel")
+
+
+def key_green():
+    _key((.03, .42, .10))
+
+
+def key_purple():
+    _key((.27, .05, .50))
+
+
+def key_gold():
+    _key((.85, .50, .03))
+
+
+def drill():
+    """A small magnetic drill, the kind that holds itself on a steel plate: foot, column, motor, chuck and bit."""
+    look("paint", L.painted, (.62, .16, .02), gloss=.45, wear=.5, rust=.05, foot=.0, dirt=.5, size=.4)
+    look("black", L.plastic, (.025, .025, .028), gloss=.35, foot=.0, scuffs=.5, dirt=.4)
+    look("chrome", L.aluminium, (.66, .66, .67), rough=.18, brushed=.3)
+    look("steel", lambda n: _metal(n, (.40, .40, .42), .30))
+    look("ink", _paper((.85, .84, .80)))
+    slab(-38, 38, -80, 62, 0, 46, "black", 5, 3)                # the magnet
+    slab(-41, 41, -82, 64, 0, 6, "steel", 1)
+    slab(-34, 34, 6, 58, 46, 258, "paint", 6, 3)                # the column
+    for x in (-15, 15):
+        slab(x - 5, x + 5, -2, 8, 60, 250, "chrome", 1.5)       # the rails the motor slides on
+    slab(-30, 30, -22, 2, 120, 226, "black", 4, 2)
+    K.lathe([(128, 0), (128, 27), (134, 31), (150, 31), (152, 34), (216, 34), (220, 31), (268, 31), (278, 24), (281, 0)], "paint", (0, -50, 0), "v", seg=48)
+    for k in range(5):
+        K.cyl(224 + k * 8, 227 + k * 8, 31.6, "black", (0, -50, 0), "v", 0, 48)
+    K.lathe([(84, 0), (84, 12), (92, 19), (118, 21), (128, 19), (128, 0)], "chrome", (0, -50, 0), "v", seg=40)
+    for k in range(18):
+        a = k / 18 * 2 * math.pi
+        slab(21.3 * math.cos(a) - .9, 21.3 * math.cos(a) + .9, -50 + 21.3 * math.sin(a) - .9, -50 + 21.3 * math.sin(a) + .9, 96, 116, "steel", .2)
+    K.lathe([(0, 0), (14, 5.5), (84, 5.5), (84, 0)], "steel", (0, -50, 0), "v", seg=24)
+    for k in range(3):                                          # the wheel that pushes it down
+        with K.group() as g:
+            K.cyl(20, 92, 4.2, "chrome", (0, 0, 0), "v", .4, 16)
+            ball((0, 0, 96), 10, "black")
+        for o in g.obs:
+            o.data.transform(Matrix.Rotation(math.radians(20 + k * 120), 4, "X"))
+        K.move(g.obs, x=52, u=30, v=150)
+    K.cyl(34, 60, 15, "chrome", (0, 30, 150), "x", 1, 32)
+    slab(-34.4, -33.6, 14, 50, 80, 150, "ink", .1)
+
+
+def liquor():
+    """A square whiskey bottle."""
+    look("glass", L.flat, (.30, .10, .015), rough=.05, dirt=.0, foot=.0)
+    look("cap", L.plastic, (.016, .016, .018), gloss=.4, foot=.0, scuffs=.2, dirt=.1)
+    look("label", _paper((.78, .72, .58)))
+    look("ink", _paper((.03, .025, .02)))
+    look("red", _paper((.42, .04, .03)))
+    slab(-41, 41, -30, 30, 0, 168, "glass", 9, 4)
+    K.lathe([(160, 30), (172, 26), (184, 17), (196, 13.5), (226, 13.5)], "glass", axis="v", seg=48)
+    K.lathe([(214, 14.2), (214, 16.4), (250, 16.4), (252, 15), (252, 0)], "cap", axis="v", seg=48)
+    slab(-34, 34, -30.8, -29.8, 34, 136, "label", .2)
+    slab(-34, 34, -31.0, -30.6, 126, 131, "red", .05)
+    slab(-34, 34, -31.0, -30.6, 39, 42, "red", .05)
+    for s, v, z in (("OLD MILL", 108, 13), ("STRAIGHT BOURBON", 88, 6), ("WHISKEY", 68, 12), ("AGED 12 YEARS", 52, 5.5)):
+        text(s, 0, v, z, -31.2, "ink", .2, font=SANS)
+
+
+def medicine():
+    """Prescription pills: two boxes and a strip."""
+    look("card", _paper((.84, .85, .84), .55))
+    look("blue", _paper((.03, .22, .46), .5))
+    look("ink", _paper((.03, .03, .04)))
+    look("foil", L.aluminium, (.72, .72, .73), rough=.25, brushed=.1)
+    look("pill", L.plastic, (.80, .80, .78), gloss=.5, foot=.0, scuffs=.0, dirt=.0)
+    for k, (x, u, v, yaw) in enumerate(((0, 14, 0, 4), (4, 12, 34, -7))):
+        with K.group() as g:
+            slab(-62, 62, -26, 26, 0, 33, "card", 1.2)
+            slab(-62.2, -30, -26.2, 26.2, .2, 33.2, "blue", 1.2)
+            text("REMEDOL", 14, 18, 11, -26.3, "ink", .2, font=SANS)
+            text("500 MG", 14, 7, 6.5, -26.3, "ink", .2, font=SANS)
+        turned(g.obs, yaw)
+        K.move(g.obs, x=x, u=u, v=v)
+    with K.group() as g:
+        slab(-48, 48, -20, 20, 0, 1.0, "foil", .3)
+        for i in range(5):
+            for j in range(2):
+                K.lathe([(1, 7), (4, 6.4), (6, 4), (6.4, 0)], "pill", (-36 + i * 18, -9 + j * 18, 0), "v", seg=24)
+    turned(g.obs, -18)
+    K.move(g.obs, x=4, u=-46)
+
+
 def round_(x, u, v, r, case, bullet, lean=0.0, nose="pointed", yaw=0.0):
     """One cartridge standing up. r: half its width, case and bullet: lengths, all in mm."""
     n = r * (.62 if nose == "pointed" and case > 25 else .94)
@@ -805,7 +913,7 @@ def handcuffs():
 
 CONTAINERS = ["safe", "ammo", "crate", "toolbox", "medical", "register", "duffel"]
 ITEMS = ["cash", "gold", "watch", "jewelry", "phone", "laptop", "wallet", "bandage", "medkit", "painkillers", "ammo_9mm", "ammo_556", "ammo_762", "ammo_12g", "ammo_50",
-         "scrap", "electronics", "cloth", "water", "food", "bag_small", "bag_large", "handcuffs"]
+         "scrap", "electronics", "cloth", "water", "food", "bag_small", "bag_large", "handcuffs", "key_green", "key_purple", "key_gold", "drill", "liquor", "medicine"]
 GUNS = ["jericho", "glock", "mp5", "uzi", "m4", "ak47", "scar", "rpk", "m870", "saiga", "aa12", "svd", "barrett"]
 
 

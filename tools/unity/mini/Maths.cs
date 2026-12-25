@@ -51,6 +51,7 @@ namespace UnityEngine
         public static Vector3 right => new Vector3(1, 0, 0);
         public static Vector3 forward => new Vector3(0, 0, 1);
         public static Vector3 back => new Vector3(0, 0, -1);
+        public static Vector3 negativeInfinity => positiveInfinity * -1f;
         public static Vector3 positiveInfinity => new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
         public float this[int i] { get => i == 0 ? x : i == 1 ? y : z; set { if (i == 0) x = value; else if (i == 1) y = value; else z = value; } }
         public float magnitude => MathF.Sqrt(x * x + y * y + z * z);
@@ -242,6 +243,7 @@ namespace UnityEngine
     public struct Rect
     {
         public float x, y, width, height;
+        public float xMin => x; public float xMax => x + width; public float yMin => y; public float yMax => y + height;
         public Rect(float x, float y, float width, float height) { this.x = x; this.y = y; this.width = width; this.height = height; }
     }
 
@@ -251,7 +253,11 @@ namespace UnityEngine
         public Color(float r, float g, float b, float a = 1f) { this.r = r; this.g = g; this.b = b; this.a = a; }
         public static Color white => new Color(1, 1, 1);
         public static Color black => new Color(0, 0, 0);
+        public static Color gray => new Color(0.5f, 0.5f, 0.5f);
+        public static implicit operator Color(Vector4 v) => new Color(v.x, v.y, v.z, v.w);
         public static Color clear => new Color(0, 0, 0, 0);
+        public Color gamma => new Color(Seen(r), Seen(g), Seen(b), a);
+        static float Seen(float v) => v <= 0.0031308f ? v * 12.92f : 1.055f * System.MathF.Pow(v, 1f / 2.4f) - 0.055f;
         public static Color red => new Color(1, 0, 0);
         public static Color operator *(Color a, float k) => new Color(a.r * k, a.g * k, a.b * k, a.a * k);
         public static Color operator *(Color a, Color b) => new Color(a.r * b.r, a.g * b.g, a.b * b.b, a.a * b.a);
