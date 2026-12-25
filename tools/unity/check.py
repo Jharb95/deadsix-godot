@@ -33,7 +33,7 @@ DEFINES = ["UNITY_6000", "UNITY_6000_7", "UNITY_6000_7_1", "UNITY_STANDALONE_WIN
 EDITOR = ["UNITY_EDITOR", "UNITY_EDITOR_WIN"]
 
 
-def fetch(to):
+def fetch(to, want=None):
     login = json.load(urllib.request.urlopen(f"https://auth.docker.io/token?service=registry.docker.io&scope=repository:{IMAGE}:pull"))["token"]
 
     def get(path):
@@ -47,7 +47,7 @@ def fetch(to):
         m = get("manifests/" + next(x["digest"] for x in m["manifests"] if x["platform"]["architecture"] == "amd64"))
     big = max(m["layers"], key=lambda x: x["size"])["digest"]           # the editor is in the biggest layer
     os.makedirs(to, exist_ok=True)
-    want = [DATA + p for p in PARTS] + [PACKAGES + "com.unity.inputsystem", PACKAGES + "com.unity.ugui"]
+    want = want or [DATA + p for p in PARTS] + [PACKAGES + "com.unity.inputsystem", PACKAGES + "com.unity.ugui"]
     pull = subprocess.Popen(["curl", "-sSfL", "-H", "Authorization: Bearer " + login, f"https://registry-1.docker.io/v2/{IMAGE}/blobs/{big}"],
                             stdout=subprocess.PIPE)
     subprocess.run(["tar", "-xzf", "-", "-C", to, "--no-same-owner"] + want, stdin=pull.stdout, check=True)
