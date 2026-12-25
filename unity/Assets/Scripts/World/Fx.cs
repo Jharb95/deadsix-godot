@@ -1,0 +1,223 @@
+using UnityEngine;
+
+namespace DeadSix
+{
+    /// <summary>
+    /// Little visual effects: tracers, sparks, dust, blood, bullet holes and the light of a shot. Everything is made once
+    /// at the start and used again and again, so a shot never has to wait for something new.
+    /// </summary>
+    public class Fx : MonoBehaviour
+    {
+        const float TracerTime = 0.06f;
+        const float StainLife = 30f, StainFade = 2f;
+
+        static Fx me;
+        static readonly int baseColor = Shader.PropertyToID("_BaseColor");
+
+        ParticleSystem sparks, dust, blood;
+        readonly LineRenderer[] tracers = new LineRenderer[32];
+        readonly float[] tracerLeft = new float[32];
+        readonly MeshRenderer[] stains = new MeshRenderer[120];
+        readonly float[] stainLeft = new float[120];
+        MaterialPropertyBlock block;
+        Light flash;
+        float flashLeft;
+        int nextTracer, nextStain;
+
+        void Awake()
+        {
+            me = this;
+            block = new MaterialPropertyBlock();
+            sparks = Burst("Sparks", Looks.Spark, 1f);
+            dust = Burst("Dust", Looks.Dust, 0.05f);
+            blood = Burst("Blood", Looks.Dust, 1f);
+            for (var i = 0; i < tracers.Length; i++)
+            {
+                var go = new GameObject("Tracer");
+                go.transform.SetParent(transform, false);
+                var l = tracers[i] = go.AddComponent<LineRenderer>();
+                l.sharedMaterial = Looks.Tracer;
+                l.positionCount = 2;
+                l.useWorldSpace = true;
+                l.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                l.enabled = false;
+            }
+            for (var i = 0; i < stains.Length; i++)
+            {
+                stains[i] = Looks.Quad("Stain", Looks.Hole, transform);
+                stains[i].enabled = false;
+            }
+            flash = new GameObject("Muzzle light").AddComponent<Light>();
+            flash.transform.SetParent(transform, false);
+            flash.type = LightType.Point;
+            flash.color = new Color(1f, 0.78f, 0.45f);
+            flash.intensity = 5f;
+            flash.range = 6f;
+            flash.shadows = LightShadows.None;
+            flash.enabled = false;
+        }
+
+        void OnDestroy()
+        {
+            if (me == this)
+                me = null;
+        }
+
+        ParticleSystem Burst(string name, Material look, float gravity)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var p = go.AddComponent<ParticleSystem>();
+            p.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = p.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.maxParticles = 600;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.gravityModifier = gravity;
+            var emission = p.emission;
+            emission.enabled = false;               // only when told to
+            var shape = p.shape;
+            shape.enabled = false;
+            var fade = p.colorOverLifetime;
+            fade.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            fade.color = g;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = look;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return p;
+        }
+
+        static void Throw(ParticleSystem p, Vector3 at, Vector3 dir, int count, float speed, float size, Color color, float life)
+        {
+            var turn = Quaternion.FromToRotation(Vector3.up, dir);
+            for (var i = 0; i < count; i++)
+            {
+                var a = Random.value * Calc.Tau;
+                var wide = Mathf.Sqrt(Random.value) * 0.6f;
+                var way = turn * new Vector3(Mathf.Cos(a) * wide, 1f, Mathf.Sin(a) * wide).normalized;
+                p.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at,
+                    velocity = way * (speed * Random.Range(0.4f, 1f)),
+                    startSize = size * Random.Range(0.4f, 1f),
+                    startLifetime = life * Random.Range(0.7f, 1f),
+                    startColor = color,
+                }, 1);
+            }
+        }
+
+        public static void Tracer(Vector3 from, Vector3 to)
+        {
+            if (!me || Vector3.Distance(from, to) < 1.5f)
+                return;
+            var i = me.nextTracer;
+            me.nextTracer = (i + 1) % me.tracers.Length;
+            me.tracers[i].SetPosition(0, Vector3.Lerp(from, to, 0.08f));
+            me.tracers[i].SetPosition(1, to);
+            me.tracers[i].enabled = true;
+            me.tracerLeft[i] = TracerTime;
+        }
+
+        /// <summary>A bullet hits the world: sparks, dust and a hole.</summary>
+        public static void Impact(Vector3 at, Vector3 normal, Transform on, bool metal)
+        {
+            if (!me)
+                return;
+            Throw(me.sparks, at + normal * 0.02f, normal, metal ? 14 : 6, metal ? 7f : 5f, 0.035f, new Color(1f, 0.8f, 0.45f), 0.25f);
+            if (!metal)
+                Throw(me.dust, at + normal * 0.03f, normal, 5, 1.3f, 0.2f, new Color(0.55f, 0.5f, 0.45f, 0.5f), 0.7f);
+            me.Stain(at, normal, Looks.Hole, 0.07f, on);
+        }
+
+        public static void Blood(Vector3 at, Vector3 dir, bool big)
+        {
+            if (!me)
+                return;
+            Throw(me.blood, at, (dir + Vector3.up * 0.3f).normalized, big ? 22 : 12, big ? 3.5f : 2.4f, big ? 0.06f : 0.045f, new Color(0.5f, 0.02f, 0.02f), 0.6f);
+            // a splat on the ground, or the wall behind
+            var way = dir * 1.5f + Vector3.down * 2.5f;
+            if (Physics.Raycast(at, way.normalized, out var hit, way.magnitude, 1 << Layers.World))
+                me.Stain(hit.point, hit.normal, Looks.Blood(Random.Range(0, 3)), Random.Range(0.5f, 0.9f) * (big ? 1.6f : 1f), hit.transform);
+        }
+
+        /// <summary>Something pushes up out of the ground.</summary>
+        public static void Dirt(Vector3 at)
+        {
+            if (me)
+                Throw(me.dust, at + Vector3.up * 0.05f, Vector3.up, 26, 3.2f, 0.35f, new Color(0.28f, 0.22f, 0.16f, 0.9f), 0.9f);
+        }
+
+        public static void MuzzleLight(Vector3 at)
+        {
+            if (!me)
+                return;
+            me.flash.transform.position = at;
+            me.flash.enabled = true;
+            me.flashLeft = 0.05f;
+        }
+
+        /// <summary>Wipes away every hole and splat.</summary>
+        public static void Clean()
+        {
+            if (!me)
+                return;
+            foreach (var s in me.stains)
+                if (s)
+                    s.enabled = false;
+        }
+
+        void Stain(Vector3 at, Vector3 normal, Material look, float size, Transform on)
+        {
+            var i = nextStain;
+            nextStain = (i + 1) % stains.Length;
+            if (!stains[i])                 // it was on something that's gone
+                stains[i] = Looks.Quad("Stain", look, transform);
+            var s = stains[i];
+            s.sharedMaterial = look;
+            s.SetPropertyBlock(null);
+            s.enabled = true;
+            stainLeft[i] = StainLife;
+            var t = s.transform;
+            t.SetParent(transform, false);
+            t.SetPositionAndRotation(at + normal * 0.004f, Quaternion.LookRotation(-normal) * Quaternion.Euler(0, 0, Random.value * 360f));
+            t.localScale = Vector3.one * size;
+            if (on && on.GetComponentInParent<SteelTarget>())       // it moves, so the hole goes along
+                t.SetParent(on, true);
+        }
+
+        void Update()
+        {
+            var cam = Camera.main ? Camera.main.transform.position : Vector3.zero;
+            for (var i = 0; i < tracers.Length; i++)
+            {
+                if (!tracers[i].enabled)
+                    continue;
+                tracerLeft[i] -= Time.deltaTime;
+                var k = Mathf.Lerp(0.3f, 1f, tracerLeft[i] / TracerTime);
+                tracers[i].startWidth = 0.012f * k;
+                // far away it would be thinner than a pixel, so it widens a little
+                tracers[i].endWidth = (0.012f + 0.0006f * Vector3.Distance(cam, tracers[i].GetPosition(1))) * k;
+                tracers[i].enabled = tracerLeft[i] > 0f;
+            }
+            for (var i = 0; i < stains.Length; i++)
+            {
+                if (!stains[i] || !stains[i].enabled)
+                    continue;
+                stainLeft[i] -= Time.deltaTime;
+                if (stainLeft[i] < StainFade)
+                {
+                    block.SetColor(baseColor, new Color(1, 1, 1, Mathf.Clamp01(stainLeft[i] / StainFade)));
+                    stains[i].SetPropertyBlock(block);
+                }
+                stains[i].enabled = stainLeft[i] > 0f;
+            }
+            flashLeft -= Time.deltaTime;
+            if (flashLeft <= 0f)
+                flash.enabled = false;
+        }
+    }
+}
