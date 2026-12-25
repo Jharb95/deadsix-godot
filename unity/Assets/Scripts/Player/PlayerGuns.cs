@@ -43,7 +43,9 @@ namespace DeadSix
         const float Range = 400f;
 
         readonly Player player;
-        readonly List<GunModel> guns = new List<GunModel>();
+        readonly Dictionary<string, GunModel> rack = new Dictionary<string, GunModel>();       // every gun there is, ready to be picked up
+        readonly List<GunModel> guns = new List<GunModel>();                                    // the ones you carry
+        public readonly LeftHand left;
         readonly ArmRig arms;
         readonly ScopeView scope;
         int current;
@@ -52,6 +54,8 @@ namespace DeadSix
         public bool triggerDown, reloading;
         public float bloom;                             // extra spread from holding the trigger
         public bool endlessReserve = true;              // the shooting range never runs out of ammunition
+
+        public bool endlessMag;                         // for testing
 
         bool triggerWas, reloadEmpty, reloadStop;
         float cooldown, reload, raise = 1f, kick, kickRoll, pump = 1f, pumpSoundIn = -1f, flash;
@@ -67,9 +71,18 @@ namespace DeadSix
 
         /// <summary>You hit something: was it the head, and did it kill?</summary>
         public event Action<bool, bool> Hit;
+        /// <summary>A bullet went into someone: was it the head, did it kill, and was it this shot's first in them?</summary>
+        public event Action<IShootable, bool, bool, bool> Struck;
+
+        /// <summary>A shot was fired, once for each pull of the trigger, however many pellets.</summary>
+        public event Action<Weapon> Fired;
+        /// <summary>Rounds went out of your reserve and into a gun: which gun, and how many.</summary>
+        public event Action<GunModel, int> TookReserve;
 
         public GunModel Current => guns[current];
         public int Count => guns.Count;
+        /// <summary>The guns you carry, with what's in them (inMag, reserve, level).</summary>
+        public IReadOnlyList<GunModel> Carried => guns;
 
         // what your eyes should do, in degrees and metres
         public float ViewUp => (climb.y + shoveView.value * ShoveView) * Mathf.Rad2Deg;
@@ -84,17 +97,144 @@ namespace DeadSix
             this.player = player;
             springs = new[] { shoveGun, shoveTip, shoveView, shoveRoll };
             foreach (var w in WeaponData.All)
-                guns.Add(new GunModel(w, player.gunSpace));
+                guns.Add(rack[w.id] = new GunModel(w, player.gunSpace));
+            left = new LeftHand(player);
+            left.Cut += (z, killed) => Hit?.Invoke(false, killed);
             arms = new ArmRig(player.gunSpace);
             scope = new ScopeView(player.gunView);
             Show(Array.FindIndex(WeaponData.All, w => w.id == "m4"));
         }
 
+        // ================================================================= what you carry
+        /// <summary>Carry only these, full of ammunition. The first one is in your hands.</summary>
+        public void Carry(params string[] ids)
+        {
+            guns.Clear();
+            foreach (var id in ids)
+                guns.Add(Fresh(id, 0));
+            Show(0);
+        }
+
+        /// <summary>One gun with exactly this much ammunition, added to what you carry.</summary>
+        public GunModel Add(string id, int level, int inMag, int reserve)
+        {
+            var g = Fresh(id, level);
+            g.inMag = Mathf.Min(inMag, g.stats.mag);
+            g.reserve = reserve;
+            if (!guns.Contains(g))
+                guns.Add(g);
+            return g;
+        }
+
+        /// <summary>Exactly these guns with exactly this ammunition. With an empty list you get a borrowed pistol without ammunition.</summary>
+        public void Carry(IEnumerable<(string id, int level, int inMag, int reserve)> these)
+        {
+            guns.Clear();
+            foreach (var g in these)
+                Add(g.id, g.level, g.inMag, g.reserve);
+            if (guns.Count == 0)
+                Add("jericho", 0, 0, 0).loan = true;
+            Show(0);
+        }
+
+        GunModel Fresh(string id, int level)
+        {
+            var g = rack[id];
+            g.loan = false;
+            g.SetLevel(level);
+            return g;
+        }
+
+        /// <summary>The gun you carry of this kind, if it's really yours.</summary>
+        public GunModel Own(string id) => guns.Find(g => g.stats.id == id && !g.loan);
+
+        /// <summary>A new gun, or more ammunition if you already have it.</summary>
+        public void Give(string id)
+        {
+            var mine = Own(id);
+            if (mine != null)
+            {
+                mine.Fill();
+                Show(guns.IndexOf(mine));
+                return;
+            }
+            Take(id, 0);
+        }
+
+        /// <summary>
+        /// Puts a gun in your hands: in place of a borrowed pistol, or in a free spot, or otherwise in place of the gun
+        /// you're holding.
+        /// </summary>
+        public void Take(string id, int level)
+        {
+            var at = guns.FindIndex(g => g.stats.id == id);
+            if (at < 0)
+                at = guns.FindIndex(g => g.loan);
+            if (at < 0 && guns.Count >= player.vitals.GunSlots)
+                at = current;
+            if (at >= 0)
+                guns[at].root.SetActive(false);
+            var g = Fresh(id, level);
+            if (at < 0)
+            {
+                at = guns.Count;
+                guns.Add(g);
+            }
+            guns[at] = g;
+            Show(at);
+        }
+
+        /// <summary>The Temper Press has this gun now. If it was your only one, you get a pistol to hold on to.</summary>
+        public void HandOver(GunModel g)
+        {
+            g.root.SetActive(false);
+            guns.Remove(g);
+            if (guns.Count == 0)
+            {
+                guns.Add(Fresh("jericho", 0));
+                guns[0].loan = true;
+            }
+            Show(0);
+        }
+
+        /// <summary>Only so many fit in your pockets.</summary>
+        public void DropExtra()
+        {
+            while (guns.Count > player.vitals.GunSlots)
+            {
+                guns[guns.Count - 1].root.SetActive(false);
+                guns.RemoveAt(guns.Count - 1);
+            }
+            if (current >= guns.Count)
+                Show(guns.Count - 1);
+        }
+
+        /// <summary>Max Ammo. A reload you're in the middle of still has to be finished.</summary>
+        public void FillAll()
+        {
+            foreach (var g in guns)
+            {
+                var had = g.inMag;
+                g.Fill();
+                if (reloading && g == Current)
+                    g.inMag = had;
+            }
+        }
+
+        public void StopReload() => reloading = false;
+
+        /// <summary>Knocks your view, for things other than your own shots.</summary>
+        public void Shake(float view, float roll)
+        {
+            shoveView.Hit(view);
+            shoveRoll.Hit(roll);
+        }
+
         public void Show(int i)
         {
             current = (i + guns.Count) % guns.Count;
-            for (var j = 0; j < guns.Count; j++)
-                guns[j].root.SetActive(j == current);
+            foreach (var g in rack.Values)
+                g.root.SetActive(g == Current);
             reloading = false;
             raise = 0f;
             pump = 1f;
@@ -108,32 +248,36 @@ namespace DeadSix
             var g = Current;
             var s = g.stats;
             var step = Controls.NextGun;
-            if (step != 0)
+            var place = Controls.GunPlace;
+            if (!left.Busy && (step != 0 && guns.Count > 1 || place > 0 && place <= guns.Count && place - 1 != current))
             {
-                Show(current + step);
+                Show(place > 0 ? place - 1 : current + step);
                 return;
             }
+            left.Update(dt);
+            var quick = player.vitals.Has("trigger") ? Perks.Fire : 1f;
+            var hands = player.vitals.Has("hands") ? Perks.Reload : 1f;
             cooldown -= dt;
             flash -= dt;
             raise = Mathf.Min(1f, raise + dt * 3.2f);
-            pump = Mathf.Min(1f, pump + dt * PumpSpeed);
+            pump = Mathf.Min(1f, pump + dt * PumpSpeed * quick);
             bloom = Mathf.MoveTowards(bloom, 0f, dt * 0.12f);
             if (pumpSoundIn > 0f && (pumpSoundIn -= dt) <= 0f)
                 Sfx.Play(s.id + "_pump", -5f);
             climb = Vector2.Lerp(climb, Vector2.zero, Calc.Toward(cooldown <= 0f ? 5f : 1.5f, dt));
 
-            var wantsAim = Controls.Aim && !player.move.sprinting && !reloading;
+            var wantsAim = Controls.Aim && !player.move.sprinting && !reloading && !left.Busy;
             aim = Mathf.MoveTowards(aim, wantsAim ? 1f : 0f, dt * 6.5f);
             triggerWas = triggerDown;
             triggerDown = Controls.Fire;
-            if (Controls.Reload)
+            if (Controls.Reload && !left.Busy)
                 StartReload();
 
             if (reloading && s.LoadsShells)
-                LoadShells(dt, g);
+                LoadShells(dt * hands, g);
             else if (reloading)
-                ChangeMag(dt, g);
-            else if (triggerDown && (s.auto || !triggerWas) && cooldown <= 0f && raise > 0.6f && !player.move.sprinting)
+                ChangeMag(dt * hands, g);
+            else if (triggerDown && (s.auto || !triggerWas) && cooldown <= 0f && raise > 0.6f && !player.move.sprinting && !left.Busy)
             {
                 if (g.inMag > 0)
                     Fire(g);
@@ -188,8 +332,10 @@ namespace DeadSix
 
         void Spend(GunModel g, int rounds)
         {
-            if (!endlessReserve)
-                g.reserve -= rounds;
+            if (endlessReserve)
+                return;
+            g.reserve -= rounds;
+            TookReserve?.Invoke(g, rounds);
         }
 
         /// <summary>
@@ -252,10 +398,12 @@ namespace DeadSix
         {
             var s = g.stats;
             var move = player.move;
-            cooldown = 60f / s.rpm;
-            g.inMag--;
+            cooldown = 60f / s.rpm / (player.vitals.Has("trigger") ? Perks.Fire : 1f);
+            if (!endlessMag)
+                g.inMag--;
             flash = 0.05f;
             Sfx.Shot(s.id);
+            Fired?.Invoke(s);
             if (s.pump)
             {
                 pump = 0f;
@@ -271,6 +419,7 @@ namespace DeadSix
             Fx.MuzzleLight(muzzle);
             Physics.SyncTransforms();           // the zombies' shapes follow their bones
             bool hit = false, head = false, killed = false;
+            struck.Clear();
             for (var i = 0; i < s.pellets; i++)
             {
                 var a = Random.value * Calc.Tau;
@@ -285,12 +434,13 @@ namespace DeadSix
 
             // recoil: part of it recovers by itself, the rest stays (pull down to control it)
             var r = s.recoil * Mathf.Lerp(1f, 0.55f, aim) * Mathf.Lerp(1f, 0.8f, move.crouch);
-            climb += new Vector2(Random.Range(-r, r) * 0.35f, r * Recovers);
-            move.yaw += Random.Range(-r, r) * Drift * Mathf.Rad2Deg;
-            move.Pitch(r * Stays * Mathf.Rad2Deg);
-            kick = Mathf.Min(kick + 0.6f + r * 10f, 1.6f);
+            var up = r * Tuning.Of("recoil");
+            climb += new Vector2(Random.Range(-up, up) * 0.35f, up * Recovers);
+            move.yaw += Random.Range(-up, up) * Drift * Mathf.Rad2Deg;
+            move.Pitch(up * Stays * Mathf.Rad2Deg);
+            kick = Mathf.Min(kick + (0.6f + r * 10f) * Tuning.Of("kick"), 1.6f * Mathf.Max(1f, Tuning.Of("kick")));
             kickRoll = Random.Range(-1f, 1f);
-            Shove(s.recoil / ShoveFull, s.auto ? cooldown : 1f);
+            Shove(s.recoil / ShoveFull * Tuning.Of("kick"), s.auto ? cooldown : 1f);
         }
 
         /// <summary>How far off a shot can go right now, in radians.</summary>
@@ -322,11 +472,11 @@ namespace DeadSix
         }
 
         static readonly RaycastHit[] hits = new RaycastHit[64];
-        static readonly List<Zombie> been = new List<Zombie>();
+        static readonly List<IShootable> been = new List<IShootable>(), struck = new List<IShootable>();
         static readonly IComparer<RaycastHit> nearest = Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));
 
         /// <summary>Follows one bullet until it stops. Returns where that is.</summary>
-        static Vector3 Bullet(Vector3 from, Vector3 dir, Weapon s, ref bool hit, ref bool head, ref bool killed)
+        Vector3 Bullet(Vector3 from, Vector3 dir, Weapon s, ref bool hit, ref bool head, ref bool killed)
         {
             var count = Physics.RaycastNonAlloc(from, dir, hits, Range, Layers.Shootable, QueryTriggerInteraction.Ignore);
             Array.Sort(hits, 0, count, nearest);
@@ -336,13 +486,16 @@ namespace DeadSix
                 var h = hits[i];
                 if (h.collider.TryGetComponent<HitPart>(out var part))
                 {
-                    var z = part.zombie;
+                    var z = part.owner;
                     if (!z.Alive || been.Contains(z))
                         continue;
                     been.Add(z);
                     hit = true;
                     head |= part.head;
-                    killed |= z.TakeHit(s.damage * (part.head ? s.head : 1f), part.head, h.point, dir);
+                    var fell = z.TakeHit(s.damage * (part.head ? s.head : 1f), part.head, h.point, dir);
+                    killed |= fell;
+                    Struck?.Invoke(z, part.head, fell, !struck.Contains(z));
+                    struck.Add(z);
                     if (been.Count >= s.pierce)
                         return h.point;
                     continue;
@@ -417,6 +570,7 @@ namespace DeadSix
             turn.x -= up * 0.6f;
             if (pump < 1f)
                 at.z += Mathf.Sin(pump * Mathf.PI) * 0.015f;
+            left.Lower(ref at, ref turn);
             if (!player.alive)
                 at.y -= 0.5f;
 
@@ -429,7 +583,7 @@ namespace DeadSix
             var tip = shoveTip.value * ShoveTip * (pistol ? ShoveTipPistol : 1f) * loose;
             var held = new Place(g.heldAt + new Vector3(0, 0, slide), Calc.Turn(g.heldTurn + new Vector3(tip, 0, 0)));
             var model = g.Hold(held);
-            arms.Pose(g, held, model, shown, pump, kick, reloading ? reloadEmpty : g.inMag <= 0);
+            arms.Pose(g, held, model, shown, pump, kick, reloading ? reloadEmpty : g.inMag <= 0, left);
             scope.Show(g, held, aim);
         }
     }

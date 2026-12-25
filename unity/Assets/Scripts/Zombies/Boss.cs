@@ -1,0 +1,498 @@
+using UnityEngine;
+using UnityEngine.AI;
+using Random = UnityEngine.Random;
+
+namespace DeadSix
+{
+    /// <summary>
+    /// THE WELDER: the giant who comes every fifth round.
+    ///   swipe    close by, like any zombie but slower and much harder
+    ///   slam     both fists into the ground: a shockwave that hits you unless you're in the air
+    ///   charge   braces, then runs in a straight line. Into a wall = he's stunned and takes double damage
+    ///   throw    tears a lump out of the ground and throws it if you keep away
+    /// His steel mask stops bullets. Shoot it off (or wound him badly) and he goes berserk: faster, but now a headshot is
+    /// a headshot. The same numbers as the Godot version's boss.gd.
+    /// </summary>
+    public class Boss : Zombie
+    {
+        public const string Name = "THE WELDER";
+        const float MaskShare = 0.22f;          // the mask takes this share of his health, in headshots
+        const float MaskOffAt = 0.45f;          // or falls off by itself when he's down to this
+        const float ThroughMask = 0.2f;         // how much of a hit on the mask he feels
+        const float StunnedDamage = 2f, SkullDamage = 3f, NukeShare = 0.25f;
+        const float WalkSpeed = 2.3f, BerserkSpeed = 4.3f, ChargeSpeed = 9f;
+        const float Reach = 2.15f, SwipeReach = 2.9f;       // he starts a swing from here, and hits if you're still this close
+        const float SwipeAt = 0.58f, SlamAt = 1f, GrabAt = 0.55f, ThrowAt = 1.25f;      // seconds into the move
+        const float SwipeDamage = 55f, ChargeDamage = 65f;
+        const float SlamReach = 5.5f, ChargeLong = 2.3f;
+        static readonly Vector2 slamDamage = new Vector2(75f, 25f);     // right under his fists, and at the edge
+        static readonly Vector3 maskAt = new Vector3(0, 0.09f, 0.035f); // from the head bone, on the model
+        static readonly string[] swings = { "Swipe_R", "Swipe_L", "Swipe_Both" };
+
+        string act = "";                        // what he's doing, "" = walking around
+        float actTime, actSpeed = 1f, mask, noWay;
+        float slamWait = 4f, chargeWait = 7f, throwWait = 5f, swipeWait;
+        int swingsDone, swing;
+        bool rammed;
+        Vector3 aim;                            // where the charge is going
+        Transform face, rock;
+
+        public bool Masked { get; private set; } = true;
+        public bool Berserk { get; private set; }
+        public float Share => Mathf.Clamp01(health / most);
+
+        public event System.Action MaskOff;
+
+        protected override void Build(ZombieKind kind, Player target, bool runs, int round)
+        {
+            deep = 3.1f;
+            riseTime = 1.6f;
+            base.Build(kind, target, false, round);
+            health = most = Rounds.BossHealth(round);
+            mask = most * MaskShare;
+            speed = WalkSpeed;
+            body.radius = 0.45f;
+            body.height = 2.1f;
+            body.center = new Vector3(0, 1.05f, 0);
+            PutOnMask();
+            Sfx.PlayAt("boss_in", transform.position, 4f);
+            Fx.GroundHit(transform.position, 2.2f);
+        }
+
+        void PutOnMask()
+        {
+            // the model still stands as it was made, so this is where the mask belongs on his face
+            var head = bones["head"];
+            face = Instantiate(Resources.Load<GameObject>("Things/mask"), model, false).transform;
+            face.name = "Mask";
+            face.position = head.position + model.TransformVector(Axes.Flip(maskAt));
+            face.localScale = Vector3.one;
+            face.SetParent(head, true);
+            DressMask(face);
+            // bullets that hit the mask count as hits on the head
+            var hit = new GameObject("Hit mask") { layer = Layers.Hit };
+            hit.transform.SetParent(face, false);
+            var box = hit.AddComponent<BoxCollider>();
+            box.center = new Vector3(0, -0.005f, 0.03f);
+            box.size = new Vector3(0.24f, 0.34f, 0.24f);
+            AddShape(box, true);
+        }
+
+        /// <summary>Something is still glowing behind the dark glass.</summary>
+        static void DressMask(Transform mask)
+        {
+            var glass = Looks.Part(mask, "Lens_glass");
+            glass.GetComponent<Renderer>().sharedMaterial = Looks.Solid(new Color(0.012f, 0.014f, 0.012f), 0f, 0.88f);
+            var size = Looks.Size(glass, mask);
+            var eyes = Looks.Quad("Embers", Looks.Embers, mask).transform;
+            eyes.localPosition = size.center + new Vector3(0, 0, size.extents.z + 0.003f);
+            eyes.localScale = new Vector3(size.size.x, size.size.y, 1f);
+        }
+
+        protected override void IsUp() => Begin("roar");
+
+        // ================================================================= deciding
+        protected override void Think(float dt)
+        {
+            var quick = dt * (Berserk ? 1.6f : 1f);
+            slamWait -= quick;
+            chargeWait -= quick;
+            throwWait -= quick;
+            swipeWait -= quick;
+            if (act != "")
+            {
+                Go(dt);
+                return;
+            }
+            var to = target.transform.position - transform.position;
+            var level = Mathf.Abs(to.y) < 1.8f;
+            to.y = 0f;
+            var near = to.magnitude;
+            speed = Berserk ? BerserkSpeed : WalkSpeed;
+            runs = Berserk;
+            if (target.alive && Sees())
+            {
+                if (level && near < Reach && swipeWait <= 0f)
+                {
+                    Begin(slamWait <= 0f && swingsDone >= 2 ? "slam" : "swipe");       // every third swing is the big one
+                    return;
+                }
+                if (level && near < 4.6f && slamWait <= 0f)
+                {
+                    Begin("slam");
+                    return;
+                }
+                if (level && near > 6f && near < 20f && chargeWait <= 0f && OpenRoad())
+                {
+                    Begin("brace");
+                    return;
+                }
+                if (near > 5f && near < 32f && throwWait <= 0f && (near > 9f || noWay > 1.5f || !level))
+                {
+                    Begin("throw");
+                    return;
+                }
+            }
+            noWay = agent.isOnNavMesh && !agent.pathPending && agent.pathStatus != NavMeshPathStatus.PathComplete ? noWay + dt : 0f;
+            Walk(dt, to, near);
+        }
+
+        bool Sees() => !Physics.Linecast(transform.position + Vector3.up * 1.7f, target.transform.position + Vector3.up * 1.2f, 1 << Layers.World);
+
+        /// <summary>Is there ground he can walk on all the way?</summary>
+        bool OpenRoad() => agent.isOnNavMesh && !agent.Raycast(target.transform.position, out _);
+
+        void Begin(string what)
+        {
+            act = what;
+            actTime = 0f;
+            actSpeed = Berserk && (what == "slam" || what == "throw" || what == "brace") ? 1.12f : 1f;
+            if (agent.isOnNavMesh)
+            {
+                agent.isStopped = true;
+                agent.velocity = Vector3.zero;
+            }
+            switch (what)
+            {
+                case "swipe":
+                    swing = (swing + Random.Range(1, 3)) % 3;
+                    clips.Play(swings[swing], 0.12f, 1f, false, true);
+                    Say("boss_throw", 0f, Random.Range(0.95f, 1.1f));
+                    break;
+                case "charge":
+                    rammed = false;
+                    aim = target.transform.position - transform.position;
+                    aim.y = 0f;
+                    aim = aim.normalized;
+                    runs = true;
+                    Say("boss_roar2", 3f, 1f);
+                    break;
+                case "roar":
+                    clips.Play("Roar", 0.15f, 1f, false, true);
+                    Say("boss_roar1", 6f, Berserk ? 1.08f : 0.95f);
+                    break;
+                case "slam":
+                    clips.Play("Slam", 0.15f, actSpeed, false, true);
+                    Say("boss_throw", 2f, Random.Range(0.85f, 0.95f));
+                    break;
+                case "throw":
+                    clips.Play("Throw", 0.15f, actSpeed, false, true);
+                    Say("boss_throw", 2f, Random.Range(0.85f, 0.95f));
+                    break;
+                case "brace":
+                    clips.Play("Brace", 0.15f, actSpeed, false, true);
+                    Say("boss_throw", 3f, 0.75f);
+                    break;
+                case "stun":
+                    clips.Play("Stun", 0.15f, 1f, false, true);
+                    Say("zombie_groan3", 6f, 0.6f);
+                    break;
+            }
+        }
+
+        static float Long(string act) => act switch
+        {
+            "roar" => 2.2f,
+            "slam" => 2f,
+            "throw" => 1.9f,
+            "brace" => 1f,
+            "swipe" => 1.25f,
+            "stun" => 3f,
+            _ => ChargeLong,
+        };
+
+        // ================================================================= doing it
+        void Go(float dt)
+        {
+            var before = actTime;
+            actTime += dt * actSpeed;
+            bool Now(float at) => before < at && actTime >= at;
+            var to = target.transform.position - transform.position;
+            var high = Mathf.Abs(to.y);
+            to.y = 0f;
+            if (act == "brace" || act == "throw" && actTime < ThrowAt || (act == "swipe" || act == "slam") && actTime < 0.5f)
+                Face(to, 5f * dt);
+            switch (act)
+            {
+                case "roar" when Now(0.65f):
+                    Shake(0.8f, 20f);
+                    break;
+                case "swipe" when Now(SwipeAt):
+                    if (to.magnitude < SwipeReach && high < 2.2f && Sees() && Vector3.Dot(transform.forward, to.normalized) > 0.2f)
+                        target.TakeDamage(SwipeDamage * Tuning.Of("zombie_damage"), Feet, this);
+                    break;
+                case "slam" when Now(SlamAt):
+                    var at = transform.position + transform.forward * 1.5f;
+                    Sfx.PlayAt("boss_slam", at, 6f);
+                    Fx.GroundHit(at, SlamReach);
+                    Shake(1.6f, 18f);
+                    HitAround(target, at, SlamReach, slamDamage, true);
+                    break;
+                case "throw":
+                    if (Now(GrabAt))
+                        TakeRock();
+                    if (Now(ThrowAt))
+                        LetGo();
+                    break;
+                case "charge":
+                    Charge(dt, to.magnitude, high);
+                    break;
+            }
+            if (act != "" && actTime >= Long(act))
+                Done();
+        }
+
+        void Done()
+        {
+            var was = act;
+            act = "";
+            switch (was)
+            {
+                case "brace":
+                    Begin("charge");
+                    break;
+                case "swipe":
+                    swipeWait = Berserk ? 0.25f : 0.6f;
+                    swingsDone++;
+                    break;
+                case "slam":
+                    slamWait = 7f;
+                    swipeWait = 0.4f;
+                    swingsDone = 0;
+                    break;
+                case "throw":
+                    throwWait = noWay < 1.5f ? 6f : 2.5f;
+                    break;
+                case "charge":
+                    chargeWait = 11f;
+                    break;
+            }
+        }
+
+        /// <summary>Straight ahead until something stops him.</summary>
+        void Charge(float dt, float near, float high)
+        {
+            Face(aim, 10f * dt);
+            Step(dt, ChargeSpeed * 0.8f);
+            var was = transform.position;
+            if (agent.isOnNavMesh)
+                agent.Move(aim * (ChargeSpeed * dt));
+            if (!rammed && near < 1.6f && high < 2.2f)
+            {
+                rammed = true;
+                target.TakeDamage(ChargeDamage * Tuning.Of("zombie_damage"), Feet, this);
+            }
+            var went = Vector3.Dot(transform.position - was, aim);
+            if (actTime > 0.1f && Physics.Raycast(transform.position + Vector3.up * 1.2f, aim, 1.1f, 1 << Layers.World))
+            {
+                chargeWait = 11f;
+                var at = transform.position + aim * 0.8f + Vector3.up * 1.4f;
+                Sfx.PlayAt("boss_crash", at, 6f);
+                Fx.Dirt(transform.position + aim * 0.6f);
+                Fx.Sparks(at + Vector3.up * 0.6f, -aim);
+                Shake(1.4f, 18f);
+                Begin("stun");
+            }
+            else if (went < ChargeSpeed * dt * 0.3f && actTime > 0.1f || rammed && actTime > 0.9f)
+                actTime = ChargeLong;           // out of road, or he got you: he skids to a halt
+        }
+
+        /// <summary>Hurts you if you're near enough and nothing is in between. jump: not if you're in the air.</summary>
+        public static void HitAround(Player who, Vector3 at, float reach, Vector2 damage, bool jump)
+        {
+            var to = who.transform.position - at;
+            var high = Mathf.Abs(to.y);
+            to.y = 0f;
+            if (!who.alive || to.magnitude > reach || high > 2f || jump && !who.move.grounded)
+                return;
+            if (Physics.Linecast(at + Vector3.up * 0.9f, who.transform.position + Vector3.up * 0.9f, 1 << Layers.World))
+                return;
+            who.TakeDamage(Mathf.Lerp(damage.x, damage.y, to.magnitude / reach) * Tuning.Of("zombie_damage"), at);
+            who.move.Push(to.normalized * 7f + Vector3.up * 2.5f);
+        }
+
+        void TakeRock()
+        {
+            Sfx.PlayAt("boss_rubble", transform.position, 2f, 1.2f);
+            Fx.Dirt(transform.position + transform.forward * 0.9f);
+            var hand = bones["wrist.R"];
+            rock = BossRock.Make(hand);
+            rock.localScale = Vector3.one / hand.lossyScale.x;          // as big as when it flies
+            rock.localPosition = new Vector3(0, 0.16f, 0);
+        }
+
+        void LetGo()
+        {
+            var from = rock ? rock.position : transform.position + Vector3.up * 2.3f + transform.forward * 0.8f;
+            DropRock();
+            // at where you're going to be, if you keep walking the way you are now. Change direction!
+            var to = target.transform.position;
+            var going = target.move.velocity;
+            going.y = 0f;
+            to += Vector3.ClampMagnitude(going, 7f) * (BossRock.Flight(Vector3.Distance(from, to)) * 0.75f);
+            if (Physics.Raycast(to + Vector3.up, Vector3.down, out var ground, 7f, 1 << Layers.World))
+                to = ground.point;
+            BossRock.Throw(target, from, to);
+        }
+
+        void DropRock()
+        {
+            if (rock)
+                Destroy(rock.gameObject);
+            rock = null;
+        }
+
+        // ================================================================= damage
+        /// <summary>A Nuke doesn't kill him, but he feels it.</summary>
+        public bool TakeNuke() => Hurt(most * NukeShare);
+
+        public override bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir, bool knife = false)
+        {
+            if (!Alive)
+                return false;
+            var onMask = head && Masked;
+            if (onMask)
+            {
+                Fx.Sparks(at, -dir);
+                Sfx.PlayAt("boss_clang" + Random.Range(1, 4), at, -2f, Random.Range(0.93f, 1.07f));
+            }
+            else
+            {
+                Fx.Blood(at, dir, head);
+                Sfx.PlayAt("zombie_hit" + Random.Range(1, 4), at, -6f, Random.Range(0.75f, 0.9f));
+            }
+            if (anyHitKills)
+                damage *= SkullDamage;          // Instant Kill doesn't kill him, it does this
+            if (act == "stun")
+                damage *= StunnedDamage;
+            if (onMask)
+            {
+                mask -= damage;
+                damage *= ThroughMask;
+            }
+            return Hurt(damage);
+        }
+
+        bool Hurt(float damage)
+        {
+            health -= damage;
+            if (health <= 0f)
+            {
+                Die();
+                return true;
+            }
+            if (Masked && (mask <= 0f || health < most * MaskOffAt))
+            {
+                LoseMask();
+                Berserk = true;
+                DropRock();
+                chargeWait = Mathf.Min(chargeWait, 1f);
+                MaskOff?.Invoke();
+                if (rising <= 0f)
+                    Begin("roar");
+            }
+            return false;
+        }
+
+        void LoseMask()
+        {
+            if (!Masked)
+                return;
+            Masked = false;
+            face.GetComponentInChildren<BoxCollider>().enabled = false;
+            face.SetParent(null, true);
+            var loose = new GameObject("Dropped mask") { layer = Layers.Loose };
+            loose.transform.SetPositionAndRotation(face.position, face.rotation);
+            face.SetParent(loose.transform, true);
+            var size = face.lossyScale.x;
+            loose.AddComponent<BoxCollider>().size = new Vector3(0.24f, 0.32f, 0.22f) * size;
+            var solid = loose.AddComponent<Rigidbody>();
+            solid.mass = 6f;
+            solid.linearVelocity = transform.forward * 1.6f + Vector3.up * 3.2f;
+            solid.angularVelocity = new Vector3(Random.Range(-6f, 6f), Random.Range(-4f, 4f), Random.Range(-6f, 6f));
+            Destroy(loose, 40f);
+            Sfx.PlayAt("boss_mask", transform.position + Vector3.up * 2.3f, 4f);
+            Fx.Sparks(transform.position + Vector3.up * 2.3f, Vector3.up);
+        }
+
+        protected override void Die()
+        {
+            act = "";
+            DropRock();
+            LoseMask();
+            Say("boss_roar2", 6f, 0.72f);
+            base.Die();
+        }
+
+        // ================================================================= voice, shaking ground
+        protected override void Speak()
+        {
+            groan = Random.Range(3f, 6f);
+            if (act == "")
+                Say("zombie_growl" + Random.Range(1, 6), 5f, Random.Range(0.55f, 0.65f));
+        }
+
+        void Shake(float power, float reach)
+        {
+            var k = power * Mathf.Clamp01(1f - Vector3.Distance(transform.position, target.transform.position) / reach);
+            if (k > 0.02f && target.alive)
+                target.guns.Shake(k, Random.value < 0.5f ? k : -k);
+        }
+    }
+
+    /// <summary>A lump of ground the Welder threw. It flies in an arc to one spot; stand clear of the dark patch.</summary>
+    public class BossRock : MonoBehaviour
+    {
+        const float Speed = 17f, Reach = 2.2f;
+        static readonly Vector2 damage = new Vector2(50f, 20f);
+        static Mesh lump;
+
+        Player target;
+        Vector3 from, to, spin;
+        float t, takes;
+        Transform rock, shadow;
+
+        /// <summary>Seconds in the air for a throw this far.</summary>
+        public static float Flight(float distance) => Mathf.Clamp(distance / Speed, 0.45f, 1.6f);
+
+        public static Transform Make(Transform parent)
+        {
+            if (!lump)
+                lump = Shapes.Lump(0.43f, 5);
+            var go = new GameObject("Rock", typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(parent, false);
+            go.GetComponent<MeshFilter>().sharedMesh = lump;
+            go.GetComponent<MeshRenderer>().sharedMaterial = Looks.Solid(new Color(0.23f, 0.21f, 0.19f), 0f, 0.05f);
+            return go.transform;
+        }
+
+        public static void Throw(Player target, Vector3 from, Vector3 to)
+        {
+            var r = new GameObject("Thrown rock").AddComponent<BossRock>();
+            r.target = target;
+            r.from = from;
+            r.to = to;
+            r.takes = Flight(Vector3.Distance(from, to));
+            r.spin = new Vector3(Random.Range(170f, 400f), Random.Range(-170f, 170f), Random.Range(-230f, 230f));
+            r.rock = Make(r.transform);
+            r.rock.position = from;
+            r.shadow = Looks.Quad("Shadow", Looks.Hole, r.transform).transform;
+            r.shadow.SetPositionAndRotation(to + Vector3.up * 0.02f, Quaternion.Euler(90, 0, 0));
+        }
+
+        void Update()
+        {
+            t += Time.deltaTime / takes;
+            var k = Mathf.Min(t, 1f);
+            rock.position = Vector3.Lerp(from, to, k) + Vector3.up * (Mathf.Sin(k * Mathf.PI) * (0.6f + Vector3.Distance(from, to) * 0.1f));
+            rock.Rotate(spin * Time.deltaTime);
+            shadow.localScale = Vector3.one * (Reach * Mathf.Lerp(0.5f, 1.5f, k));
+            if (t < 1f)
+                return;
+            Sfx.PlayAt("boss_rubble", to + Vector3.up * 0.3f, 4f, Random.Range(0.9f, 1.05f));
+            Fx.GroundHit(to, Reach);
+            Boss.HitAround(target, to, Reach, damage, false);
+            Destroy(gameObject);
+        }
+    }
+}

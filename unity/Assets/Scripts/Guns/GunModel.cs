@@ -20,7 +20,9 @@ namespace DeadSix
         const float ShoveGlass = 0.25f;         // most of the way from sight glass to eye that one aimed shot may use up
         const float ShoveGlassMost = 0.4f;      // and the most that any number of shots together may use up
 
-        public readonly Weapon stats;
+        public Weapon stats { get; private set; }
+        public int level;                       // times it has been through the Temper Press
+        public bool loan;                       // lent to you while the press has your only gun
         public readonly GameObject root;
         public readonly Vector3 hip, aim;       // where it is held
         public readonly Vector3 offset;         // the model inside the root
@@ -117,6 +119,15 @@ namespace DeadSix
             ShowFlash(false, 0f);
             Fill();
             root.SetActive(false);
+        }
+
+        /// <summary>Make it the gun of this level, full of ammunition.</summary>
+        public void SetLevel(int to)
+        {
+            level = to;
+            stats = WeaponData.Upgraded(stats.id, to);
+            Looks.Temper(model.gameObject, stats.look);
+            Fill();
         }
 
         public void Fill()

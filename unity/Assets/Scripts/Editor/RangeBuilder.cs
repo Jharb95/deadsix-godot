@@ -1,52 +1,28 @@
-using System.IO;
-using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
+using static DeadSix.Editing.Pieces;
 
 namespace DeadSix.Editing
 {
     /// <summary>
     /// Builds the shooting range and saves it as Assets/Scenes/Range.unity. It runs by itself the first time the
-    /// project is opened, and again from the menu Dead Six. After that it's a normal scene you can change by hand
+    /// project is opened (see Pieces), and again from the menu Dead Six. After that it's a normal scene you can change by hand
     /// (building it again throws those changes away).
     /// </summary>
-    [InitializeOnLoad]
     static class RangeBuilder
     {
-        const string ScenePath = "Assets/Scenes/Range.unity";
-        const string Materials = "Assets/Range/Materials";
+        public const string ScenePath = "Assets/Scenes/Range.unity";
         const float Side = 17f;             // from the middle to the walls
         const float End = 112f;             // how far away the bank at the back is
 
-        static RangeBuilder()
-        {
-            if (!Application.isBatchMode)
-                EditorApplication.update += FirstTime;
-        }
-
-        static void FirstTime()
-        {
-            if (EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode)
-                return;                     // still busy: look again in a moment
-            EditorApplication.update -= FirstTime;
-            if (!File.Exists(ScenePath))
-                Build();
-        }
-
         [MenuItem("Dead Six/Open the shooting range")]
-        static void Open()
-        {
-            if (!File.Exists(ScenePath))
-                Build();
-            else if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-                EditorSceneManager.OpenScene(ScenePath);
-        }
+        static void Open() => Pieces.Open(ScenePath, Build);
 
         [MenuItem("Dead Six/Build the shooting range again")]
-        static void Build()
+        public static void Build()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
                 return;
@@ -58,41 +34,8 @@ namespace DeadSix.Editing
             Targets(range);
             Things(range);
             Game();
-            Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
-            AssetDatabase.SaveAssets();
+            Save(scene, ScenePath);
             Debug.Log("The shooting range is ready. Press Play at the top of the window.");
-        }
-
-        /// <summary>
-        /// On the very first import a model can come in before its pictures. This finds such models and imports them again.
-        /// </summary>
-        [MenuItem("Dead Six/Check the models")]
-        static void CheckModels()
-        {
-            var bad = 0;
-            foreach (var path in Directory.GetFiles("Assets/Resources", "*.gltf", SearchOption.AllDirectories).Select(p => p.Replace('\\', '/')))
-            {
-                if (Complete(path))
-                    continue;
-                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-                if (Complete(path))
-                    continue;
-                bad++;
-                Debug.LogError($"{path} did not import properly. Click it in the Project window to see why.");
-            }
-            if (bad == 0)
-                Debug.Log("All models are fine.");
-        }
-
-        static bool Complete(string path)
-        {
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (!model)
-                return false;
-            return model.GetComponentsInChildren<Renderer>(true).All(r => r.sharedMaterials.All(m => m && m.GetTexturePropertyNameIDs().Any(id => m.GetTexture(id))
-                || m && r.name == "Lens"));
         }
 
         // ================================================================= sky and light
@@ -123,20 +66,7 @@ namespace DeadSix.Editing
             RenderSettings.fogColor = new Color(0.66f, 0.70f, 0.74f);
             RenderSettings.fogStartDistance = 40f;
             RenderSettings.fogEndDistance = 420f;
-
-            var probe = new GameObject("Reflections").AddComponent<ReflectionProbe>();
-            probe.transform.position = new Vector3(0, 2.5f, 0);
-            probe.mode = ReflectionProbeMode.Realtime;
-            probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;        // RangeGame takes the picture once, at the start
-            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
-            probe.size = new Vector3(300, 100, 300);
-            probe.resolution = 256;
-            probe.hdr = true;
-            probe.cullingMask = 1 << Layers.World;
-
-            var volume = new GameObject("Picture").AddComponent<Volume>();
-            volume.isGlobal = true;
-            volume.sharedProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/RangeProfile.asset");
+            Reflections(new Vector3(0, 2.5f, 0));
         }
 
         // ================================================================= the ground and walls
@@ -260,49 +190,6 @@ namespace DeadSix.Editing
             // so there is something to see before you press Play; the game turns it off
             var cam = new GameObject("Preview camera", typeof(Camera)).GetComponent<Camera>();
             cam.transform.SetPositionAndRotation(new Vector3(-5, 4, -8), Quaternion.Euler(10, 12, 0));
-        }
-
-        // ================================================================= pieces
-        static Transform Box(Transform parent, string name, Material look, Vector3 at, Vector3 size, float tile)
-        {
-            var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer), typeof(BoxCollider));
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = at;
-            go.GetComponent<MeshFilter>().sharedMesh = Shapes.Box(size, tile);
-            go.GetComponent<MeshRenderer>().sharedMaterial = look;
-            go.GetComponent<BoxCollider>().size = size;
-            return go.transform;
-        }
-
-        static Material Surface(string name, string picture, float smooth, Color? tint = null, float metal = 0f)
-        {
-            var m = Plain(name, tint ?? Color.white, metal, smooth);
-            m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Range/Surfaces/{picture}_albedo.jpg"));
-            m.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Range/Surfaces/{picture}_normal.jpg"));
-            m.EnableKeyword("_NORMALMAP");
-            return m;
-        }
-
-        static Material Plain(string name, Color color, float metal, float smooth)
-        {
-            var m = Material(name, "Universal Render Pipeline/Lit");
-            m.SetColor("_BaseColor", color);
-            m.SetFloat("_Metallic", metal);
-            m.SetFloat("_Smoothness", smooth);
-            return m;
-        }
-
-        /// <summary>The material of this name in the project; made if it isn't there yet.</summary>
-        static Material Material(string name, string shader)
-        {
-            Directory.CreateDirectory(Materials);
-            var path = $"{Materials}/{name}.mat";
-            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (m)
-                return m;
-            m = new Material(Shader.Find(shader));
-            AssetDatabase.CreateAsset(m, path);
-            return m;
         }
     }
 }

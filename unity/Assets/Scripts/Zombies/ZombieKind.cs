@@ -89,11 +89,4 @@ namespace DeadSix
             return m;
         }
     }
-
-    /// <summary>One shape a bullet can hit, on one bone of a zombie.</summary>
-    public class HitPart : MonoBehaviour
-    {
-        public Zombie zombie;
-        public bool head;
-    }
 }

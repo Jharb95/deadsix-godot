@@ -5,6 +5,7 @@ Shader "DeadSix/Glow"
     {
         [MainTexture] _BaseMap("Picture", 2D) = "white" {}
         [HDR][MainColor] _BaseColor("Color", Color) = (1, 1, 1, 1)
+        [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest("Depth test", Float) = 4
     }
     SubShader
     {
@@ -13,6 +14,7 @@ Shader "DeadSix/Glow"
         {
             Blend SrcAlpha One
             ZWrite Off
+            ZTest [_ZTest]
             Cull Off
             HLSLPROGRAM
             #pragma vertex Vert
