@@ -24,7 +24,7 @@ namespace UnityEditor
             if (typeof(T) == typeof(GameObject))
                 return (T)(kept[path] = File.Exists(at) ? Model.Read(at) : null);
             if (typeof(T) == typeof(Texture2D))
-                return File.Exists(at) ? (T)(Object)new Texture2D(4, 4) : null;
+                return File.Exists(at) ? (T)(Object)new Texture2D(4, 4) { from = Path.GetFullPath(at) } : null;
             return null;
         }
         public static void CreateAsset(Object o, string path) => kept[path] = o;

@@ -7,6 +7,7 @@ namespace UnityEngine
 {
     public struct Vector2 : IEquatable<Vector2>
     {
+        public static Vector2 Scale(Vector2 a, Vector2 b) => new Vector2(a.x * b.x, a.y * b.y);
         public float x, y;
         public Vector2(float x, float y) { this.x = x; this.y = y; }
         public static Vector2 zero => new Vector2(0, 0);

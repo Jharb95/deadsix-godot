@@ -20,5 +20,13 @@ Downtown is built inside Unity from `unity/Assets/Downtown/map.json`. After chan
 `python3 tools/unity/check.py --rules` plays the rules of zombies mode (rounds, drops, the box, health, armor). Shaders,
 models, scenes and how it plays can only be checked in Unity.
 
+`python3 tools/unity/check.py --play` runs the real game scripts with a small stand-in for Unity (`mini/`), so mistakes show up
+without the editor: zombies mode, the range, a PvP match against bots, and a hosted match that three others join. It needs the
+.NET 8 SDK. The stand-in has no joints, so rag dolls fall apart in it.
+
+To see where everything is: `python3 tools/unity/check.py --play /tmp/pics` writes down a few moments of a match, and
+`node tools/unity/picture.mjs /tmp/pics FOLDER/node_modules/three` draws them (`npm install three` in FOLDER, and Playwright).
+Light and colors are not Unity's: say so when you show these to anyone.
+
 The hand positions, reload timings and gun placement are written in Godot's directions (x right, y up, -z forward).
 `Axes` in `unity/Assets/Scripts/Guns/Place.cs` turns them into Unity's.

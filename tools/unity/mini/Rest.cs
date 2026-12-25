@@ -18,6 +18,7 @@ namespace UnityEngine
     {
         public Shader shader { get; set; }
         readonly Dictionary<int, object> kept = new Dictionary<int, object>();
+        internal IEnumerable<object> Values => kept.Values;
         public Material(Shader s) { shader = s; if (!s) throw new ArgumentNullException("shader"); }
         public Material(Material m) { shader = m.shader; name = m.name; foreach (var k in m.kept) kept[k.Key] = k.Value; }
         public Color color { get; set; }
@@ -46,12 +47,14 @@ namespace UnityEngine
         public Bounds bounds { get; set; }
         public Vector3[] vertices { get => points; set => points = value; }
         public Vector3[] normals { get; set; }
-        public Vector2[] uv { get; set; }
+        public Vector2[] uv { get => uvs; set => uvs = value; }
         public int[] triangles { get; set; }
+        internal string from;           // the model's file, and its number in there
+        internal Vector2[] uvs;
         public int vertexCount => points.Length;
         public void SetVertices(List<Vector3> v) => points = v.ToArray();
         public void SetNormals(List<Vector3> v) { }
-        public void SetUVs(int i, List<Vector2> v) { }
+        public void SetUVs(int i, List<Vector2> v) => uvs = v.ToArray();
         public void SetTriangles(List<int> v, int i) => triangles = v.ToArray();
         public void SetTriangles(int[] v, int i) => triangles = v;
         public void RecalculateNormals() { }
@@ -193,9 +196,11 @@ namespace UnityEngine
     public enum TextureFormat { RGBA32, RGB24 }
     public class Texture2D : Texture
     {
+        internal string from;           // the picture's file
+        internal Color[] dots;
         public static Texture2D whiteTexture { get; } = new Texture2D(4, 4);
         public Texture2D(int w, int h, TextureFormat f = 0, bool mips = true) { width = w; height = h; }
-        public void SetPixels(Color[] c) { }
+        public void SetPixels(Color[] c) => dots = c;
         public void SetPixel(int x, int y, Color c) { }
         public void Apply(bool a = true, bool b = false) { }
     }
@@ -282,7 +287,7 @@ namespace UnityEngine
             else if (kind == typeof(Shader) && File.Exists(at + ".shader"))
                 o = new Shader();
             else if (typeof(Texture).IsAssignableFrom(kind) && (File.Exists(at + ".png") || File.Exists(at + ".jpg")))
-                o = new Texture2D(4, 4);
+                o = new Texture2D(4, 4) { from = File.Exists(at + ".png") ? at + ".png" : at + ".jpg" };
             if (o is null)
                 Debug.LogError($"There is no {kind.Name} at {at}");
             else
@@ -338,7 +343,7 @@ namespace UnityEngine
                 var look = new Material(new Shader()) { name = m.TryGetProperty("name", out var x) ? x.GetString() : "" };
                 look.SetColor("baseColorFactor", Color.white);
                 if (m.TryGetProperty("pbrMetallicRoughness", out var pbr) && pbr.TryGetProperty("baseColorTexture", out _) || m.TryGetProperty("normalTexture", out _))
-                    look.SetTexture("baseColorTexture", Texture2D.whiteTexture);
+                    look.SetTexture("baseColorTexture", new Texture2D(4, 4) { name = "from the model" });
                 return look;
             }).ToArray() : new Material[0];
             for (var i = 0; i < nodes.Length; i++)
@@ -359,7 +364,7 @@ namespace UnityEngine
                 if (!n.TryGetProperty("mesh", out var mi))
                     continue;
                 var mesh = r.GetProperty("meshes")[mi.GetInt32()];
-                var shape = new Mesh { name = mesh.TryGetProperty("name", out var mn) ? mn.GetString() : "" };
+                var shape = new Mesh { from = Path.GetFullPath(path) + "#" + mi.GetInt32(), name = mesh.TryGetProperty("name", out var mn) ? mn.GetString() : "" };
                 var first = true;
                 var on = new List<Material>();
                 foreach (var prim in mesh.GetProperty("primitives").EnumerateArray())

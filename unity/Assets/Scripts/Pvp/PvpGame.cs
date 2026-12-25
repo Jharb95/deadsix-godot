@@ -230,15 +230,15 @@ namespace DeadSix
                 ThisIsMe(f);
         }
 
-        void PutBot(int slot) => Put(slot, -1 - slot, BotName(slot), true);
+        protected virtual void PutBot(int slot) => Put(slot, -1 - slot, BotName(slot), true);
 
-        void ThisIsMe(Fighter f)
+        protected virtual void ThisIsMe(Fighter f)
         {
             Me = f;
             f.you = player;
         }
 
-        static void RemoveBody(Fighter f)
+        protected virtual void RemoveBody(Fighter f)
         {
             if (f.body)
                 Destroy(f.body.gameObject);
@@ -246,7 +246,7 @@ namespace DeadSix
         }
 
         /// <summary>A bot's spot on this team, or -1 if it's all people. The bot with the fewest kills makes room.</summary>
-        int BotSlot(int team)
+        protected virtual int BotSlot(int team)
         {
             var best = -1;
             for (var i = 0; i < fighters.Count; i++)
@@ -314,9 +314,14 @@ namespace DeadSix
             m.Put((byte)fighters.Count);
             foreach (var f in fighters)
                 f.Put(m);
+            PutMore(m);
             Net.Send(m);
             AfterRoster();
         }
+
+        /// <summary>For modes that tell everybody more than who is there. Read it back in the same order.</summary>
+        protected virtual void PutMore(Msg m) { }
+        protected virtual void ReadMore(Msg m) { }
 
         void ReadRoster(Msg m)
         {
@@ -344,10 +349,11 @@ namespace DeadSix
             }
             foreach (var f in before)
                 RemoveBody(f);
+            ReadMore(m);
             AfterRoster();
         }
 
-        void AfterRoster()
+        protected virtual void AfterRoster()
         {
             // if you were taken out of your body (switched teams), you wait to come back
             if (Me != null && !Me.alive && player.alive)
@@ -362,7 +368,7 @@ namespace DeadSix
             board.Refresh();
         }
 
-        void AddBody(Fighter f)
+        protected virtual void AddBody(Fighter f)
         {
             var s = f.body = MakeBody(f, Me == null || AreFoes(f, Me));
             s.struck = (who, damage, head, knife, dir) => IHit(f, damage, head, knife, dir);
@@ -455,7 +461,7 @@ namespace DeadSix
             MatchOver();
         }
 
-        void StartMatch()
+        protected virtual void StartMatch()
         {
             score = new int[TeamCount];
             timeLeft = MatchTime;
@@ -614,7 +620,7 @@ namespace DeadSix
         }
 
         // ================================================================= where everyone is
-        void SendStates()
+        protected virtual void SendStates()
         {
             if (!Net.Online || Me == null)
                 return;
