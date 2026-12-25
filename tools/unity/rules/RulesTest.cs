@@ -39,6 +39,8 @@ static class RulesTest
         var zombies = new[] { 6, 8, 13, 18, 24, 30, 36, 42, 48, 54 };
         for (var i = 0; i < zombies.Length; i++)
             Same($"zombies in round {i + 1}", Rounds.Zombies(i + 1), zombies[i]);
+        foreach (var (round, people, many) in new[] { (1, 1, 6), (1, 2, 9), (2, 4, 20), (5, 3, 48), (10, 4, 135) })
+            Same($"zombies in round {round} for {people}", Rounds.Zombies(round, people), many);
         foreach (var (round, health) in new[] { (1, 150), (2, 250), (4, 450), (5, 550), (10, 550), (11, 600), (20, 1050), (43, 2200), (90, 2200) })
             Same($"health in round {round}", Rounds.Health(round), health);
         foreach (var (round, health) in new[] { (5, 5500), (10, 7150), (15, 800 * 16), (30, 1550 * 25), (100, 2200 * 25) })

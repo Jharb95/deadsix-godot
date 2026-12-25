@@ -8,8 +8,9 @@ using Random = UnityEngine.Random;
 namespace DeadSix
 {
     /// <summary>
-    /// Zombies mode on your own: rounds, points, buying things, going down and game over. The scene is made by the menu
-    /// Dead Six, Build Downtown (Editor/DowntownBuilder.cs); the numbers are in the Rules folder.
+    /// Zombies mode: rounds, points, buying things, going down and game over. The scene is made by the menu
+    /// Dead Six, Build Downtown (Editor/DowntownBuilder.cs); the numbers are in the Rules folder. With friends online the host's
+    /// copy of this runs the zombies and the rounds; ZombiesOnline passes everything on.
     /// </summary>
     public class ZombiesGame : GameBase
     {
@@ -39,13 +40,20 @@ namespace DeadSix
         // with teammates, going down isn't the end: somebody can help you up
         public const float BleedOut = 30f, HelpTime = 2.5f;     // seconds
         const float HelpReach = 2.8f, HelpedHealth = 50f;
-        public readonly List<Mate> mates = new List<Mate>();
+        public readonly List<Teammate> mates = new List<Teammate>();
         public bool matesGod;                       // for testing
         float bleeding, helping;                    // bleeding: seconds until you're out. Both 0 most of the time
         bool wentOut;                               // out until the next round
-        Mate helped;
+        Teammate helped;
+        ZombiesOnline online;                       // null when you play alone
 
         public Player You => player;
+
+        /// <summary>For friends online: how you're doing.</summary>
+        public Friend.Is Life => player.alive ? Friend.Is.Up : wentOut || over ? Friend.Is.Out : Friend.Is.Down;
+
+        protected override bool StopsTime => !Net.Online;
+        protected override void Leaving() => Net.Leave();
 
         protected override string[] Zombies => new[] { "walker", "runner", "brute", "boss" };
 
@@ -114,7 +122,7 @@ namespace DeadSix
             player.GotPerk += id =>
             {
                 var perk = Perks.Get(id);
-                hud.Big(perk.name, perk.does, 2.5f, Looks.FromHex(perk.color));
+                hud.Big(perk.name, perk.Does(!Net.Online), 2.5f, Looks.FromHex(perk.color));
             };
             player.guns.Struck += (who, head, killed, first) =>
             {
@@ -136,6 +144,8 @@ namespace DeadSix
             machines = FindObjectsByType<PerkMachine>(FindObjectsInactive.Exclude);
             presses = FindObjectsByType<GunPress>(FindObjectsInactive.Exclude);
             map.Marking += Mark;
+            if (Net.Online)
+                online = new ZombiesOnline(this, hud, presses, machines);
             debug = new ZombiesDebug(this, player, () => Menu(false));
             Sfx.Loop(gameObject, "ambience_wind", -16f);
         }
@@ -146,6 +156,12 @@ namespace DeadSix
             foreach (var kind in Drops.Kinds)
                 things.Add(PowerUp.Make(kind, at, 99f).gameObject);
             things.Add(PowerUp.Make("perk", at, 99f).gameObject);
+            if (Net.Online)
+            {
+                var friend = Soldier.Make<Soldier>(0, "", "", false, at, 0f);
+                friend.Arm("m4");
+                things.Add(friend.gameObject);
+            }
             Fx.GroundHit(at, 3f);
             Fx.Sparks(at, Vector3.up);
             Fx.PowerBurst(at);
@@ -160,21 +176,33 @@ namespace DeadSix
             player.guns.Carry("jericho");
         }
 
+        protected override void Begin() => online?.Begin();
+
         // ================================================================= every frame
         protected override void Play(float dt)
         {
             if (DebugMenu.Unlock() is string words)
                 hud.Say(words);
+            online?.Tick(Time.unscaledDeltaTime);
             if (over)
             {
                 if (menu)
                     Menu(false);
-                if (Controls.Pressed(Key.R) || Controls.Pressed(Key.Enter))
+                if (!Net.IsHost || !Controls.Pressed(Key.R) && !Controls.Pressed(Key.Enter))
+                    return;
+                if (online != null)
+                    Net.StartGame(Net.Map, Net.Mode);
+                else
                     SceneManager.LoadScene(SceneManager.GetActiveScene().name);
                 return;
             }
             if (DebugMenu.KeyPressed)
-                Menu(!menu);
+            {
+                if (Net.IsHost)
+                    Menu(!menu);
+                else
+                    Tell("Only the host can use the debug menu");
+            }
             debug.Tick();
             playing += dt;
             if (playing > KeysStay)
@@ -183,7 +211,8 @@ namespace DeadSix
             foreach (var z in Zombie.All)
                 if (z.Alive)
                     alive++;
-            Rounds.Tick(dt, alive);
+            if (Net.IsHost && (online == null || online.Going))
+                Rounds.Tick(dt, alive);
             PowerUps.Tick(dt);
 
             var thing = player.alive && !paused ? Usable.InReach(player) : null;
@@ -231,6 +260,13 @@ namespace DeadSix
         public void Make(string kind, Vector3 at)
         {
             var z = Zombie.Spawn(kind, at, player, Random.value < Rounds.RunChance(Rounds.Now), Mathf.Max(Rounds.Now, 1));
+            Made(z);
+            online?.Sent(z);
+        }
+
+        /// <summary>One more zombie: ours, or a copy of one of the host's.</summary>
+        public void Made(Zombie z)
+        {
             z.Fell += Fell;
             if (z is Boss boss)
                 Boss = boss;
@@ -248,25 +284,34 @@ namespace DeadSix
             PowerUps.ZombieDied(z);
         }
 
-        void Killed(bool head, bool knife)
+        /// <param name="paid">what you already got for this shot</param>
+        public void Killed(bool head, bool knife, int paid = 0)
         {
             Kills++;
-            player.Earn(PowerUps.Earned(Pay.ForKill(head, knife)));
+            player.Earn(PowerUps.Earned(Pay.ForKill(head, knife) - paid));
         }
 
         // ================================================================= where they come up
+        /// <summary>You, or online any of you who's still up.</summary>
+        IPrey Somebody()
+        {
+            var up = Prey.All.FindAll(p => p.Up && !(p is Mate));
+            return up.Count > 0 ? up[Random.Range(0, up.Count)] : player;
+        }
+
         /// <summary>Not close to you, and rather out of your sight.</summary>
         Vector3 PickSpot()
         {
+            var who = Somebody().Feet;
             var best = zombieSpots[Random.Range(0, zombieSpots.Length)].position;
             var score = float.MinValue;
             foreach (var s in zombieSpots)
             {
-                var far = Vector3.Distance(s.position, player.transform.position);
-                if (far < NearestSpot)
+                var far = Vector3.Distance(s.position, who);
+                if (far < NearestSpot || Prey.All.Exists(p => p.Up && !(p is Mate) && Vector3.Distance(s.position, p.Feet) < NearestSpot))
                     continue;
                 var now = -Mathf.Abs(far - BestSpot) + Random.value * 14f;
-                if (!Physics.Linecast(player.view.transform.position, s.position + Vector3.up * 1.2f, 1 << Layers.World))
+                if (!Physics.Linecast(who + Vector3.up * 1.6f, s.position + Vector3.up * 1.2f, 1 << Layers.World))
                     now -= 12f;
                 if (now <= score)
                     continue;
@@ -292,7 +337,7 @@ namespace DeadSix
         /// <summary>The Welder breaks out of the ground where you can see him, but never on top of you or under a roof.</summary>
         Vector3 BossSpot()
         {
-            var you = player.transform.position;
+            var you = Somebody().Feet;
             var tries = new List<Vector3>();
             foreach (var s in zombieSpots)
                 tries.Add(s.position);
@@ -326,20 +371,23 @@ namespace DeadSix
             var wind = player.vitals.LosePerks();
             player.guns.DropExtra();
             hud.Prompt("");
+            wind &= !Net.Online;                    // online it's a friend who helps you up
             Sfx.Play("game_over", -6f, wind ? 1.4f : 1f);
             if (wind)
             {
                 gettingUp = Perks.WindWait;
                 return;
             }
-            if (mates.Exists(m => m.Up))
+            if (Net.Online || mates.Exists(m => m.Up))
                 bleeding = BleedOut;
             else
                 End();
         }
 
-        void End()
+        public void End()
         {
+            if (over)
+                return;
             over = true;
             bleeding = 0f;
             var record = Counts && brokeRecord;
@@ -358,7 +406,7 @@ namespace DeadSix
 
         void WhileDown(float dt)
         {
-            if (!mates.Exists(m => m.Up))
+            if (!Net.Online && !mates.Exists(m => m.Up))
             {
                 End();                              // nobody left who could help
                 return;
@@ -368,7 +416,7 @@ namespace DeadSix
             bleeding -= dt;
             if (bleeding > 0f)
             {
-                hud.Big("YOU'RE DOWN", $"A teammate can help you up   {Mathf.CeilToInt(bleeding)}", 0.3f);
+                hud.Big("YOU'RE DOWN", $"{(Net.Online ? "A friend" : "A teammate")} can help you up   {Mathf.CeilToInt(bleeding)}", 0.3f);
                 return;
             }
             wentOut = true;
@@ -394,7 +442,7 @@ namespace DeadSix
         /// <summary>A teammate got somebody back on their feet.</summary>
         public void HelpedUp(IPrey who)
         {
-            if (who is Mate m)
+            if (who is Teammate m)
                 m.GetUp(HelpedHealth);
             else if (!player.alive && !over)
             {
@@ -403,7 +451,7 @@ namespace DeadSix
             }
         }
 
-        public void StartHelping(Mate who)
+        public void StartHelping(Teammate who)
         {
             helped = who;
             helping = 0f;
@@ -438,6 +486,11 @@ namespace DeadSix
         /// <summary>Another AI teammate, up to three.</summary>
         public void AddMate()
         {
+            if (Net.Online)
+            {
+                Tell("AI teammates are only for playing alone");
+                return;
+            }
             for (var i = 0; i < Mate.Most; i++)
             {
                 if (mates.Exists(x => x.id == -1 - i))
@@ -453,6 +506,8 @@ namespace DeadSix
 
         public void RemoveMates()
         {
+            if (Net.Online)
+                return;
             foreach (var m in mates)
             {
                 Prey.All.Remove(m);
@@ -466,7 +521,8 @@ namespace DeadSix
         {
             matesGod = on;
             foreach (var m in mates)
-                m.god = on;
+                if (m is Mate mate)
+                    mate.god = on;
         }
 
         ThirdPerson behind;
@@ -519,6 +575,7 @@ namespace DeadSix
         {
             if (Rounds != null)
                 SaveBest();                         // leaving halfway still counts
+            online?.Close();
             Zombie.newSpot = null;
             Zombie.anyHitKills = false;
             Zombie.frozen = false;

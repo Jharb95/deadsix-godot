@@ -22,11 +22,15 @@ namespace DeadSix
         readonly Dictionary<string, float> left = new Dictionary<string, float>();
         readonly List<(Zombie who, float when, Vector3 from)> doomed = new List<(Zombie, float, Vector3)>();
         bool blasting;
+        public bool follow;                                     // online, for guests: the host decides what drops and who takes it
         public bool nothingDrops;                               // for testing
 
         /// <summary>The ones lying around.</summary>
         public IReadOnlyList<PowerUp> Waiting => waiting;
 
+        public event Action<PowerUp> Dropped;
+        /// <summary>One is gone: did somebody take it?</summary>
+        public event Action<PowerUp, bool> Went;
         /// <summary>Somebody walked over one: what kind.</summary>
         public event Action<string> Taken;
 
@@ -46,7 +50,7 @@ namespace DeadSix
 
         public void ZombieDied(Zombie z)
         {
-            if (blasting || nothingDrops)
+            if (follow || blasting || nothingDrops)
                 return;                                 // the ones a Nuke kills leave nothing
             if (z.IsBoss)
             {
@@ -72,7 +76,40 @@ namespace DeadSix
             return Physics.Raycast(top, Vector3.down, out var ground, 2f, 1 << Layers.World) ? ground.point : there.position;
         }
 
-        public void Drop(string kind, Vector3 at, float stays) => waiting.Add(PowerUp.Make(kind, at, stays));
+        int lastId;
+
+        public void Drop(string kind, Vector3 at, float stays) => Drop(++lastId, kind, at, stays);
+
+        public void Drop(int id, string kind, Vector3 at, float stays)
+        {
+            var p = PowerUp.Make(kind, at, stays);
+            p.id = id;
+            waiting.Add(p);
+            Dropped?.Invoke(p);
+        }
+
+        /// <summary>For guests: the host says this one is gone.</summary>
+        public void Go(int id, bool taken)
+        {
+            var p = waiting.Find(x => x.id == id);
+            if (p)
+                Go(p, taken);
+        }
+
+        void Go(PowerUp p, bool taken)
+        {
+            waiting.Remove(p);
+            Went?.Invoke(p, taken);
+            if (taken)
+                Use(p.kind, p.transform.position);
+            p.Go(taken);
+        }
+
+        static bool Reaches(IPrey who, PowerUp p)
+        {
+            var to = who.Feet - p.transform.position;
+            return who.Up && !(who is Mate) && Mathf.Abs(to.y) < 1.8f && new Vector2(to.x, to.z).magnitude < PowerUp.Reach;
+        }
 
         public void Tick(float dt)
         {
@@ -92,17 +129,12 @@ namespace DeadSix
                 }
             Zombie.anyHitKills = Left("skull") > 0f;
 
-            for (var i = waiting.Count - 1; i >= 0; i--)
+            for (var i = follow ? -1 : waiting.Count - 1; i >= 0; i--)
             {
                 var p = waiting[i];
-                var to = player.transform.position - p.transform.position;
-                var taken = player.alive && Mathf.Abs(to.y) < 1.8f && new Vector2(to.x, to.z).magnitude < PowerUp.Reach;
-                if (!taken && p.left > 0f)
-                    continue;
-                waiting.RemoveAt(i);
-                if (taken)
-                    Use(p.kind, p.transform.position);
-                p.Go(taken);
+                var taken = Prey.All.Exists(who => Reaches(who, p));
+                if (taken || p.left <= 0f)
+                    Go(p, taken);
             }
 
             for (var i = doomed.Count - 1; i >= 0; i--)
@@ -141,7 +173,7 @@ namespace DeadSix
                     player.Earn(Earned(Pay.Nuke));
                     rounds.Pause(NukeBreak);
                     foreach (var z in Zombie.All)
-                        if (z.Alive)
+                        if (z.Alive && !z.Puppet)
                             doomed.Add((z, Mathf.Min(Vector3.Distance(z.Feet, at) / NukeSpeed, NukeLongest), at));
                     break;
                 case "perk":
@@ -165,6 +197,7 @@ namespace DeadSix
         const float Height = 0.95f, Blink = 8f, Halo = 1.25f;
 
         public string kind;
+        public int id;
         public float left;                              // seconds until it's gone
         Transform model;
         MeshRenderer glow;

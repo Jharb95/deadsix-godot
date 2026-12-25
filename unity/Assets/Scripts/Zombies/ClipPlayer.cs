@@ -46,6 +46,11 @@ namespace DeadSix
                 graph.Destroy();
         }
 
+        /// <summary>Goes up every time an animation starts.</summary>
+        public int Started { get; private set; }
+        /// <summary>How fast it was told to play.</summary>
+        public float Speed { get; private set; }
+
         public string Now => now < 0 ? "" : slots[now].name;
 
         /// <summary>Where the current animation is, in seconds.</summary>
@@ -55,11 +60,13 @@ namespace DeadSix
         /// <param name="again">start over if it's already playing</param>
         public void Play(string name, float blend, float speed, bool loops, bool again = false, float from = 0f)
         {
+            Speed = speed;
             if (Now == name && !again)
             {
                 slots[now].clip.SetSpeed(speed);
                 return;
             }
+            Started++;
             // the free place, or the one you can see least of
             var to = 0;
             for (var i = 0; i < Slots; i++)

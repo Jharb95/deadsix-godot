@@ -10,7 +10,7 @@ namespace DeadSix
     ///   3. otherwise: stay near you
     /// The same numbers as the Godot version's bot.gd.
     /// </summary>
-    public class Mate : Bot, IPrey
+    public class Mate : Teammate
     {
         public const int Most = 3;
         static readonly string[] names = { "Hudson", "Reyes", "Novak" }, guns = { "m4", "ak47", "mp5" };
@@ -22,34 +22,29 @@ namespace DeadSix
         const float FollowFrom = 7f, FollowTo = 2f; // starts walking when you're this far away, stops this close to its own place
         const float Helps = 1.8f;                   // helps somebody up from here
 
-        ZombiesGame game;
         int number;
         Zombie foe;
         float look, bleeding, helping, sinceHurt = 99f;
         bool following;
 
+        bool up = true;
+
         public float Health { get; private set; } = Vitals.Full;
-        public int Points { get; private set; }
-        public bool Up { get; private set; } = true;
-        public bool Down => !Up && bleeding > 0f;       // otherwise they're out until the next round
+        public override bool Up => up;
+        public override bool Down => !up && bleeding > 0f;
         public bool god;
 
         public static Mate Join(ZombiesGame game, int number)
         {
             var m = Make<Mate>(-1 - number, names[number], "", false, game.PlaceBeside(places[number]), game.You.move.yaw);
-            m.game = game;
             m.number = number;
             m.Give(guns[number]);
-            m.gameObject.AddComponent<HelpUp>().who = m;
+            m.Enter(game);
             return m;
         }
 
         // ================================================================= what zombies see
-        Vector3 IPrey.Going => Velocity;
-        bool IPrey.InAir => false;
-        void IPrey.Push(Vector3 by) { }
-
-        void IPrey.Bite(float damage, Vector3 from, Zombie by)
+        protected override void Bite(float damage, Vector3 from, Zombie by)
         {
             if (!Up || god)
                 return;
@@ -58,7 +53,7 @@ namespace DeadSix
             if (Health > 0f)
                 return;
             Health = 0f;
-            Up = false;
+            up = false;
             down = true;
             bleeding = ZombiesGame.BleedOut;
             loading = -1f;
@@ -66,9 +61,9 @@ namespace DeadSix
             foe = null;
         }
 
-        public void GetUp(float health)
+        public override void GetUp(float health)
         {
-            Up = true;
+            up = true;
             down = false;
             Health = health;
             sinceHurt = 0f;
@@ -77,15 +72,13 @@ namespace DeadSix
         }
 
         /// <summary>A new round: whoever was out comes back.</summary>
-        public void NewRound()
+        public override void NewRound()
         {
             if (Up || Down)
                 return;
             Place(game.PlaceBeside(places[number]), game.You.move.yaw);
             GetUp(Vitals.Full);
         }
-
-        public void Earn(int points) => Points += points;
 
         // ================================================================= every frame
         protected override void Think(float dt)
@@ -209,15 +202,6 @@ namespace DeadSix
             Points += game.PowerUps.Earned(killed ? Pay.ForKill(head, false) : Pay.Hit);
             if (killed)
                 foe = null;
-        }
-
-        /// <summary>Hold E next to them.</summary>
-        class HelpUp : Usable
-        {
-            public Mate who;
-            protected override Vector3 Spot => who.Feet + Vector3.up * 0.8f;
-            public override string Prompt(Player p) => who && who.Down && p.alive ? $"Hold E to help {who.title} up" : "";
-            public override void Use(Player p) => who.game.StartHelping(who);
         }
     }
 }
