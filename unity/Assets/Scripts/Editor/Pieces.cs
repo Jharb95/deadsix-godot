@@ -30,6 +30,8 @@ namespace DeadSix.Editing
                 RangeBuilder.Build();
             if (!File.Exists(DowntownBuilder.ScenePath))
                 DowntownBuilder.Build();
+            if (!File.Exists(MenuBuilder.ScenePath))
+                MenuBuilder.Build();
         }
 
         public static void Open(string path, Action build)
@@ -40,13 +42,18 @@ namespace DeadSix.Editing
                 EditorSceneManager.OpenScene(path);
         }
 
-        /// <summary>Saves the scene, and puts it on the list of scenes the game can load.</summary>
-        public static void Save(Scene scene, string path)
+        /// <summary>Saves the scene, and puts it on the list of scenes the game can load. The first one is where a finished copy starts.</summary>
+        public static void Save(Scene scene, string path, bool first = false)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             EditorSceneManager.SaveScene(scene, path);
-            if (EditorBuildSettings.scenes.All(s => s.path != path))
-                EditorBuildSettings.scenes = EditorBuildSettings.scenes.Append(new EditorBuildSettingsScene(path, true)).ToArray();
+            var scenes = EditorBuildSettings.scenes.ToList();
+            if (first || scenes.All(s => s.path != path))
+            {
+                scenes.RemoveAll(s => s.path == path);
+                scenes.Insert(first ? 0 : scenes.Count, new EditorBuildSettingsScene(path, true));
+                EditorBuildSettings.scenes = scenes.ToArray();
+            }
             AssetDatabase.SaveAssets();
         }
 

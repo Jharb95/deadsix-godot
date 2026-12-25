@@ -37,8 +37,8 @@ namespace DeadSix
         const float ShoveView = 0.028f;                 // the view snaps up and comes straight back, in radians
         const float ShoveRoll = 0.022f;                 // and rocks to one side, in radians
         const float ShoveBody = 0.7f;                   // you're knocked back a step, in metres a second
-        const float KickSpeed = 0.7f;                   // how fast all of that kicks and settles; lower is slower
-        const float PumpSpeed = 1.3f;                   // pumping takes 1 / this many seconds
+        public const float KickSpeed = 0.7f;                   // how fast all of that kicks and settles; lower is slower
+        public const float PumpSpeed = 1.3f;                   // pumping takes 1 / this many seconds
         const float Pumped = 0.8f;                      // from here on the pump is home again after a shot
         const float Range = 400f;
 
@@ -46,7 +46,8 @@ namespace DeadSix
         readonly Dictionary<string, GunModel> rack = new Dictionary<string, GunModel>();       // every gun there is, ready to be picked up
         readonly List<GunModel> guns = new List<GunModel>();                                    // the ones you carry
         public readonly LeftHand left;
-        readonly ArmRig arms;
+        ArmRig arms;
+        string wears = "";
         readonly ScopeView scope;
         int current;
 
@@ -100,9 +101,19 @@ namespace DeadSix
                 guns.Add(rack[w.id] = new GunModel(w, player.gunSpace));
             left = new LeftHand(player);
             left.Cut += (z, killed) => Hit?.Invoke(false, killed);
-            arms = new ArmRig(player.gunSpace);
+            arms = new ArmRig(player.gunSpace, wears);
             scope = new ScopeView(player.gunView);
             Show(Array.FindIndex(WeaponData.All, w => w.id == "m4"));
+        }
+
+        /// <summary>Which sleeves and gloves you see on yourself, one of SoldierLooks.</summary>
+        public void Wear(string look)
+        {
+            if (SoldierLooks.Get(look).arms == SoldierLooks.Get(wears).arms)
+                return;
+            wears = look;
+            arms.Remove();
+            arms = new ArmRig(player.gunSpace, look);
         }
 
         // ================================================================= what you carry
@@ -373,6 +384,24 @@ namespace DeadSix
 
         /// <summary>How far along the reload you see is, or -1.</summary>
         float ReloadShown => !reloading ? -1f : !Current.stats.LoadsShells ? Mathf.Clamp01(reload) : pump >= Pumped ? reload : -1f;
+
+        /// <summary>What others see your hands doing, and how far along it is.</summary>
+        public Doing Now(out float progress)
+        {
+            var d = left.Now(out progress);
+            if (d == 0 && ReloadShown >= 0f)
+            {
+                d = Doing.Reload;
+                progress = ReloadShown;
+            }
+            if (aim > 0.3f)
+                d |= Doing.Aim;
+            if (reloading ? reloadEmpty : Current.inMag <= 0)
+                d |= Doing.Empty;
+            if (player.vitals.Has("hands"))
+                d |= Doing.QuickHands;
+            return d;
+        }
 
         void DropMag(GunModel g)
         {

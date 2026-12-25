@@ -57,7 +57,8 @@ namespace DeadSix
             new Key(0.75f, 0.22f, -0.50f, -0.30f, -0.60f, 0.70f, -0.40f, 0.90f, 0.10f, -0.40f),
         };
 
-        static readonly Vector3 handle = new Vector3(0, 0, 0.051f);                     // its middle, in the knife's own space
+        public const float Handle = 0.051f;                                             // its middle, along the knife
+        static readonly Vector3 handle = new Vector3(0, 0, Handle);
         static readonly Vector3 forearm = new Vector3(0.0969f, -0.799f, 0.5935f);       // elbow to hand in the knife's space, with a straight wrist
 
         public static float Length(bool hit) => hit ? Stab : Slash;

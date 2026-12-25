@@ -2,7 +2,7 @@
 
     npm install gltfpack                                    (in some folder; give it with --gltfpack <folder>)
     godot --headless --path . -s res://tools/unity/dump_animations.gd -- <animations>
-    python tools/unity/pack.py --gltfpack <folder> --animations <animations> [guns arms soldiers zombies props things map surfaces sounds data]
+    python tools/unity/pack.py --gltfpack <folder> --animations <animations> [guns arms soldiers zombies props things map surfaces sounds data moves]
 
 Models keep their names, bones and markers. They get fewer triangles (KEEP) and smaller pictures (SIZE).
 Needs numpy, scipy and pillow.
@@ -383,6 +383,17 @@ def data():
     save("grips", {"guns": out})
 
 
+def moves():
+    """How a real person walks, jogs and sprints, and the shapes bullets hit on a soldier (the same for every look, to keep it fair)."""
+    src = os.path.join(GAME, "assets", "characters")
+    gaits = []
+    for name, m in json.load(open(os.path.join(src, "moves.json"))).items():
+        flat = {k: np.array(v).ravel().tolist() for k, v in m.items() if isinstance(v, list) and k != "knee"}
+        gaits.append({"name": name, "stride": m["stride"], **flat})
+    save("moves", {"gaits": gaits})
+    save("soldier", {"parts": hitboxes(*read(os.path.join(src, "Soldier.gltf")))[0]})
+
+
 def save(name, what):
     folder = os.path.join(OUT, "Resources", "Data")
     os.makedirs(folder, exist_ok=True)
@@ -397,6 +408,7 @@ if __name__ == "__main__":
     ARGS = ap.parse_args()
     ARGS.cli = next(p for p in [os.path.join(ARGS.gltfpack, x) for x in ("cli.js", "node_modules/gltfpack/cli.js")] if os.path.exists(p))
     JOBS = {"guns": guns, "zombies": zombies, "props": props, "things": things, "map": city, "surfaces": surfaces, "sounds": sounds, "data": data,
-            "arms": lambda: people({"fp_arms": "arms"}, "arms"), "soldiers": lambda: people({"Soldier": "soldier", "Plo": "plo"}, "soldiers")}
+            "moves": moves, "arms": lambda: people({"fp_arms": "arms", "plo_arms": "arms_plo"}, "arms"),
+            "soldiers": lambda: people({"Soldier": "soldier", "Plo": "plo", "armbands_blue": "armbands_blue"}, "soldiers")}
     for job in ARGS.what or JOBS:
         JOBS[job]()

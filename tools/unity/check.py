@@ -121,5 +121,6 @@ if __name__ == "__main__":
     # the render pipeline is a big package; the few things we use from it are described in a file
     urp = compile("urp", [os.path.join(HERE, "check_urp.cs")], [], DEFINES, False)
     every = sources(SCRIPTS)
-    game = compile("game", [f for f in every if "/Editor/" not in f], [ui, keys, urp], DEFINES + EDITOR, True)
-    compile("editor", [f for f in every if "/Editor/" in f], [ui, keys, urp, game], DEFINES + EDITOR, True)
+    others = [ui, keys, urp] + glob.glob(os.path.join(SCRIPTS, "..", "Plugins", "**", "*.dll"), recursive=True)
+    game = compile("game", [f for f in every if "/Editor/" not in f], others, DEFINES + EDITOR, True)
+    compile("editor", [f for f in every if "/Editor/" in f], others + [game], DEFINES + EDITOR, True)

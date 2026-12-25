@@ -66,6 +66,15 @@ namespace DeadSix
             return k * k * (3f - 2f * k);
         }
 
+        /// <summary>The same angle between -180 and 180 degrees, but in radians.</summary>
+        public static float Wrap(float radians) => Mathf.Repeat(radians + Mathf.PI, Tau) - Mathf.PI;
+
+        /// <summary>From one angle to another the short way round, in radians.</summary>
+        public static float Swing(float from, float to, float k) => from + Wrap(to - from) * k;
+
+        /// <summary>How far a place is turned about the upright, in radians.</summary>
+        public static float Yaw(Quaternion turn) => 2f * Mathf.Atan2(turn.y, turn.w);
+
         public static float Ease(float k) => k * k * (3f - 2f * k);
 
         /// <summary>Up and down again once, starting at `at` and taking `length`.</summary>

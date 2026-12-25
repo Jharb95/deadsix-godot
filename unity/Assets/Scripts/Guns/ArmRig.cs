@@ -30,10 +30,13 @@ namespace DeadSix
         readonly ArmBones right, left;
         readonly ReloadPose pose = new ReloadPose();
 
+        readonly GameObject model;
+
         /// <param name="space">the gun layer's space, see Axes</param>
-        public ArmRig(Transform space)
+        /// <param name="look">whose sleeves and gloves, see SoldierLooks</param>
+        public ArmRig(Transform space, string look)
         {
-            var model = Object.Instantiate(Resources.Load<GameObject>("Characters/arms"), space, false);
+            model = Object.Instantiate(Resources.Load<GameObject>("Characters/" + SoldierLooks.Get(look).arms), space, false);
             model.name = "Arms";
             Layers.Set(model, Layers.Gun);
             var bones = new Dictionary<string, Transform>();
@@ -44,6 +47,8 @@ namespace DeadSix
             right = new ArmBones(space, bones, "R");
             left = new ArmBones(space, bones, "L");
         }
+
+        public void Remove() => Object.Destroy(model);
 
         /// <summary>
         /// Pose both arms for this frame. held: where the gun's own object is; at: where its model is (both seen from the eyes).
