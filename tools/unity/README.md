@@ -18,7 +18,7 @@ The loot city is a packed file. After changing it in Godot:
 `godot --headless --path . -s res://tools/unity/dump_city.gd -- /tmp/city`, then `python3 tools/unity/pack_city.py /tmp/city`.
 Which shelves can be searched and what each safe needs is at the top of `pack_city.py` (SHELVES, LOCKS). The scene has a
 `LootSpot` for each of them, made by **Dead Six > Build the loot city again**; changes made by hand in the scene are lost then.
-Parked cars use `Resources/City/Cars/{car_sedan,car_hatch,car_suv,car_van}.gltf` once those exist: with a node Near and a node
+Parked cars are `Resources/City/Cars/{car_sedan,car_hatch,car_suv,car_van}.gltf`, made by `tools/vehicles`: with a node Near and a node
 Far, and a material Paint that gets each car's own color.
 
 ## Checking without Unity

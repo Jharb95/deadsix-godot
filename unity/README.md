@@ -66,4 +66,4 @@ The map in the top right corner shows guns and armor for sale, perk machines, th
 The debug menu (F1) has everything from the Godot one, also AI teammates and third person. In a finished copy of the game it's hidden until you press Ctrl + Alt + Shift + D.
 
 Not here yet: zombies mode with friends online, the Lab Zeta map (with zombies climbing through its vents), hair and torn shirts that swing,
-better parked cars, soldiers of their own for robbers and cops, and building at the hideout.
+soldiers of their own for robbers and cops, and building at the hideout.

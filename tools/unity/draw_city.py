@@ -6,6 +6,7 @@ It's NOT exactly how it looks in Unity: shadows, reflections, bloom and the fini
 Needs numpy, pillow, moderngl, and glslangValidator and spirv-cross (apt: glslang-tools spirv-cross).
 """
 import gzip
+import json
 import os
 import re
 import struct
@@ -131,7 +132,98 @@ def load():
     c["shapes"] = shapes
     c["things"] = [(*r.get("iBBB"), r.many(np.float32, 3, 4), r.many(np.uint8, 4)) for _ in range(r.get("i"))]
     c["lamps"] = r.many(np.float32, r.get("i"), 12)
+    r.many(np.float32, r.get("i"), 10)                      # the solid shapes, which aren't drawn
+    for _ in range(2):
+        for _ in range(r.get("i")):
+            r.many(np.float32, r.get("i"), 3)
+    r.many(np.float32, 4)
+    def text():
+        return r.many(np.uint8, r.get("B")).tobytes().decode()
+    def marks(colored=False):
+        return [(r.many(np.float32, 4), text(), r.get("B"), text(), r.get("B"), r.many(np.float32, 3) if colored else None) for _ in range(r.get("i"))]
+    c["cars"] = [marks(i == 4) for i in range(5)][4]
     return c
+
+
+CAR = """#version 330
+in vec3 at; in vec3 n; in vec2 uv; out vec4 color;
+uniform sampler2D albedo, orm, bumps, panes; uniform sampler3D light; uniform vec3 eye, tint, moon; uniform int part; uniform vec4 lampAt[24], lampTo[24], lampColor[24];
+vec3 sky(vec3 d) { return mix(vec3(.10, .13, .22), vec3(.035, .06, .15), clamp(d.y * 1.5, 0., 1.)) * smoothstep(-.25, .08, d.y) + vec3(.012); }
+void main() {
+    vec3 N = normalize(n) * (gl_FrontFacing ? 1. : -1.), V = normalize(eye - at); vec4 a = part == 0 ? vec4(tint, 1) : part == 1 ? texture(albedo, uv) : texture(panes, uv); vec3 o = part == 0 ? vec3(1, .28, .25) : part == 1 ? texture(orm, uv).rgb : vec3(1, .05, 0);
+    if (part > 0) a.rgb = pow(a.rgb, vec3(2.2));
+    if (part == 1) { vec3 b = texture(bumps, uv).xyz * 2. - 1.; vec3 p = dFdx(at), q = dFdy(at); vec2 s = dFdx(uv), t = dFdy(uv); vec3 T = p * t.y - q * s.y, B = q * s.x - p * t.x; float m = sqrt(max(dot(T, T), dot(B, B))); if (m > 0.) N = normalize(N + (T * b.x - B * b.y) / m * sign(s.x * t.y - s.y * t.x)); }
+    vec3 cell = (vec3(-at.x, at.y, at.z) + N * vec3(-.5, .5, .5) - vec3(-264, -4, -224)) * .5 / vec3(textureSize(light, 0)), L = texture(light, cell).rgb; L *= L;
+    vec3 f0 = mix(vec3(.04), a.rgb, o.b), dif = a.rgb * (1. - o.b), R = reflect(-V, N); float fr = pow(1. - max(dot(N, V), 0.), 5.) * (1. - o.g), r2 = max(o.g * o.g, .03), up = N.y * .35 + .75;
+    vec3 around = vec3(.23, .32, .56) * L.r + (vec3(1., .62, .3) * L.g + vec3(.9, .95, 1.) * L.b) * 1.5, c = dif * around * up, shine = (f0 + (1. - f0) * fr) * sky(R) * (1. - o.g * .8) * 1.6;
+    for (int k = -1; k < 24; k++) {
+        vec3 l = moon, e = vec3(.62, .74, 1.) * .32 * smoothstep(.5, .9, L.r);
+        if (k >= 0) { vec3 to = lampAt[k].xyz - at; float d = length(to), g = clamp(1. - pow(d / lampAt[k].w, 4.), 0., 1.); l = to / d; e = lampColor[k].rgb * g * g / max(d, .5) * (lampTo[k].w < -1. ? 1. : smoothstep(lampTo[k].w, 1., dot(-l, lampTo[k].xyz))); }
+        vec3 h = normalize(l + V); float nl = max(dot(N, l), 0.), nh = max(dot(N, h), 0.), lh = max(dot(l, h), .1), d = nh * nh * (r2 * r2 - 1.) + 1.00001; c += dif * e * nl; shine += f0 * r2 * r2 / (d * d * lh * lh * (r2 * 4. + 2.)) * e * nl;
+    }
+    color = vec4(mix(c * a.a + shine, vec3(.13, .18, .32) * a.a, 1. - exp(-length(eye - at) * .0028)), a.a);
+}"""
+CAR_POINTS = """#version 330
+uniform mat4 view, place; in vec3 p; in vec3 q; in vec2 t; out vec3 at; out vec3 n; out vec2 uv;
+void main() { at = (place * vec4(p, 1)).xyz; n = mat3(place) * q; uv = t; gl_Position = view * vec4(at, 1); }"""
+
+
+class Cars:
+    """The parked cars, which the game puts in itself. Their light is simpler than everything else's."""
+    def __init__(self, gl, c, light):
+        self.gl, self.cars, self.models = gl, c["cars"], {}
+        self.p = p = gl.program(vertex_shader=CAR_POINTS, fragment_shader=CAR)
+        at = os.path.join(CITY, "Cars")
+        for unit, (name, f) in enumerate((("albedo", "vehicle_albedo.jpg"), ("orm", "vehicle_orm.jpg"), ("bumps", "vehicle_normal.jpg"), ("panes", "vehicle_glass.png")), 20):
+            im = Image.open(os.path.join(at, f))
+            t = gl.texture(im.size, len(im.getbands()), im.tobytes(), alignment=1)
+            t.build_mipmaps()
+            t.anisotropy = 8
+            t.use(unit)
+            p[name].value = unit
+        light.use(24)
+        p["light"].value = 24
+        for kind in {k[1] for k in self.cars}:
+            d = json.load(open(os.path.join(at, kind + ".gltf")))
+            b = open(os.path.join(at, kind + ".bin"), "rb").read()
+            def read(i, kinds={5126: "<f4", 5123: "<u2", 5125: "<u4"}, wide={"VEC3": 3, "VEC2": 2, "SCALAR": 1}):
+                a = d["accessors"][i]
+                return np.frombuffer(b, kinds[a["componentType"]], a["count"] * wide[a["type"]], d["bufferViews"][a["bufferView"]]["byteOffset"]).reshape(a["count"], -1)
+            for m in d["meshes"]:
+                for q in m["primitives"]:
+                    i = read(q["indices"]).reshape(-1, 3)[:, ::-1].ravel()   # mirrored below, so the other way round
+                    v = np.concatenate([read(q["attributes"][k]) for k in ("POSITION", "NORMAL", "TEXCOORD_0")], 1)[i].astype(np.float32)
+                    v[:, [0, 3]] *= -1                      # as Unity reads it
+                    self.models.setdefault((kind, m["name"]), []).append((q["material"], gl.vertex_array(p, [(gl.buffer(v.tobytes()), "3f 3f 2f", "p", "q", "t")]), len(i) // 3))
+
+    def draw(self, view, eye, lamps):
+        p, gl, total = self.p, self.gl, 0
+        p["view"].write(view)
+        p["eye"].value, p["moon"].value = tuple(eye), tuple(MOON * [-1, 1, 1])
+        gl.enable(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        for part in range(3):
+            p["part"].value = part
+            (gl.enable if part == 2 else gl.disable)(moderngl.CULL_FACE)          # paint and parts are two-sided
+            if part == 2:
+                gl.enable(moderngl.BLEND)
+                gl.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
+            for (x, y, z, yaw), kind, *_, color in sorted(self.cars, key=lambda k: -np.linalg.norm(k[0][:3] - eye)):
+                far = np.linalg.norm((x, y, z) - eye)
+                if far > 230:
+                    continue
+                s, k = np.sin(np.radians(yaw)), np.cos(np.radians(yaw))
+                p["place"].write(np.array([[k, 0, s, x], [0, 1, 0, y], [-s, 0, k, z], [0, 0, 0, 1]], np.float32).T.tobytes())
+                p["tint"].value = tuple(color * .8)
+                l = lamps[np.argsort(np.linalg.norm(lamps[:, :3] - (x, y, z), axis=1))][:24]
+                p["lampAt"].write(np.concatenate([l[:, :3], l[:, 10:11]], 1).astype(np.float32).tobytes())
+                p["lampTo"].write(np.concatenate([l[:, 3:6], np.where(l[:, 11:] > 0, np.cos(np.radians(l[:, 11:])), -2)], 1).astype(np.float32).tobytes())
+                p["lampColor"].write(np.concatenate([l[:, 6:9] * l[:, 9:10], l[:, :1]], 1).astype(np.float32).tobytes())
+                for material, points, n in self.models[kind, "Near" if far < 14 else "Far"]:
+                    if material == part:
+                        points.render()
+                        total += n
+        gl.blend_func = moderngl.DEFAULT_BLENDING
+        return total
 
 
 def corners(c, eye):
@@ -139,6 +231,8 @@ def corners(c, eye):
     kind = np.dtype([("pos", "f4", 3), ("normal", "i1", 4), ("color", "u1", 4), ("uv", "f4", 2), ("more", "u1", 4)])
     out = [[] for _ in range(5)]
     for s, room, group, shadow, m, color in c["things"]:
+        if shadow & 2 and c["new cars"]:
+            continue
         far = np.linalg.norm(m[:, 3] - eye)
         if not REACH[group][0] <= far < REACH[group][1]:
             continue
@@ -213,6 +307,8 @@ def main():
                 p[n].value = unit
     put("_CityLook", c["look"])
     put("_CityRoom", c["room"])
+    c["new cars"] = os.path.exists(os.path.join(CITY, "Cars", "car_sedan.gltf"))
+    cars = Cars(gl, c, units["_CityOutside"][1]) if c["new cars"] else None
     frame = gl.framebuffer(gl.texture(size, 4, dtype="f2", samples=0), gl.depth_texture(size))
     args = sys.argv[1:]
     while args:
@@ -253,6 +349,11 @@ def main():
             (gl.disable if sub in (2, 3) else gl.enable)(moderngl.CULL_FACE)
             gl.vertex_array(p, [(gl.buffer(np.ascontiguousarray(v["normal"][:, :3].astype(np.float32) / 127).tobytes()), "3f", "normal"),
                                 (gl.buffer(v.tobytes()), "3f 4x 4f1 2f 4f1", "pos", "color", "uv", "more")]).render()
+            if sub == 2 and cars:
+                gl.disable(moderngl.BLEND)
+                total += cars.draw((lens @ view).T.astype(np.float32).tobytes(), eye, c["lamps"])
+                for unit, t in units.values():
+                    t.use(unit)
         a = np.frombuffer(frame.color_attachments[0].read(), np.float16).reshape(size[1], size[0], 4)[::-1, :, :3].astype(np.float32) * 1.25
         a = np.clip(np.nan_to_num(a), 0, 50)
         a = (a * (2.51 * a + 0.03)) / (a * (2.43 * a + 0.59) + 0.14)
