@@ -7,9 +7,6 @@ namespace DeadSix
     /// <summary>You: two cameras (one for the world, one for the gun in your hands), your body, your guns and your health.</summary>
     public class Player : MonoBehaviour
     {
-        public const float MaxHealth = 100f;
-        const float RegenDelay = 2.6f;          // seconds after the last hit
-        const float RegenRate = 45f;            // health a second
         const float GunFov = 58f;
 
         public PlayerMove move;
@@ -19,12 +16,15 @@ namespace DeadSix
         public Camera gunView;                  // sees only the gun and arms, drawn on top
         public Transform gunSpace;              // the gun layer's space, see Axes
 
-        public float health = MaxHealth;
-        public bool alive = true;
+        public readonly Vitals vitals = new Vitals();
+        public bool alive => vitals.alive;
         public float hurt;                      // 1 right after a hit, fading to 0: the red flash
-        float sinceHurt = 99f;
 
         public event Action Died;
+        /// <summary>You were hit: how much it took off, where it came from and who did it (either can be null).</summary>
+        public event Action<float, Vector3?, object> Damaged;
+        public event Action<string> GotPerk;
+        public event Action<int> Paid;          // points came in (or went out, below 0)
 
         public static Player Create(Vector3 at, float turn)
         {
@@ -72,10 +72,8 @@ namespace DeadSix
         void Update()
         {
             var dt = Time.deltaTime;
-            sinceHurt += dt;
             hurt = Mathf.MoveTowards(hurt, 0f, dt * 1.5f);
-            if (alive && sinceHurt > RegenDelay)
-                health = Mathf.Min(MaxHealth, health + RegenRate * dt);
+            vitals.Tick(dt);
             if (dt <= 0f)
                 return;                     // paused
             move.Look(guns.LookSlowdown);
@@ -85,26 +83,91 @@ namespace DeadSix
             guns.PlaceGun(dt);
         }
 
-        public void TakeDamage(float amount)
+        /// <summary>from: where it came from, if that's known. by: who did it, whatever your game mode uses for that.</summary>
+        public void TakeDamage(float amount, Vector3? from = null, object by = null)
         {
-            if (!alive)
+            var before = vitals.health + vitals.armor;
+            var what = vitals.Damage(amount);
+            if (what == Vitals.Hurt.Nothing)
                 return;
-            health -= amount;
-            sinceHurt = 0f;
-            hurt = 1f;
-            Sfx.Play("player_hurt", -3f, UnityEngine.Random.Range(0.95f, 1.05f));
-            if (health > 0f)
+            Damaged?.Invoke(before - vitals.health - vitals.armor, from, by);
+            Feel(what);
+        }
+
+        /// <summary>
+        /// For online games, where the host decides: this is your health and armor now. If it's less than it was you see and
+        /// hear that you were hit, and at 0 you go down.
+        /// </summary>
+        public void SetHealth(float health, float armor)
+        {
+            var lost = vitals.health - health;
+            var broke = vitals.armor > 0f && armor <= 0f;
+            var scratched = armor < vitals.armor;
+            vitals.health = Mathf.Max(0f, health);
+            vitals.armor = armor;
+            if (!vitals.alive)
                 return;
-            health = 0f;
-            alive = false;
+            if (health <= 0f)
+            {
+                vitals.alive = false;
+                Feel(Vitals.Hurt.Down);
+            }
+            else if (lost > 0f)
+                Feel(broke ? Vitals.Hurt.ArmorBroke : Vitals.Hurt.Health);
+            else if (scratched)
+                Feel(broke ? Vitals.Hurt.ArmorBroke : Vitals.Hurt.Armor);
+        }
+
+        void Feel(Vitals.Hurt what)
+        {
+            if (what == Vitals.Hurt.Armor || what == Vitals.Hurt.ArmorBroke)
+                Sfx.Play(what == Vitals.Hurt.Armor ? "armor_hit" : "armor_break", -4f, UnityEngine.Random.Range(0.94f, 1.06f));
+            hurt = what == Vitals.Hurt.Armor ? 0.3f : 1f;
+            if (what != Vitals.Hurt.Armor)
+                Sfx.Play("player_hurt", -3f, UnityEngine.Random.Range(0.95f, 1.05f));
+            guns.Shake(0.5f, UnityEngine.Random.Range(-0.6f, 0.6f));
+            if (what != Vitals.Hurt.Down)
+                return;
+            guns.StopReload();
+            guns.left.Stop();
             Died?.Invoke();
+        }
+
+        public void Earn(int points)
+        {
+            vitals.points += points;
+            Paid?.Invoke(points);
+        }
+
+        /// <summary>Pays for something, or says no.</summary>
+        public bool Spend(int points)
+        {
+            if (!vitals.Spend(points))
+            {
+                Sfx.Play("deny", -4f);
+                return false;
+            }
+            Paid?.Invoke(-points);
+            return true;
+        }
+
+        public void GivePerk(string id)
+        {
+            vitals.Give(id);
+            GotPerk?.Invoke(id);
+        }
+
+        /// <summary>Back on your feet where you are.</summary>
+        public void StandUp(float health)
+        {
+            vitals.StandUp(health);
+            hurt = 0f;
+            move.velocity = Vector3.zero;
         }
 
         public void StandUp(Vector3 at, float turn)
         {
-            alive = true;
-            health = MaxHealth;
-            hurt = 0f;
+            StandUp(vitals.Most);
             move.Teleport(at, turn);
         }
     }

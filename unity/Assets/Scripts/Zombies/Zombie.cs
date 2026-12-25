@@ -11,15 +11,13 @@ namespace DeadSix
     /// version's zombie.gd with the same numbers. Still to come from there: the rag doll, the moving jaw, the head
     /// twitches and the swinging hair and shirts.
     /// </summary>
-    public class Zombie : MonoBehaviour
+    public class Zombie : MonoBehaviour, IShootable
     {
-        const float Health = 150f;
         const float AttackRange = 1.35f;        // it starts a swing from here
         const float HitRange = 1.75f;           // and hits if you're still this close
         const float ArmsLength = 1.05f;         // it comes no closer than this, so you can see the swing coming
         const float Damage = 40f;
         const float AttackEvery = 1.4f;         // seconds from the start of one swing to the next
-        const float RiseTime = 1.3f;
         // for walking zombies, and for running ones
         static readonly float[] swipeHits = { 0.32f, 0.26f };       // seconds into the swing when the hand reaches you
         static readonly float[] swipeEnds = { 0.8f, 0.7f };         // when it can walk again
@@ -28,39 +26,59 @@ namespace DeadSix
         // Zombies take turns groaning, so a crowd doesn't turn into a wall of sound: this is when the next one may.
         static float nextVoice;
 
+        /// <summary>Every zombie on the map, dead ones too until they're gone.</summary>
+        public static readonly List<Zombie> All = new List<Zombie>();
+        /// <summary>Instant Kill is on.</summary>
+        public static bool anyHitKills;
+        /// <summary>For testing: they stand still, once they're out of the ground.</summary>
+        public static bool frozen;
+        /// <summary>Where a zombie that got stuck can come up again; set by the game.</summary>
+        public static Func<Vector3?> newSpot;
+
         public bool Alive { get; private set; } = true;
-        public event Action<Zombie> Gone;
+        public bool IsBoss => this is Boss;
+        public Vector3 Feet => transform.position;
+        public event Action<Zombie> Gone, Fell;
 
-        ZombieKind kind;
-        Player target;
-        float health, speed, scale;
-        bool runs;
+        protected ZombieKind kind;
+        protected Player target;
+        protected float health, most, speed, scale;
+        protected bool runs;
 
-        Transform model;
-        ClipPlayer clips;
-        NavMeshAgent agent;
-        CapsuleCollider body;
+        protected Transform model;
+        protected ClipPlayer clips;
+        protected NavMeshAgent agent;
+        protected CapsuleCollider body;
+        protected readonly Dictionary<string, Transform> bones = new Dictionary<string, Transform>();
         readonly List<Collider> shapes = new List<Collider>();
         ZombieFile.Gait gait;
-        float rising = 1f, attack = -1f, attackWait, stagger, groan, repath, stepWas = -1f, deadFor, pace;
+        bool gaitRuns;
+        Vector3 stuckAt;
+        float stuckFor;
+        protected float rising = 1f;
+        protected float groan;
+        float attack = -1f, attackWait, stagger, repath, stepWas = -1f, deadFor, pace;
+        protected float deep = 1.9f, riseTime = 1.3f;       // how far under the ground it starts, and how long it takes to come up
         int swipe, snarl, foot;
 
-        public static Zombie Spawn(string kind, Vector3 at, Player target, bool runs)
+        public static Zombie Spawn(string kind, Vector3 at, Player target, bool runs, int round = 1)
         {
             var go = new GameObject("Zombie " + kind) { layer = Layers.Body };
             var to = target.transform.position - at;
             go.transform.SetPositionAndRotation(at, Quaternion.LookRotation(new Vector3(to.x, 0, to.z)));
-            var z = go.AddComponent<Zombie>();
-            z.Build(ZombieKind.Get(kind), target, runs);
+            var z = kind == "boss" ? go.AddComponent<Boss>() : go.AddComponent<Zombie>();
+            z.Build(ZombieKind.Get(kind), target, runs, round);
+            All.Add(z);
+            Shootables.All.Add(z);
             return z;
         }
 
-        void Build(ZombieKind kind, Player target, bool runs)
+        protected virtual void Build(ZombieKind kind, Player target, bool runs, int round)
         {
             this.kind = kind;
             this.target = target;
             this.runs = runs;
-            health = Health * kind.health;
+            health = most = Rounds.Health(round) * kind.health;
             speed = (runs ? Random.Range(3.3f, 4.2f) : Random.Range(0.9f, 1.35f)) * kind.pace;
             scale = kind.scale * Random.Range(0.95f, 1.06f);
 
@@ -74,7 +92,6 @@ namespace DeadSix
             // a bullet hits the shape of the body part itself, wherever the animation has put it
             var solid = gameObject.AddComponent<Rigidbody>();
             solid.isKinematic = true;
-            var bones = new Dictionary<string, Transform>();
             foreach (var t in instance.GetComponentsInChildren<Transform>(true))
                 bones[t.name] = t;
             for (var i = 0; i < kind.parts.Length; i++)
@@ -84,10 +101,7 @@ namespace DeadSix
                 var c = go.AddComponent<MeshCollider>();
                 c.convex = true;
                 c.sharedMesh = kind.shapes[i];
-                shapes.Add(c);
-                var part = go.AddComponent<HitPart>();
-                part.zombie = this;
-                part.head = kind.parts[i].zone == "head";
+                AddShape(c, kind.parts[i].zone == "head");
             }
 
             body = gameObject.AddComponent<CapsuleCollider>();
@@ -108,21 +122,33 @@ namespace DeadSix
             gait = PickGait();
             groan = Random.Range(1f, 6f);
             snarl = Random.Range(0, 3);
-            model.localPosition = new Vector3(0, -1.9f, 0);
+            stuckAt = transform.position;
+            model.localPosition = new Vector3(0, -deep, 0);
             clips.Play("Idle", 0f, 1f, true, false, Random.value);
             Sfx.PlayAt("dirt_rise", transform.position, -2f, Random.Range(0.85f, 1.1f));
             Fx.Dirt(transform.position);
         }
 
+        protected void AddShape(Collider c, bool head)
+        {
+            shapes.Add(c);
+            var part = c.gameObject.AddComponent<HitPart>();
+            part.owner = this;
+            part.head = head;
+        }
+
         void OnDestroy()
         {
-            clips.Destroy();
+            All.Remove(this);
+            Shootables.All.Remove(this);
+            clips?.Destroy();
             Gone?.Invoke(this);
         }
 
         /// <summary>This zombie's own walk (or run), out of the ones that suit its speed.</summary>
         ZombieFile.Gait PickGait()
         {
+            gaitRuns = runs;
             var fits = new List<ZombieFile.Gait>();
             ZombieFile.Gait nearest = null;
             var off = float.MaxValue;
@@ -146,6 +172,15 @@ namespace DeadSix
             var dt = Time.deltaTime;
             if (dt <= 0f)
                 return;
+            if (frozen && Alive && rising <= 0f)
+            {
+                if (agent.isOnNavMesh)
+                {
+                    agent.isStopped = true;
+                    agent.velocity = Vector3.zero;
+                }
+                return;
+            }
             clips.Update(dt);
             if (!Alive)
             {
@@ -154,14 +189,23 @@ namespace DeadSix
             }
             if (rising > 0f)
             {
-                rising = Mathf.Max(0f, rising - dt / RiseTime);
-                model.localPosition = new Vector3(0, -1.9f * rising * rising, 0);
+                rising = Mathf.Max(0f, rising - dt / riseTime);
+                model.localPosition = new Vector3(0, -deep * rising * rising, 0);
                 body.enabled = rising <= 0f;
+                if (rising <= 0f)
+                    IsUp();
                 return;
             }
             groan -= dt;
             if (groan <= 0f)
                 Speak();
+            Think(dt);
+        }
+
+        protected virtual void IsUp() { }
+
+        protected virtual void Think(float dt)
+        {
             attackWait -= dt;
             stagger -= dt;
 
@@ -176,10 +220,10 @@ namespace DeadSix
                 Walk(dt, to, near);
         }
 
-        void Walk(float dt, Vector3 to, float near)
+        protected void Walk(float dt, Vector3 to, float near)
         {
             var go = target.alive && near > ArmsLength;
-            agent.speed = speed * (stagger > 0f ? 0.25f : 1f);
+            agent.speed = speed * Tuning.Of("zombie_speed") * (stagger > 0f ? 0.25f : 1f);
             if (agent.isOnNavMesh)
             {
                 agent.isStopped = !go;
@@ -190,6 +234,7 @@ namespace DeadSix
                     agent.SetDestination(target.transform.position);
                 }
             }
+            Unstick(dt, near);
             var going = agent.velocity;
             going.y = 0;
             Face(going.magnitude > 0.2f && near > 2f ? going : to, 7f * dt);
@@ -202,8 +247,32 @@ namespace DeadSix
                 stepWas = -1f;
                 return;
             }
-            // the steps match how fast it's really moving, so the feet don't slide
-            pace = Mathf.Lerp(pace, going.magnitude, Calc.Toward(8f, dt));
+            Step(dt, going.magnitude);
+        }
+
+        /// <summary>Wedged somewhere for a long time: it digs itself in and comes up somewhere else.</summary>
+        void Unstick(float dt, float near)
+        {
+            stuckFor += dt;
+            if (stuckFor < 7f)
+                return;
+            if (near > 6f && Vector3.Distance(transform.position, stuckAt) < Mathf.Min(1f, Tuning.Of("zombie_speed")) && newSpot?.Invoke() is Vector3 spot)
+            {
+                agent.Warp(spot);
+                rising = 1f;
+                body.enabled = false;
+                Fx.Dirt(spot);
+            }
+            stuckFor = 0f;
+            stuckAt = transform.position;
+        }
+
+        /// <summary>The steps match how fast it's really moving, so the feet don't slide.</summary>
+        protected void Step(float dt, float going)
+        {
+            if (gaitRuns != runs)
+                gait = PickGait();
+            pace = Mathf.Lerp(pace, going, Calc.Toward(8f, dt));
             clips.Play(gait.name, 0.25f, Mathf.Clamp(pace / (gait.speed * scale), 0.35f, 3f), true, false, Random.value);
             if (kind.name == "brute" || kind.name == "boss")
                 HeavySteps();
@@ -228,7 +297,7 @@ namespace DeadSix
         {
             attack = 0f;
             swipe = (swipe + Random.Range(1, 3)) % 3;       // never the same swing twice in a row
-            clips.Play((runs ? "Run_" : "") + swipes[swipe], 0.1f, 1f, false, true);
+            clips.Play((runs ? "Run_" : "") + swipes[swipe], 0.1f, Tuning.Of("swipe_speed"), false, true);
             groan = Mathf.Max(groan, 1f);                   // don't groan over your own snarl
             snarl = (snarl + Random.Range(1, 3)) % 3;
             Sfx.SwipeAt("zombie_attack" + (snarl + 1), transform.position + Vector3.up * 1.6f, Random.Range(0.9f, 1.1f));
@@ -240,26 +309,26 @@ namespace DeadSix
         {
             var kindOfSwing = runs ? 1 : 0;
             var before = attack;
-            attack += dt;
+            attack += dt * Tuning.Of("swipe_speed");
             if (agent.isOnNavMesh)
                 agent.velocity = Vector3.MoveTowards(agent.velocity, Vector3.zero, dt * (near < ArmsLength ? 60f : 10f));
             Face(to, 6f * dt);
             if (before < swipeHits[kindOfSwing] && attack >= swipeHits[kindOfSwing] && near < HitRange)
-                target.TakeDamage(Damage);
+                target.TakeDamage(Damage * Tuning.Of("zombie_damage"), Feet, this);
             if (attack < swipeEnds[kindOfSwing])
                 return;
-            attackWait = AttackEvery - attack;
+            attackWait = Mathf.Max(0f, AttackEvery * Tuning.Of("swipe_gap") - attack / Tuning.Of("swipe_speed"));
             attack = -1f;
         }
 
-        void Face(Vector3 way, float amount)
+        protected void Face(Vector3 way, float amount)
         {
             if (way.sqrMagnitude > 0.001f)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(new Vector3(way.x, 0, way.z)), amount);
         }
 
         /// <summary>Sprinters scream, close ones growl, the rest moan, one at a time.</summary>
-        void Speak()
+        protected virtual void Speak()
         {
             groan = Random.Range(3f, 8f);
             var near = Vector3.Distance(target.transform.position, transform.position);
@@ -280,14 +349,14 @@ namespace DeadSix
                 Say("zombie_groan" + Random.Range(1, 9), -4f, pitch);
         }
 
-        void Say(string sound, float loud, float pitch) => Sfx.PlayAt(sound, transform.position + Vector3.up * 1.6f, loud, pitch);
+        protected void Say(string sound, float loud, float pitch) => Sfx.PlayAt(sound, transform.position + Vector3.up * 1.6f, loud, pitch);
 
         /// <summary>Returns true if this hit killed it.</summary>
-        public bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir)
+        public virtual bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir, bool knife = false)
         {
             if (!Alive)
                 return false;
-            health -= damage;
+            health -= anyHitKills ? most * 10f : damage;
             Fx.Blood(at, dir, head);
             if (health <= 0f)
             {
@@ -303,15 +372,24 @@ namespace DeadSix
             return false;
         }
 
-        void Die()
+        protected virtual void Die()
         {
             Alive = false;
+            health = 0f;
             body.enabled = false;
             agent.enabled = false;
             foreach (var c in shapes)
                 c.enabled = false;
             clips.Play("Death", 0.1f, 1f, false, true);
             Say("zombie_death" + Random.Range(1, 4), -1f, Random.Range(0.85f, 1.1f));
+            Fell?.Invoke(this);
+        }
+
+        /// <summary>Gone at once, without dying.</summary>
+        public void Vanish()
+        {
+            Alive = false;
+            Destroy(gameObject);
         }
 
         void LieDead(float dt)
@@ -319,7 +397,7 @@ namespace DeadSix
             deadFor += dt;
             if (deadFor < 5f)
                 return;
-            model.localPosition += Vector3.down * (1.4f / 1.6f * dt);
+            model.localPosition += Vector3.down * (deep * 0.46f * dt);
             if (deadFor > 6.6f)
                 Destroy(gameObject);
         }

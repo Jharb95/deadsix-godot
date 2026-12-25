@@ -62,6 +62,50 @@ namespace DeadSix
             return mesh;
         }
 
+        /// <summary>A broken lump of rock: a ball with flat faces cut off it in random directions.</summary>
+        public static Mesh Lump(float radius, int seed)
+        {
+            var dice = new System.Random(seed);
+            float Roll() => (float)dice.NextDouble();
+            var cuts = new Vector4[15];
+            for (var i = 0; i < cuts.Length; i++)
+            {
+                var y = Roll() * 2f - 1f;
+                var a = Roll() * Calc.Tau;
+                var r = Mathf.Sqrt(1f - y * y);
+                cuts[i] = new Vector4(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r, Mathf.Lerp(0.53f, 0.84f, Roll()));
+            }
+            const int Around = 20, Down = 12;
+            Vector3 At(int i, int j)
+            {
+                float a = i % Around * Calc.Tau / Around, b = j * Mathf.PI / Down;
+                var p = new Vector3(Mathf.Sin(b) * Mathf.Cos(a), Mathf.Cos(b), Mathf.Sin(b) * Mathf.Sin(a));
+                foreach (var c in cuts)
+                    p -= (Vector3)c * Mathf.Max(0f, Vector3.Dot(p, c) - c.w);
+                return p * radius;
+            }
+            // every face has its own corners, so the edges stay sharp
+            var points = new List<Vector3>();
+            for (var j = 0; j < Down; j++)
+                for (var i = 0; i < Around; i++)
+                {
+                    Vector3 a = At(i, j), b = At(i + 1, j), c = At(i, j + 1), d = At(i + 1, j + 1);
+                    if (j > 0)
+                        points.AddRange(new[] { a, b, c });
+                    if (j < Down - 1)
+                        points.AddRange(new[] { b, d, c });
+                }
+            var faces = new int[points.Count];
+            for (var i = 0; i < faces.Length; i++)
+                faces[i] = i;
+            var mesh = new Mesh { name = "Lump" };
+            mesh.SetVertices(points);
+            mesh.SetTriangles(faces, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         /// <summary>A box whose picture repeats every `tile` metres, so the same material fits any size.</summary>
         public static Mesh Box(Vector3 size, float tile)
         {

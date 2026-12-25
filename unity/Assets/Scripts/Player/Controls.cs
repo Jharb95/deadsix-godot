@@ -28,6 +28,7 @@ namespace DeadSix
         public static Vector2 Look => Mouse?.delta.ReadValue() ?? Vector2.zero;
 
         public static bool Jump => Keys != null && Keys.spaceKey.wasPressedThisFrame;
+        public static bool JumpHeld => Keys != null && Keys.spaceKey.isPressed;
         public static bool Sprint => Keys != null && Keys.leftShiftKey.isPressed;
         public static bool Crouch => Keys != null && (Keys.cKey.isPressed || Keys.leftCtrlKey.isPressed);
         public static bool Reload => Keys != null && Keys.rKey.wasPressedThisFrame;
@@ -53,15 +54,22 @@ namespace DeadSix
         public static bool ClearZombies => Keys != null && Keys.xKey.wasPressedThisFrame;
         public static bool Runners => Keys != null && Keys.tKey.wasPressedThisFrame;
 
+        public static bool Use => Keys != null && Keys.eKey.wasPressedThisFrame;
+        public static bool Knife => Keys != null && (Keys.vKey.wasPressedThisFrame || Keys.fKey.wasPressedThisFrame);
+        public static bool Plate => Keys != null && Keys.gKey.isPressed;
+
+        /// <summary>1, 2 or 3 for the gun in that place, otherwise 0.</summary>
+        public static int GunPlace => Keys == null ? 0 : Keys.digit1Key.wasPressedThisFrame ? 1 : Keys.digit2Key.wasPressedThisFrame ? 2 : Keys.digit3Key.wasPressedThisFrame ? 3 : 0;
+
         /// <summary>1 for the next gun, -1 for the one before, 0 for neither.</summary>
         public static int NextGun
         {
             get
             {
                 var turn = Mouse?.scroll.ReadValue().y ?? 0f;
-                if (turn < 0f || Keys != null && Keys.eKey.wasPressedThisFrame)
+                if (turn < 0f || Keys != null && Keys.qKey.wasPressedThisFrame)
                     return 1;
-                return turn > 0f || Keys != null && Keys.qKey.wasPressedThisFrame ? -1 : 0;
+                return turn > 0f ? -1 : 0;
             }
         }
 

@@ -50,7 +50,7 @@ namespace DeadSix
         /// reload: how far along, otherwise -1. pumping: 0..1 after a shot, 1 = done. kick: 1 right after a shot,
         /// fading to 0. empty: the gun was shot dry.
         /// </summary>
-        public void Pose(GunModel gun, Place held, Place at, float reload, float pumping, float kick, bool empty)
+        public void Pose(GunModel gun, Place held, Place at, float reload, float pumping, float kick, bool empty, LeftHand busy)
         {
             var id = gun.stats.id;
             var leftHand = gun.stats.OneHanded ? Resting(id, at) : Grips.Get(id, "L");
@@ -84,7 +84,7 @@ namespace DeadSix
                 elbow = Vector3.Lerp(elbow, elbowAim, aimed);
             }
             right.Reach(shoulder, new Hand(at * rightHand.wrist, rightHand.fingers), elbow);
-            left.Reach(shoulderL, new Hand(at * leftHand.wrist, leftHand.fingers), elbowL);
+            left.Reach(shoulderL, busy.Hold(new Hand(at * leftHand.wrist, leftHand.fingers)), elbowL);
         }
 
         /// <summary>The left hand when it isn't holding anything: loose, and off the screen. In the gun's space.</summary>

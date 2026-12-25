@@ -7,9 +7,9 @@ namespace DeadSix.Editing
     class ImportRules : AssetPostprocessor
     {
         // raise this after changing a rule, and Unity imports everything again
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
-        bool Ours => assetPath.StartsWith("Assets/Resources/") || assetPath.StartsWith("Assets/Range/");
+        bool Ours => assetPath.StartsWith("Assets/Resources/") || assetPath.StartsWith("Assets/Range/") || assetPath.StartsWith("Assets/Downtown/");
 
         void OnPreprocessTexture()
         {
@@ -17,9 +17,9 @@ namespace DeadSix.Editing
                 return;
             var t = (TextureImporter)assetImporter;
             var name = System.IO.Path.GetFileNameWithoutExtension(assetPath);
-            if (name.EndsWith("_normal"))
+            if (name.EndsWith("_normal") || name.EndsWith("_nor_gl"))
                 t.textureType = TextureImporterType.NormalMap;
-            else if (name.EndsWith("_orm"))
+            else if (name.EndsWith("_orm") || name.EndsWith("_rough"))
                 t.sRGBTexture = false;          // roughness and metal are numbers, not colors
             t.mipmapEnabled = true;
             t.anisoLevel = 4;
