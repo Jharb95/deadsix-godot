@@ -118,7 +118,11 @@ namespace DeadSix
         {
             var sources = new List<NavMeshBuildSource>();
             var all = new Bounds(Vector3.zero, new Vector3(400, 60, 400));
-            NavMeshBuilder.CollectSources(all, 1 << Layers.World, NavMeshCollectGeometry.PhysicsColliders, 0, new List<NavMeshBuildMarkup>(), sources);
+            // things that move around cut their own hole, wherever they are
+            var movable = new List<NavMeshBuildMarkup>();
+            foreach (var o in FindObjectsByType<NavMeshObstacle>(FindObjectsInactive.Include))
+                movable.Add(new NavMeshBuildMarkup { root = o.transform, ignoreFromBuild = true });
+            NavMeshBuilder.CollectSources(all, 1 << Layers.World, NavMeshCollectGeometry.PhysicsColliders, 0, movable, sources);
             var size = NavMesh.GetSettingsByIndex(0);
             size.agentRadius = 0.4f;
             size.agentHeight = 1.8f;
@@ -163,6 +167,20 @@ namespace DeadSix
         /// <summary>False for online games: the world goes on while your pause screen is up, and Play is still called.</summary>
         protected virtual bool StopsTime => true;
 
+        float speed = 1f;
+
+        /// <summary>How fast time goes; for testing.</summary>
+        public float Speed
+        {
+            get => speed;
+            set
+            {
+                speed = value;
+                if (Time.timeScale > 0f)
+                    Time.timeScale = value;
+            }
+        }
+
         protected bool menu;                // a menu of the game mode itself is open, such as a bag or a team list
 
         /// <summary>
@@ -183,7 +201,7 @@ namespace DeadSix
         {
             paused = !playing;
             Controls.enabled = playing && CanPlay;
-            Time.timeScale = playing || !StopsTime ? 1f : 0f;
+            Time.timeScale = playing || !StopsTime ? speed : 0f;
             AudioListener.pause = paused && StopsTime;
             Cursor.lockState = playing ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !playing;

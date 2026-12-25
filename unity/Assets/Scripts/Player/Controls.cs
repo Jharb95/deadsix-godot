@@ -28,6 +28,7 @@ namespace DeadSix
         public static Vector2 Look => Mouse?.delta.ReadValue() ?? Vector2.zero;
 
         public static bool Jump => Keys != null && Keys.spaceKey.wasPressedThisFrame;
+        public static bool JumpHeld => Keys != null && Keys.spaceKey.isPressed;
         public static bool Sprint => Keys != null && Keys.leftShiftKey.isPressed;
         public static bool Crouch => Keys != null && (Keys.cKey.isPressed || Keys.leftCtrlKey.isPressed);
         public static bool Reload => Keys != null && Keys.rKey.wasPressedThisFrame;

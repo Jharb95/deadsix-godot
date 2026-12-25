@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 namespace DeadSix
@@ -37,7 +38,14 @@ namespace DeadSix
             Solid(transform, new Vector3(0, 0.92f, 0), new Vector3(0.78f, 1.84f, 0.62f));
             front = Lamp(transform, new Vector3(0, 1.45f, 0.75f), Color.Lerp(color, Color.white, 0.25f), 0.9f, 3.6f);
             inside = Lamp(transform, new Vector3(-0.08f, 1.36f, 0.17f), new Color(0.92f, 0.97f, 1f), 0.8f, 0.95f);
-            Hum(transform, "perk_hum", -6f, 12f);
+        }
+
+        void Start() => StartCoroutine(HumSoon());
+
+        IEnumerator HumSoon()
+        {
+            yield return null;                          // the sounds are loaded in the first frame
+            Sfx.Loop(gameObject, "perk_hum", -6f, 1.6f, 12f);
         }
 
         static bool SoldOut(Player p, string perk) => perk == "wind" && p.vitals.windsBought >= Perks.MostWinds;

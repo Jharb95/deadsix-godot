@@ -42,6 +42,7 @@ namespace DeadSix
 
         public float health = Full, armor, safe;
         public bool alive = true, vest;
+        public bool god, endlessPoints;                 // for testing
         public bool heals = true;                       // health comes back by itself
         public int plates, points, windsBought;
         public readonly List<string> perks = new List<string>();
@@ -64,7 +65,7 @@ namespace DeadSix
 
         public Hurt Damage(float amount)
         {
-            if (!alive || safe > 0f || amount <= 0f)
+            if (!alive || god || safe > 0f || amount <= 0f)
                 return Hurt.Nothing;
             sinceHurt = 0f;
             var soaked = Math.Min(armor, amount);
@@ -82,6 +83,8 @@ namespace DeadSix
 
         public bool Spend(int n)
         {
+            if (endlessPoints)
+                return true;
             if (points < n)
                 return false;
             points -= n;

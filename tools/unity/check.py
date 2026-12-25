@@ -2,6 +2,7 @@
 
     python3 tools/unity/check.py --fetch      the first time: gets the parts of Unity 6.7 it compiles against (about 1 GB)
     python3 tools/unity/check.py              compiles unity/Assets/Scripts; no messages means no errors
+    python3 tools/unity/check.py --rules      plays the rules of zombies mode (rules/RulesTest.cs) without Unity
 
 The parts come out of GameCI's public Unity image on Docker Hub (unityci/editor). Only the compiler and the libraries are
 taken: the editor itself isn't started, so this can't tell you whether shaders, models or scenes work.
@@ -78,12 +79,29 @@ def compile(name, files, libraries, defines, ours):
     return out
 
 
+def rules():
+    """The Rules folder doesn't need Unity, so its test is a normal program."""
+    sdk = os.path.join(ARGS.unity, DATA, "DotNetSdk")
+    runtime = sorted(glob.glob(sdk + "/shared/Microsoft.NETCore.App/*"))[-1]
+    out = os.path.join(ARGS.unity, "out", "rules.dll")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    files = glob.glob(os.path.join(SCRIPTS, "Rules", "*.cs")) + [os.path.join(HERE, "rules", "RulesTest.cs")]
+    csc = [sdk + "/dotnet", glob.glob(sdk + "/sdk/*/Roslyn/bincore/csc.dll")[0], "-nologo", "-nowarn:1701,1702", "-out:" + out]
+    parts = [f"-r:{x}" for x in glob.glob(runtime + "/*.dll") if re.match(r"(System|Microsoft|mscorlib|netstandard)", os.path.basename(x)) and "Native" not in x]
+    if subprocess.run(csc + parts + files).returncode:
+        return 1
+    with open(out[:-3] + "runtimeconfig.json", "w") as f:
+        json.dump({"runtimeOptions": {"framework": {"name": "Microsoft.NETCore.App", "version": os.path.basename(runtime)}}}, f)
+    return subprocess.run([sdk + "/dotnet", out]).returncode
+
+
 def library(name, folder, needs):
     """One of Unity's own packages. Only once: these don't change."""
     out = os.path.join(ARGS.unity, "out", name + ".dll")
     if os.path.exists(out):
         return out
-    files = [f for f in sources(os.path.join(ARGS.unity, PACKAGES, folder)) if "/Editor/" not in f and not f.endswith("InputModuleEditor.cs")]
+    folder = os.path.join(ARGS.unity, PACKAGES, folder)
+    files = [f for f in sources(folder) if "/Editor/" not in f[len(folder):] and not f.endswith("InputModuleEditor.cs")]
     return compile(name, files, needs, DEFINES + ["PACKAGE_PHYSICS", "PACKAGE_PHYSICS2D", "PACKAGE_ANIMATION", "PACKAGE_UITOOLKIT",
                                                  "UNITY_INPUT_SYSTEM_ENABLE_UI", "UNITY_INPUT_SYSTEM_ENABLE_PHYSICS"], False)
 
@@ -92,9 +110,12 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--unity", default=os.path.expanduser("~/.cache/deadsix-unity"), help="where those parts are kept")
     ap.add_argument("--fetch", action="store_true")
+    ap.add_argument("--rules", action="store_true")
     ARGS = ap.parse_args()
     if ARGS.fetch:
         fetch(ARGS.unity)
+    if ARGS.rules:
+        raise SystemExit(rules())
     ui = library("UnityEngine.UI", "com.unity.ugui/Runtime/UGUI", [])
     keys = library("Unity.InputSystem", "com.unity.inputsystem/InputSystem", [ui])
     # the render pipeline is a big package; the few things we use from it are described in a file

@@ -55,6 +55,8 @@ namespace DeadSix
         public float bloom;                             // extra spread from holding the trigger
         public bool endlessReserve = true;              // the shooting range never runs out of ammunition
 
+        public bool endlessMag;                         // for testing
+
         bool triggerWas, reloadEmpty, reloadStop;
         float cooldown, reload, raise = 1f, kick, kickRoll, pump = 1f, pumpSoundIn = -1f, flash;
         int nextCue;
@@ -397,7 +399,8 @@ namespace DeadSix
             var s = g.stats;
             var move = player.move;
             cooldown = 60f / s.rpm / (player.vitals.Has("trigger") ? Perks.Fire : 1f);
-            g.inMag--;
+            if (!endlessMag)
+                g.inMag--;
             flash = 0.05f;
             Sfx.Shot(s.id);
             Fired?.Invoke(s);
@@ -431,12 +434,13 @@ namespace DeadSix
 
             // recoil: part of it recovers by itself, the rest stays (pull down to control it)
             var r = s.recoil * Mathf.Lerp(1f, 0.55f, aim) * Mathf.Lerp(1f, 0.8f, move.crouch);
-            climb += new Vector2(Random.Range(-r, r) * 0.35f, r * Recovers);
-            move.yaw += Random.Range(-r, r) * Drift * Mathf.Rad2Deg;
-            move.Pitch(r * Stays * Mathf.Rad2Deg);
-            kick = Mathf.Min(kick + 0.6f + r * 10f, 1.6f);
+            var up = r * Tuning.Of("recoil");
+            climb += new Vector2(Random.Range(-up, up) * 0.35f, up * Recovers);
+            move.yaw += Random.Range(-up, up) * Drift * Mathf.Rad2Deg;
+            move.Pitch(up * Stays * Mathf.Rad2Deg);
+            kick = Mathf.Min(kick + (0.6f + r * 10f) * Tuning.Of("kick"), 1.6f * Mathf.Max(1f, Tuning.Of("kick")));
             kickRoll = Random.Range(-1f, 1f);
-            Shove(s.recoil / ShoveFull, s.auto ? cooldown : 1f);
+            Shove(s.recoil / ShoveFull * Tuning.Of("kick"), s.auto ? cooldown : 1f);
         }
 
         /// <summary>How far off a shot can go right now, in radians.</summary>

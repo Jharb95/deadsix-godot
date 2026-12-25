@@ -108,20 +108,5 @@ namespace DeadSix
             gun.localScale = Vector3.one * scale;
             return new Vector2(box.size.x, box.size.y) * scale;
         }
-
-        /// <summary>A sound that never stops, that you hear when you're close.</summary>
-        protected static void Hum(Transform parent, string sound, float loud, float far)
-        {
-            var s = parent.gameObject.AddComponent<AudioSource>();
-            s.clip = Resources.Load<AudioClip>("Sounds/" + sound);
-            s.loop = true;
-            s.spatialBlend = 1f;
-            s.dopplerLevel = 0f;
-            s.volume = Calc.Loudness(loud);
-            s.minDistance = 1.6f;
-            s.maxDistance = far;
-            s.rolloffMode = AudioRolloffMode.Linear;
-            s.Play();
-        }
     }
 }

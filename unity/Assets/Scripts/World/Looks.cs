@@ -94,6 +94,20 @@ namespace DeadSix
             return new Color(1, 1, 1, line * grain);
         })));
 
+        public static Material Ring => Once("ring", () => Make("Glow", new Color(3f, 2.1f, 1f, 0.8f), Picture(256, (u, v) =>
+        {
+            var r = Mathf.Sqrt(u * u + v * v);
+            return new Color(1, 1, 1, r > 0.98f ? 0f : Mathf.Pow(r, 14f) + 0.05f * r);
+        })));
+
+        /// <summary>One color that shows through everything, for the hitboxes of the debug menu.</summary>
+        public static Material SeenThrough(Color color) => Once($"through {color}", () =>
+        {
+            var m = Make("Glow", color, Texture2D.whiteTexture);
+            m.SetFloat("_ZTest", (float)CompareFunction.Always);
+            return m;
+        });
+
         /// <summary>Two smouldering eyes, for behind the Welder's dark glass.</summary>
         public static Material Embers => Once("embers", () => Make("Glow", new Color(4f, 1f, 0.12f), Picture(64, (u, v) =>
         {

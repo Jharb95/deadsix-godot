@@ -219,7 +219,7 @@ namespace DeadSix
                     break;
                 case "swipe" when Now(SwipeAt):
                     if (to.magnitude < SwipeReach && high < 2.2f && Sees() && Vector3.Dot(transform.forward, to.normalized) > 0.2f)
-                        target.TakeDamage(SwipeDamage);
+                        target.TakeDamage(SwipeDamage * Tuning.Of("zombie_damage"), Feet, this);
                     break;
                 case "slam" when Now(SlamAt):
                     var at = transform.position + transform.forward * 1.5f;
@@ -280,7 +280,7 @@ namespace DeadSix
             if (!rammed && near < 1.6f && high < 2.2f)
             {
                 rammed = true;
-                target.TakeDamage(ChargeDamage);
+                target.TakeDamage(ChargeDamage * Tuning.Of("zombie_damage"), Feet, this);
             }
             var went = Vector3.Dot(transform.position - was, aim);
             if (actTime > 0.1f && Physics.Raycast(transform.position + Vector3.up * 1.2f, aim, 1.1f, 1 << Layers.World))
@@ -307,7 +307,7 @@ namespace DeadSix
                 return;
             if (Physics.Linecast(at + Vector3.up * 0.9f, who.transform.position + Vector3.up * 0.9f, 1 << Layers.World))
                 return;
-            who.TakeDamage(Mathf.Lerp(damage.x, damage.y, to.magnitude / reach));
+            who.TakeDamage(Mathf.Lerp(damage.x, damage.y, to.magnitude / reach) * Tuning.Of("zombie_damage"), at);
             who.move.Push(to.normalized * 7f + Vector3.up * 2.5f);
         }
 

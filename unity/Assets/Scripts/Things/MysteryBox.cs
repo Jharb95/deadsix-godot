@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 using Random = UnityEngine.Random;
 
 namespace DeadSix
@@ -20,6 +21,7 @@ namespace DeadSix
         public Transform[] spots;
 
         public event Action Leaving;
+        [NonSerialized] public bool free;                               // for testing
 
         BoxLuck luck;
         State state;
@@ -30,6 +32,7 @@ namespace DeadSix
         Renderer beam, glow;
         Light lamp;
         BoxCollider solid;
+        NavMeshObstacle hole;                                           // zombies walk around it, wherever it is
         readonly Dictionary<string, GameObject> guns = new Dictionary<string, GameObject>();
 
         protected override Vector3 Spot => transform.position + Vector3.up * 0.8f;
@@ -47,6 +50,10 @@ namespace DeadSix
             Looks.Part(whole, "Lid").SetParent(lid, true);
             Solid(transform, new Vector3(0, 0.31f * Size, 0), new Vector3(0.88f, 0.62f, 0.5f) * Size);
             solid = GetComponent<BoxCollider>();
+            hole = gameObject.AddComponent<NavMeshObstacle>();
+            hole.center = solid.center;
+            hole.size = solid.size;
+            hole.carving = true;
             lamp = Lamp(chest, new Vector3(0, 1f, 0.3f), new Color(0.45f, 0.75f, 1f), 1.2f, 5f);
 
             // a tall beam of light you can see across the map
@@ -114,14 +121,22 @@ namespace DeadSix
             chest.localPosition = Vector3.zero;
             chest.localRotation = Quaternion.identity;
             chest.gameObject.SetActive(true);
-            solid.enabled = true;
+            solid.enabled = hole.enabled = true;
             state = State.Idle;
             open = 0f;
         }
 
+        /// <summary>For testing: to the next place.</summary>
+        public void Move()
+        {
+            Show("");
+            t = 0f;
+            PutAt((spot + 1) % spots.Length);
+        }
+
         // ================================================================= using it
         public override string Prompt(Player p) =>
-            state == State.Idle ? $"Press E for the Mystery Box [{BoxLuck.Cost}]"
+            state == State.Idle ? $"Press E for the Mystery Box [{(free ? 0 : BoxLuck.Cost)}]"
             : state == State.Ready ? $"Press E to take the {WeaponData.Get(result).name}" : "";
 
         public override void Use(Player p)
@@ -135,17 +150,19 @@ namespace DeadSix
                 Go(State.Closing);
                 return;
             }
-            if (!p.Spend(BoxLuck.Cost))
+            if (!free && !p.Spend(BoxLuck.Cost))
                 return;
             Sfx.Play("buy", -3f);
             result = luck.Roll(id => p.guns.Own(id) != null, spots.Length > 1);
             buyer = p;
+            paid = free ? 0 : BoxLuck.Cost;
             swap = 0f;
             Go(State.Spin);
             Sfx.PlayAt("round_end", Spot, -6f, 1.6f);
         }
 
         Player buyer;
+        int paid;
 
         void Go(State to)
         {
@@ -196,7 +213,8 @@ namespace DeadSix
                     }
                     Go(State.Teddy);
                     Sfx.PlayAt("zombie_groan3", Spot, -2f, 1.8f);       // the box laughs at you
-                    buyer.Earn(BoxLuck.Cost);
+                    if (paid > 0)
+                        buyer.Earn(paid);
                     Leaving?.Invoke();
                     break;
                 case State.Ready:
@@ -223,7 +241,7 @@ namespace DeadSix
                         break;
                     Go(State.Away);
                     chest.gameObject.SetActive(false);
-                    solid.enabled = false;
+                    solid.enabled = hole.enabled = false;
                     break;
                 case State.Away:
                     if (t > 6f)

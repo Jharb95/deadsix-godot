@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 namespace DeadSix
@@ -170,6 +171,32 @@ namespace DeadSix
                 Throw(me.dust, at + Vector3.up * 0.15f, new Vector3(Mathf.Cos(a), 0.12f, Mathf.Sin(a)), 1, reach * 1.6f, 1.3f, new Color(0.45f, 0.4f, 0.34f, 0.5f), 1f);
             }
             me.Stain(at, Vector3.up, Looks.Hole, reach * 0.5f, null);
+        }
+
+        /// <summary>A Nuke: a ring of light that rolls over the ground, and a flash.</summary>
+        public static void Blast(Vector3 at, float reach, float takes)
+        {
+            if (me)
+                me.StartCoroutine(me.Roll(at, reach, takes));
+        }
+
+        IEnumerator Roll(Vector3 at, float reach, float takes)
+        {
+            var ring = Looks.Quad("Blast", Looks.Ring, transform);
+            ring.transform.SetPositionAndRotation(at + Vector3.up * 0.25f, Quaternion.Euler(90, 0, 0));
+            var lamp = new GameObject("Blast light").AddComponent<Light>();
+            lamp.transform.SetParent(ring.transform, false);
+            lamp.transform.position = at + Vector3.up * 3f;
+            lamp.color = new Color(1f, 0.85f, 0.55f);
+            lamp.range = reach * 1.5f;
+            for (var t = 0f; t < takes; t += Time.deltaTime)
+            {
+                var k = t / takes;
+                ring.transform.localScale = Vector3.one * (2f * reach * Mathf.Max(k, 0.02f));
+                lamp.intensity = 60f * (1f - k) * (1f - k);
+                yield return null;
+            }
+            Destroy(ring.gameObject);
         }
 
         /// <summary>A burst of green light where a power-up was.</summary>

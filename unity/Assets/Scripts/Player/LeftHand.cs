@@ -68,6 +68,8 @@ namespace DeadSix
         public event Action<IShootable, bool> Cut;
 
         public bool Busy => cut >= 0f || plating >= 0f || injecting >= 0f;
+        /// <summary>Is this perk on its way into your leg right now?</summary>
+        public bool Holds(string id) => Injecting && perk == id;
         public bool Injecting => injecting >= 0f;
 
         public LeftHand(Player player)

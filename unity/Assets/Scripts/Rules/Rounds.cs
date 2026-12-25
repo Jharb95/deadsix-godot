@@ -21,6 +21,7 @@ namespace DeadSix
         public bool Fighting { get; private set; }
         public int ToCome { get; private set; }         // zombies of this round that aren't here yet
         public float untilNext = 3f;                    // seconds to the next round, during a break
+        public bool hold;                               // for testing: nothing new comes
         float nextZombie, bossDue;
 
         public event Action<int> Started, Finished;
@@ -62,6 +63,8 @@ namespace DeadSix
                     Begin(Now + 1);
                 return;
             }
+            if (hold)
+                return;
             nextZombie -= dt;
             if (ToCome > 0 && alive < MostAtOnce && nextZombie <= 0f)
             {
@@ -102,6 +105,22 @@ namespace DeadSix
 
         /// <summary>Nothing new comes up for this long (a Nuke gives you a breather).</summary>
         public void Pause(float seconds) => nextZombie = Math.Max(nextZombie, seconds);
+
+        /// <summary>For testing: the next round to start is this one, in a moment.</summary>
+        public void JumpTo(int round)
+        {
+            NoMore();
+            Fighting = false;
+            Now = round - 1;
+            untilNext = 0.5f;
+        }
+
+        /// <summary>For testing: nobody else comes this round.</summary>
+        public void NoMore()
+        {
+            ToCome = 0;
+            bossDue = 0f;
+        }
 
         string Pick()
         {

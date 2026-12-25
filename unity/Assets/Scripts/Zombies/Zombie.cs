@@ -30,6 +30,8 @@ namespace DeadSix
         public static readonly List<Zombie> All = new List<Zombie>();
         /// <summary>Instant Kill is on.</summary>
         public static bool anyHitKills;
+        /// <summary>For testing: they stand still, once they're out of the ground.</summary>
+        public static bool frozen;
         /// <summary>Where a zombie that got stuck can come up again; set by the game.</summary>
         public static Func<Vector3?> newSpot;
 
@@ -170,6 +172,15 @@ namespace DeadSix
             var dt = Time.deltaTime;
             if (dt <= 0f)
                 return;
+            if (frozen && Alive && rising <= 0f)
+            {
+                if (agent.isOnNavMesh)
+                {
+                    agent.isStopped = true;
+                    agent.velocity = Vector3.zero;
+                }
+                return;
+            }
             clips.Update(dt);
             if (!Alive)
             {
@@ -212,7 +223,7 @@ namespace DeadSix
         protected void Walk(float dt, Vector3 to, float near)
         {
             var go = target.alive && near > ArmsLength;
-            agent.speed = speed * (stagger > 0f ? 0.25f : 1f);
+            agent.speed = speed * Tuning.Of("zombie_speed") * (stagger > 0f ? 0.25f : 1f);
             if (agent.isOnNavMesh)
             {
                 agent.isStopped = !go;
@@ -245,7 +256,7 @@ namespace DeadSix
             stuckFor += dt;
             if (stuckFor < 7f)
                 return;
-            if (near > 6f && Vector3.Distance(transform.position, stuckAt) < 1f && newSpot?.Invoke() is Vector3 spot)
+            if (near > 6f && Vector3.Distance(transform.position, stuckAt) < Mathf.Min(1f, Tuning.Of("zombie_speed")) && newSpot?.Invoke() is Vector3 spot)
             {
                 agent.Warp(spot);
                 rising = 1f;
@@ -286,7 +297,7 @@ namespace DeadSix
         {
             attack = 0f;
             swipe = (swipe + Random.Range(1, 3)) % 3;       // never the same swing twice in a row
-            clips.Play((runs ? "Run_" : "") + swipes[swipe], 0.1f, 1f, false, true);
+            clips.Play((runs ? "Run_" : "") + swipes[swipe], 0.1f, Tuning.Of("swipe_speed"), false, true);
             groan = Mathf.Max(groan, 1f);                   // don't groan over your own snarl
             snarl = (snarl + Random.Range(1, 3)) % 3;
             Sfx.SwipeAt("zombie_attack" + (snarl + 1), transform.position + Vector3.up * 1.6f, Random.Range(0.9f, 1.1f));
@@ -298,15 +309,15 @@ namespace DeadSix
         {
             var kindOfSwing = runs ? 1 : 0;
             var before = attack;
-            attack += dt;
+            attack += dt * Tuning.Of("swipe_speed");
             if (agent.isOnNavMesh)
                 agent.velocity = Vector3.MoveTowards(agent.velocity, Vector3.zero, dt * (near < ArmsLength ? 60f : 10f));
             Face(to, 6f * dt);
             if (before < swipeHits[kindOfSwing] && attack >= swipeHits[kindOfSwing] && near < HitRange)
-                target.TakeDamage(Damage);
+                target.TakeDamage(Damage * Tuning.Of("zombie_damage"), Feet, this);
             if (attack < swipeEnds[kindOfSwing])
                 return;
-            attackWait = AttackEvery - attack;
+            attackWait = Mathf.Max(0f, AttackEvery * Tuning.Of("swipe_gap") - attack / Tuning.Of("swipe_speed"));
             attack = -1f;
         }
 
@@ -372,6 +383,13 @@ namespace DeadSix
             clips.Play("Death", 0.1f, 1f, false, true);
             Say("zombie_death" + Random.Range(1, 4), -1f, Random.Range(0.85f, 1.1f));
             Fell?.Invoke(this);
+        }
+
+        /// <summary>Gone at once, without dying.</summary>
+        public void Vanish()
+        {
+            Alive = false;
+            Destroy(gameObject);
         }
 
         void LieDead(float dt)
