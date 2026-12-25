@@ -41,7 +41,9 @@ namespace DeadSix
         public event Action<Zombie> Gone, Fell;
 
         protected ZombieKind kind;
-        protected Player target;
+        protected Player you;
+        protected IPrey target;                 // who it's after right now, see Prey
+        float choose;                           // until it looks for somebody nearer
         protected float health, most, speed, scale;
         protected bool runs;
 
@@ -70,7 +72,7 @@ namespace DeadSix
         public static Zombie Spawn(string kind, Vector3 at, Player target, bool runs, int round = 1)
         {
             var go = new GameObject("Zombie " + kind) { layer = Layers.Body };
-            var to = target.transform.position - at;
+            var to = (Prey.Nearest(at) ?? target).Feet - at;
             go.transform.SetPositionAndRotation(at, Quaternion.LookRotation(new Vector3(to.x, 0, to.z)));
             var z = kind == "boss" ? go.AddComponent<Boss>() : go.AddComponent<Zombie>();
             z.Build(ZombieKind.Get(kind), target, runs, round);
@@ -82,7 +84,8 @@ namespace DeadSix
         protected virtual void Build(ZombieKind kind, Player target, bool runs, int round)
         {
             this.kind = kind;
-            this.target = target;
+            you = target;
+            this.target = Prey.Nearest(transform.position) ?? target;
             this.runs = runs;
             health = most = Rounds.Health(round) * kind.health;
             speed = (runs ? Random.Range(3.3f, 4.2f) : Random.Range(0.9f, 1.35f)) * kind.pace;
@@ -230,21 +233,39 @@ namespace DeadSix
         {
             attackWait -= dt;
             stagger -= dt;
+            Choose(dt);
 
-            var to = target.transform.position - transform.position;
+            var to = target.Feet - transform.position;
             to.y = 0;
             var near = to.magnitude;
             if (attack >= 0f)
                 Swing(dt, to, near);
-            else if (target.alive && near < AttackRange && attackWait <= 0f && stagger <= 0f)
+            else if (target.Up && near < AttackRange && attackWait <= 0f && stagger <= 0f)
                 StartSwing();
             else
                 Walk(dt, to, near);
         }
 
+        /// <summary>Goes for whoever is nearest.</summary>
+        protected void Choose(float dt)
+        {
+            choose -= dt;
+            if (choose > 0f || attack >= 0f)
+                return;
+            choose = Random.Range(0.4f, 0.6f);
+            var nearest = Prey.Nearest(transform.position);
+            if (nearest == null || nearest == target)
+                return;
+            target = nearest;
+            repath = 0f;
+        }
+
+        /// <summary>False while it's still climbing out.</summary>
+        public bool OutOfGround => rising <= 0f;
+
         protected void Walk(float dt, Vector3 to, float near)
         {
-            var go = target.alive && near > ArmsLength;
+            var go = target.Up && near > ArmsLength;
             agent.speed = speed * Tuning.Of("zombie_speed") * (stagger > 0f ? 0.25f : 1f);
             if (agent.isOnNavMesh)
             {
@@ -253,7 +274,7 @@ namespace DeadSix
                 if (go && repath <= 0f)
                 {
                     repath = near < 15f ? 0.25f : 0.7f;
-                    agent.SetDestination(target.transform.position);
+                    agent.SetDestination(target.Feet);
                 }
             }
             Unstick(dt, near);
@@ -338,7 +359,7 @@ namespace DeadSix
                 agent.velocity = Vector3.MoveTowards(agent.velocity, Vector3.zero, dt * (near < ArmsLength ? 60f : 10f));
             Face(to, 6f * dt);
             if (before < swipeHits[kindOfSwing] && attack >= swipeHits[kindOfSwing] && near < HitRange)
-                target.TakeDamage(Damage * Tuning.Of("zombie_damage"), Feet, this);
+                target.Bite(Damage * Tuning.Of("zombie_damage"), Feet, this);
             if (attack < swipeEnds[kindOfSwing])
                 return;
             attackWait = Mathf.Max(0f, AttackEvery * Tuning.Of("swipe_gap") - attack / Tuning.Of("swipe_speed"));
@@ -355,7 +376,7 @@ namespace DeadSix
         protected virtual void Speak()
         {
             groan = Random.Range(3f, 8f);
-            var near = Vector3.Distance(target.transform.position, transform.position);
+            var near = Vector3.Distance(you.transform.position, transform.position);
             if (near > 45f)
                 return;
             if (Time.time < nextVoice)

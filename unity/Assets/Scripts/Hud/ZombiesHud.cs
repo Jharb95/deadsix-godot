@@ -8,12 +8,14 @@ namespace DeadSix
     public class ZombiesHud : MonoBehaviour
     {
         const float BossWide = 700f;
-        static readonly Color blood = new Color(0.72f, 0.07f, 0.05f), gold = new Color(1f, 0.8f, 0.35f);
+        static readonly Color blood = new Color(0.72f, 0.07f, 0.05f), gold = new Color(1f, 0.8f, 0.35f), blue = new Color(0.55f, 0.85f, 1f);
 
         Hud hud;
         Player player;
         ZombiesGame game;
-        Text round, points, best, bossName, bossTip, over, overMore;
+        NameTags names;
+        readonly System.Text.StringBuilder teamWords = new System.Text.StringBuilder();
+        Text round, team, points, best, bossName, bossTip, over, overMore;
         Image bossBack, bossGhost, bossHealth, overBack;
         readonly Dictionary<string, RawImage> perks = new Dictionary<string, RawImage>();
         readonly Dictionary<string, (RawImage icon, Text left)> powers = new Dictionary<string, (RawImage, Text)>();
@@ -33,6 +35,9 @@ namespace DeadSix
             round = hud.Words("Round", 96, TextAnchor.LowerLeft, low, new Vector2(38, 76), new Vector2(300, 110));
             round.color = blood;
             best = hud.Words("Best", 22, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(40, -30), new Vector2(600, 30));
+            team = hud.Words("Team", 26, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(40, -70), new Vector2(600, 110));
+            team.color = blue;
+            names = new NameTags(hud);
             points = hud.Words("Points", 44, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(-40, 140), new Vector2(400, 56));
             points.color = gold;
             for (var i = 0; i < paid.Length; i++)
@@ -65,6 +70,19 @@ namespace DeadSix
                 if (kind != "perk")
                     hud.Big(Drops.Name(kind), "", 2.5f, gold);
             };
+        }
+
+        void LateUpdate()
+        {
+            teamWords.Clear();
+            foreach (var m in game.mates)
+            {
+                teamWords.Append(m.title).Append("   ").Append(m.Points).Append(m.Down ? "   DOWN" : m.Up ? "" : "   OUT").Append('\n');
+                if (m.Up || m.Down)
+                    names.Show(m.title + (m.Down ? "  (DOWN)" : ""), m.Down ? m.Feet + Vector3.up * 1.35f : m.Above, m.Down ? new Color(1f, 0.4f, 0.3f) : blue);
+            }
+            names.Done();
+            team.text = teamWords.ToString();
         }
 
         Image Bar(Color color)

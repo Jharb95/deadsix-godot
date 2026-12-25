@@ -25,6 +25,7 @@ namespace DeadSix
 
         public const float Reload = 2f, Fire = 1.33f, Speed = 1.14f;        // times as fast
         public const int MostWinds = 3;                 // how often Second Wind can be bought in one game
+        public const float Help = 2f;                   // with Second Wind you help others up this much faster
         public const float WindWait = 5f;               // seconds on the ground before it gets you up
         public const float WindHealth = 50f, WindSafe = 2f;     // what you get up with, and seconds nothing can hurt you then
 

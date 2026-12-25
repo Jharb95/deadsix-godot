@@ -35,7 +35,7 @@ Shader "DeadSix/Minimap"
                 float2 uv : TEXCOORD0;
             };
 
-            struct Point
+            struct Seen
             {
                 float4 at : SV_POSITION;
                 float2 uv : TEXCOORD0;
@@ -43,9 +43,9 @@ Shader "DeadSix/Minimap"
                 nointerpolation float light : TEXCOORD2;
             };
 
-            Point Vert(Corner v)
+            Seen Vert(Corner v)
             {
-                Point o;
+                Seen o;
                 o.at = UnityObjectToClipPos(v.at);
                 o.uv = v.uv;
                 o.alpha = v.color.a;
@@ -55,7 +55,7 @@ Shader "DeadSix/Minimap"
                 return o;
             }
 
-            half4 Frag(Point i) : SV_Target
+            half4 Frag(Seen i) : SV_Target
             {
                 float2 p = i.uv - 0.5;
                 float far = length(p);

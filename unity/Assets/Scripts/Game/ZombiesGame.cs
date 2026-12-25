@@ -36,6 +36,17 @@ namespace DeadSix
         float gettingUp, playing;
         bool over, brokeRecord;
 
+        // with teammates, going down isn't the end: somebody can help you up
+        public const float BleedOut = 30f, HelpTime = 2.5f;     // seconds
+        const float HelpReach = 2.8f, HelpedHealth = 50f;
+        public readonly List<Mate> mates = new List<Mate>();
+        public bool matesGod;                       // for testing
+        float bleeding, helping;                    // bleeding: seconds until you're out. Both 0 most of the time
+        bool wentOut;                               // out until the next round
+        Mate helped;
+
+        public Player You => player;
+
         protected override string[] Zombies => new[] { "walker", "runner", "brute", "boss" };
 
         public const float DowntownSize = 84f;      // metres across
@@ -67,6 +78,9 @@ namespace DeadSix
             foreach (var z in Zombie.All)
                 if (z.IsBoss && z.Alive)
                     m.Mask(z.Feet);
+            foreach (var mate in mates)
+                if (mate.Up || mate.Down)
+                    m.Arrow(mate.Feet, mate.now.yaw, mate.Up ? new Color(0.35f, 0.75f, 1f) : new Color(0.5f, 0.5f, 0.5f));
         }
 
         protected override void SetUp()
@@ -82,6 +96,15 @@ namespace DeadSix
             Zombie.newSpot = () => Spot(PickSpot());
             Rounds.Send += Send;
             Rounds.Started += RoundStarts;
+            Rounds.Started += n =>
+            {
+                foreach (var m in mates)
+                    m.NewRound();
+                if (!wentOut)
+                    return;
+                player.move.Teleport(start.position, start.eulerAngles.y);
+                UpAgain(player.vitals.Most);
+            };
             Rounds.Finished += n =>
             {
                 Sfx.Play("round_end", -4f);
@@ -168,6 +191,10 @@ namespace DeadSix
             if (thing && Controls.Use)
                 thing.Use(player);
 
+            if (helped)
+                Help(dt);
+            if (!player.alive && gettingUp <= 0f)
+                WhileDown(dt);
             if (gettingUp <= 0f)
                 return;
             gettingUp -= dt;
@@ -175,9 +202,8 @@ namespace DeadSix
             hud.Big("SECOND WIND", $"Getting up in {Mathf.CeilToInt(gettingUp)}", 0.3f, blue);
             if (gettingUp > 0f)
                 return;
-            player.StandUp(Perks.WindHealth);
+            UpAgain(Perks.WindHealth);
             player.vitals.safe = Perks.WindSafe;            // the zombies are still standing around you
-            Controls.enabled = !paused;
             hud.Big("BACK ON YOUR FEET", "", 1.5f, blue);
         }
 
@@ -215,6 +241,8 @@ namespace DeadSix
             if (z.IsBoss)
             {
                 player.Earn(PowerUps.Earned(Pay.Boss));
+                foreach (var m in mates)
+                    m.Earn(PowerUps.Earned(Pay.Boss));
                 hud.Big($"{Boss.Name} IS DOWN", "He dropped something", 4f, new Color(1f, 0.75f, 0.3f));
             }
             PowerUps.ZombieDied(z);
@@ -304,10 +332,161 @@ namespace DeadSix
                 gettingUp = Perks.WindWait;
                 return;
             }
+            if (mates.Exists(m => m.Up))
+                bleeding = BleedOut;
+            else
+                End();
+        }
+
+        void End()
+        {
             over = true;
+            bleeding = 0f;
             var record = Counts && brokeRecord;
             SaveBest();
             screen.GameOver(record);
+        }
+
+        // ================================================================= teammates
+        void UpAgain(float health)
+        {
+            bleeding = gettingUp = 0f;
+            wentOut = false;
+            player.StandUp(health);
+            Controls.enabled = !paused && !menu;
+        }
+
+        void WhileDown(float dt)
+        {
+            if (!mates.Exists(m => m.Up))
+            {
+                End();                              // nobody left who could help
+                return;
+            }
+            if (wentOut)
+                return;
+            bleeding -= dt;
+            if (bleeding > 0f)
+            {
+                hud.Big("YOU'RE DOWN", $"A teammate can help you up   {Mathf.CeilToInt(bleeding)}", 0.3f);
+                return;
+            }
+            wentOut = true;
+            hud.Big("YOU BLED OUT", "You'll be back next round");
+        }
+
+        /// <summary>The nearest of you all who is down and can still be helped, or null.</summary>
+        public IPrey NearestDown(Vector3 to)
+        {
+            IPrey best = !player.alive && !over && !wentOut ? player : null;
+            var near = best == null ? float.MaxValue : Vector3.Distance(best.Feet, to);
+            foreach (var m in mates)
+            {
+                var far = Vector3.Distance(m.Feet, to);
+                if (!m.Down || far >= near)
+                    continue;
+                near = far;
+                best = m;
+            }
+            return best;
+        }
+
+        /// <summary>A teammate got somebody back on their feet.</summary>
+        public void HelpedUp(IPrey who)
+        {
+            if (who is Mate m)
+                m.GetUp(HelpedHealth);
+            else if (!player.alive && !over)
+            {
+                UpAgain(HelpedHealth);
+                hud.Big("BACK ON YOUR FEET", "", 1.5f);
+            }
+        }
+
+        public void StartHelping(Mate who)
+        {
+            helped = who;
+            helping = 0f;
+        }
+
+        void Help(float dt)
+        {
+            if (!helped.Down || !player.alive || !Controls.UseHeld || Vector3.Distance(helped.Feet, player.transform.position) > HelpReach)
+            {
+                helped = null;
+                return;
+            }
+            helping += dt * (player.vitals.Has("wind") ? Perks.Help : 1f);
+            hud.Big("HELPING", $"{helped.title}  {Mathf.Min(100, (int)(helping / HelpTime * 100f))}%", 0.2f);
+            if (helping < HelpTime)
+                return;
+            helped.GetUp(HelpedHealth);
+            hud.Big(helped.title.ToUpperInvariant() + " IS UP", "", 1.5f);
+            helped = null;
+        }
+
+        /// <summary>A place next to you, or right where you are if there's a wall in between.</summary>
+        public Vector3 PlaceBeside(Vector3 place)
+        {
+            var you = player.transform.position;
+            if (NavMesh.SamplePosition(player.transform.TransformPoint(place), out var spot, 2f, NavMesh.AllAreas) &&
+                !Physics.Linecast(you + Vector3.up * 0.9f, spot.position + Vector3.up * 0.9f, 1 << Layers.World))
+                return spot.position;
+            return NavMesh.SamplePosition(you, out spot, 3f, NavMesh.AllAreas) ? spot.position : you;
+        }
+
+        /// <summary>Another AI teammate, up to three.</summary>
+        public void AddMate()
+        {
+            for (var i = 0; i < Mate.Most; i++)
+            {
+                if (mates.Exists(x => x.id == -1 - i))
+                    continue;
+                var m = Mate.Join(this, i);
+                m.god = matesGod;
+                mates.Add(m);
+                Prey.All.Add(m);
+                return;
+            }
+            Tell($"That's the most teammates you can have ({Mate.Most})");
+        }
+
+        public void RemoveMates()
+        {
+            foreach (var m in mates)
+            {
+                Prey.All.Remove(m);
+                Destroy(m.gameObject);
+            }
+            mates.Clear();
+            helped = null;
+        }
+
+        public void MatesGod(bool on)
+        {
+            matesGod = on;
+            foreach (var m in mates)
+                m.god = on;
+        }
+
+        ThirdPerson behind;
+
+        /// <summary>For testing: watch yourself from behind.</summary>
+        public bool FromBehind
+        {
+            get => behind;
+            set
+            {
+                if (value == (bool)behind)
+                    return;
+                if (value)
+                    behind = ThirdPerson.Create(player, "");
+                else
+                {
+                    Destroy(behind.gameObject);
+                    behind = null;
+                }
+            }
         }
 
         /// <summary>The debug menu changed something. What you did up to now still counts, the rest of this game doesn't.</summary>

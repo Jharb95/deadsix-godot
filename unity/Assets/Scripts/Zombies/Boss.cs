@@ -131,13 +131,14 @@ namespace DeadSix
                 Go(dt);
                 return;
             }
-            var to = target.transform.position - transform.position;
+            Choose(dt);
+            var to = target.Feet - transform.position;
             var level = Mathf.Abs(to.y) < 1.8f;
             to.y = 0f;
             var near = to.magnitude;
             speed = Berserk ? BerserkSpeed : WalkSpeed;
             runs = Berserk;
-            if (target.alive && Sees())
+            if (target.Up && Sees())
             {
                 if (level && near < Reach && swipeWait <= 0f)
                 {
@@ -164,10 +165,10 @@ namespace DeadSix
             Walk(dt, to, near);
         }
 
-        bool Sees() => !Physics.Linecast(transform.position + Vector3.up * 1.7f, target.transform.position + Vector3.up * 1.2f, 1 << Layers.World);
+        bool Sees() => !Physics.Linecast(transform.position + Vector3.up * 1.7f, target.Feet + Vector3.up * 1.2f, 1 << Layers.World);
 
         /// <summary>Is there ground he can walk on all the way?</summary>
-        bool OpenRoad() => agent.isOnNavMesh && !agent.Raycast(target.transform.position, out _);
+        bool OpenRoad() => agent.isOnNavMesh && !agent.Raycast(target.Feet, out _);
 
         void Begin(string what)
         {
@@ -188,7 +189,7 @@ namespace DeadSix
                     break;
                 case "charge":
                     rammed = false;
-                    aim = target.transform.position - transform.position;
+                    aim = target.Feet - transform.position;
                     aim.y = 0f;
                     aim = aim.normalized;
                     runs = true;
@@ -234,7 +235,7 @@ namespace DeadSix
             var before = actTime;
             actTime += dt * actSpeed;
             bool Now(float at) => before < at && actTime >= at;
-            var to = target.transform.position - transform.position;
+            var to = target.Feet - transform.position;
             var high = Mathf.Abs(to.y);
             to.y = 0f;
             if (act == "brace" || act == "throw" && actTime < ThrowAt || (act == "swipe" || act == "slam") && actTime < 0.5f)
@@ -246,14 +247,14 @@ namespace DeadSix
                     break;
                 case "swipe" when Now(SwipeAt):
                     if (to.magnitude < SwipeReach && high < 2.2f && Sees() && Vector3.Dot(transform.forward, to.normalized) > 0.2f)
-                        target.TakeDamage(SwipeDamage * Tuning.Of("zombie_damage"), Feet, this);
+                        target.Bite(SwipeDamage * Tuning.Of("zombie_damage"), Feet, this);
                     break;
                 case "slam" when Now(SlamAt):
                     var at = transform.position + transform.forward * 1.5f;
                     Sfx.PlayAt("boss_slam", at, 6f);
                     Fx.GroundHit(at, SlamReach);
                     Shake(1.6f, 18f);
-                    HitAround(target, at, SlamReach, slamDamage, true);
+                    HitAround(at, SlamReach, slamDamage, true);
                     break;
                 case "throw":
                     if (Now(GrabAt))
@@ -307,7 +308,7 @@ namespace DeadSix
             if (!rammed && near < 1.6f && high < 2.2f)
             {
                 rammed = true;
-                target.TakeDamage(ChargeDamage * Tuning.Of("zombie_damage"), Feet, this);
+                target.Bite(ChargeDamage * Tuning.Of("zombie_damage"), Feet, this);
             }
             var went = Vector3.Dot(transform.position - was, aim);
             if (actTime > 0.1f && Physics.Raycast(transform.position + Vector3.up * 1.2f, aim, 1.1f, 1 << Layers.World))
@@ -324,18 +325,20 @@ namespace DeadSix
                 actTime = ChargeLong;           // out of road, or he got you: he skids to a halt
         }
 
-        /// <summary>Hurts you if you're near enough and nothing is in between. jump: not if you're in the air.</summary>
-        public static void HitAround(Player who, Vector3 at, float reach, Vector2 damage, bool jump)
+        /// <summary>Hurts everybody who is near enough with nothing in between. jump: not if they're in the air.</summary>
+        public static void HitAround(Vector3 at, float reach, Vector2 damage, bool jump)
         {
-            var to = who.transform.position - at;
-            var high = Mathf.Abs(to.y);
-            to.y = 0f;
-            if (!who.alive || to.magnitude > reach || high > 2f || jump && !who.move.grounded)
-                return;
-            if (Physics.Linecast(at + Vector3.up * 0.9f, who.transform.position + Vector3.up * 0.9f, 1 << Layers.World))
-                return;
-            who.TakeDamage(Mathf.Lerp(damage.x, damage.y, to.magnitude / reach) * Tuning.Of("zombie_damage"), at);
-            who.move.Push(to.normalized * 7f + Vector3.up * 2.5f);
+            foreach (var who in Prey.All)
+            {
+                var to = who.Feet - at;
+                var high = Mathf.Abs(to.y);
+                to.y = 0f;
+                if (!who.Up || to.magnitude > reach || high > 2f || jump && who.InAir ||
+                    Physics.Linecast(at + Vector3.up * 0.9f, who.Feet + Vector3.up * 0.9f, 1 << Layers.World))
+                    continue;
+                who.Bite(Mathf.Lerp(damage.x, damage.y, to.magnitude / reach) * Tuning.Of("zombie_damage"), at, null);
+                who.Push(to.normalized * 7f + Vector3.up * 2.5f);
+            }
         }
 
         void TakeRock()
@@ -353,13 +356,13 @@ namespace DeadSix
             var from = rock ? rock.position : transform.position + Vector3.up * 2.3f + transform.forward * 0.8f;
             DropRock();
             // at where you're going to be, if you keep walking the way you are now. Change direction!
-            var to = target.transform.position;
-            var going = target.move.velocity;
+            var to = target.Feet;
+            var going = target.Going;
             going.y = 0f;
             to += Vector3.ClampMagnitude(going, 7f) * (BossRock.Flight(Vector3.Distance(from, to)) * 0.75f);
             if (Physics.Raycast(to + Vector3.up, Vector3.down, out var ground, 7f, 1 << Layers.World))
                 to = ground.point;
-            BossRock.Throw(target, from, to);
+            BossRock.Throw(from, to);
         }
 
         void DropRock()
@@ -466,9 +469,9 @@ namespace DeadSix
 
         void Shake(float power, float reach)
         {
-            var k = power * Mathf.Clamp01(1f - Vector3.Distance(transform.position, target.transform.position) / reach);
-            if (k > 0.02f && target.alive)
-                target.guns.Shake(k, Random.value < 0.5f ? k : -k);
+            var k = power * Mathf.Clamp01(1f - Vector3.Distance(transform.position, you.transform.position) / reach);
+            if (k > 0.02f && you.alive)
+                you.guns.Shake(k, Random.value < 0.5f ? k : -k);
         }
     }
 
@@ -479,7 +482,6 @@ namespace DeadSix
         static readonly Vector2 damage = new Vector2(50f, 20f);
         static Mesh lump;
 
-        Player target;
         Vector3 from, to, spin;
         float t, takes;
         Transform rock, shadow;
@@ -498,10 +500,9 @@ namespace DeadSix
             return go.transform;
         }
 
-        public static void Throw(Player target, Vector3 from, Vector3 to)
+        public static void Throw(Vector3 from, Vector3 to)
         {
             var r = new GameObject("Thrown rock").AddComponent<BossRock>();
-            r.target = target;
             r.from = from;
             r.to = to;
             r.takes = Flight(Vector3.Distance(from, to));
@@ -523,7 +524,7 @@ namespace DeadSix
                 return;
             Sfx.PlayAt("boss_rubble", to + Vector3.up * 0.3f, 4f, Random.Range(0.9f, 1.05f));
             Fx.GroundHit(to, Reach);
-            Boss.HitAround(target, to, Reach, damage, false);
+            Boss.HitAround(to, Reach, damage, false);
             Destroy(gameObject);
         }
     }

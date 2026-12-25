@@ -5,7 +5,7 @@ using UnityEngine.Rendering.Universal;
 namespace DeadSix
 {
     /// <summary>You: two cameras (one for the world, one for the gun in your hands), your body, your guns and your health.</summary>
-    public class Player : MonoBehaviour
+    public class Player : MonoBehaviour, IPrey
     {
         const float GunFov = 58f;
 
@@ -25,6 +25,13 @@ namespace DeadSix
         public event Action<float, Vector3?, object> Damaged;
         public event Action<string> GotPerk;
         public event Action<int> Paid;          // points came in (or went out, below 0)
+
+        bool IPrey.Up => alive;
+        Vector3 IPrey.Feet => transform.position;
+        Vector3 IPrey.Going => move.velocity;
+        bool IPrey.InAir => !move.grounded;
+        void IPrey.Bite(float damage, Vector3 from, Zombie by) => TakeDamage(damage, from, by);
+        void IPrey.Push(Vector3 by) => move.Push(by);
 
         public static Player Create(Vector3 at, float turn)
         {

@@ -81,6 +81,8 @@ namespace DeadSix
                 probe.RenderProbe();
             walkable = NavMesh.AddNavMeshData(FindWalkable());
             player = Player.Create(start.position, start.eulerAngles.y);
+            Prey.All.Clear();
+            Prey.All.Add(player);
             player.guns.Hit += hud.ShowHit;
             hud.player = player;
             hud.OtherMode("go to the main menu");

@@ -34,6 +34,9 @@ namespace DeadSix
         Dictionary<string, Transform> bones;
         readonly Dictionary<Transform, Quaternion> rest = new Dictionary<Transform, Quaternion>();
         readonly List<GameObject> shapes = new List<GameObject>();
+        protected bool down;                        // on their knees, without a gun: a teammate has to help them up
+        bool wasDown;
+        public bool silent;                         // no sounds: for the soldier that shows yourself
         string gunShown = "";
         int levelShown;
         float crouch, sinceShot = 99f, flash, walked, fallen;
@@ -157,7 +160,8 @@ namespace DeadSix
             flash = FlashTime;
             sinceShot = 0f;
             body.Shot();
-            Sfx.ShotAt(with, transform.position + Vector3.up * 1.4f);
+            if (!silent)
+                Sfx.ShotAt(with, transform.position + Vector3.up * 1.4f);
         }
 
         public bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir, bool knife = false)
@@ -220,15 +224,17 @@ namespace DeadSix
             body.empty = Is(Doing.Empty);
             body.plate = Is(Doing.Plate) ? now.progress : -1f;
             body.inject = Is(Doing.Inject) ? now.progress : -1f;
+            if (down != wasDown)
+                body.Hold((wasDown = down) ? null : gun);
             Knife(dt);
             Reload(dt);
             body.Update(dt);
             body.Pose();
             if (gun == null)
                 return;
-            gun.root.SetActive(!body.handsUp);
+            gun.root.SetActive(!body.handsUp && !down);
             var cam = Camera.main;
-            gun.ShowFlash(flash > 0f && !body.handsUp, cam ? cam.transform.position : Vector3.zero);
+            gun.ShowFlash(flash > 0f && !body.handsUp && !down, cam ? cam.transform.position : Vector3.zero);
         }
 
         /// <summary>The knife is far too quick for 20 updates a second, so it runs by itself once it starts.</summary>
@@ -241,7 +247,10 @@ namespace DeadSix
             else
             {
                 if (knife < 0f)
-                    Sfx.PlayAt("knife_swing", Chest, -6f);
+                {
+                    if (!silent)
+                        Sfx.PlayAt("knife_swing", Chest, -6f);
+                }
                 knife = knife < 0f ? now.progress : knife + dt;
                 if (now.progress != knifeHeard)
                 {
@@ -270,7 +279,7 @@ namespace DeadSix
                 if (before < 0f || Mathf.Abs(reload - now.progress) > 0.08f)
                     reload = now.progress;
                 reload = Mathf.Clamp01(reload);
-                if (before < ReloadMoves.Drop && reload >= ReloadMoves.Drop && reload < ReloadMoves.In && gun.mag)
+                if (before < ReloadMoves.Drop && reload >= ReloadMoves.Drop && reload < ReloadMoves.In && gun.mag && !silent)
                     DroppedMag.Spawn(gun.mag, gun.mag.position, gun.mag.rotation, Velocity * 0.6f + Vector3.down * 0.6f);
             }
             body.reload = reload;
@@ -300,7 +309,7 @@ namespace DeadSix
             if (walked < StepLength)
                 return;
             walked = 0f;
-            if (crouch < 0.5f)
+            if (crouch < 0.5f && !silent)
                 Sfx.PlayAt("step" + Random.Range(1, 5), was, -9f, Random.Range(0.9f, 1.1f));
         }
 
