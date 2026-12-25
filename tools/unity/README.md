@@ -8,7 +8,7 @@ Never edit the copies by hand: change the original (see the other folders in `to
    `godot --headless --path . -s tools/unity/dump_animations.gd -- /tmp/anims`
 3. Make the copies: `python tools/unity/pack.py --gltfpack FOLDER --animations /tmp/anims`
    Add names to make only some: `guns arms soldiers zombies props things map surfaces sounds data moves raid`.
-4. `python tools/unity/metas.py` gives new files their Unity ids. Commit the `.meta` files too.
+4. `python tools/unity/metas.py` gives new scripts and folders their Unity ids. Commit those `.meta` files too. Pictures, sounds and models must not have one.
 
 Downtown is built inside Unity from `unity/Assets/Downtown/map.json`. After changing the map in Godot, write that file again:
 `godot --headless --path . res://tools/unity/dump_map.tscn -- downtown unity/Assets/Downtown/map.json`, then use the menu
