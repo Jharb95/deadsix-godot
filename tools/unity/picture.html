@@ -97,13 +97,26 @@ window.draw = async (file, w, h) => {
       scene.add(o)
     }
   }
-  gl.clear()
-  for (const [i, c] of d.cameras.entries()) {
+  const look3 = d => { for (const [i, c] of d.cameras.entries()) {
     const cam = new THREE.PerspectiveCamera(c.fov, w / h, 0.02, 400)
     cam.position.copy(V(c.at)); cam.up.copy(V(c.up)); cam.lookAt(V(c.at).add(V(c.way)))
     for (const o of scene.children) if (o.userData.layer != null) o.visible = (c.layers >> o.userData.layer & 1) == 1
     if (i) { scene.background = null; gl.clearDepth() }
     gl.render(scene, cam)
+  } }
+  gl.clear()
+  look3(d)
+  for (const t of d.words.filter(t => t.map)) {            // the map: the same scene from straight above, turned so forward is up
+    const [x, , z] = t.map.at, half = t.map.across / 2, a = t.map.yaw * Math.PI / 180
+    const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.5, 200)
+    cam.position.set(-x, 80, z); cam.up.set(-Math.sin(a), 0, Math.cos(a)); cam.lookAt(-x, 0, z)
+    for (const o of scene.children) if (o.userData.layer != null) o.visible = o.userData.layer == 0
+    gl.setSize(512, 512); scene.background = color([0.08, 0.08, 0.09]); gl.clear(); gl.render(scene, cam)
+    t.photo = gl.domElement.toDataURL()
+  }
+  if (d.words.some(t => t.map)) {                           // back to what you saw
+    gl.setSize(w, h); gl.clear(); scene.background = color(d.back)
+    look3(d)
   }
   const box = document.getElementById('w')
   box.innerHTML = ''; box.style.transform = `scale(${w / 1920})`
@@ -118,7 +131,21 @@ window.draw = async (file, w, h) => {
       const s = document.createElement('span')
       s.innerHTML = t.text.replace(/<(?!\/?(b|i|color)\b)/g, '&lt;').replace(/<color=([^>]*)>/g, '<span style="color:$1">').replace(/<\/color>/g, '</span>')
       e.append(s)
-    } else if (t.file) Object.assign(e.style, { backgroundImage: `url(/file${t.file})`, backgroundSize: '100% 100%', opacity: c[3] })
+    } else if (t.marks) {
+      const c = document.createElement('canvas'), g = c.getContext('2d'), s = 2
+      c.width = c.height = 300 * s
+      Object.assign(e.style, { left: t.x + t.w / 2 - 150 + 'px', top: t.y + t.h / 2 - 150 + 'px', width: '300px', height: '300px' })
+      Object.assign(c.style, { position: 'static', width: '300px', height: '300px' })
+      for (let i = 0; i < t.marks.length; i += 18) {
+        const m = t.marks
+        g.fillStyle = `rgba(${m[i + 2] * 255},${m[i + 3] * 255},${m[i + 4] * 255},${m[i + 5]})`
+        g.beginPath()
+        for (const k of [0, 6, 12]) g.lineTo((150 + m[i + k]) * s, (150 - m[i + k + 1]) * s)
+        g.fill()
+      }
+      e.append(c)
+    } else if (t.photo) Object.assign(e.style, { backgroundImage: `url(${t.photo})`, backgroundSize: '100% 100%', borderRadius: '50%', boxSizing: 'border-box', border: '7px solid rgb(191,51,38)', filter: 'saturate(.6) contrast(1.15) brightness(.85)' })
+    else if (t.file) Object.assign(e.style, { backgroundImage: `url(/file${t.file})`, backgroundSize: '100% 100%', opacity: c[3] })
     else if (!t.picture) e.style.background = css
     box.append(e)
   }

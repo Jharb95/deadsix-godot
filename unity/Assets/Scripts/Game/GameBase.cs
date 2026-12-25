@@ -19,10 +19,17 @@ namespace DeadSix
         protected Player player;
         protected Hud hud;
         protected bool paused, ready;
+        protected Minimap map;              // null if this mode has none
         NavMeshDataInstance walkable;
 
         /// <summary>The kinds of zombies this mode uses. They're loaded before you start.</summary>
         protected virtual string[] Zombies => new[] { "walker", "runner", "brute" };
+
+        /// <summary>How many metres of the world the map in the corner has a picture of; 0 for no map.</summary>
+        protected virtual float MapSize => 0f;
+
+        /// <summary>The middle of that picture.</summary>
+        protected virtual Vector3 MapCenter => Vector3.zero;
 
         /// <summary>The scene the M key goes to while paused.</summary>
         protected virtual string OtherScene => "Menu";
@@ -74,9 +81,17 @@ namespace DeadSix
                 probe.RenderProbe();
             walkable = NavMesh.AddNavMeshData(FindWalkable());
             player = Player.Create(start.position, start.eulerAngles.y);
+            Prey.All.Clear();
+            Prey.All.Add(player);
             player.guns.Hit += hud.ShowHit;
             hud.player = player;
             hud.OtherMode("go to the main menu");
+            if (MapSize > 0f)
+            {
+                map = Minimap.Create(hud, player, MapCenter, MapSize);
+                hud.MakeRoom(Minimap.Bottom);
+                yield return map.TakePicture();
+            }
             SetUp();
             yield return WarmUp();
 

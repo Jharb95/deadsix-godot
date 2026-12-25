@@ -43,6 +43,7 @@ namespace DeadSix
             menu.Switch("God mode", () => v.god, on => v.god = on);
             menu.Switch("Infinite ammo", () => guns.endlessMag, on => guns.endlessMag = on);
             menu.Switch("Fly / noclip (Space up, C down)", () => player.move.flying, player.move.Fly);
+            menu.Switch("Third person", () => game.FromBehind, on => game.FromBehind = on);
             menu.Row(("Refill ammo", guns.FillAll), ("Full health", () => v.health = v.Most));
             menu.Row(("Full armor", () =>
             {
@@ -65,6 +66,10 @@ namespace DeadSix
             menu.Switch("Stop new zombies coming", () => game.Rounds.hold, on => game.Rounds.hold = on);
             menu.Switch("Freeze zombies", () => Zombie.frozen, on => Zombie.frozen = on);
             menu.Switch("Show hitboxes", () => hitboxes, on => hitboxes = on);
+
+            menu.Section("AI teammates  (up to 3)");
+            menu.Row(("Add teammate", game.AddMate), ("Remove all", game.RemoveMates));
+            menu.Switch("Teammates can't be hurt", () => game.matesGod, game.MatesGod);
 
             menu.Section("Power-ups  (dropped in front of you)");
             menu.Row(("Max ammo", () => Drop("ammo")), ("Double points", () => Drop("double")));

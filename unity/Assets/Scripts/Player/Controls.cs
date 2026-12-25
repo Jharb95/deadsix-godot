@@ -55,6 +55,7 @@ namespace DeadSix
         public static bool Runners => Keys != null && Keys.tKey.wasPressedThisFrame;
 
         public static bool Use => Keys != null && Keys.eKey.wasPressedThisFrame;
+        public static bool UseHeld => Keys != null && Keys.eKey.isPressed;
         public static bool Knife => Keys != null && (Keys.vKey.wasPressedThisFrame || Keys.fKey.wasPressedThisFrame);
         public static bool Plate => Keys != null && Keys.gKey.isPressed;
 
