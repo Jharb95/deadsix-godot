@@ -73,6 +73,98 @@ namespace DeadSix
             return m;
         });
 
+        /// <summary>Glowing in one color.</summary>
+        public static Material Glow(Color color) => Once($"glow {color}", () => Make("Glow", color, SoftDot()));
+        public static Material Beam(Color color) => Once($"beam {color}", () => Make("Glow", color, Texture2D.whiteTexture));
+
+        /// <summary>A picture that always has the same brightness, like a lit sign.</summary>
+        public static Material Lit(Texture picture, float bright) => Once($"lit {picture.name} {bright}", () =>
+        {
+            var m = Make("Stain", new Color(bright, bright, bright), picture);
+            m.SetFloat("_Lit", 0f);
+            return m;
+        });
+
+        /// <summary>A rough chalk rectangle, for what's for sale on the walls.</summary>
+        public static Material Chalk => Once("chalk", () => Make("Stain", new Color(0.95f, 0.95f, 0.92f), Picture(256, (u, v) =>
+        {
+            var edge = Mathf.Abs(Mathf.Max(Mathf.Abs(u), Mathf.Abs(v)) - 0.95f + 0.012f * Mathf.PerlinNoise(u * 9f + 20f, v * 9f + 20f));
+            var line = Mathf.Clamp01((0.022f - edge) * 90f);
+            var grain = Mathf.Clamp01(Mathf.PerlinNoise(u * 60f + 90f, v * 60f + 90f) * 1.9f - 0.25f);
+            return new Color(1, 1, 1, line * grain);
+        })));
+
+        /// <summary>Two smouldering eyes, for behind the Welder's dark glass.</summary>
+        public static Material Embers => Once("embers", () => Make("Glow", new Color(4f, 1f, 0.12f), Picture(64, (u, v) =>
+        {
+            float Eye(float x) => Mathf.Exp(-((u - x) * (u - x) + v * v * 0.4f) * 60f);
+            return new Color(1, 1, 1, Mathf.Clamp01(Eye(-0.46f) + Eye(0.46f) * 0.85f));
+        })));
+
+        // ---------------------------------------------------------------- changing a model's own materials
+        static readonly int gltfColor = UnityEngine.Shader.PropertyToID("baseColorFactor");
+        static readonly Dictionary<Material, Material> untinted = new Dictionary<Material, Material>();
+
+        public static Color FromHex(uint rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+
+        /// <summary>Paints a model over in a color, like clear varnish. White takes it off again.</summary>
+        public static void Tint(GameObject model, Color color)
+        {
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                var all = r.sharedMaterials;
+                for (var i = 0; i < all.Length; i++)
+                {
+                    var plain = all[i];
+                    if (plain && untinted.TryGetValue(plain, out var was))
+                        plain = was;
+                    if (!plain || !plain.HasColor(gltfColor))
+                        continue;                       // the red dot, the muzzle flash
+                    all[i] = color == Color.white ? plain : Once($"{plain.GetHashCode()} {color}", () =>
+                    {
+                        var m = new Material(plain);
+                        m.SetColor(gltfColor, plain.GetColor(gltfColor) * color);
+                        return m;
+                    });
+                    untinted[all[i]] = plain;
+                }
+                r.sharedMaterials = all;
+            }
+        }
+
+        /// <summary>What the Temper Press does to the steel: it takes on a color.</summary>
+        public static void Temper(GameObject gun, Color color) => Tint(gun, color == Color.white ? color : Color.Lerp(Color.white, color, 0.7f) * 1.25f);
+
+        /// <summary>The part of a model with this name, however deep.</summary>
+        public static Transform Part(Transform model, string name)
+        {
+            foreach (var t in model.GetComponentsInChildren<Transform>(true))
+                if (t.name == name)
+                    return t;
+            throw new Exception($"{model.name} has no part called {name}");
+        }
+
+        /// <summary>The box around a model, in the space of `seen`.</summary>
+        public static Bounds Size(Transform model, Transform seen)
+        {
+            var all = new Bounds();
+            var first = true;
+            foreach (var f in model.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var b = f.sharedMesh.bounds;
+                for (var i = 0; i < 8; i++)
+                {
+                    var corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1));
+                    var p = seen.InverseTransformPoint(f.transform.TransformPoint(corner));
+                    if (first)
+                        all = new Bounds(p, Vector3.zero);
+                    first = false;
+                    all.Encapsulate(p);
+                }
+            }
+            return all;
+        }
+
         static Material Make(string shader, Color color, Texture picture)
         {
             var m = new Material(Shader(shader));

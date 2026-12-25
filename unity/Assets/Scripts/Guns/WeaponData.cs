@@ -20,6 +20,8 @@ namespace DeadSix
         public int pellets = 1;
         public int pierce = 1;              // how many zombies one bullet goes through
         public bool pump, scope, ring;      // ring: a holographic ring sight instead of a dot
+        public Color look = Color.white;    // its name on the screen, and the tint of the steel, after an upgrade
+        public Weapon Copy() => (Weapon)MemberwiseClone();
         public bool OneHanded => kind == "Pistol";
         public bool LoadsShells => pump;
     }
@@ -56,6 +58,40 @@ namespace DeadSix
             new Weapon { id = "barrett", name = "Barrett .50", kind = "Sniper", damage = 160, head = 3.0f, rpm = 60, mag = 5, reserve = 30,
                 reload = 4.0f, spread = 0.09f, aimSpread = 0f, recoil = 0.06f, aimFov = 20, speed = 0.86f, scope = true, pierce = 3 },
         };
+
+        /// <summary>What the Temper Press does to a gun, one line for each level. The first is a gun as you buy it.</summary>
+        public class Level
+        {
+            public string mark;
+            public float damage, mag, reserve;      // times the gun's own numbers
+            public int cost;
+            public Color color;
+        }
+
+        public static readonly Level[] Levels =
+        {
+            new Level { mark = "", damage = 1, mag = 1, reserve = 1, color = Color.white },
+            new Level { mark = " Mk II", damage = 2, mag = 1.25f, reserve = 1.5f, cost = 5000, color = new Color(1f, 0.78f, 0.36f) },
+            new Level { mark = " Mk III", damage = 3, mag = 1.5f, reserve = 1.75f, cost = 10000, color = new Color(0.86f, 0.55f, 1f) },
+            new Level { mark = " Mk IV", damage = 4, mag = 1.75f, reserve = 2, cost = 20000, color = new Color(0.35f, 0.80f, 1f) },
+        };
+
+        public static int TopLevel => Levels.Length - 1;
+
+        public static Weapon Upgraded(string id, int level)
+        {
+            var w = Get(id);
+            if (level == 0)
+                return w;
+            var up = Levels[level];
+            w = w.Copy();
+            w.name += up.mark;
+            w.damage *= up.damage;
+            w.mag = Mathf.CeilToInt(w.mag * up.mag);
+            w.reserve = Mathf.CeilToInt(w.reserve * up.reserve);
+            w.look = up.color;
+            return w;
+        }
 
         static Dictionary<string, Weapon> byId;
 

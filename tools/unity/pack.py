@@ -2,12 +2,13 @@
 
     npm install gltfpack                                    (in some folder; give it with --gltfpack <folder>)
     godot --headless --path . -s res://tools/unity/dump_animations.gd -- <animations>
-    python tools/unity/pack.py --gltfpack <folder> --animations <animations> [guns arms soldiers zombies props surfaces sounds data]
+    python tools/unity/pack.py --gltfpack <folder> --animations <animations> [guns arms soldiers zombies props things map surfaces sounds data]
 
 Models keep their names, bones and markers. They get fewer triangles (KEEP) and smaller pictures (SIZE).
 Needs numpy, scipy and pillow.
 """
 import argparse
+import base64
 import json
 import os
 import shutil
@@ -23,13 +24,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets")
 
-KEEP = {"guns": 0.40, "arms": 0.6, "soldiers": 0.40, "zombies": 0.42, "props": 0.2}      # share of the triangles
-SIZE = {"guns": 2048, "arms": 1024, "soldiers": 1024, "zombies": 1024, "props": 1024}     # most pixels a picture is wide
+KEEP = {"guns": 0.40, "arms": 0.6, "soldiers": 0.40, "zombies": 0.42, "props": 0.2, "things": 0.3, "map": 0.3}      # share of the triangles
+SIZE = {"guns": 2048, "arms": 1024, "soldiers": 1024, "zombies": 1024, "props": 1024, "things": 1024, "map": 1024}     # most pixels a picture is wide
 
 GUNS = ["jericho", "glock", "mp5", "uzi", "m4", "ak47", "scar", "rpk", "m870", "saiga", "aa12", "svd", "barrett"]
 ZOMBIES = {"walker": 1.78, "runner": 1.70, "brute": 2.10, "boss": 2.95}     # and how tall each stands
-PROPS = ["Container_Red", "Container_Green", "Barrel", "Pallet", "TrafficBarrier_1", "PlasticBarrier", "TrafficCone_1", "Wheels_Stack"]
-SURFACES = ["concrete", "asphalt", "dirt", "steel"]
+PROPS = ["Container_Red", "Container_Green", "Barrel", "Pallet", "TrafficBarrier_1", "PlasticBarrier", "TrafficCone_1", "Wheels_Stack",
+         "TrafficLight_2", "StreetLights", "TrafficBarrier_2", "TrafficCone_2", "FireHydrant", "Couch", "TrashBag_1", "TrashBag_2",
+         "Pallet_Broken", "CinderBlock"]
+THINGS = {"props/Chest_Special.gltf": "box", "perks/machine.gltf": "machine", "perks/injector.gltf": "injector", "perks/mask.gltf": "mask",
+          "press/press.gltf": "press", "armor/vest.gltf": "vest", "armor/plate.gltf": "plate", "melee/Knife.gltf": "knife",
+          "power_ups/ammo.glb": "drop_ammo", "power_ups/double.glb": "drop_double", "power_ups/nuke.glb": "drop_nuke",
+          "power_ups/skull.glb": "drop_skull", "power_ups/perk.glb": "drop_perk"}
+SURFACES = ["concrete", "asphalt", "dirt", "steel", "brick", "tiles"]
 OWN_CLIPS = ["Idle", "HitReact", "Death", "Crawl"]      # from inside the model; walks, runs and swings are the baked ones
 
 
@@ -38,6 +45,8 @@ def read(path):
     """-> the description, and its one buffer."""
     if path.endswith(".gltf"):
         d = json.load(open(path))
+        if d["buffers"][0]["uri"].startswith("data:"):
+            return d, bytearray(base64.b64decode(d["buffers"][0]["uri"].split(",", 1)[1]))
         return d, bytearray(open(os.path.join(os.path.dirname(path), d["buffers"][0]["uri"]), "rb").read())
     raw = open(path, "rb").read()
     n = struct.unpack_from("<I", raw, 12)[0]
@@ -76,7 +85,11 @@ def add(d, b, data, kind):
 def pictures(d, b, source, work, size, prefix=""):
     """Puts every picture of the model in `work`, no bigger than `size`, and points the model at them."""
     for i, im in enumerate(d.get("images", [])):
-        if "uri" in im:
+        if im.get("uri", "").startswith("data:"):
+            name = prefix + (im.get("name") or f"picture{i}")
+            path = os.path.join(work, "raw")
+            open(path, "wb").write(base64.b64decode(im["uri"].split(",", 1)[1]))
+        elif "uri" in im:
             path = os.path.join(source, im["uri"])
             name = os.path.splitext(os.path.basename(im["uri"]))[0]
         else:
@@ -116,6 +129,9 @@ def pack(d, b, source, folder, name, what, prefix=""):
         file = os.path.basename(im["uri"])
         shutil.copy(os.path.join(work, file), os.path.join(folder, file))
         im["uri"] = file
+    for m in got["meshes"]:
+        for p in m["primitives"]:
+            p["attributes"].pop("COLOR_1", None)        # only the Godot version uses these
     json.dump(got, open(out, "w"), separators=(",", ":"))
     faces = sum(got["accessors"][p["indices"]]["count"] // 3 for m in got["meshes"] for p in m["primitives"])
     before = sum(d["accessors"][p["indices"]]["count"] // 3 for m in d["meshes"] for p in m["primitives"])
@@ -151,6 +167,71 @@ def props():
     src = os.path.join(GAME, "assets", "props")
     for p in PROPS:
         pack(*read(os.path.join(src, p + ".gltf")), src, os.path.join(OUT, "Resources", "Props"), p, "props")
+
+
+def things():
+    """What you buy, use and pick up in zombies mode, and the pictures that go with it."""
+    to = os.path.join(OUT, "Resources", "Things")
+    for path, name in THINGS.items():
+        src = os.path.join(GAME, "assets", path)
+        pack(*read(src), os.path.dirname(src), to, name, "things", name + "_")
+    cut(os.path.join(to, "box"), 0.272)
+    for f in sorted(os.listdir(os.path.join(GAME, "assets", "perks"))) + sorted(os.listdir(os.path.join(GAME, "assets", "power_ups"))):
+        if f.startswith(("sign_", "icon_")) and f.endswith(".png") or f.endswith("_icon.png"):
+            folder = "perks" if f.startswith(("sign_", "icon_")) else "power_ups"
+            p = Image.open(os.path.join(GAME, "assets", folder, f))
+            p.thumbnail((512, 512), Image.LANCZOS)
+            p.save(os.path.join(to, f))
+
+
+def cut(path, y):
+    """Saws a model of one piece in two at this height: "Body" below, "Lid" above."""
+    d, b = read(path + ".gltf")
+    prim = d["meshes"][0]["primitives"][0]
+    names = list(prim["attributes"])
+    corners = np.hstack([numbers(d, b, prim["attributes"][n]) for n in names]).astype(np.float64)
+    wide = [WIDE[d["accessors"][prim["attributes"][n]]["type"]] for n in names]
+    up = sum(wide[:names.index("POSITION")]) + 1
+    faces = corners[numbers(d, b, prim["indices"]).reshape(-1, 3).astype(int)]
+    out, d["accessors"], d["bufferViews"], d["meshes"], d["nodes"] = bytearray(), [], [], [], []
+    for name, side in (("Body", -1), ("Lid", 1)):
+        kept = []
+        for f in faces:
+            high = (f[:, up] - y) * side
+            shape = []
+            for i in range(3):
+                j = (i + 1) % 3
+                if high[i] >= 0:
+                    shape.append(f[i])
+                if (high[i] >= 0) != (high[j] >= 0):
+                    shape.append(f[i] + (f[j] - f[i]) * (high[i] / (high[i] - high[j])))
+            kept += [p for i in range(1, len(shape) - 1) for p in (shape[0], shape[i], shape[i + 1])]
+        points, which = np.unique(np.array(kept, np.float32), axis=0, return_inverse=True)
+        at, parts = 0, {}
+        for n, w in zip(names, wide):
+            v = points[:, at:at + w]
+            if n == "NORMAL":
+                v = v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-6)
+            parts[n] = add(d, out, v, "VEC%d" % w)
+            at += w
+        which = which.astype(np.uint16)
+        d["bufferViews"].append({"buffer": 0, "byteOffset": len(out), "byteLength": which.nbytes})
+        out += which.tobytes()
+        d["accessors"].append({"bufferView": len(d["bufferViews"]) - 1, "componentType": 5123, "count": which.size, "type": "SCALAR"})
+        d["meshes"].append({"name": name, "primitives": [dict(prim, attributes=parts, indices=len(d["accessors"]) - 1)]})
+        d["nodes"].append({"name": name, "mesh": len(d["meshes"]) - 1})
+    d["scenes"][0]["nodes"] = [0, 1]
+    d["buffers"][0]["byteLength"] = len(out)
+    open(path + ".bin", "wb").write(out)
+    json.dump(d, open(path + ".gltf", "w"), separators=(",", ":"))
+
+
+def city():
+    """The buildings and streets of Downtown."""
+    src = os.path.join(GAME, "assets", "downtown")
+    for f in ["Street_4WayIntersection", "Street_4Lane", "Sidewalk_NoCurb_3m", "Sidewalk_Planter", "Building_Medium_2_001", "Building_Small_1",
+              "Building_Large_2", "Prop_Bollard", "Prop_Planter_Single", "Prop_ManholeCover", "Prop_Drain"]:
+        pack(*read(os.path.join(src, f + ".gltf")), src, os.path.join(OUT, "Downtown", "Models"), f, "map")
 
 
 def surfaces():
@@ -315,7 +396,7 @@ if __name__ == "__main__":
     ap.add_argument("what", nargs="*")
     ARGS = ap.parse_args()
     ARGS.cli = next(p for p in [os.path.join(ARGS.gltfpack, x) for x in ("cli.js", "node_modules/gltfpack/cli.js")] if os.path.exists(p))
-    JOBS = {"guns": guns, "zombies": zombies, "props": props, "surfaces": surfaces, "sounds": sounds, "data": data,
+    JOBS = {"guns": guns, "zombies": zombies, "props": props, "things": things, "map": city, "surfaces": surfaces, "sounds": sounds, "data": data,
             "arms": lambda: people({"fp_arms": "arms"}, "arms"), "soldiers": lambda: people({"Soldier": "soldier", "Plo": "plo"}, "soldiers")}
     for job in ARGS.what or JOBS:
         JOBS[job]()

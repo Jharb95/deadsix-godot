@@ -56,6 +56,13 @@ namespace DeadSix
             velocity = Vector3.zero;
         }
 
+        /// <summary>Knocks you off your feet for a moment.</summary>
+        public void Push(Vector3 by)
+        {
+            velocity += by;
+            grounded = false;
+        }
+
         public void Look(float slowdown)
         {
             var by = Controls.Look * (Prefs.mouseSpeed * slowdown);
@@ -70,7 +77,7 @@ namespace DeadSix
         {
             var guns = player.guns;
             var want = Controls.Walk;
-            sprinting = Controls.Sprint && want.y > 0.3f && crouch < 0.5f && guns.aim < 0.3f && !guns.triggerDown && grounded;
+            sprinting = Controls.Sprint && want.y > 0.3f && crouch < 0.5f && guns.aim < 0.3f && !guns.triggerDown && !guns.left.Busy && grounded;
 
             // crouch: shrink the body, but only stand back up if there's room
             var low = Controls.Crouch ? 1f : 0f;
@@ -80,7 +87,7 @@ namespace DeadSix
             SetHeight(Mathf.Lerp(StandHeight, CrouchHeight, crouch));
 
             var speed = Mathf.Lerp(sprinting ? SprintSpeed : WalkSpeed, CrouchSpeed, crouch);
-            speed *= Mathf.Lerp(1f, AimSpeed, guns.aim) * guns.Current.stats.speed;
+            speed *= Mathf.Lerp(1f, AimSpeed, guns.aim) * guns.Current.stats.speed * (player.vitals.Has("legs") ? Perks.Speed : 1f);
             var goal = player.transform.rotation * new Vector3(want.x, 0, want.y) * speed;
             var k = Calc.Toward(grounded ? GroundGrip : AirGrip, dt);
             velocity.x = Mathf.Lerp(velocity.x, goal.x, k);

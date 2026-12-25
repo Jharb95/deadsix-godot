@@ -151,6 +151,34 @@ namespace DeadSix
                 Throw(me.dust, at + Vector3.up * 0.05f, Vector3.up, 26, 3.2f, 0.35f, new Color(0.28f, 0.22f, 0.16f, 0.9f), 0.9f);
         }
 
+        /// <summary>Metal on metal.</summary>
+        public static void Sparks(Vector3 at, Vector3 way)
+        {
+            if (me)
+                Throw(me.sparks, at, way.normalized, 40, 4.5f, 0.03f, new Color(1f, 0.7f, 0.3f), 0.6f);
+        }
+
+        /// <summary>Something heavy hits the ground: lumps fly up and dust rolls outwards.</summary>
+        public static void GroundHit(Vector3 at, float reach)
+        {
+            if (!me)
+                return;
+            Throw(me.blood, at + Vector3.up * 0.1f, Vector3.up, 40, 6.5f, 0.11f, new Color(0.17f, 0.15f, 0.13f), 1.1f);
+            for (var i = 0; i < 34; i++)
+            {
+                var a = i * Calc.Tau / 34f;
+                Throw(me.dust, at + Vector3.up * 0.15f, new Vector3(Mathf.Cos(a), 0.12f, Mathf.Sin(a)), 1, reach * 1.6f, 1.3f, new Color(0.45f, 0.4f, 0.34f, 0.5f), 1f);
+            }
+            me.Stain(at, Vector3.up, Looks.Hole, reach * 0.5f, null);
+        }
+
+        /// <summary>A burst of green light where a power-up was.</summary>
+        public static void PowerBurst(Vector3 at)
+        {
+            if (me)
+                Throw(me.sparks, at, Vector3.up, 34, 5f, 0.06f, new Color(0.4f, 1f, 0.15f), 0.8f);
+        }
+
         public static void MuzzleLight(Vector3 at)
         {
             if (!me)
