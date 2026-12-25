@@ -26,7 +26,10 @@ python3 tools/vehicles/pack.py /tmp/cars FOLDER /tmp/cars/out sedan
 
 ## Left to do
 
-1. Sedan: get the Near and Far copies within those limits and look at them; `pack.py` was only run once, when the work stopped.
+1. Sedan: the full model (about 550,000 triangles) looks good, but the light copies from `pack.py` DON'T WORK YET. In the one run,
+   Near came out at 137,000 triangles and still visibly broken (wheels, lamps, hood torn). Far has 1,500 but wasn't looked at.
+   Likely causes: "parts" is made of thousands of loose pieces that can't be simplified (cabin lining, flat-shaded walls), and one
+   error limit is shared by all materials. Better: build wheels and small parts light from the start, and simplify only the skin.
    Check the last fixes (black trim over the door pillar, black panel under the windscreen, plate the right way round, tail lamps).
 2. Hatchback, SUV, van; then maybe a pickup, police car or taxi. Only the sedan has curves so far.
 3. Put the files in the Unity folder, load them in Unity, and tell the city thread.
