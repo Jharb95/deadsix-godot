@@ -6,9 +6,12 @@ namespace DeadSix
     /// <summary>One boost you can buy from a machine. It lasts until you go down.</summary>
     public class Perk
     {
-        public string id, name, does;
-        public int cost;
+        public string id, name, does, doesTogether;     // together: with friends online, if it's another thing then
+        public int cost, costTogether;
         public uint color;                              // 0xRRGGBB
+
+        public int Cost(bool alone) => alone || costTogether == 0 ? cost : costTogether;
+        public string Does(bool alone) => alone || doesTogether == null ? does : doesTogether;
     }
 
     public static class Perks
@@ -18,13 +21,14 @@ namespace DeadSix
             new Perk { id = "skin", name = "THICK SKIN", cost = 2500, color = 0xE6211A, does = "Twice as much health" },
             new Perk { id = "hands", name = "QUICK HANDS", cost = 3000, color = 0x33CC40, does = "Reload twice as fast" },
             new Perk { id = "trigger", name = "HAIR TRIGGER", cost = 2000, color = 0xFF8014, does = "Every gun shoots a third faster" },
-            new Perk { id = "wind", name = "SECOND WIND", cost = 500, color = 0x339EFF, does = "Go down and you get yourself back up" },
+            new Perk { id = "wind", name = "SECOND WIND", cost = 500, color = 0x339EFF, does = "Go down and you get yourself back up",
+                costTogether = 1500, doesTogether = "Help friends up twice as fast" },
             new Perk { id = "legs", name = "FRESH LEGS", cost = 2000, color = 0xFFD11F, does = "Walk and run faster" },
             new Perk { id = "pockets", name = "DEEP POCKETS", cost = 4000, color = 0xA84DF2, does = "Carry a third gun" },
         };
 
         public const float Reload = 2f, Fire = 1.33f, Speed = 1.14f;        // times as fast
-        public const int MostWinds = 3;                 // how often Second Wind can be bought in one game
+        public const int MostWinds = 3;                 // how often Second Wind can be bought in one game on your own
         public const float Help = 2f;                   // with Second Wind you help others up this much faster
         public const float WindWait = 5f;               // seconds on the ground before it gets you up
         public const float WindHealth = 50f, WindSafe = 2f;     // what you get up with, and seconds nothing can hurt you then

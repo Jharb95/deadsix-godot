@@ -16,11 +16,17 @@ namespace DeadSix
         Transform ram, spring, needle, lever, show;
         Vector3 hearth, gauge, leverPivot, springTop;
         Light lamp;
-        Player owner;
+        // online: one gun at a time, and the host says whose
+        /// <summary>For guests: you've handed over this gun and paid for this level. Answer with Begin, or Refuse.</summary>
+        [System.NonSerialized] public System.Action<string, int> ask;
+        public event System.Action<string, int> Started;                // you put in this gun, for this level
+        public event System.Action Emptied;                             // you have it back
+
+        Player owner;                                                   // null: a friend
         string gun;
         int level;
         float t;
-        bool working, ready;
+        bool working, ready, asking;
         Vector2 size;
 
         protected override Vector3 Spot => transform.TransformPoint(new Vector3(0, 1.05f, 0.25f));
@@ -47,9 +53,9 @@ namespace DeadSix
 
         public override string Prompt(Player p)
         {
-            if (ready)
+            if (ready && owner)
                 return "Press E to take your " + WeaponData.Upgraded(gun, level).name;
-            if (working)
+            if (working || ready || asking)
                 return "";
             var g = p.guns.Current;
             if (g.loan)
@@ -63,6 +69,8 @@ namespace DeadSix
         public override void Use(Player p)
         {
             if (p.guns.left.Busy)
+                return;
+            if (working || asking || ready && !owner)
                 return;
             if (ready)
             {
@@ -82,6 +90,37 @@ namespace DeadSix
             gun = g.stats.id;
             level = g.level + 1;
             p.guns.HandOver(g);
+            if (ask != null)
+            {
+                asking = true;
+                ask(gun, level);
+                return;
+            }
+            Begin(gun, level, p);
+            Started?.Invoke(gun, level);
+        }
+
+        public bool Free => !working && !ready;
+
+        /// <summary>The host says no: a friend was first. You get your gun and your points back.</summary>
+        public void Refuse()
+        {
+            if (!asking)
+                return;
+            asking = false;
+            owner.guns.Take(gun, level - 1);
+            owner.Earn(WeaponData.Levels[level].cost);
+            Sfx.Play("deny", -4f);
+        }
+
+        /// <summary>It starts. by: you, or null if it's a friend's gun.</summary>
+        public void Begin(string what, int to, Player by)
+        {
+            Empty();
+            owner = by;
+            gun = what;
+            level = to;
+            asking = false;
             working = true;
             t = 0f;
             Sfx.PlayAt("press_start", transform.position + Vector3.up, -2f);
@@ -94,12 +133,21 @@ namespace DeadSix
             size = LayGun(m, Vector3.zero, 1.02f, 1.35f);
         }
 
+        /// <summary>Somebody has their gun back.</summary>
+        public void Empty()
+        {
+            working = ready = false;
+            if (show)
+                Destroy(show.gameObject);
+            show = null;
+        }
+
         void GiveBack()
         {
             if (owner.guns.left.Busy)
                 return;                                 // your hands are full: in a moment
-            ready = false;
-            Destroy(show.gameObject);
+            Empty();
+            Emptied?.Invoke();
             owner.guns.Take(gun, level);
             Sfx.Play("buy", -5f, 0.8f);
         }
@@ -115,7 +163,7 @@ namespace DeadSix
             if (ready)
             {
                 Stand(Mathf.Clamp01(t / 0.7f));
-                if (t >= ReadyTime && owner.alive)
+                if (t >= ReadyTime && owner && owner.alive)
                     GiveBack();
                 return;
             }
