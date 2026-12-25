@@ -1,38 +1,22 @@
-# Extraction in Unity: paused, nothing built yet
+# Extraction in Unity: paused on 2026-12-25
 
-Paused on 2026-12-25, because Muzz wants one piece at a time: zombies mode, then multiplayer, then this.
-So far only the Godot version was read and the city measured. No Unity code or models exist for it.
-Everything under "Plan" is a proposal that hasn't been tried.
+Paused by Muzz until it's extraction's turn. Everything is on the branch `claude/project-thread-1q9jrm`, not in main.
+The code compiles (`python3 tools/unity/check.py`). None of the raid code has been run, not in the cloud either, and nothing has been opened in Unity.
 
-## What was measured in maps/city.scn
+## Written
+- The city: data, shaders, loading (`City/`), room for better cars from `Resources/City/Cars` (car_sedan, car_hatch, car_suv, car_van .gltf).
+- Items, kit, loot tables, bag screen, save file (`Raid/`, `Home/Profile.cs`).
+- Raids: `RaidGame.cs` (people, coming and going, dying), `RaidGame.Kit.cs` (searching, keys, drills), `RaidGame.Law.cs` (cops, arrests, body cam routes), `RaidHud.cs`, `BodyCam.cs`, `RaidBot.cs`.
+- Drills, colored keys and lootable shelves: `Locks.cs`, `LootSpot.cs` (a component with a "lootable" tick box), `LootBox.cs`, 16 safes and about 255 marked shelves in `city.bytes`. A drill takes 60 s, a key works once.
 
-- 3,316 things to draw. 0.96 million triangles drawn once, plus 12.1 million in repeated models, before the simpler far-away versions.
-- Heaviest models (triangles x how many): car_sedan 10,921 x 106, street_lamp 8,942 x 116, shelf_steel_frame 4,348 x 182,
-  car_suv 11,226 x 54, hydrant 15,504 x 36, trees 8,000 to 10,000 x 133, containers 51,337 x 9, tires 57,588 x 3.
-- 1,134 lamps, nearly all small indoor ones. 116 street lamps.
+## Left, in this order
+1. Home base: `HomeGame : GameBase`, a usable `HomeSpot`, shop screen (guns, ammo, armor and medicine, tools with the drill; keys aren't for sale), door screen (bots, role, friends, code). Copy scripts/home; mirror x and turn yaw around. The menu's EXTRACTION button already loads a scene "Home" that doesn't exist yet.
+2. `Editor/HomeBuilder.cs` and `Editor/CityBuilder.cs` (moon, sky, fog, CityMap, RaidGame, start, one LootSpot object per loot mark), both in `Pieces.FirstTime`.
+3. The city visible while editing, so shelves can be ticked and moved. In the editor CityMap has to use DestroyImmediate.
+4. `ImportRules`: `_detail` and `patches` pictures are numbers, not colors; raise GetVersion to 3.
+5. `tools/unity/draw_city.py` still reads version 2 of city.bytes; pack_city.py writes version 3.
+6. The mini stand-in (`tools/unity/mini`): the missing Unity classes, the new scenes, a `RaidTest.cs`; then run it, alone and with friends.
+7. README, pictures labelled as not from Unity, merge main, pull request.
 
-## Plan
-
-1. A Godot script writes out the city's meshes, repeated models and their places, solid shapes, lamps, walkable ground
-   and the `Raid` markers. A Python script simplifies the models and packs it all in one file for `Resources/City`.
-2. A Unity loader makes the city from that file when a raid starts: blocks of about 40 m, a lighter version for far away,
-   box colliders, and walkable ground for the bots.
-3. One city shader, ported from maps/city/*.gdshader. It keeps reading the baked light (light_outside, light_inside), which is
-   cheap. Real lights only for the nearest street lamps. No volumetric fog. PC_Renderer already uses Forward+ (mode 2).
-4. Port scripts/raid and scripts/home: items, loot, kit and profile first (no networking), then the home base, bag, shop and
-   door screens, then RaidGame, RaidBot, exits, arrests and body cam on top of PvpGame and PvpBot.
-
-New files go in unity/Assets/Scripts/Raid, Home and City, and Resources/Raid and City. The player, gun and range files belong to
-zombies mode. The multiplayer thread said it is writing Net, Soldier, Fighter, PvpGame and PvpBot in the shape of the Godot ones,
-on branch claude/project-thread-vc3290.
-
-Asked of the zombies thread, no answer yet: chosen guns with real reserve ammunition, armor, who did the damage, bullets
-hitting things that aren't zombies, a shared "press a key to use" and a shared way to open menus.
-
-## Working in the cloud
-
-- Godot 4.8 downloads from its GitHub releases. Copy only maps/city*, maps/materials, tools/city and assets/{city,surfaces,downtown,
-  props,raid,fonts} to a new folder, take autoload, gui, input and display out of project.godot, and run --import (15 seconds).
-  Loading the city without importing first drowns in errors.
-- dotnet-sdk-8.0 installs with apt after apt-get update.
-- Unity's DLLs, to check that code compiles: download.unity3d.com is blocked here. Ask the zombies thread how it got them.
+## Small changes in files of other threads
+MenuScreen, PlayerGuns (stowed), PlayerMove (pace), Layers, Looks, Bot, Soldier (lies, DrawOn, Hide), Minimap, PvpGame, PvpHud, GameBase (Load, Walkable, MayLeave). They haven't been told yet.
