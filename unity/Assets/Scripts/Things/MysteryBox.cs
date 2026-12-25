@@ -21,6 +21,13 @@ namespace DeadSix
         public Transform[] spots;
 
         public event Action Leaving;
+        // online: the host rolls, everybody sees the same
+        /// <summary>For guests: somebody paid this much and wants to know what they get. Answer with Spin, or Refuse.</summary>
+        [NonSerialized] public Action<int> ask;
+        public event Action<string, int> Rolled;                        // you used it: what comes out, and what you paid
+        public event Action Took;                                       // you took the gun
+        public event Action<int> Moved;                                 // it stands somewhere else now
+        bool asking;
         [NonSerialized] public bool free;                               // for testing
 
         BoxLuck luck;
@@ -117,6 +124,16 @@ namespace DeadSix
             return root;
         }
 
+        /// <summary>For guests: the host says it stands here now.</summary>
+        public void MoveTo(int where)
+        {
+            Show("");
+            t = 0f;
+            PutAt(Mathf.Clamp(where, 0, spots.Length - 1));
+        }
+
+        public int Place => spot;
+
         void PutAt(int where)
         {
             spot = where;
@@ -127,20 +144,16 @@ namespace DeadSix
             solid.enabled = hole.enabled = true;
             state = State.Idle;
             open = 0f;
+            Moved?.Invoke(where);
         }
 
         /// <summary>For testing: to the next place.</summary>
-        public void Move()
-        {
-            Show("");
-            t = 0f;
-            PutAt((spot + 1) % spots.Length);
-        }
+        public void Move() => MoveTo((spot + 1) % spots.Length);
 
         // ================================================================= using it
         public override string Prompt(Player p) =>
-            state == State.Idle ? $"Press E for the Mystery Box [{(free ? 0 : BoxLuck.Cost)}]"
-            : state == State.Ready ? $"Press E to take the {WeaponData.Get(result).name}" : "";
+            state == State.Idle ? asking ? "" : $"Press E for the Mystery Box [{(free ? 0 : BoxLuck.Cost)}]"
+            : state == State.Ready && buyer == p ? $"Press E to take the {WeaponData.Get(result).name}" : "";
 
         public override void Use(Player p)
         {
@@ -150,21 +163,51 @@ namespace DeadSix
                     return;
                 p.guns.Give(result);
                 Sfx.Play("buy", -6f, 1.3f);
-                Go(State.Closing);
+                Taken();
+                Took?.Invoke();
                 return;
             }
-            if (!free && !p.Spend(BoxLuck.Cost))
+            var cost = free ? 0 : BoxLuck.Cost;
+            if (cost > 0 && !p.Spend(cost))
                 return;
             Sfx.Play("buy", -3f);
-            result = luck.Roll(id => p.guns.Own(id) != null, spots.Length > 1);
-            buyer = p;
-            paid = free ? 0 : BoxLuck.Cost;
+            if (ask != null)
+            {
+                asking = true;
+                ask(cost);
+                return;
+            }
+            Spin(Roll(id => p.guns.Own(id) != null), p, cost);
+            Rolled?.Invoke(result, paid);
+        }
+
+        public bool Free => state == State.Idle;
+
+        public string Roll(Predicate<string> has) => luck.Roll(has, spots.Length > 1);
+
+        /// <summary>It opens. by: you, or null if a friend is paying.</summary>
+        public void Spin(string what, Player by, int cost)
+        {
+            result = what == BoxLuck.Teddy || guns.ContainsKey(what) ? what : BoxLuck.Guns[0];
+            buyer = by;
+            paid = cost;
             swap = 0f;
+            asking &= !by;
             Go(State.Spin);
             Sfx.PlayAt("round_end", Spot, -6f, 1.6f);
         }
 
-        Player buyer;
+        /// <summary>The host says no: a friend was first.</summary>
+        public void Refuse() => asking = false;
+
+        /// <summary>The gun is out of it.</summary>
+        public void Taken()
+        {
+            if (state == State.Spin || state == State.Ready)
+                Go(State.Closing);
+        }
+
+        Player buyer;                                                   // null: a friend
         int paid;
 
         void Go(State to)
@@ -216,7 +259,7 @@ namespace DeadSix
                     }
                     Go(State.Teddy);
                     Sfx.PlayAt("zombie_groan3", Spot, -2f, 1.8f);       // the box laughs at you
-                    if (paid > 0)
+                    if (paid > 0 && buyer)
                         buyer.Earn(paid);
                     Leaving?.Invoke();
                     break;
@@ -247,7 +290,7 @@ namespace DeadSix
                     solid.enabled = hole.enabled = false;
                     break;
                 case State.Away:
-                    if (t > 6f)
+                    if (t > 6f && ask == null)
                         PutAt((spot + 1 + Random.Range(0, spots.Length - 1)) % spots.Length);
                     break;
             }

@@ -1,6 +1,6 @@
 # DEAD SIX in Unity
 
-Four things to play so far: zombies mode on the Downtown map (on your own), PvP (IDF against PLO, with bots and with friends
+Four things to play so far: zombies mode on the Downtown map (on your own, or with up to three friends online), PvP (IDF against PLO, with bots and with friends
 online), extraction in the loot city (alone or with friends), and a shooting range with all 13 guns.
 
 ## Open it
@@ -19,6 +19,7 @@ until the main menu is on the screen.
 
 **PVP**, **HOST A MATCH** starts a match with bots and shows a join code (Esc, then C copies it). Friends type it under
 **PVP**, **Join code**, and each takes over a bot, also halfway through a match. Everyone needs the same version of the game.
+**ZOMBIES**, **HOST A GAME** gives you a code first. Press **START** when everybody is on the list: nobody can come in after that.
 Hosting asks your router to let friends in. If it can't, forward UDP port 24567 to your computer in the router's settings.
 
 ## Extraction
@@ -65,5 +66,5 @@ The map in the top right corner shows guns and armor for sale, perk machines, th
 
 The debug menu (F1) has everything from the Godot one, also AI teammates and third person. In a finished copy of the game it's hidden until you press Ctrl + Alt + Shift + D.
 
-Not here yet: zombies mode with friends online, the Lab Zeta map (with zombies climbing through its vents), hair and torn shirts that swing,
+Not here yet: the Lab Zeta map (with zombies climbing through its vents), hair and torn shirts that swing,
 soldiers of their own for robbers and cops, and building at the hideout.

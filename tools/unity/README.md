@@ -28,7 +28,7 @@ Far, and a material Paint that gets each car's own color.
 models, scenes and how it plays can only be checked in Unity.
 
 `python3 tools/unity/check.py --play` runs the real game scripts with a small stand-in for Unity (`mini/`), so mistakes show up
-without the editor: zombies mode (also the map, AI teammates and helping each other up), the range, a PvP match against bots, a hosted match that three others join, the home base, and raids alone, with a friend and with a cop. It needs the
+without the editor: zombies mode (also the map, AI teammates and helping each other up), the range, a PvP match against bots, a hosted match that three others join, the home base, raids alone, with a friend and with a cop, and zombies mode with two friends. It needs the
 .NET 8 SDK. The stand-in has no joints, so rag dolls fall apart in it.
 
 To see where everything is: `python3 tools/unity/check.py --play /tmp/pics` writes down a few moments of a match, and

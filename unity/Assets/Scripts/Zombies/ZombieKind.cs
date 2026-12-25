@@ -48,6 +48,9 @@ namespace DeadSix
         public Mesh[] shapes;                       // one for each part
         public readonly Dictionary<string, AnimationClip> clips = new Dictionary<string, AnimationClip>();
 
+        /// <summary>The names of those, in the same order on every computer: online, an animation travels as its number.</summary>
+        public string[] moves;
+
         static Dictionary<string, ZombieKind> all;
 
         public static ZombieKind Get(string name)
@@ -70,6 +73,8 @@ namespace DeadSix
                 z.model = Resources.Load<GameObject>("Zombies/" + k.kind);
                 foreach (var c in Resources.LoadAll<AnimationClip>("Zombies/" + k.kind))
                     z.clips[c.name] = c;
+                z.moves = new List<string>(z.clips.Keys).ToArray();
+                Array.Sort(z.moves, string.CompareOrdinal);
                 z.shapes = new Mesh[k.parts.Length];
                 for (var i = 0; i < k.parts.Length; i++)
                     z.shapes[i] = Shape(k.parts[i]);

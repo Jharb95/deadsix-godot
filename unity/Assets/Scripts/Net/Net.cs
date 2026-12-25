@@ -43,7 +43,7 @@ namespace DeadSix
         public const int MaxZombies = 4, MaxPvp = 8, MaxRaid = 25;
         public const int Host1 = 1;                     // the host's id
         public const int Everyone = 0;                  // everybody else whose map has loaded
-        const int Version = 1;                          // raise it when messages change: different versions can't play together
+        const int Version = 2;                          // raise it when messages change: different versions can't play together
         const string Game = "dead six unity";
         const float LookAtHome = 0.6f;                  // seconds to look for the game in the same house first
         const int GiveUp = 20000;                       // milliseconds without a sign of life: a slow computer that loads a map gets this long
