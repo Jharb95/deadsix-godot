@@ -14,7 +14,7 @@ namespace DeadSix
     {
         public const int StashSize = 60;
         const int Version = 1;
-        static readonly string[] roles = { "squad", "rival", "cop" };
+        public static readonly string[] Roles = { "squad", "rival", "cop" };
 
         [Serializable]
         public class Stats
@@ -66,8 +66,8 @@ namespace DeadSix
                 p.kit = (p.kit ?? new Kit()).Checked();
                 p.stats ??= new Stats();
                 p.skill = Mathf.Clamp(p.skill, 0, PvpBot.Skills.Length - 1);
-                if (!roles.Contains(p.role))
-                    p.role = roles[0];
+                if (!Roles.Contains(p.role))
+                    p.role = Roles[0];
                 if (p.inRaid)
                     p.news = "The game closed in the middle of a raid. You're back with what you brought in, without the loot.";
             }

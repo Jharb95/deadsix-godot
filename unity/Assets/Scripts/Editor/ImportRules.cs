@@ -7,7 +7,7 @@ namespace DeadSix.Editing
     class ImportRules : AssetPostprocessor
     {
         // raise this after changing a rule, and Unity imports everything again
-        public override uint GetVersion() => 3;
+        public override uint GetVersion() => 4;
 
         bool Ours => assetPath.StartsWith("Assets/Resources/") || assetPath.StartsWith("Assets/Range/") || assetPath.StartsWith("Assets/Downtown/");
 
@@ -19,7 +19,7 @@ namespace DeadSix.Editing
             var name = System.IO.Path.GetFileNameWithoutExtension(assetPath);
             if (name.EndsWith("_normal") || name.EndsWith("_nor_gl"))
                 t.textureType = TextureImporterType.NormalMap;
-            else if (name.EndsWith("_orm") || name.EndsWith("_rough"))
+            else if (name.EndsWith("_orm") || name.EndsWith("_rough") || name.EndsWith("_detail") || name == "patches")
                 t.sRGBTexture = false;          // roughness and metal are numbers, not colors
             // the usual settings, said out loud: a .meta file without them would make all of these zero
             t.textureShape = TextureImporterShape.Texture2D;
@@ -30,7 +30,7 @@ namespace DeadSix.Editing
             t.npotScale = TextureImporterNPOTScale.ToNearest;
             t.mipmapEnabled = true;
             t.anisoLevel = 4;
-            t.maxTextureSize = 2048;
+            t.maxTextureSize = 4096;
         }
 
         void OnPreprocessAudio()

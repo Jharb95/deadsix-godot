@@ -46,8 +46,38 @@ namespace DeadSix
         {
             if (Now == this)
                 Now = null;
+            Clear();
+        }
+
+        /// <summary>Takes away everything Load put there.</summary>
+        public void Clear()
+        {
+            void Gone(Object o)
+            {
+                if (Application.isPlaying)
+                    Destroy(o);
+                else
+                    DestroyImmediate(o);                    // while editing, see Editor/CityBuilder.cs
+            }
+            for (var i = transform.childCount - 1; i >= 0; i--)
+                Gone(transform.GetChild(i).gameObject);
             foreach (var o in made)
-                Destroy(o);
+                Gone(o);
+            made.Clear();
+            shown.Clear();
+            lamps.Clear();
+        }
+
+        /// <summary>A new object in the city. While editing it's only there to look at: it isn't listed or saved.</summary>
+        GameObject New(string name, params Type[] parts) => Put(new GameObject(name, parts));
+
+        GameObject Put(GameObject go)
+        {
+            go.transform.SetParent(transform, false);
+            if (!Application.isPlaying)
+                foreach (var t in go.GetComponentsInChildren<Transform>(true))
+                    t.gameObject.hideFlags = HideFlags.HideAndDontSave;
+            return go;
         }
 
         /// <summary>For the picture of the map: the same light everywhere.</summary>
@@ -56,6 +86,7 @@ namespace DeadSix
         // ================================================================= loading
         public IEnumerator Load()
         {
+            Clear();
             var packed = Resources.Load<TextAsset>(Folder + "city").bytes;
             var newCars = Resources.Load<GameObject>(CarFolder + "car_sedan");
             var read = Task.Run(() => CityFile.Read(packed, newCars));
@@ -184,8 +215,7 @@ namespace DeadSix
             mesh.bounds = b.around;
             mesh.UploadMeshData(true);
             made.Add(mesh);
-            var go = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
-            go.transform.SetParent(transform, false);
+            var go = New(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
             go.GetComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.GetComponent<MeshRenderer>();
             r.sharedMaterial = looks[b.kind];
@@ -207,8 +237,7 @@ namespace DeadSix
                 var key = Round(s.turn.w < 0f ? -100000f : 100000f);
                 if (!holders.TryGetValue(key, out var holder))
                 {
-                    holder = holders[key] = new GameObject("Solid").transform;
-                    holder.SetParent(transform, false);
+                    holder = holders[key] = New("Solid").transform;
                     holder.localRotation = s.turn;
                 }
                 var box = holder.gameObject.AddComponent<BoxCollider>();
@@ -231,8 +260,7 @@ namespace DeadSix
             mesh.triangles = faces;
             mesh.RecalculateBounds();
             made.Add(mesh);
-            var go = new GameObject("Solid shape");
-            go.transform.SetParent(transform, false);
+            var go = New("Solid shape");
             var c = go.AddComponent<MeshCollider>();
             c.convex = hull;
             c.sharedMesh = mesh;
@@ -242,8 +270,7 @@ namespace DeadSix
         {
             foreach (var l in file.lamps)
             {
-                var light = new GameObject("Lamp").AddComponent<Light>();
-                light.transform.SetParent(transform, false);
+                var light = New("Lamp").AddComponent<Light>();
                 light.transform.position = l.at;
                 var spot = l.angle > 0f;
                 if (spot)
@@ -274,7 +301,7 @@ namespace DeadSix
                 var from = Resources.Load<GameObject>(CarFolder + c.name);
                 if (!from)
                     from = Resources.Load<GameObject>(CarFolder + "car_sedan");
-                var car = Instantiate(from, c.at, Quaternion.Euler(0, c.yaw, 0), transform);
+                var car = Put(Instantiate(from, c.at, Quaternion.Euler(0, c.yaw, 0)));
                 car.name = c.name;
                 foreach (var r in car.GetComponentsInChildren<Renderer>(true))
                 {

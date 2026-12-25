@@ -85,14 +85,20 @@ namespace DeadSix
         // ================================================================= going somewhere
         public void Go(string map, string mode)
         {
-            if (!modes.TryGetValue(mode, out var m) || Array.IndexOf(m.maps, map) < 0)
-            {
-                Net.Leave();
-                Tell("That game is something this version doesn't have.");
+            if (Load(map, mode))
                 return;
-            }
+            Net.Leave();
+            Tell("That game is something this version doesn't have.");
+        }
+
+        /// <summary>False if there's no such game.</summary>
+        public static bool Load(string map, string mode)
+        {
+            if (!modes.TryGetValue(mode, out var m) || Array.IndexOf(m.maps, map) < 0)
+                return false;
             GameBase.wanted = m.game;
             SceneManager.LoadScene(map);
+            return true;
         }
 
         public void Tell(string words) => status.text = words;
