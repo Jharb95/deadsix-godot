@@ -83,8 +83,8 @@ def wheel(p, x, y, r, style, wide=.215, side=1, spin=0., near=True):
     N = 12 if p.far else 32; w = wide; rr = r * style.get("rim", .665); o = np.array([x, y - side * w / 2, r]); ax = np.array([0, side, 0.])
     # tire, with its own picture wrapped around it
     if p.far:
-        p.lathe([(r * .80, -w * .5), (r, -w * .4), (r, w * .4), (rr, w * .46), (rr * .97, w * .36), (0, w * .30)][1:4], o, ax, "rubber", N, side > 0)
-        p.lathe([(rr, w * .44), (rr * .80, w * .32), (0, w * .30)], o, ax, "steel" if style.get("steel") else "alloy_far", N, side > 0); return
+        p.lathe([(r * .80, -w * .5), (r, -w * .4), (r, w * .4), (rr, w * .46), (rr * .97, w * .36), (0, w * .30)][1:4], o, ax, "rubber", N)
+        p.lathe([(rr, w * .44), (rr * .80, w * .32), (0, w * .30)], o, ax, "steel" if style.get("steel") else "alloy_far", N); p.lathe([(0, -w * .4), (r, -w * .4)], o, ax, "under", N); return
     prof = [(rr - .004, w * .36), (rr + (r - rr) * .30, w * .495), (rr + (r - rr) * .66, w * .495), (r - .012, w * .425), (r, w * .30), (r, -w * .30), (r - .012, -w * .425), (rr, -w * .42)]
     vs = [0, .16, .30, .43, .50, .94, 1, 1]
     P, U = [], []
@@ -102,9 +102,10 @@ def wheel(p, x, y, r, style, wide=.215, side=1, spin=0., near=True):
         f = np.concatenate([np.stack([q[0], q[1], q[2]], 1), np.stack([q[0], q[2], q[3]], 1)]); p.add(G.reshape(-1, 3), f if side > 0 else f[:, ::-1], np.array(n), "rubber", uv)
     look = style.get("look", "alloy"); face = w * .40
     lathe = lambda pr, lk, n=N, flip=False: p.lathe([(a, b) for a, b in pr], o, ax, lk, n, flip=flip)
-    lathe([(rr + .002, face + .004), (rr - .012, face + .006), (rr - .022, face - .03), (rr - .030, -w * .40)], look, flip=True)
-    lathe([(rr - .03, -w * .12), (.02, -w * .12)], "under", 12, True)
-    lathe([(r * .47, w * .10), (r * .465, w * .115), (r * .20, w * .115)], "steel", 24, True)          # brake disc
+    lathe([(rr + .002, face + .004), (rr - .012, face + .006), (rr - .022, face - .03), (rr - .030, -w * .40)], look)
+    lathe([(rr - .03, -w * .12), (.02, -w * .12)], "under", 12)
+    lathe([(0, -w * .34), (rr, -w * .34)], "under", 12)          # and closed toward the middle of the car
+    lathe([(r * .47, w * .10), (r * .465, w * .115), (r * .20, w * .115)], "steel", 24)          # brake disc
     c0 = spin * 0 + 2.5; P = []
     for t in np.linspace(c0 - .42, c0 + .42, 4): P.append([o + np.array([math.cos(t) * q, 0, math.sin(t) * q]) + ax * h for q, h in ((r * .30, w * .10), (r * .31, w * .19), (r * .47, w * .19), (r * .50, w * .10))])
     p.grid(P, "caliper", flip=side < 0)
@@ -116,18 +117,18 @@ def wheel(p, x, y, r, style, wide=.215, side=1, spin=0., near=True):
         p.grid(G, look, flip=side < 0)
     n = style["spokes"]
     if style.get("steel"):                                    # a pressed steel wheel with holes, as on work vans
-        lathe([(rr - .012, face - .03), (rr * .86, face - .035), (rr * .80, face - .012), (rr * .62, face - .010), (rr * .56, face - .045), (rr * .34, face - .05), (rr * .30, face - .02), (rr * .24, face - .012), (0, face - .010)], look, 40, True)
+        lathe([(rr - .012, face - .03), (rr * .86, face - .035), (rr * .80, face - .012), (rr * .62, face - .010), (rr * .56, face - .045), (rr * .34, face - .05), (rr * .30, face - .02), (rr * .24, face - .012), (0, face - .010)], look, 40)
         for i in range(n):
-            t = i * 2 * math.pi / n; d = np.array([math.cos(t), 0, math.sin(t)]); p.lathe([(.024, .001), (0, .001)], o + d * rr * .71 + ax * (face - .0095), ax, "under", 12, True)
-        for i in range(6): t = i * math.pi / 3; d = np.array([math.cos(t), 0, math.sin(t)]); p.lathe([(.011, 0), (.010, .018), (0, .02)], o + d * rr * .42 + ax * (face - .05), ax, "steel", 6, True)
+            t = i * 2 * math.pi / n; d = np.array([math.cos(t), 0, math.sin(t)]); p.lathe([(.024, .001), (0, .001)], o + d * rr * .71 + ax * (face - .0095), ax, "under", 12)
+        for i in range(6): t = i * math.pi / 3; d = np.array([math.cos(t), 0, math.sin(t)]); p.lathe([(.011, 0), (.010, .018), (0, .02)], o + d * rr * .42 + ax * (face - .05), ax, "steel", 6)
         return
     for i in range(n):
         t = spin + i * 2 * math.pi / n
         if style.get("pair"):
             for q in (-1, 1): spoke(t + q * style["pair"], style["width"], lean=q * style.get("lean", 0))
         else: spoke(t, style["width"])
-    lathe([(.075, face - .062), (.066, face - .030), (.034, face - .026), (.030, face - .018), (.0, face - .016)], look, 14, True)
-    for i in range(5): t = spin + (i + .5) * 2 * math.pi / 5; d = np.array([math.cos(t), 0, math.sin(t)]); p.lathe([(.009, 0), (0, .011)], o + d * .055 + ax * (face - .034), ax, "steel", 5, True)
+    lathe([(.075, face - .062), (.066, face - .030), (.034, face - .026), (.030, face - .018), (.0, face - .016)], look, 14)
+    for i in range(5): t = spin + (i + .5) * 2 * math.pi / 5; d = np.array([math.cos(t), 0, math.sin(t)]); p.lathe([(.009, 0), (0, .011)], o + d * .055 + ax * (face - .034), ax, "steel", 5)
 
 
 def seat(p, x, y, z, wide=.50, bench=False):

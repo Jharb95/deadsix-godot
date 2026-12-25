@@ -64,9 +64,9 @@ def make(out):
         c, r, m = LOOK[n]; y, x = i // 8 * T, i % 8 * T; b = np.s_[y:y + T, x:x + T]; q = noise(T, (.8, .5), (12, 1)); w = noise(T, (30, 1)); shade = 1 + .035 * q
         c = np.array(c, float) * shade[..., None]; rr = r + .03 * q; mm = np.full((T, T), float(m)); nn = None; yy, xx = np.mgrid[0:T, 0:T]
         if n in ("alloy", "alloy_dark", "chrome", "steel"): d = np.clip(w * .5 + .35, 0, 1) * (.16 if n != "chrome" else .05); c = c * (1 - d[..., None]) + np.array([48, 43, 37]) * d[..., None]; rr = rr + .35 * d; mm = mm * (1 - .6 * d)
-        if n in ("plastic", "dash", "bed"): nn = bump(noise(T, (1.2, 1)), .10)
+        if n in ("dash", "bed"): nn = bump(noise(T, (1.2, 1)), .03)
         if n == "seat": nn = bump(np.abs(np.sin(xx / T * math.pi * 24)) ** .3 + .2 * noise(T, (.8, 1)), .35); c *= (1 + .15 * ((xx * 48 // T) % 12 == 0))[..., None]
-        if n == "liner": nn = bump(noise(T, (.9, 1)), .12)
+        if n == "liner": nn = bump(noise(T, (.9, 1)), .03)
         if n == "mesh":                                            # black honeycomb
             a = xx / T * 26; e = yy / T * 26 / .866; a = a + .5 * (np.floor(e) % 2); hole = np.hypot(a % 1 - .5, (e % 1 - .5) * .866) < .40; c = np.where(hole[..., None], 2., 24.); nn = bump(gaussian_filter((~hole).astype(float), 1), 1.5)
         if n in ("red_back", "amber_back"): f = (np.sin(xx / T * math.pi * 60) * np.sin(yy / T * math.pi * 60)); nn = bump(f, .5); c = c * (1 + .25 * f[..., None])

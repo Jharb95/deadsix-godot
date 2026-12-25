@@ -314,7 +314,7 @@ namespace DeadSix
                         {
                             paint = paints[(all[i], c.color)] = new Material(all[i]);
                             var color = paint.HasColor("baseColorFactor") ? "baseColorFactor" : "_BaseColor";
-                            paint.SetColor(color, paint.GetColor(color) * c.color);
+                            paint.SetColor(color, paint.GetColor(color) * c.color.gamma);          // the city's colors are linear, a material wants them as seen
                             made.Add(paint);
                         }
                         all[i] = paint;

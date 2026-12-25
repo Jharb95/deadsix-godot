@@ -58,7 +58,8 @@ class Outline:
 
 
 class Mesh:
-    """Points, triangles, and one label per triangle."""
+    """Points, triangles, and one label per triangle. plain = for the far-away version: no gaps and none of the small things."""
+    plain = False; small = ("handle", "dent", "trim", "cowl", "sill", "reflector", "fog", "panel0", "panel1", "guard", "guard2", "screen_edge", "back_edge", "rub")
     def __init__(s, field, box, h=.014):
         s.field = field; ax = [np.arange(a, b + h, h) for a, b in box]
         g = np.empty([len(a) for a in ax], np.float32); X, Z = np.meshgrid(ax[0], ax[2], indexing="ij")
@@ -113,10 +114,12 @@ class Mesh:
     def is_(s, *n): return np.isin(s.lab, [s.names.index(q) for q in n if q in s.names])
     def region(s, flat, outline, label, where=None, over=("paint",)):
         """flat(points) -> the two numbers the outline is drawn in. where(mid points, normals) limits it to one side of the car."""
+        if s.plain and label in s.small: return
         s.cut(lambda v: outline(*flat(v))); m = s.mid(); ok = (outline(*flat(m)) < 0) & s.is_(*over)
         if where is not None: ok &= where(m, s.normals(m))
         s.lab[ok] = s.name(label); return ok
     def gap(s, flat, outline, where=None, w=.0045, over=("paint",), label="gap"):
+        if s.plain: return
         for o in (0, w / 2, -w / 2): s.cut(lambda v: outline(*flat(v)) - o)
         m = s.mid(); ok = (np.abs(outline(*flat(m))) < w / 2) & s.is_(*over)
         if where is not None: ok &= where(m, s.normals(m))

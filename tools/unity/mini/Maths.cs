@@ -256,6 +256,8 @@ namespace UnityEngine
         public static Color gray => new Color(0.5f, 0.5f, 0.5f);
         public static implicit operator Color(Vector4 v) => new Color(v.x, v.y, v.z, v.w);
         public static Color clear => new Color(0, 0, 0, 0);
+        public Color gamma => new Color(Seen(r), Seen(g), Seen(b), a);
+        static float Seen(float v) => v <= 0.0031308f ? v * 12.92f : 1.055f * System.MathF.Pow(v, 1f / 2.4f) - 0.055f;
         public static Color red => new Color(1, 0, 0);
         public static Color operator *(Color a, float k) => new Color(a.r * k, a.g * k, a.b * k, a.a * k);
         public static Color operator *(Color a, Color b) => new Color(a.r * b.r, a.g * b.g, a.b * b.b, a.a * b.a);

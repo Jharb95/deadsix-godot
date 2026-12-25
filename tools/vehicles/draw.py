@@ -6,8 +6,8 @@ from mathutils import Vector
 from PIL import Image
 
 VIEWS = {"side": ((.0, 15, 1.1), 95, .72), "fl": ((6.0, 4.4, 1.75), 50, .66), "rl": ((-6.0, 4.4, 1.9), 50, .68), "front": ((9.5, .5, 1.3), 80, .68), "rear": ((-9.5, .8, 1.4), 80, .70), "high": ((4.5, 4.5, 4.2), 45, .6),
-         "nose": ((4.1, 2.2, 1.15), 62, .62), "wheel": ((2.6, 3.0, .75), 70, .42), "tail": ((-4.1, 2.3, 1.25), 62, .7), "in": ((1.9, 3.1, 1.75), 60, 1.0)}
-AIM = {"nose": (1.7, .35), "wheel": (1.43, .8), "tail": (-1.8, .35), "in": (.2, .2)}
+         "nose": ((4.1, 2.2, 1.15), 62, .62), "wheel": ((2.6, 3.0, .75), 70, .42), "tail": ((-4.1, 2.3, 1.25), 62, .7), "in": ((1.9, 3.1, 1.75), 60, 1.0), "foot": ((1.9, 1.7, 1.35), 70, .95)}
+AIM = {"nose": (1.7, .35), "wheel": (1.43, .8), "tail": (-1.8, .35), "in": (.2, .2), "foot": (.8, .7)}
 
 
 def load(folder, kind, color):
@@ -36,10 +36,11 @@ def scene(size, samples):
     cam = bpy.data.cameras.new("c"); co = bpy.data.objects.new("c", cam); sc.collection.objects.link(co); sc.camera = co; return sc, cam, co
 
 
-def shoot(folder, kind, out, color=(.42, .43, .45), views=("fl", "side", "rl", "front"), size=(800, 500), samples=24):
+def shoot(folder, kind, out, color=(.42, .43, .45), views=("fl", "side", "rl", "front"), size=(800, 480), samples=16):
     bpy.ops.wm.read_factory_settings(use_empty=True); load(folder, kind, color); sc, cam, co = scene(size, samples); ims = []
+    long = float(np.abs(np.load(f"{folder}/{kind}.npz")["paint_v" if "near" in kind or "far" in kind else "paint@skin_v"][:, 0]).max()) / 2.36
     for v in views:
-        p, lens, z = VIEWS[v]; ax, ay = AIM.get(v, (0, 0)); cam.lens = lens; co.location = p; co.rotation_euler = (Vector((ax, ay, z)) - Vector(p)).to_track_quat("-Z", "Y").to_euler(); sc.render.filepath = out + ".png"; bpy.ops.render.render(write_still=True); ims.append(Image.open(out + ".png").convert("RGB"))
+        p, lens, z = VIEWS[v]; p = tuple(np.multiply(p, (long, long, 1.12 if long > 1.05 else 1))); ax, ay = AIM.get(v, (0, 0)); cam.lens = lens; co.location = p; co.rotation_euler = (Vector((ax, ay, z)) - Vector(p)).to_track_quat("-Z", "Y").to_euler(); sc.render.filepath = out + ".png"; bpy.ops.render.render(write_still=True); ims.append(Image.open(out + ".png").convert("RGB"))
     k = 2 if len(ims) > 1 else 1; S = Image.new("RGB", (size[0] * k, size[1] * math_ceil(len(ims) / k)))
     for i, q in enumerate(ims): S.paste(q, (i % k * size[0], i // k * size[1]))
     S.save(out, quality=90)

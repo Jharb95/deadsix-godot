@@ -1,15 +1,16 @@
 """Turns the built vehicles into the game's files: a "Near" and a lighter "Far" version in one glTF, sharing one set of pictures.
-   python3 tools/vehicles/pack.py <folder with npz> <gltfpack folder> <out folder> kind ...
-   near = about 30,000 triangles, far = about 1,500. Needs `npm install gltfpack meshoptimizer` in the gltfpack folder."""
+   python3 tools/vehicles/pack.py <folder with npz> <meshoptimizer folder> <out folder> kind ...
+   near = about 30,000 triangles, far = about 2,400. Needs `npm install meshoptimizer` in the meshoptimizer folder."""
 import json, os, struct, subprocess, sys, tempfile
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MATS = {"paint": {"name": "Paint", "pbrMetallicRoughness": {"baseColorFactor": [.8, .8, .8, 1], "metallicFactor": .25, "roughnessFactor": .28}},
-        "parts": {"name": "Parts", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicRoughnessTexture": {"index": 1}}, "normalTexture": {"index": 2}},
+# two-sided, so that no thin edge turns into a hole from an odd angle
+MATS = {"paint": {"name": "Paint", "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [.8, .8, .8, 1], "metallicFactor": .25, "roughnessFactor": .28}},
+        "parts": {"name": "Parts", "doubleSided": True, "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicRoughnessTexture": {"index": 1}}, "normalTexture": {"index": 2}},
         "glass": {"name": "Glass", "alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorTexture": {"index": 3}, "metallicFactor": 0, "roughnessFactor": .05}}}
 IMAGES = ["vehicle_albedo.jpg", "vehicle_orm.jpg", "vehicle_normal.jpg", "vehicle_glass.png"]
-BUDGET = {"near": 30000, "far": 1500}
+BUDGET = {"near": 30000, "far": 2400}
 
 
 def lighter(tool, d, budget):

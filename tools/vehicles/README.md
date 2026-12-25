@@ -1,7 +1,7 @@
-# Parked vehicles (paused, not finished)
+# Parked vehicles
 
-Detailed replacements for the parked cars of the loot city, for the Unity version. Paused on 2026-12-25 at Muzz's request.
-Nothing in the game uses these files yet; the old cars are untouched.
+Makes the parked cars of the loot city in the Unity version: `car_sedan`, `car_hatch`, `car_suv` and `car_van` in
+`unity/Assets/Resources/City/Cars/`. The Godot version keeps its old, simple cars.
 
 ## How it works
 
@@ -10,30 +10,24 @@ windows, doors, lamps, grille, mirrors, wipers, handles, cabin and underside (`p
 shared pictures, `pack.py` (with `lighter.mjs`) writes the light copies, `draw.py` takes pictures in Blender.
 
 ```
-pip install bpy scipy shapely scikit-image pillow numba        # and: npm install meshoptimizer, in FOLDER
+pip install bpy scipy shapely scikit-image pillow numba moderngl        # and: npm install meshoptimizer, in FOLDER
 python3 tools/vehicles/looks.py /tmp/cars
 python3 tools/vehicles/build.py /tmp/cars sedan
-python3 tools/vehicles/draw.py /tmp/cars sedan /tmp/cars/look.jpg
 python3 tools/vehicles/pack.py /tmp/cars FOLDER /tmp/cars/out sedan
+python3 tools/vehicles/draw.py /tmp/cars sedan_near /tmp/cars/look.jpg
+python3 tools/vehicles/facing.py /tmp/cars/holes.png /tmp/cars/out/sedan.gltf
 ```
 
-## Agreed with the city thread
+Then copy `sedan.gltf` and `sedan.bin` to the Unity folder as `car_sedan.gltf` and `car_sedan.bin`, change `"sedan.bin"` to
+`"car_sedan.bin"` inside the .gltf, and run `tools/unity/metas.py`. `python3 tools/unity/draw_city.py` shows them on the street.
 
-- Files go in `unity/Assets/Resources/City/Cars/`: `car_sedan`, `car_hatch`, `car_suv`, `car_van` (.gltf), extra kinds welcome.
-  Then run `tools/unity/metas.py`. `unity/Assets/Scripts/City` and `tools/unity/pack_city.py` belong to that thread, which places the cars.
-- Origin on the ground in the middle, facing the way of the old cars, meters. Material "Paint" in neutral light gray (tinted per
-  car), the rest in one or two materials. Nodes "Near" (up to about 25,000 triangles) and "Far" (up to about 1,500).
+## Good to know
 
-## Left to do
-
-1. Sedan: the full model (about 550,000 triangles) looks good, but the light copies from `pack.py` DON'T WORK YET. In the one run,
-   Near came out at 137,000 triangles and still visibly broken (wheels, lamps, hood torn). Far has 1,500 but wasn't looked at.
-   Likely causes: "parts" is made of thousands of loose pieces that can't be simplified (cabin lining, flat-shaded walls), and one
-   error limit is shared by all materials. Better: build wheels and small parts light from the start, and simplify only the skin.
-   Check the last fixes (black trim over the door pillar, black panel under the windscreen, plate the right way round, tail lamps).
-2. Hatchback, SUV, van; then maybe a pickup, police car or taxi. Only the sedan has curves so far.
-3. Put the files in the Unity folder, load them in Unity, and tell the city thread.
-4. Later, for driving: wheels are made as separate pieces, but the packed file joins them.
+- Each file has a node Near (about 30,000 triangles) and a node Far (about 2,400). Origin on the ground in the middle.
+- The body is a material called Paint in neutral light gray; `CityMap.cs` gives every car its own color. All kinds share one set of pictures.
+- Always run `facing.py` after changing a shape. It paints surfaces seen from behind pink. Blender's pictures don't show them.
+- Every car has the same license plate, because the plate is part of the shared picture.
+- The wheels are separate pieces while building, but the packed file joins them. Cars you can drive will need them apart.
 
 ## References
 
