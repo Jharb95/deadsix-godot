@@ -34,7 +34,10 @@ namespace DeadSix.Editing
             var home = all || !File.Exists(HomeBuilder.ScenePath);
             var city = all || !File.Exists(CityBuilder.ScenePath);
             if (!range && !downtown && !menu && !home && !city)
+            {
+                OpenMenu();
                 return;
+            }
             if (!all && Models().Any(p => !Complete(p)))
             {
                 Repair();
@@ -54,7 +57,21 @@ namespace DeadSix.Editing
                 EditorSceneManager.OpenScene(MenuBuilder.ScenePath);
         }
 
-        const string Repairing = "Dead Six repairing";
+        /// <summary>
+        /// Unity sometimes starts with a new, empty scene, and pressing Play there shows nothing. Once each time the project is
+        /// opened: if that's what is open, the main menu takes its place.
+        /// </summary>
+        static void OpenMenu()
+        {
+            if (SessionState.GetBool(Opened, false))
+                return;
+            SessionState.SetBool(Opened, true);
+            var now = SceneManager.GetActiveScene();
+            if (SceneManager.sceneCount == 1 && string.IsNullOrEmpty(now.path) && !now.isDirty)
+                EditorSceneManager.OpenScene(MenuBuilder.ScenePath);
+        }
+
+        const string Opened = "Dead Six opened", Repairing = "Dead Six repairing";
 
         /// <summary>
         /// On the very first open, models can be imported before the shader they need. glTFast looks for that shader only once and
