@@ -17,8 +17,9 @@ namespace DeadSix.Editing
 
         static Pieces()
         {
-            if (!Application.isBatchMode)
-                EditorApplication.update += FirstTime;
+            if (Application.isBatchMode)
+                return;
+            EditorApplication.update += FirstTime;
         }
 
         static void FirstTime()
@@ -35,6 +36,7 @@ namespace DeadSix.Editing
             var city = all || !File.Exists(CityBuilder.ScenePath);
             if (!range && !downtown && !menu && !home && !city)
             {
+                AllScenes();
                 OpenMenu();
                 return;
             }
@@ -44,17 +46,66 @@ namespace DeadSix.Editing
                 return;
             }
             if (range)
-                RangeBuilder.Build();
+                Try("The shooting range", RangeBuilder.Build);
             if (downtown)
-                DowntownBuilder.Build();
+                Try("Downtown", DowntownBuilder.Build);
             if (city)
-                CityBuilder.Build();
+                Try("The loot city", CityBuilder.Build);
             if (home)
-                HomeBuilder.Build();
+                Try("The home base", HomeBuilder.Build);
             if (menu)
-                MenuBuilder.Build();
-            else
+                Try("The main menu", MenuBuilder.Build);
+            AllScenes();
+            if (File.Exists(MenuBuilder.ScenePath))
                 EditorSceneManager.OpenScene(MenuBuilder.ScenePath);
+        }
+
+        /// <summary>If one scene goes wrong, the others are still built.</summary>
+        static void Try(string what, Action build)
+        {
+            try
+            {
+                build();
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                Debug.LogError($"{what} could not be built. The red line above this one says why.");
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);     // throws the half of it away
+            }
+        }
+
+        /// <summary>
+        /// Every scene that's there is on the list of scenes the game can load, the main menu first, because a finished copy starts
+        /// in the first one. And Play starts there too, whatever is open, unless that's turned off in the menu Dead Six.
+        /// </summary>
+        public static void AllScenes()
+        {
+            var ours = new[] { MenuBuilder.ScenePath, DowntownBuilder.ScenePath, HomeBuilder.ScenePath, CityBuilder.ScenePath, RangeBuilder.ScenePath };
+            var had = EditorBuildSettings.scenes;
+            var want = ours.Where(File.Exists).Select(p => new EditorBuildSettingsScene(p, true)).Concat(had.Where(s => !ours.Contains(s.path))).ToArray();
+            if (!want.Select(s => s.path).SequenceEqual(had.Select(s => s.path)) || had.Any(s => !s.enabled && ours.Contains(s.path)))
+                EditorBuildSettings.scenes = want;
+            StartPlace();
+        }
+
+        const string PlayHere = "deadSixPlayOpenScene", PlayItem = "Dead Six/Play starts in the main menu";
+
+        static void StartPlace() => EditorSceneManager.playModeStartScene =
+            EditorPrefs.GetBool(PlayHere, false) ? null : AssetDatabase.LoadAssetAtPath<SceneAsset>(MenuBuilder.ScenePath);
+
+        [MenuItem(PlayItem)]
+        static void SwitchStart()
+        {
+            EditorPrefs.SetBool(PlayHere, !EditorPrefs.GetBool(PlayHere, false));
+            StartPlace();
+        }
+
+        [MenuItem(PlayItem, true)]
+        static bool StartsInMenu()
+        {
+            Menu.SetChecked(PlayItem, !EditorPrefs.GetBool(PlayHere, false));
+            return true;
         }
 
         /// <summary>

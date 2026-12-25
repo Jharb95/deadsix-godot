@@ -1,4 +1,4 @@
-"""Draws the Unity version's loot city without Unity, with the same file, pictures and City.hlsl it uses there.
+"""Draws the Unity version's loot city without Unity, with the same file, pictures and CityLook.hlsl it uses there.
 
     python3 tools/unity/draw_city.py OUT.png X Y Z YAW [PITCH] [more pictures, 6 values each]     (Unity's directions, degrees)
 
@@ -32,7 +32,7 @@ MAIN = """
 #define SAMPLE_TEXTURE2D_LOD(t, s, uv, l) t.SampleLevel(s, uv, l)
 #define SAMPLE_TEXTURE2D_ARRAY(t, s, uv, i) t.Sample(s, float3(uv, i))
 #define SAMPLE_TEXTURE3D_LOD(t, s, uv, l) t.SampleLevel(s, uv, l)
-#include "City.hlsl"
+#include "CityLook.hlsl"
 float4 Eye;
 float4 Moon;
 float4 LampAt[96];
@@ -257,7 +257,7 @@ def main():
         size = (1920, 1080)
     code = fragment()
     p = gl.program(vertex_shader=VERTEX, fragment_shader=code)
-    # the numbers City.hlsl gets handed are one block of fours
+    # the numbers CityLook.hlsl gets handed are one block of fours
     where, end = {}, 0
     for name, many in re.findall(r"^    (?:vec4|float) (\w+)(?:\[(\d+)\])?;", code[code.index("uniform _Global"):code.index("}", code.index("uniform _Global"))], re.M):
         where[name] = (end, int(many or 1))

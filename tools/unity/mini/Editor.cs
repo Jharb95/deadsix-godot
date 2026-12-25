@@ -12,7 +12,8 @@ namespace UnityEditor
     public static class SessionState { public static bool GetBool(string k, bool v) => v; public static void SetBool(string k, bool v) { } public static void EraseBool(string k) { } }
     public static class EditorUtility { public static void RequestScriptReload() { } }
     public enum ImportAssetOptions { Default, ForceUpdate }
-    public class EditorBuildSettingsScene { public string path; public EditorBuildSettingsScene(string path, bool on) => this.path = path; }
+    public class EditorBuildSettingsScene { public string path; public bool enabled; public EditorBuildSettingsScene(string path, bool on) => (this.path, enabled) = (path, on); }
+    public class SceneAsset : Object { }
     public static class EditorBuildSettings { public static EditorBuildSettingsScene[] scenes = new EditorBuildSettingsScene[0]; }
 
     public static class AssetDatabase
@@ -45,6 +46,7 @@ namespace UnityEditor.SceneManagement
     {
         public static event Action<UnityEngine.SceneManagement.Scene, bool> sceneClosing;
         public static event Action<UnityEngine.SceneManagement.Scene, int> sceneOpened;
+        public static SceneAsset playModeStartScene { get; set; }
         public static bool SaveCurrentModifiedScenesIfUserWantsTo() => true;
         public static UnityEngine.SceneManagement.Scene NewScene(NewSceneSetup a, NewSceneMode b) => default;
         public static UnityEngine.SceneManagement.Scene OpenScene(string path) => default;

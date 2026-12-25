@@ -29,7 +29,7 @@ GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets", "Resources", "City")
 VERSION = 3
 SOLID, WINDOW, CUT, GLASS, WATER = range(5)             # the five materials
-SURFACE, PROP, CAR, GLOW, PAINT, CHAIN = range(6)       # what a look is, in City.hlsl
+SURFACE, PROP, CAR, GLOW, PAINT, CHAIN = range(6)       # what a look is, in CityLook.hlsl
 BIG, MID, SMALL, NEAR, MIDFAR, BIGFAR = range(6)        # from how far something is drawn, in CityMap.cs
 PANE = 12.75                                            # a window's size is kept as a byte: this many metres at most
 

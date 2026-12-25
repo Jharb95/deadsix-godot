@@ -125,7 +125,7 @@ namespace DeadSix
                 Shader.SetGlobalTexture(name, Resources.Load<Texture2D>(Folder + picture));
             Volume("_CityOutside", file.outsideSize, file.outside);
             Volume("_CityInside", file.insideSize, file.inside);
-            Shader.SetGlobalVectorArray("_CityLook", Fill(file.looks, 96 * 4));     // LOOKS and ROOMS in City.hlsl
+            Shader.SetGlobalVectorArray("_CityLook", Fill(file.looks, 96 * 4));     // LOOKS and ROOMS in CityLook.hlsl
             Shader.SetGlobalVectorArray("_CityRoom", Fill(file.rooms, 48 * 6));
             Flat(false);
         }
@@ -133,7 +133,7 @@ namespace DeadSix
         static Vector4[] Fill(Vector4[] from, int size)
         {
             if (from.Length > size)
-                throw new Exception("City.hlsl has no room for this many looks or rooms");
+                throw new Exception("CityLook.hlsl has no room for this many looks or rooms");
             Array.Resize(ref from, size);
             return from;
         }
@@ -364,7 +364,7 @@ namespace DeadSix
             RenderSettings.ambientGroundColor = here * 0.55f;
         }
 
-        /// <summary>How much light there is at a place, from the sky and from lamps that aren't real ones. The same sums as in City.hlsl.</summary>
+        /// <summary>How much light there is at a place, from the sky and from lamps that aren't real ones. The same sums as in CityLook.hlsl.</summary>
         public Color LightAt(Vector3 at)
         {
             if (file == null)
