@@ -15,6 +15,8 @@ namespace DeadSix
 
         public Place[] pose = new Place[5];                                 // and where ArmIK.Solve has put them
 
+        public float Longest => (upper + fore) * 0.985f;                    // a little short of dead straight
+
         /// <summary>Call after filling in the rests.</summary>
         public void Measure()
         {
@@ -29,7 +31,8 @@ namespace DeadSix
     }
 
     /// <summary>
-    /// Bends an arm so the hand lands exactly where a gun wants it. For your own arms, whose shoulders are never seen.
+    /// Bends an arm so the hand lands exactly where a gun wants it. The shoulders of your own arms are never seen, so those
+    /// may move; a soldier's shoulders stay where they are.
     /// </summary>
     public static class ArmIK
     {
@@ -45,15 +48,15 @@ namespace DeadSix
 
         /// <summary>
         /// Put the wrist at `wrist`. The elbow points towards `pole`. The shoulder comes along when the target is out of
-        /// reach, and the elbow swings in behind the hand so the wrist never bends too sharply.
+        /// reach, and the elbow swings in behind the hand so the wrist never bends too sharply. Neither with `fixedShoulder`.
         /// </summary>
-        public static void Solve(Arm arm, Vector3 shoulder, Place wrist, Vector3 pole)
+        public static void Solve(Arm arm, Vector3 shoulder, Place wrist, Vector3 pole, bool fixedShoulder = false)
         {
             var rests = arm.rests;
             float a = arm.upper, b = arm.fore;
             var to = wrist.at - shoulder;
-            var most = (a + b) * 0.985f;            // a little short of dead straight
-            if (to.magnitude > most)
+            var most = arm.Longest;
+            if (to.magnitude > most && !fixedShoulder)
             {
                 shoulder = wrist.at - to.normalized * most;
                 to = wrist.at - shoulder;
@@ -70,7 +73,7 @@ namespace DeadSix
             var hand = (handTurn * (rests[4].at - rests[2].at)).normalized;
             var axis = Vector3.Cross(hand, fore.normalized);
             var angle = Mathf.Atan2(axis.magnitude, Vector3.Dot(hand, fore.normalized));
-            if (angle > WristMost)
+            if (angle > WristMost && !fixedShoulder)
             {
                 fore = Calc.About(axis.normalized, WristMost) * hand * fore.magnitude;
                 elbow = end - fore;
@@ -115,9 +118,9 @@ namespace DeadSix
             arm.Measure();
         }
 
-        public void Reach(Vector3 shoulder, Hand hand, Vector3 elbow)
+        public void Reach(Vector3 shoulder, Hand hand, Vector3 elbow, bool fixedShoulder = false)
         {
-            ArmIK.Solve(arm, shoulder, hand.wrist, elbow);
+            ArmIK.Solve(arm, shoulder, hand.wrist, elbow, fixedShoulder);
             for (var i = 0; i < 5; i++)
                 bones[i].SetPositionAndRotation(space.TransformPoint(Axes.Flip(arm.pose[i].at)), space.rotation * Axes.Flip(arm.pose[i].turn));
             for (var i = 0; i < Grips.Joints; i++)

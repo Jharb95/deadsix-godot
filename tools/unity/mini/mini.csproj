@@ -7,7 +7,6 @@
     <AssemblyName>mini</AssemblyName>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-    <BaseIntermediateOutputPath>$(Out)/obj/</BaseIntermediateOutputPath>
     <OutputPath>$(Out)/bin/</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <DefineConstants>UNITY_EDITOR</DefineConstants>

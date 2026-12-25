@@ -24,7 +24,8 @@ namespace DeadSix
         public float landDip;
         public float bobTime;
         public bool flying;                     // for testing: through walls
-        float airTime, stepLength;
+        public float airTime;
+        float stepLength;
 
         public float Speed => new Vector2(velocity.x, velocity.z).magnitude;
 

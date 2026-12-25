@@ -7,7 +7,7 @@ Never edit the copies by hand: change the original (see the other folders in `to
 2. Write the animations made in Godot to files (only needed for zombies and soldiers):
    `godot --headless --path . -s tools/unity/dump_animations.gd -- /tmp/anims`
 3. Make the copies: `python tools/unity/pack.py --gltfpack FOLDER --animations /tmp/anims`
-   Add names to make only some: `guns arms soldiers zombies props things map surfaces sounds data`.
+   Add names to make only some: `guns arms soldiers zombies props things map surfaces sounds data moves`.
 4. `python tools/unity/metas.py` gives new files their Unity ids. Commit the `.meta` files too.
 
 Downtown is built inside Unity from `unity/Assets/Downtown/map.json`. After changing the map in Godot, write that file again:

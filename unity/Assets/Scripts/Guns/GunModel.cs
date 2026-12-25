@@ -15,6 +15,7 @@ namespace DeadSix
         public static readonly Vector3 HipPistol = new Vector3(0.17f, -0.10f, -0.46f);
         static readonly Vector3 gripPoint = new Vector3(0, -0.07f, 0.03f);      // where the right palm is, inside the gun's own object
         const float FlashSize = 0.12f;          // muzzle flash from the hip, in metres
+        const float FlashFar = 0.20f;           // on a gun somebody else is holding
         const float FlashAimMost = 0.45f;       // and how much of that is left while aiming, at most
         const float ShoveFull = 0.045f;         // the recoil that counts as one full shove
         const float ShoveGlass = 0.25f;         // most of the way from sight glass to eye that one aimed shot may use up
@@ -26,6 +27,7 @@ namespace DeadSix
         public readonly GameObject root;
         public readonly Vector3 hip, aim;       // where it is held
         public readonly Vector3 offset;         // the model inside the root
+        public readonly Vector3 palm, eye;      // the right palm, and where the eye goes, in the model
         public readonly Vector3 magWay;         // which way the magazine comes out
         public readonly float slideAim;         // how far one full shove slides it back while aiming...
         public readonly float slideMost;        // ...and the most it may slide then
@@ -44,7 +46,8 @@ namespace DeadSix
         readonly Vector3 magHome, boltHome, pumpHome;
         readonly float flashAim;
 
-        public GunModel(Weapon stats, Transform parent)
+        /// <param name="layer">Layers.Gun for your own, Layers.World for a gun somebody else is holding</param>
+        public GunModel(Weapon stats, Transform parent, int layer = Layers.Gun)
         {
             this.stats = stats;
             root = new GameObject(stats.id);
@@ -63,8 +66,8 @@ namespace DeadSix
                 return t;
             }
 
-            var palm = Marker("Grip_R");
-            var eye = Marker("Eye");
+            palm = Marker("Grip_R");
+            eye = Marker("Eye");
             offset = gripPoint - palm;
             model.localPosition = Axes.Flip(offset);
             mag = Part("Mag", out magHome);
@@ -115,7 +118,7 @@ namespace DeadSix
 
             if (hasPump)
                 shell = MakeShell(model);
-            Layers.Set(root, Layers.Gun);
+            Layers.Set(root, layer);
             ShowFlash(false, 0f);
             Fill();
             root.SetActive(false);
@@ -150,6 +153,17 @@ namespace DeadSix
                 return;
             flash.localRotation = Quaternion.Euler(0, 0, Random.value * 360f);
             flash.localScale = Vector3.one * (FlashSize * Mathf.Lerp(1f, flashAim, aiming));
+        }
+
+        /// <summary>The flash of somebody else's gun, turned to whoever is looking.</summary>
+        public void ShowFlash(bool on, Vector3 seenFrom)
+        {
+            if (on && !flash.gameObject.activeSelf)
+            {
+                flash.localScale = Vector3.one * FlashFar;
+                flash.rotation = Quaternion.LookRotation(flash.position - seenFrom) * Quaternion.Euler(0, 0, Random.value * 360f);
+            }
+            flash.gameObject.SetActive(on);
         }
 
         /// <summary>Put the moving parts where they belong. magAt, boltBack and pumpBack: how far they have moved, in metres.</summary>

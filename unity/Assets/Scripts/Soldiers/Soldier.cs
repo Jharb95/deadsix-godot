@@ -1,0 +1,336 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+namespace DeadSix
+{
+    /// <summary>
+    /// Another player as you see them: the soldier, the gun they're holding, their footsteps, the places you can hit them, and
+    /// falling over when they die. Moves smoothly between the updates their computer sends (about 20 a second). Bots are
+    /// soldiers too, see Bot.
+    /// </summary>
+    public class Soldier : MonoBehaviour, IShootable
+    {
+        const float Sole = 0.02f;                   // thickness of the boot soles
+        const float LowersAfter = 1.1f;             // seconds after the last shot before the gun goes back across the chest
+        const float FlashTime = 0.06f;
+        const float StepLength = 2.3f;              // metres between footsteps
+        const float Lies = 7f, Sinks = 1.6f;        // seconds before the body sinks into the ground, and how long that takes
+
+        public int id;
+        public string title = "Player";             // their name
+        public bool foe;                            // you can hit them
+        public bool Alive { get; private set; } = true;
+        public Vector3 Feet => transform.position;
+        public SoldierState now;                    // what their computer last said, or what the bot is doing
+        public Vector3 Velocity { get; private set; }       // over the ground, in the world
+
+        /// <summary>You hit them. What that does is up to the game: damage, head, knife, and the way the bullet went.</summary>
+        public Action<Soldier, float, bool, bool, Vector3> struck;
+
+        protected SoldierBody body;
+        protected GunModel gun;
+        Transform model;
+        Dictionary<string, Transform> bones;
+        readonly Dictionary<Transform, Quaternion> rest = new Dictionary<Transform, Quaternion>();
+        readonly List<GameObject> shapes = new List<GameObject>();
+        string gunShown = "";
+        int levelShown;
+        float crouch, sinceShot = 99f, flash, walked, fallen;
+        float knife = -1f, knifeHeard = -1f, reload = -1f, reloadHeard = -1f;
+        Vector3 was, moved;
+
+        /// <summary>A new soldier. T: Soldier for people, or a kind of Bot.</summary>
+        public static T Make<T>(int id, string title, string look, bool foe, Vector3 at, float yaw) where T : Soldier
+        {
+            var go = new GameObject("Soldier " + title);
+            go.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+            var s = go.AddComponent<T>();
+            s.id = id;
+            s.title = title;
+            s.foe = foe;
+            s.now = new SoldierState { at = at, yaw = yaw, gun = "", progress = -1f };
+            s.was = at;
+            s.Build(look);
+            return s;
+        }
+
+        void Build(string look)
+        {
+            model = SoldierLooks.Make(look, transform).transform;
+            model.localPosition = new Vector3(0, Sole, 0);          // stands on the soles, not on the feet inside the boots
+            bones = SoldierLooks.Bones(model);
+            foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                skin.updateWhenOffscreen = true;                    // or it would vanish while lying down
+                foreach (var b in skin.bones)
+                    rest[b] = b.localRotation;
+            }
+            body = new SoldierBody(model);
+            if (!foe)
+                return;                                             // bullets pass through your own team
+            Shootables.All.Add(this);
+            var parts = SoldierLooks.Parts(out var meshes);
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var go = new GameObject("Hit " + parts[i].zone) { layer = Layers.Hit };
+                go.transform.SetParent(bones[parts[i].bone], false);
+                var c = go.AddComponent<MeshCollider>();
+                c.convex = true;
+                c.sharedMesh = meshes[i];
+                var p = go.AddComponent<HitPart>();
+                p.owner = this;
+                p.head = parts[i].zone == "head";
+                shapes.Add(go);
+            }
+        }
+
+        void OnDestroy() => Shootables.All.Remove(this);
+
+        /// <summary>What their computer says now.</summary>
+        public void Hear(SoldierState s)
+        {
+            if (Vector3.Distance(transform.position, s.at) > 8f)            // just heard of them: put them there, don't slide them across the map
+                transform.position = was = s.at;
+            now = s;
+        }
+
+        /// <summary>Puts them somewhere right away.</summary>
+        public virtual void Place(Vector3 at, float yaw)
+        {
+            now.at = was = at;
+            now.yaw = yaw;
+            transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+        }
+
+        public void Arm(string id, int level = 0)
+        {
+            now.gun = id;
+            now.level = level;
+            if (gunShown == id && levelShown == level)
+                return;
+            gunShown = id;
+            levelShown = level;
+            if (gun != null)
+                Destroy(gun.root);
+            gun = null;
+            if (id != "")
+            {
+                gun = new GunModel(WeaponData.Get(id), model, Layers.World);
+                if (level > 0)
+                    gun.SetLevel(level);
+                gun.root.SetActive(true);
+            }
+            body.Hold(gun);
+        }
+
+        /// <summary>For modes that dress soldiers up.</summary>
+        public Transform Model => model;
+
+        public Vector3 Muzzle => gun != null ? gun.muzzle.position : transform.position + Vector3.up * 1.4f;
+        public Vector3 Eye => transform.position + Vector3.up * Mathf.Lerp(1.6f, 1.05f, crouch);
+        public Vector3 Chest => transform.position + Vector3.up * Mathf.Lerp(1.25f, 0.8f, crouch);
+        /// <summary>Where a name goes, above the head.</summary>
+        public Vector3 Above => transform.position + Vector3.up * Mathf.Lerp(2.15f, 1.75f, crouch);
+
+        /// <summary>They fired: the flash, the sound and the kick.</summary>
+        public void ShowShot(string with)
+        {
+            flash = FlashTime;
+            sinceShot = 0f;
+            body.Shot();
+            Sfx.ShotAt(with, transform.position + Vector3.up * 1.4f);
+        }
+
+        public bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir, bool knife = false)
+        {
+            Fx.Blood(at, dir, head || knife);
+            struck?.Invoke(this, damage, head, knife, dir);
+            return false;                           // only the host knows whether that killed them
+        }
+
+        // ================================================================= every frame
+        /// <summary>For bots: decide what to do, and change `now`.</summary>
+        protected virtual void Think(float dt) { }
+
+        void Update()
+        {
+            var dt = Time.deltaTime;
+            if (dt <= 0f)
+                return;
+            if (!Alive)
+            {
+                Sink(dt);
+                return;
+            }
+            Think(dt);
+            Arm(now.gun, now.level);
+            transform.position = Vector3.Lerp(transform.position, now.at, dt * 14f);
+            transform.rotation = Quaternion.Euler(0, Mathf.LerpAngle(transform.eulerAngles.y, now.yaw, dt * 14f), 0);
+            crouch = Mathf.MoveTowards(crouch, now.crouch, dt * 7f);
+            Animate(dt);
+            Steps();
+        }
+
+        bool Is(Doing what) => (now.doing & what) != 0;
+
+        void Travel(float dt)
+        {
+            // the speed comes from their computer, the direction from where they're going
+            moved = Vector3.Lerp(moved, (transform.position - was) / dt, dt * 12f);
+            if (now.speed < 0.3f)
+            {
+                Velocity = moved = Vector3.zero;
+                return;
+            }
+            var flat = new Vector3(moved.x, 0, moved.z);
+            Velocity = (flat.magnitude > 0.2f ? flat.normalized : transform.forward) * now.speed;
+        }
+
+        void Animate(float dt)
+        {
+            sinceShot += dt;
+            flash -= dt;
+            Travel(dt);
+            body.velocity = new Vector2(-Vector3.Dot(Velocity, transform.right), Vector3.Dot(Velocity, transform.forward));
+            body.crouch = crouch;
+            body.pitch = now.pitch * Mathf.Deg2Rad;
+            body.aiming = Is(Doing.Aim) || sinceShot < LowersAfter;
+            body.sprinting = Is(Doing.Sprint);
+            body.handsUp = Is(Doing.HandsUp);
+            body.airborne = Is(Doing.InAir);
+            body.empty = Is(Doing.Empty);
+            body.plate = Is(Doing.Plate) ? now.progress : -1f;
+            body.inject = Is(Doing.Inject) ? now.progress : -1f;
+            Knife(dt);
+            Reload(dt);
+            body.Update(dt);
+            body.Pose();
+            if (gun == null)
+                return;
+            gun.root.SetActive(!body.handsUp);
+            var cam = Camera.main;
+            gun.ShowFlash(flash > 0f && !body.handsUp, cam ? cam.transform.position : Vector3.zero);
+        }
+
+        /// <summary>The knife is far too quick for 20 updates a second, so it runs by itself once it starts.</summary>
+        void Knife(float dt)
+        {
+            var stab = Is(Doing.Stab);
+            var length = KnifeMoves.Length(stab);
+            if (!Is(Doing.Knife))
+                knife = knifeHeard = -1f;
+            else
+            {
+                if (knife < 0f)
+                    Sfx.PlayAt("knife_swing", Chest, -6f);
+                knife = knife < 0f ? now.progress : knife + dt;
+                if (now.progress != knifeHeard)
+                {
+                    knifeHeard = now.progress;
+                    if (knife >= length && now.progress < length * 0.6f || Mathf.Abs(knife - now.progress) > length * 0.2f)
+                        knife = now.progress;
+                }
+            }
+            body.knife = knife < length ? knife : -1f;
+            body.stabbing = stab;
+        }
+
+        /// <summary>The reload runs by itself between updates, and is nudged if it drifts from what they're really doing.</summary>
+        void Reload(float dt)
+        {
+            if (Is(Doing.QuickHands))
+                dt *= Perks.Reload;
+            var before = reload;
+            if (!Is(Doing.Reload) || gun == null)
+                reload = -1f;
+            else if (gun.stats.LoadsShells)
+                Shells(dt);
+            else
+            {
+                reload += dt / gun.stats.reload;
+                if (before < 0f || Mathf.Abs(reload - now.progress) > 0.08f)
+                    reload = now.progress;
+                reload = Mathf.Clamp01(reload);
+                if (before < ReloadMoves.Drop && reload >= ReloadMoves.Drop && reload < ReloadMoves.In && gun.mag)
+                    DroppedMag.Spawn(gun.mag, gun.mag.position, gun.mag.rotation, Velocity * 0.6f + Vector3.down * 0.6f);
+            }
+            body.reload = reload;
+        }
+
+        /// <summary>One shell at a time: carry on through the step they're in, and go to the next when they do.</summary>
+        void Shells(float dt)
+        {
+            var s = ShellReload.Step(reload);
+            if (reload >= 0f)
+                reload = Mathf.Min(reload + dt / ShellReload.Seconds(s), s + 0.999f);
+            if (now.progress == reloadHeard && reload >= 0f)
+                return;
+            reloadHeard = now.progress;
+            if (reload < 0f || ShellReload.Step(now.progress) != s || Mathf.Abs(reload - now.progress) > 0.2f)
+                reload = Mathf.Max(now.progress, 0f);
+        }
+
+        void Steps()
+        {
+            var by = transform.position - was;
+            was = transform.position;
+            if (by.magnitude > 2f || Is(Doing.InAir))
+                return;
+            by.y = 0f;
+            walked += by.magnitude;
+            if (walked < StepLength)
+                return;
+            walked = 0f;
+            if (crouch < 0.5f)
+                Sfx.PlayAt("step" + Random.Range(1, 5), was, -9f, Random.Range(0.9f, 1.1f));
+        }
+
+        // ================================================================= dying
+        /// <summary>They're dead: they drop where they stand and let go of the gun. The next life is a new soldier.</summary>
+        /// <param name="dir">the way the bullet went</param>
+        public void Fall(Vector3 dir, bool head)
+        {
+            if (!Alive)
+                return;
+            Alive = false;
+            Shootables.All.Remove(this);
+            foreach (var s in shapes)
+                Destroy(s);
+            shapes.Clear();
+            DropGun();
+            body.Hold(null);
+            var side = transform.right * Vector3.Dot(dir, transform.right);
+            RagDoll.Start(model, bones, rest, Velocity, side * 0.6f, head);
+        }
+
+        void DropGun()
+        {
+            if (gun == null)
+                return;
+            gun.ShowFlash(false, Vector3.zero);
+            var go = new GameObject("Dropped gun") { layer = Layers.Loose };
+            var held = gun.root.transform;
+            go.transform.SetPositionAndRotation(held.position, held.rotation);
+            held.SetParent(go.transform, true);
+            go.AddComponent<BoxCollider>().size = new Vector3(0.06f, 0.16f, 0.6f);
+            var b = go.AddComponent<Rigidbody>();
+            b.mass = 3f;
+            b.linearVelocity = new Vector3(Random.Range(-0.6f, 0.6f), 0.8f, Random.Range(-0.6f, 0.6f));
+            b.angularVelocity = new Vector3(Random.Range(-2f, 2f), Random.Range(-2f, 2f), Random.Range(-2f, 2f));
+            Destroy(go, Lies);
+            gun = null;
+        }
+
+        void Sink(float dt)
+        {
+            fallen += dt;
+            if (fallen < Lies)
+                return;
+            transform.position += Vector3.down * (1.2f / Sinks * dt);
+            if (fallen > Lies + Sinks)
+                Destroy(gameObject);
+        }
+    }
+}
