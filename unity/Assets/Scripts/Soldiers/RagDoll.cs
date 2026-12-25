@@ -6,7 +6,7 @@ using Random = UnityEngine.Random;
 namespace DeadSix
 {
     /// <summary>
-    /// Lets a soldier drop when they die: the physics engine moves a handful of solid body parts, tied together at the joints.
+    /// Lets a soldier or a zombie drop when they die: the physics engine moves a handful of solid body parts, tied together at the joints.
     /// They're knocked over backwards first, so they land on their back however they were moving. After a few seconds the pose is
     /// frozen, so the body can sink into the ground. The same numbers as the Godot version's zombie_ragdoll.gd.
     /// </summary>
@@ -22,7 +22,7 @@ namespace DeadSix
         class Part
         {
             public string bone, hangsOn, end;   // end: the bone it points at
-            public string[] shapes;             // whose shapes it uses, see SoldierLooks.Parts
+            public string[] shapes;             // whose shapes it uses, see ZombieFile.Part
             public float mass;
             public float swing, twist;          // how far the joint bends and twists from the middle, in degrees
             public float forward, outward;      // where the middle is, away from the resting pose
@@ -69,22 +69,23 @@ namespace DeadSix
         float t;
 
         /// <summary>
-        /// rest: how every bone is turned (locally) when the soldier isn't posed. moving: their speed. sideways: a shove to the
+        /// shapes, meshes: what bullets hit, for each body part. rest: how every bone is turned (locally) when the body isn't posed. moving: their speed. sideways: a shove to the
         /// side, from the shot. headShot: the head snaps back first.
         /// </summary>
-        public static RagDoll Start(Transform model, Dictionary<string, Transform> bones, Dictionary<Transform, Quaternion> rest,
-            Vector3 moving, Vector3 sideways, bool headShot)
+        public static RagDoll Start(Transform model, ZombieFile.Part[] shapes, Mesh[] meshes, Dictionary<string, Transform> bones,
+            Dictionary<Transform, Quaternion> rest, Vector3 moving, Vector3 sideways, bool headShot)
         {
             var doll = model.gameObject.AddComponent<RagDoll>();
-            doll.Build(model, bones, rest);
+            doll.Build(model, shapes, meshes, bones, rest);
             var facing = model.forward;
+            var size = model.lossyScale.y;
             doll.backwards = -facing;
             var spin = Vector3.Cross(Vector3.up, -facing) * (Tip * Random.Range(0.9f, 1.2f)) + Vector3.up * Random.Range(-0.7f, 0.7f);
             foreach (var b in doll.bodies)
             {
                 var arm = b.position - model.position;
                 // the feet keep running while the chest is stopped short, so they go out from under it
-                var low = Mathf.Clamp01(1f - arm.y / 1.1f);
+                var low = Mathf.Clamp01(1f - arm.y / (1.1f * size));
                 b.linearVelocity = Vector3.Cross(spin, arm) + moving * (low * 0.7f) + sideways * Mathf.Clamp(arm.y, 0f, 1.5f);
                 b.angularVelocity = spin;
             }
@@ -96,11 +97,10 @@ namespace DeadSix
             return doll;
         }
 
-        void Build(Transform model, Dictionary<string, Transform> bones, Dictionary<Transform, Quaternion> rest)
+        void Build(Transform model, ZombieFile.Part[] shapes, Mesh[] meshes, Dictionary<string, Transform> bones, Dictionary<Transform, Quaternion> rest)
         {
-            var shapes = SoldierLooks.Parts(out var meshes);
             // A joint counts how far it bends from the pose it's made in. So it's made with every bone in the middle of what the
-            // joint allows, and then the soldier gets the pose back that they died in.
+            // joint allows, and then the body gets the pose back that it died in.
             var pose = new Dictionary<Transform, (Vector3 at, Quaternion turn)>();
             foreach (var r in rest)
             {

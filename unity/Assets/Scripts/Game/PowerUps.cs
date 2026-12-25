@@ -24,6 +24,9 @@ namespace DeadSix
         bool blasting;
         public bool nothingDrops;                               // for testing
 
+        /// <summary>The ones lying around.</summary>
+        public IReadOnlyList<PowerUp> Waiting => waiting;
+
         /// <summary>Somebody walked over one: what kind.</summary>
         public event Action<string> Taken;
 

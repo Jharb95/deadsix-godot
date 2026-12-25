@@ -316,7 +316,7 @@ namespace DeadSix
             DropGun();
             body.Hold(null);
             var side = transform.right * Vector3.Dot(dir, transform.right);
-            RagDoll.Start(model, bones, rest, Velocity, side * 0.6f, head);
+            RagDoll.Start(model, SoldierLooks.Parts(out var meshes), meshes, bones, rest, Velocity, side * 0.6f, head);
         }
 
         void DropGun()

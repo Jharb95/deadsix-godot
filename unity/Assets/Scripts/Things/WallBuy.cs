@@ -11,15 +11,16 @@ namespace DeadSix
         public string item = "m4";
         public int cost = 1200;
 
+        /// <summary>Armor, not a gun.</summary>
+        public bool Armor => Vest || Plate;
         bool Vest => item == "vest";
         bool Plate => item == "plate";
         string Name => Vest ? "Body Armor" : Plate ? "Armor Plate" : WeaponData.Get(item).name;
 
         void Awake()
         {
-            var armor = Vest || Plate;
-            Picture(transform, Looks.Chalk, new Vector3(0, 0, 0.006f), armor ? new Vector2(1.3f, 1.2f) : new Vector2(1.5f, 0.95f));
-            Words(transform, $"{Name}\n{cost}", new Vector3(0, armor ? -0.4f : -0.27f, 0.012f), armor ? 0.1f : 0.12f);
+            Picture(transform, Looks.Chalk, new Vector3(0, 0, 0.006f), Armor ? new Vector2(1.3f, 1.2f) : new Vector2(1.5f, 0.95f));
+            Words(transform, $"{Name}\n{cost}", new Vector3(0, Armor ? -0.4f : -0.27f, 0.012f), Armor ? 0.1f : 0.12f);
             if (Vest)
                 Hang(1.45f, new Vector3(0, 0.2f, 0), 0f);
             else if (Plate)

@@ -173,6 +173,9 @@ namespace UnityEngine
         public float depth { get; set; }
         public CameraClearFlags clearFlags { get; set; }
         public Color backgroundColor { get; set; }
+        public bool orthographic { get; set; }
+        public float orthographicSize { get; set; }
+        public RenderTexture targetTexture { get; set; }
         public static Camera main => FindObjectsByType<Camera>(FindObjectsInactive.Exclude).FirstOrDefault(c => c.tag == "MainCamera" && c.enabled);
         public Vector3 WorldToViewportPoint(Vector3 p)
         {
@@ -199,6 +202,15 @@ namespace UnityEngine
         public void SetPixel(int x, int y, Color c) { }
         public void Apply(bool a = true, bool b = false) { }
     }
+    public enum FilterMode { Point, Bilinear, Trilinear }
+    public class RenderTexture : Texture
+    {
+        public RenderTexture(int w, int h, int depth) { width = w; height = h; }
+        public bool useMipMap { get; set; } public bool autoGenerateMips { get; set; } public FilterMode filterMode { get; set; }
+        public void Release() { }
+    }
+    public class CanvasRenderer : Component { }
+    public struct UIVertex { public static UIVertex simpleVert; public Vector3 position; public Color color; }
     public class Sprite : Object { }
     public class Font : Object { }
     public class TextAsset : Object { public string text { get; internal set; } public byte[] bytes { get; internal set; } }
@@ -512,6 +524,24 @@ namespace UnityEngine.UI
     public class Shadow : Behaviour { public Color effectColor { get; set; } public Vector2 effectDistance { get; set; } }
     public class Outline : Shadow { }
     public class Graphic : Behaviour { public Color color { get; set; } = Color.white; public bool raycastTarget { get; set; } = true; public Material material { get; set; } public RectTransform rectTransform => (RectTransform)transform; }
+    public class VertexHelper
+    {
+        public int currentVertCount { get; private set; }
+        public void Clear() => currentVertCount = 0;
+        public void AddUIVertexStream(List<UIVertex> corners, List<int> faces)
+        {
+            foreach (var f in faces)
+                if (f < 0 || f >= corners.Count) throw new ArgumentOutOfRangeException("faces");
+            foreach (var c in corners)
+                if (float.IsNaN(c.position.x + c.position.y)) throw new ArgumentException("a corner is nowhere");
+            currentVertCount += corners.Count;
+        }
+    }
+    public class MaskableGraphic : Graphic
+    {
+        public void SetVerticesDirty() => OnPopulateMesh(new VertexHelper());
+        protected virtual void OnPopulateMesh(VertexHelper mesh) { }
+    }
     public class Image : Graphic { public Sprite sprite { get; set; } }
     public class RawImage : Graphic { public Texture texture { get; set; } }
     public class Text : Graphic

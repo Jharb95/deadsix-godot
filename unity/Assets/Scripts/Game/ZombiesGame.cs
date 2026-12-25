@@ -19,7 +19,7 @@ namespace DeadSix
         const float NearestSpot = 10f, BestSpot = 24f;      // metres from you that zombies come up
 
         public Transform[] zombieSpots;
-        public string map = "downtown";             // best scores are kept for each map
+        public string place = "downtown";           // best scores are kept for each map
 
         public Rounds Rounds { get; private set; }
         public PowerUps PowerUps { get; private set; }
@@ -38,12 +38,43 @@ namespace DeadSix
 
         protected override string[] Zombies => new[] { "walker", "runner", "brute", "boss" };
 
+        public const float DowntownSize = 84f;      // metres across
+        protected override float MapSize => DowntownSize;
+
+        WallBuy[] shops;
+        PerkMachine[] machines;
+        GunPress[] presses;
+
+        void Mark(Minimap m)
+        {
+            foreach (var s in shops)
+                if (s.Armor)
+                    m.Shield(s.transform.position, new Color(0.35f, 0.62f, 0.95f));
+                else
+                    m.Gun(s.transform.position, new Color(1f, 0.82f, 0.25f));
+            foreach (var p in presses)
+                m.Upgrade(p.transform.position, new Color(1f, 0.55f, 0.15f));
+            foreach (var p in machines)
+                m.Icon(p, "Things/icon_" + p.perk, p.transform.position);
+            var pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * 4f);
+            if (Box.Here)
+                m.Letter(Box, "?", Box.transform.position, new Color(0.1f, 0.3f, 0.6f, 0.9f * pulse), new Color(0.5f, 0.85f, 1f, pulse));
+            foreach (var d in PowerUps.Waiting)
+            {
+                m.Dot(d.transform.position, new Color(0.2f, 0.9f, 0.15f, 0.45f), 7f + Mathf.Sin(Time.time * 6f), false, 0f);
+                m.Dot(d.transform.position, new Color(1f, 0.8f, 0.25f), 4f, false, 0f);
+            }
+            foreach (var z in Zombie.All)
+                if (z.IsBoss && z.Alive)
+                    m.Mask(z.Feet);
+        }
+
         protected override void SetUp()
         {
             Rounds = new Rounds(new System.Random());
             PowerUps = new PowerUps(player, Rounds);
-            BestRound = PlayerPrefs.GetInt($"best_{map}_round");
-            BestKills = PlayerPrefs.GetInt($"best_{map}_kills");
+            BestRound = PlayerPrefs.GetInt($"best_{place}_round");
+            BestKills = PlayerPrefs.GetInt($"best_{place}_kills");
             hud.Help(Keys);
             screen = hud.gameObject.AddComponent<ZombiesHud>();
             screen.Build(hud, player, this);
@@ -78,6 +109,10 @@ namespace DeadSix
             };
             Box = FindFirstObjectByType<MysteryBox>();
             Box.Leaving += () => hud.Big("BYE BYE", "The box is moving somewhere else", 2.5f);
+            shops = FindObjectsByType<WallBuy>(FindObjectsInactive.Exclude);
+            machines = FindObjectsByType<PerkMachine>(FindObjectsInactive.Exclude);
+            presses = FindObjectsByType<GunPress>(FindObjectsInactive.Exclude);
+            map.Marking += Mark;
             debug = new ZombiesDebug(this, player, () => Menu(false));
             Sfx.Loop(gameObject, "ambience_wind", -16f);
         }
@@ -296,8 +331,8 @@ namespace DeadSix
                 return;
             BestRound = Mathf.Max(BestRound, Rounds.Now);
             BestKills = Mathf.Max(BestKills, Kills);
-            PlayerPrefs.SetInt($"best_{map}_round", BestRound);
-            PlayerPrefs.SetInt($"best_{map}_kills", BestKills);
+            PlayerPrefs.SetInt($"best_{place}_round", BestRound);
+            PlayerPrefs.SetInt($"best_{place}_kills", BestKills);
             PlayerPrefs.Save();
         }
 

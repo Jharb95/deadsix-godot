@@ -7,9 +7,9 @@ using Random = UnityEngine.Random;
 namespace DeadSix
 {
     /// <summary>
-    /// One zombie. Rises out of the ground, finds its way to the player, swings up close. Ported from the Godot
-    /// version's zombie.gd with the same numbers. Still to come from there: the rag doll, the moving jaw, the head
-    /// twitches and the swinging hair and shirts.
+    /// One zombie. Rises out of the ground, finds its way to the player, swings up close, and drops like a rag
+    /// doll. Ported from the Godot version's zombie.gd with the same numbers. Still to come from there: the swinging hair and
+    /// shirts.
     /// </summary>
     public class Zombie : MonoBehaviour, IShootable
     {
@@ -51,6 +51,12 @@ namespace DeadSix
         protected CapsuleCollider body;
         protected readonly Dictionary<string, Transform> bones = new Dictionary<string, Transform>();
         readonly List<Collider> shapes = new List<Collider>();
+        readonly Dictionary<Transform, Quaternion> rest = new Dictionary<Transform, Quaternion>();      // how the bones are turned without an animation
+        Animator animator;
+        ZombieFace face;
+        RagDoll doll;
+        protected Vector3 lastDir;              // the last hit: the way it went, and was it in the head?
+        protected bool lastHead;
         ZombieFile.Gait gait;
         bool gaitRuns;
         Vector3 stuckAt;
@@ -85,7 +91,7 @@ namespace DeadSix
             var instance = Instantiate(kind.model, transform, false);
             model = instance.transform;
             model.localScale = Vector3.one * scale;
-            if (!instance.TryGetComponent<Animator>(out var animator))
+            if (!instance.TryGetComponent(out animator))
                 animator = instance.AddComponent<Animator>();
             clips = new ClipPlayer(animator, kind.clips);
 
@@ -94,6 +100,10 @@ namespace DeadSix
             solid.isKinematic = true;
             foreach (var t in instance.GetComponentsInChildren<Transform>(true))
                 bones[t.name] = t;
+            foreach (var skin in instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                foreach (var b in skin.bones)
+                    rest[b] = b.localRotation;
+            face = new ZombieFace(bones, model, kind.name == "brute" || kind.name == "boss");
             for (var i = 0; i < kind.parts.Length; i++)
             {
                 var go = new GameObject("Hit " + kind.parts[i].zone) { layer = Layers.Hit };
@@ -181,7 +191,8 @@ namespace DeadSix
                 }
                 return;
             }
-            clips.Update(dt);
+            if (!doll)
+                clips.Update(dt);
             if (!Alive)
             {
                 LieDead(dt);
@@ -201,6 +212,17 @@ namespace DeadSix
                 Speak();
             Think(dt);
         }
+
+        /// <summary>After the animation: what moves on top of it.</summary>
+        void LateUpdate()
+        {
+            var dt = Time.deltaTime;
+            if (dt > 0f)
+                Overlay(dt);
+        }
+
+        protected virtual void Overlay(float dt) =>
+            face.Update(dt, Alive && rising <= 0f && !frozen && (clips.Now.StartsWith("Walk") || clips.Now.StartsWith("Run")) && !clips.Now.Contains("Swipe"));
 
         protected virtual void IsUp() { }
 
@@ -300,7 +322,9 @@ namespace DeadSix
             clips.Play((runs ? "Run_" : "") + swipes[swipe], 0.1f, Tuning.Of("swipe_speed"), false, true);
             groan = Mathf.Max(groan, 1f);                   // don't groan over your own snarl
             snarl = (snarl + Random.Range(1, 3)) % 3;
-            Sfx.SwipeAt("zombie_attack" + (snarl + 1), transform.position + Vector3.up * 1.6f, Random.Range(0.9f, 1.1f));
+            var pitch = Random.Range(0.9f, 1.1f);
+            Sfx.SwipeAt("zombie_attack" + (snarl + 1), transform.position + Vector3.up * 1.6f, pitch);
+            face.Say("zombie_attack" + (snarl + 1), pitch);
             if (agent.isOnNavMesh)
                 agent.isStopped = true;
         }
@@ -345,11 +369,17 @@ namespace DeadSix
                 Say("zombie_scream" + Random.Range(1, 5), -3f, pitch);
             else if (near < 7f)
                 Say("zombie_growl" + Random.Range(1, 6), -3f, pitch);
+            else if (clips.Now == "Idle" && Random.value < 0.5f)
+                Say("zombie_breath" + Random.Range(1, 4), -6f, pitch);
             else
                 Say("zombie_groan" + Random.Range(1, 9), -4f, pitch);
         }
 
-        protected void Say(string sound, float loud, float pitch) => Sfx.PlayAt(sound, transform.position + Vector3.up * 1.6f, loud, pitch);
+        protected void Say(string sound, float loud, float pitch)
+        {
+            Sfx.PlayAt(sound, transform.position + Vector3.up * 1.6f, loud, pitch);
+            face.Say(sound, pitch);
+        }
 
         /// <summary>Returns true if this hit killed it.</summary>
         public virtual bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir, bool knife = false)
@@ -357,6 +387,7 @@ namespace DeadSix
             if (!Alive)
                 return false;
             health -= anyHitKills ? most * 10f : damage;
+            (lastDir, lastHead) = (dir, head);
             Fx.Blood(at, dir, head);
             if (health <= 0f)
             {
@@ -376,13 +407,27 @@ namespace DeadSix
         {
             Alive = false;
             health = 0f;
+            var moving = agent.enabled ? agent.velocity : Vector3.zero;
             body.enabled = false;
             agent.enabled = false;
             foreach (var c in shapes)
                 c.enabled = false;
-            clips.Play("Death", 0.1f, 1f, false, true);
+            if (model.localPosition.y > -0.1f)
+                Drop(new Vector3(moving.x, 0, moving.z));
+            else                                    // still half in the ground: that can't fall over
+                clips.Play("Death", 0.1f, 1f, false, true);
             Say("zombie_death" + Random.Range(1, 4), -1f, Random.Range(0.85f, 1.1f));
             Fell?.Invoke(this);
+        }
+
+        void Drop(Vector3 moving)
+        {
+            animator.enabled = false;               // the body parts do the moving now
+            clips.Destroy();
+            foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>())
+                skin.updateWhenOffscreen = true;    // or it would vanish while lying down
+            var side = transform.right * Vector3.Dot(lastDir, transform.right);
+            doll = RagDoll.Start(model, kind.parts, kind.shapes, bones, rest, moving, side * 0.6f, lastHead);
         }
 
         /// <summary>Gone at once, without dying.</summary>
@@ -397,6 +442,8 @@ namespace DeadSix
             deadFor += dt;
             if (deadFor < 5f)
                 return;
+            if (doll)
+                doll.Freeze();
             model.localPosition += Vector3.down * (deep * 0.46f * dt);
             if (deadFor > 6.6f)
                 Destroy(gameObject);

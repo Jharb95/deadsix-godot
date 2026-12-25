@@ -35,7 +35,9 @@ namespace DeadSix
         int swingsDone, swing;
         bool rammed;
         Vector3 aim;                            // where the charge is going
-        Transform face, rock;
+        Transform plate, rock;
+        BoneTurn[] spine;
+        float stoop, lookUp, low;               // how far he's bent over, when he looks for a ceiling again, and how low that is
 
         public bool Masked { get; private set; } = true;
         public bool Berserk { get; private set; }
@@ -54,6 +56,7 @@ namespace DeadSix
             body.radius = 0.45f;
             body.height = 2.1f;
             body.center = new Vector3(0, 1.05f, 0);
+            spine = System.Array.ConvertAll(stoops, s => new BoneTurn(bones[s.bone], model));
             PutOnMask();
             Sfx.PlayAt("boss_in", transform.position, 4f);
             Fx.GroundHit(transform.position, 2.2f);
@@ -63,15 +66,15 @@ namespace DeadSix
         {
             // the model still stands as it was made, so this is where the mask belongs on his face
             var head = bones["head"];
-            face = Instantiate(Resources.Load<GameObject>("Things/mask"), model, false).transform;
-            face.name = "Mask";
-            face.position = head.position + model.TransformVector(Axes.Flip(maskAt));
-            face.localScale = Vector3.one;
-            face.SetParent(head, true);
-            DressMask(face);
+            plate = Instantiate(Resources.Load<GameObject>("Things/mask"), model, false).transform;
+            plate.name = "Mask";
+            plate.position = head.position + model.TransformVector(Axes.Flip(maskAt));
+            plate.localScale = Vector3.one;
+            plate.SetParent(head, true);
+            DressMask(plate);
             // bullets that hit the mask count as hits on the head
             var hit = new GameObject("Hit mask") { layer = Layers.Hit };
-            hit.transform.SetParent(face, false);
+            hit.transform.SetParent(plate, false);
             var box = hit.AddComponent<BoxCollider>();
             box.center = new Vector3(0, -0.005f, 0.03f);
             box.size = new Vector3(0.24f, 0.34f, 0.24f);
@@ -90,6 +93,30 @@ namespace DeadSix
         }
 
         protected override void IsUp() => Begin("roar");
+
+        // ================================================================= too tall for doorways
+        static readonly (string bone, float bend)[] stoops = { ("spine04", 14f), ("spine03", 16f), ("spine02", 14f), ("neck01", -16f), ("neck02", -14f) };
+
+        /// <summary>Under a low ceiling he hunches over.</summary>
+        protected override void Overlay(float dt)
+        {
+            base.Overlay(dt);
+            if (!Alive)
+                return;                         // the rag doll has those bones now
+            lookUp -= dt;
+            if (lookUp <= 0f)
+            {
+                lookUp = 0.15f;
+                var from = transform.position + Vector3.up * 0.6f;
+                low = Physics.Raycast(from, Vector3.up, out var roof, 3f, 1 << Layers.World) ? Mathf.Clamp01((2.95f - (roof.point.y - transform.position.y)) / 0.7f) : 0f;
+            }
+            stoop = Mathf.Lerp(stoop, low, Calc.Toward(6f, dt));
+            for (var i = 0; i < spine.Length; i++)
+            {
+                spine[i].Read();
+                spine[i].Nod(stoop < 0.01f ? 0f : stoops[i].bend * stoop);
+            }
+        }
 
         // ================================================================= deciding
         protected override void Think(float dt)
@@ -344,7 +371,11 @@ namespace DeadSix
 
         // ================================================================= damage
         /// <summary>A Nuke doesn't kill him, but he feels it.</summary>
-        public bool TakeNuke() => Hurt(most * NukeShare);
+        public bool TakeNuke()
+        {
+            (lastDir, lastHead) = (Vector3.zero, false);
+            return Hurt(most * NukeShare);
+        }
 
         public override bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir, bool knife = false)
         {
@@ -370,6 +401,7 @@ namespace DeadSix
                 mask -= damage;
                 damage *= ThroughMask;
             }
+            (lastDir, lastHead) = (dir, head);
             return Hurt(damage);
         }
 
@@ -399,12 +431,12 @@ namespace DeadSix
             if (!Masked)
                 return;
             Masked = false;
-            face.GetComponentInChildren<BoxCollider>().enabled = false;
-            face.SetParent(null, true);
+            plate.GetComponentInChildren<BoxCollider>().enabled = false;
+            plate.SetParent(null, true);
             var loose = new GameObject("Dropped mask") { layer = Layers.Loose };
-            loose.transform.SetPositionAndRotation(face.position, face.rotation);
-            face.SetParent(loose.transform, true);
-            var size = face.lossyScale.x;
+            loose.transform.SetPositionAndRotation(plate.position, plate.rotation);
+            plate.SetParent(loose.transform, true);
+            var size = plate.lossyScale.x;
             loose.AddComponent<BoxCollider>().size = new Vector3(0.24f, 0.32f, 0.22f) * size;
             var solid = loose.AddComponent<Rigidbody>();
             solid.mass = 6f;
