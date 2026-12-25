@@ -7,6 +7,9 @@ This is the Godot version of the browser game. Right now it has **Zombies** on t
 maps, **Downtown** and **Lab Zeta**, with wall-buys, the Mystery Box, a minimap,
 **online co-op for up to 4 players**, **PvP** for up to 8 with bots in the empty spots, an **extraction mode** with a home base, and a **level builder** to make your own maps.
 
+A **Unity version** is being built piece by piece in the `unity/` folder; see [unity/README.md](unity/README.md).
+The Godot game stays as it is meanwhile.
+
 ---
 
 ## Play it from the project (no coding needed)

@@ -1,0 +1,130 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace DeadSix
+{
+    /// <summary>
+    /// Plays sound effects. Sfx.Play("buy") for your own sounds, Sfx.PlayAt("zombie_groan1", position) for sounds that
+    /// come from a place in the world, Sfx.Shot("ak47") for your own gun. Every .wav in Resources/Sounds is loaded
+    /// once at the start, so nothing has to be fetched in the middle of a fight.
+    /// </summary>
+    public class Sfx : MonoBehaviour
+    {
+        const int Shots = 3;            // takes per gun, so a burst doesn't sound like one sound repeating
+        const float SwipeLoudness = 3f; // how loud one swipe is right next to you, in decibels
+
+        static Sfx me;
+        readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
+        AudioSource[] guns, flat, placed, swipes;       // guns and swipes get their own, so none is ever skipped
+        int nextGun, nextSwipe, take;
+
+        void Awake()
+        {
+            me = this;
+            foreach (var c in Resources.LoadAll<AudioClip>("Sounds"))
+                clips[c.name] = c;
+            guns = Pool("Guns", 16, false);
+            flat = Pool("Flat", 16, false);
+            placed = Pool("Placed", 32, true);
+            swipes = Pool("Swipes", 24, true);
+        }
+
+        void OnDestroy()
+        {
+            if (me == this)
+                me = null;
+        }
+
+        AudioSource[] Pool(string what, int count, bool inWorld)
+        {
+            var all = new AudioSource[count];
+            for (var i = 0; i < count; i++)
+            {
+                var go = new GameObject(what);
+                go.transform.SetParent(transform, false);
+                var s = all[i] = go.AddComponent<AudioSource>();
+                s.playOnAwake = false;
+                s.spatialBlend = inWorld ? 1f : 0f;
+                s.minDistance = 6f;
+                s.maxDistance = 60f;
+                s.dopplerLevel = 0f;
+                s.priority = inWorld ? 128 : 32;
+            }
+            return all;
+        }
+
+        void Start(AudioSource s, AudioClip clip, float decibels, float pitch)
+        {
+            s.clip = clip;
+            s.volume = Mathf.Min(Calc.Loudness(decibels), 1f);
+            s.pitch = pitch;
+            s.Play();
+        }
+
+        static bool Find(string sound, out AudioClip clip)
+        {
+            clip = null;
+            if (!me)
+                return false;
+            if (me.clips.TryGetValue(sound, out clip))
+                return true;
+            Debug.LogWarning("Missing sound " + sound);
+            return false;
+        }
+
+        static AudioSource Free(AudioSource[] pool)
+        {
+            foreach (var s in pool)
+                if (!s.isPlaying)
+                    return s;
+            return null;
+        }
+
+        public static void Shot(string gun)
+        {
+            if (!me)
+                return;
+            me.take = (me.take + Random.Range(1, Shots)) % Shots;       // never the same take twice in a row
+            if (!Find($"{gun}_shot{me.take + 1}", out var clip))
+                return;
+            var s = me.guns[me.nextGun];
+            me.nextGun = (me.nextGun + 1) % me.guns.Length;             // the oldest one, which has almost faded out
+            me.Start(s, clip, -1f, Random.Range(0.98f, 1.02f));
+        }
+
+        public static void Play(string sound, float decibels = 0f, float pitch = 1f)
+        {
+            if (Find(sound, out var clip))
+                me.Start(Free(me.flat) ?? me.flat[0], clip, decibels, pitch);
+        }
+
+        public static void PlayAt(string sound, Vector3 at, float decibels = 0f, float pitch = 1f)
+        {
+            if (!Find(sound, out var clip))
+                return;
+            var s = Free(me.placed);
+            if (s == null)
+                return;                 // too many sounds at once; skip this one
+            s.transform.position = at;
+            me.Start(s, clip, decibels, pitch);
+        }
+
+        /// <summary>
+        /// A zombie swinging at someone. Always plays. The more swipes near this one are already sounding, the quieter
+        /// it is, so a whole crowd together is about as loud as one or two.
+        /// </summary>
+        public static void SwipeAt(string sound, Vector3 at, float pitch)
+        {
+            if (!Find(sound, out var clip))
+                return;
+            var crowd = 1;
+            foreach (var q in me.swipes)
+                if (q.isPlaying && Vector3.Distance(q.transform.position, at) < 6f)
+                    crowd++;
+            var s = me.swipes[me.nextSwipe];
+            me.nextSwipe = (me.nextSwipe + 1) % me.swipes.Length;
+            s.transform.position = at;
+            me.Start(s, clip, SwipeLoudness - 10f * Mathf.Log10(crowd), pitch);
+        }
+    }
+}

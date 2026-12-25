@@ -1,0 +1,144 @@
+using UnityEngine;
+
+namespace DeadSix
+{
+    /// <summary>Walking, sprinting, crouching, jumping and looking around. The same speeds as the Godot version.</summary>
+    public class PlayerMove
+    {
+        public const float WalkSpeed = 4.6f;
+        const float SprintSpeed = 7f, CrouchSpeed = 2.5f, AimSpeed = 0.62f;
+        const float GroundGrip = 12f, AirGrip = 2.6f;           // how quickly you reach the speed you want
+        const float JumpSpeed = 4.7f, Gravity = 14f;
+        const float StandHeight = 1.8f, CrouchHeight = 1.15f;
+        const float EyeStand = 1.62f, EyeCrouch = 1.02f;
+        const float Steepest = 88f;
+
+        readonly Player player;
+        readonly CharacterController body;
+
+        public Vector3 velocity;
+        public float yaw, pitch;                // degrees; pitch up is positive
+        public float crouch;                    // 0 standing .. 1 crouched
+        public bool sprinting;
+        public bool grounded = true;
+        public float landDip;
+        public float bobTime;
+        float airTime, stepLength;
+
+        public float Speed => new Vector2(velocity.x, velocity.z).magnitude;
+
+        public PlayerMove(Player player)
+        {
+            this.player = player;
+            yaw = player.transform.eulerAngles.y;
+            body = player.gameObject.AddComponent<CharacterController>();
+            body.radius = 0.35f;
+            body.skinWidth = 0.03f;
+            body.stepOffset = 0.35f;
+            body.minMoveDistance = 0f;
+            SetHeight(StandHeight);
+            player.head.localPosition = new Vector3(0, EyeStand, 0);
+        }
+
+        void SetHeight(float h)
+        {
+            body.height = h;
+            body.center = new Vector3(0, h * 0.5f, 0);
+        }
+
+        public void Teleport(Vector3 at, float turn)
+        {
+            body.enabled = false;               // or it would pull you back
+            player.transform.position = at;
+            body.enabled = true;
+            yaw = turn;
+            pitch = 0f;
+            velocity = Vector3.zero;
+        }
+
+        public void Look(float slowdown)
+        {
+            var by = Controls.Look * (Prefs.mouseSpeed * slowdown);
+            yaw += by.x;
+            Pitch(by.y);
+            player.transform.rotation = Quaternion.Euler(0, yaw, 0);
+        }
+
+        public void Pitch(float up) => pitch = Mathf.Clamp(pitch + up, -Steepest, Steepest);
+
+        public void Walk(float dt)
+        {
+            var guns = player.guns;
+            var want = Controls.Walk;
+            sprinting = Controls.Sprint && want.y > 0.3f && crouch < 0.5f && guns.aim < 0.3f && !guns.triggerDown && grounded;
+
+            // crouch: shrink the body, but only stand back up if there's room
+            var low = Controls.Crouch ? 1f : 0f;
+            if (low < crouch && Physics.SphereCast(player.transform.position + Vector3.up * 0.5f, 0.3f, Vector3.up, out _, StandHeight - 0.75f, 1 << Layers.World))
+                low = crouch;
+            crouch = Mathf.MoveTowards(crouch, low, dt * 7f);
+            SetHeight(Mathf.Lerp(StandHeight, CrouchHeight, crouch));
+
+            var speed = Mathf.Lerp(sprinting ? SprintSpeed : WalkSpeed, CrouchSpeed, crouch);
+            speed *= Mathf.Lerp(1f, AimSpeed, guns.aim) * guns.Current.stats.speed;
+            var goal = player.transform.rotation * new Vector3(want.x, 0, want.y) * speed;
+            var k = Calc.Toward(grounded ? GroundGrip : AirGrip, dt);
+            velocity.x = Mathf.Lerp(velocity.x, goal.x, k);
+            velocity.z = Mathf.Lerp(velocity.z, goal.z, k);
+
+            if (grounded)
+            {
+                if (airTime > 0.35f)
+                {
+                    landDip = Mathf.Clamp(airTime * 0.12f, 0.03f, 0.12f);
+                    Sfx.Play("land", -6f);
+                }
+                airTime = 0f;
+                velocity.y = Controls.Jump && crouch < 0.5f ? JumpSpeed : -2f;      // a little down, so you stay on slopes and steps
+            }
+            else
+            {
+                airTime += dt;
+                velocity.y -= Gravity * dt;
+            }
+            var touched = body.Move(velocity * dt);
+            var was = grounded;
+            grounded = body.isGrounded;
+            if (was && !grounded && velocity.y < 0f)
+                velocity.y = 0f;                // walked off an edge: start falling from rest
+            if ((touched & CollisionFlags.Above) != 0 && velocity.y > 0f)
+                velocity.y = 0f;
+
+            if (grounded && Speed > 1f)
+            {
+                stepLength += Speed * dt;
+                if (stepLength > (sprinting ? 2.6f : 2.1f))
+                {
+                    stepLength = 0f;
+                    Sfx.Play("step" + Random.Range(1, 5), -14f + (sprinting ? 4f : 0f) - crouch * 6f, Random.Range(0.9f, 1.1f));
+                }
+            }
+        }
+
+        /// <summary>Your eyes: height, the bob of walking, and the push of a shot.</summary>
+        public void PlaceHead(float dt, PlayerGuns guns)
+        {
+            landDip = Mathf.MoveTowards(landDip, 0f, dt * 0.4f);
+            if (grounded && Speed > 0.5f)
+                bobTime += dt * Speed * (sprinting ? 1.45f : 1.75f);
+            var bob = 0.018f * Mathf.Clamp(Speed / WalkSpeed, 0f, 1.4f) * (1f - guns.aim * 0.85f);
+            var eye = Mathf.Lerp(EyeStand, EyeCrouch, crouch) - landDip + Mathf.Sin(bobTime * 2f) * bob;
+            if (!player.alive)
+                eye = 0.35f;
+            var head = player.head;
+            var y = Mathf.Lerp(head.localPosition.y, eye, Calc.Toward(14f, dt));
+            var roll = Mathf.LerpAngle(head.localEulerAngles.z, player.alive ? 0f : 28f, Calc.Toward(3f, dt));
+            head.localPosition = new Vector3(0, y, 0);
+            head.localRotation = Quaternion.Euler(-(pitch + guns.ViewUp), guns.ViewSide, roll);
+            var cam = player.view;
+            cam.transform.localPosition = new Vector3(0, 0, -guns.HeadBack);
+            cam.transform.localRotation = Quaternion.Euler(0, 0, guns.HeadRoll);
+            cam.fieldOfView = Mathf.Lerp(Prefs.fieldOfView, guns.AimFov, guns.aim);
+        }
+    }
+}

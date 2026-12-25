@@ -1,0 +1,15 @@
+# Unity makes these itself; never commit them
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Ll]ogs/
+[Bb]uild/
+[Bb]uilds/
+[Uu]serSettings/
+MemoryCaptures/
+*.csproj
+*.sln
+*.slnx
+.vs/
+.idea/
+.vscode/

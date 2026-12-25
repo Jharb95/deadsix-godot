@@ -1,0 +1,92 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace DeadSix
+{
+    /// <summary>The keys, all in one place.</summary>
+    public static class Controls
+    {
+        /// <summary>False while the game is paused or you're down: then nothing below does anything.</summary>
+        public static bool enabled = true;
+
+        static Keyboard Keys => enabled ? Keyboard.current : null;
+        static Mouse Mouse => enabled ? Mouse.current : null;
+
+        /// <summary>x: right, y: forward. Never longer than 1.</summary>
+        public static Vector2 Walk
+        {
+            get
+            {
+                if (Keys == null)
+                    return Vector2.zero;
+                var v = new Vector2(Keys.dKey.ReadValue() - Keys.aKey.ReadValue(), Keys.wKey.ReadValue() - Keys.sKey.ReadValue());
+                return Vector2.ClampMagnitude(v, 1f);
+            }
+        }
+
+        /// <summary>How far the mouse moved this frame, in pixels; y up.</summary>
+        public static Vector2 Look => Mouse?.delta.ReadValue() ?? Vector2.zero;
+
+        public static bool Jump => Keys != null && Keys.spaceKey.wasPressedThisFrame;
+        public static bool Sprint => Keys != null && Keys.leftShiftKey.isPressed;
+        public static bool Crouch => Keys != null && (Keys.cKey.isPressed || Keys.leftCtrlKey.isPressed);
+        public static bool Reload => Keys != null && Keys.rKey.wasPressedThisFrame;
+        public static bool Aim => Mouse != null && Mouse.rightButton.isPressed;
+
+        /// <summary>The click that ends the pause doesn't also fire: the button has to come up first.</summary>
+        public static bool Fire
+        {
+            get
+            {
+                var held = Mouse != null && Mouse.leftButton.isPressed;
+                if (!held && Mouse != null)
+                    clickUsed = false;
+                return held && !clickUsed;
+            }
+        }
+
+        public static void UseClick() => clickUsed = true;
+
+        static bool clickUsed;
+
+        public static bool SendZombies => Keys != null && Keys.zKey.wasPressedThisFrame;
+        public static bool ClearZombies => Keys != null && Keys.xKey.wasPressedThisFrame;
+        public static bool Runners => Keys != null && Keys.tKey.wasPressedThisFrame;
+
+        /// <summary>1 for the next gun, -1 for the one before, 0 for neither.</summary>
+        public static int NextGun
+        {
+            get
+            {
+                var turn = Mouse?.scroll.ReadValue().y ?? 0f;
+                if (turn < 0f || Keys != null && Keys.eKey.wasPressedThisFrame)
+                    return 1;
+                return turn > 0f || Keys != null && Keys.qKey.wasPressedThisFrame ? -1 : 0;
+            }
+        }
+
+        // these work while paused too
+        public static bool Pause => Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+        public static bool Click => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+
+        public static bool Pressed(Key key) => Keyboard.current != null && Keyboard.current[key].wasPressedThisFrame;
+    }
+
+    /// <summary>Your own settings. They're remembered on this computer.</summary>
+    public static class Prefs
+    {
+        public static float mouseSpeed = PlayerPrefs.GetFloat("mouseSpeed", 0.25f);     // degrees for each pixel
+        public static float fieldOfView = PlayerPrefs.GetFloat("fieldOfView", 80f);
+        public static float volume = PlayerPrefs.GetFloat("volume", 0.7f);
+        public const float AimMouseSpeed = 0.7f;        // share of that while aiming
+
+        public static void Save()
+        {
+            PlayerPrefs.SetFloat("mouseSpeed", mouseSpeed);
+            PlayerPrefs.SetFloat("fieldOfView", fieldOfView);
+            PlayerPrefs.SetFloat("volume", volume);
+            PlayerPrefs.Save();
+            AudioListener.volume = volume;
+        }
+    }
+}
