@@ -17,6 +17,7 @@ var plan: Dictionary
 var rng: RandomNumberGenerator
 var loot: Array = []               # [Transform3D in the city, kind, rich]
 var cops: Array = []
+var ajar: Array = []               # the doors that stand open: hang_doors()
 var places: Array = []             # [Transform3D, kind, name]: what the map shows
 var b: Dictionary                  # the building being furnished
 var f := 0                         # its floor
@@ -90,6 +91,29 @@ func cop(x: float, z: float, turn := 0.0) -> void:
 	cops.append(kit.frame * kit.at(x, y, z, turn))
 
 
+## Hangs the doors that stand open, once everything has its place: on the side where they don't cut through anything.
+func hang_doors() -> void:
+	for d: Array in ajar:
+		var t: Transform3D = d[1]
+		var best := Transform3D()
+		var least := INF
+		for way: Array in [[d[8], d[7]], [-d[8], d[7]], [d[8], 88.0], [-d[8], 88.0], [d[8], 100.0], [-d[8], 100.0], [d[8], 168.0], [-d[8], 168.0]]:
+			var hinge: Transform3D = t * Transform3D(Basis(Vector3.UP, deg_to_rad(way[1] * way[0])), Vector3(d[2] + 0.05, 0, -way[0] * d[5]))
+			var hits: float = over.in_the_way(hinge, d[3], d[6])
+			if hits < least:
+				least = hits
+				best = hinge
+		kit.now = d[0]
+		var end := best * Vector3(d[3], 0, 0)
+		over.leaves.append([Vector2(best.origin.x, best.origin.z), Vector2(end.x, end.z), d[6]])
+		kit.soft("veneer", best, Vector3(0, 0.01, -0.02), Vector3(d[3], d[4], 0.02), Color(0.75, 0.66, 0.56), 0.005)
+		for z: float in [-1.0, 1.0]:
+			kit.rod("steel", best, Vector3(d[3] - 0.09, 1.0, z * 0.02), Vector3(d[3] - 0.09, 1.0, z * 0.08), 0.024, -1, Color(0.7, 0.68, 0.62), 8)
+		if least > 0.0:
+			over._say("a door that cuts %.2f m into something" % least, best)
+	ajar.clear()
+
+
 ## An inside wall. doors = [[how far along, width, kind], ...] kinds: "" just the opening, "d" a door standing open.
 func w(x0: float, z0: float, x1: float, z1: float, doors := [], thick := 0.14, m: Array = []) -> void:
 	if m.is_empty():
@@ -135,12 +159,7 @@ func w(x0: float, z0: float, x1: float, z1: float, doors := [], thick := 0.14, m
 		if o[2] == "d":
 			grp("stuff", 62.0)
 			var side := 1.0 if rng.randf() < 0.5 else -1.0
-			var hinge: Transform3D = t * Transform3D(Basis(Vector3.UP, deg_to_rad(rng.randf_range(82, 112) * side)), Vector3(s + 0.05, 0, -side * q))
-			var end := hinge * Vector3(minf(o[1] - 0.1, 1.0), 0, 0)
-			over.leaves.append([Vector2(hinge.origin.x, hinge.origin.z), Vector2(end.x, end.z), y])
-			kit.soft("veneer", hinge, Vector3(0, 0.01, -0.02), Vector3(minf(o[1] - 0.1, 1.0), dh - 0.06, 0.02), Color(0.75, 0.66, 0.56), 0.005)
-			for z: float in [-1.0, 1.0]:
-				kit.rod("steel", hinge, Vector3(minf(o[1] - 0.1, 1.0) - 0.09, 1.0, z * 0.02), Vector3(minf(o[1] - 0.1, 1.0) - 0.09, 1.0, z * 0.08), 0.024, -1, Color(0.7, 0.68, 0.62), 8)
+			ajar.append([kit.now, t, s, minf(o[1] - 0.1, 1.0), dh - 0.06, q, y, rng.randf_range(82, 112), side])
 		x = e2
 
 
@@ -354,7 +373,7 @@ func up_to(i: int) -> void:
 
 # ---------------------------------------------------------------- which is which
 const NAMES := {"police": "Police station", "bank": "Bank", "hospital": "Hospital", "apartments": "Apartments", "supermarket": "Supermarket",
-	"construction": "Building site", "club": "Strip club", "warehouse": "Warehouse", "hotel": "Hotel", "garage": "Parking garage", "autoshop": "Car repair",
+	"construction": "Building site", "club": "Grandma's strip club", "warehouse": "Warehouse", "hotel": "Hotel", "garage": "Parking garage", "autoshop": "Car repair",
 	"minimart": "Gas station", "pharmacy": "Pharmacy", "electronics": "Electronics store", "cafe": "Cafe", "pawnshop": "Pawn shop"}
 const SMALL := [["laundry", "Laundry"], ["grocery", "Grocery store"], ["clothes", "Clothes store"], ["barber", "Barber"], ["books", "Book store"],
 	["hardware", "Hardware store"], ["bar", "Bar"], ["restaurant", "Restaurant"], ["office", "Office"], ["jewelry", "Jewelry store"]]
@@ -865,8 +884,8 @@ func club() -> void:
 	neon(6.8, -8.4, 2.8, 0.9, true)
 	p("lamp_tube", 6.8, -8.4, 0, Color.WHITE, top - y)
 	# outside: the sign everyone sees from the road
-	letters("VELVET ROOM", 2.1, 4.15, 0.25, 1.05, "neon_pink", Color.WHITE, 0, "Oswald-Bold", Color(0.03, 0.02, 0.03))
-	letters("LIVE SHOWS  -  OPEN LATE", 2.1, 2.95, 0.2, 0.32, "neon_blue")
+	letters("GRANDMA'S", 2.1, 4.65, 0.25, 1.05, "neon_pink", Color.WHITE, 0, "Oswald-Bold", Color(0.03, 0.02, 0.03))
+	letters("LIVE SHOWS  -  OPEN LATE", 2.1, 3.5, 0.2, 0.32, "neon_blue")
 	kit.room = -1
 	var t: Transform3D = facade.side(b, 0) * Transform3D(Basis(), Vector3(17 + 2.1, 0, 0))
 	kit.group("club_front2", 200.0)

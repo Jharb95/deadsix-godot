@@ -39,6 +39,8 @@ namespace DeadSix
         public int added;                                   // the last ones of loot came with furniture somebody copied in the editor
 
         readonly List<(Rect square, Vector2 reach, Renderer look)> shown = new List<(Rect, Vector2, Renderer)>();
+        readonly Dictionary<int, List<Stock>> stock = new Dictionary<int, List<Stock>>();
+        readonly HashSet<int> bare = new HashSet<int>();    // which loot's shelves look empty now
         readonly List<Light> lamps = new List<Light>();
         readonly List<Object> made = new List<Object>();
         float look;
@@ -68,6 +70,8 @@ namespace DeadSix
                 Gone(o);
             made.Clear();
             shown.Clear();
+            stock.Clear();
+            bare.Clear();
             lamps.Clear();
         }
 
@@ -237,7 +241,13 @@ namespace DeadSix
         void Show(CityFile.Block b)
         {
             var mesh = MeshOf(b);
-            mesh.UploadMeshData(true);
+            foreach (var g in b.goods)
+            {
+                if (!stock.TryGetValue(g.loot, out var mine))
+                    mine = stock[g.loot] = new List<Stock>();
+                mine.Add(new Stock { mesh = mesh, first = g.first, faces = b.faces.AsSpan(g.first, g.count).ToArray() });
+            }
+            mesh.UploadMeshData(b.goods.Count == 0);            // the others change once somebody loots a shelf in them
             made.Add(mesh);
             var go = New(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
             go.GetComponent<MeshFilter>().sharedMesh = mesh;
@@ -249,6 +259,27 @@ namespace DeadSix
             var size = CityFile.Square;
             if (b.group != 0)
                 shown.Add((new Rect(b.square.x * size, b.square.y * size, size, size), Reach[b.group], r));
+        }
+
+        // ================================================================= shelves that are looted
+        /// <summary>What's on one shelf, as a part of a mesh that has the whole block in it.</summary>
+        class Stock
+        {
+            public Mesh mesh;
+            public int first;
+            public int[] faces;
+        }
+
+        /// <summary>Shows a shelf empty or full. at: where its loot is. False: there's nothing on it that you can see.</summary>
+        public bool ShowGoods(string kind, Vector3 at, bool full)
+        {
+            var i = Array.FindIndex(loot ?? Array.Empty<CityFile.Mark>(), m => m.name == kind && !m.away && (m.at - at).sqrMagnitude < 0.01f);
+            if (i < 0 || !stock.TryGetValue(i, out var mine))
+                return false;
+            if (full ? bare.Remove(i) : bare.Add(i))
+                foreach (var s in mine)                         // faces without a size aren't drawn, and everything else stays as it is
+                    s.mesh.SetIndexBufferData(full ? s.faces : new int[s.faces.Length], 0, s.first, s.faces.Length, MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds);
+            return true;
         }
 
         /// <summary>What you and bullets bump into. Boxes that are turned the same way share one object: six thousand would be a lot.</summary>

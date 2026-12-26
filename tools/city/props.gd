@@ -433,6 +433,7 @@ func _good(g: Array, x: float, y: float, z: float, r: RandomNumberGenerator) -> 
 
 ## Fills one shelf the way shops do: the same thing two to four times side by side, then the next. full = how much is left.
 func _goods(x0: float, x1: float, y: float, z1: float, high: float, r: RandomNumberGenerator, full: float, kinds: Array) -> void:
+	kit.goods = true
 	var x := x0
 	while x < x1 - 0.08:
 		var g: Array = kinds[r.randi() % kinds.size()]
@@ -451,10 +452,12 @@ func _goods(x0: float, x1: float, y: float, z1: float, high: float, r: RandomNum
 					_good(g, x + r.randf_range(-0.004, 0.004), y + g[3] + (0.002 if g[1] == "can" else 0.0), z, r)
 			x += g[2] + 0.006
 		x += r.randf_range(0.004, 0.05)
+	kit.goods = false
 
 
 ## Stacks of folded shirts, sweaters and jeans.
 func _folded(x0: float, x1: float, y: float, r: RandomNumberGenerator) -> void:
+	kit.goods = true
 	const DYES := [Color(0.12, 0.16, 0.28), Color(0.62, 0.60, 0.55), Color(0.08, 0.08, 0.09), Color(0.42, 0.10, 0.09), Color(0.20, 0.28, 0.20), Color(0.55, 0.42, 0.26), Color(0.30, 0.36, 0.46), Color(0.75, 0.73, 0.68)]
 	var x := x0
 	while x + 0.26 < x1:
@@ -469,6 +472,7 @@ func _folded(x0: float, x1: float, y: float, r: RandomNumberGenerator) -> void:
 				kit.soft("carpet", t, Vector3(-0.125, thick * k * 0.5, -0.15), Vector3(0.125, thick * (k + 1) * 0.5 - 0.001, 0.155 - k * 0.006), c * r.randf_range(0.92, 1.05), thick * 0.24)
 			h += thick
 		x += 0.26 + r.randf_range(0.01, 0.06)
+	kit.goods = false
 
 
 func _shops() -> void:
@@ -531,6 +535,7 @@ func _shops() -> void:
 		for i in 4:
 			_b("steel", Vector3(-0.56, 0.2 + i * 0.38, -0.3), Vector3(0.56, 0.215 + i * 0.38, 0.28), GREY)
 			for j in 11:
+				kit.goods = true
 				if j % 4 == 0:
 					kind = r.randi() % 10
 				if r.randf() < 0.8:
@@ -539,6 +544,7 @@ func _shops() -> void:
 							_good(["drink_%d" % kind, "can", 0.066, 0.12], -0.533 + j * 0.1, 0.215 + i * 0.38 + up * 0.122, 0.24, r)
 					else:
 						_good(["drink_%d" % kind, "bottle", 0.07, 0.19], -0.535 + j * 0.1, 0.215 + i * 0.38, 0.24, r)
+			kit.goods = false
 		_b("glass", Vector3(-0.54, 0.2, 0.36), Vector3(0.54, 1.75, 0.365))
 		for x: float in [-0.56, -0.02, 0.52]:
 			_b("steel", Vector3(x, 0.2, 0.36), Vector3(x + 0.04, 1.75, 0.385), DARK))
@@ -607,6 +613,7 @@ func _shops() -> void:
 		var r := RandomNumberGenerator.new()
 		r.seed = 31
 		var x := -0.62
+		kit.goods = true
 		while x < 0.62:
 			var c := r.randi() % 6
 			var keep := T
@@ -620,7 +627,8 @@ func _shops() -> void:
 				kit.printed("cloth_%d" % c, T * Vector3(-0.026 * side, low, 0.22 * side), T * Vector3(0.026 * side, low, 0.22 * side), T * Vector3(0.02 * side, 1.27, 0.2 * side), T * Vector3(-0.02 * side, 1.27, 0.2 * side), tint * 0.75, Rect2(0.3, 0, 0.12, 1))
 			_r("steel", Vector3(0, 1.345, 0), Vector3(0, 1.41, 0), 0.003, -1, LIGHT, 4)
 			T = keep
-			x += r.randf_range(0.05, 0.14))
+			x += r.randf_range(0.05, 0.14)
+		kit.goods = false)
 	_make("barber_chair", [0.35, 0.6, 0.4], func():
 		_r("steel", Vector3.ZERO, Vector3(0, 0.05, 0), 0.3, -1, LIGHT, 18)
 		_r("steel", Vector3(0, 0.05, 0), Vector3(0, 0.42, 0), 0.06, -1, LIGHT, 10)
@@ -922,7 +930,7 @@ func _police() -> void:
 	_make("bunk", [0.95, 0.5, 0.38], func():
 		_b("concrete", Vector3(-0.95, 0, -0.38), Vector3(0.95, 0.4, 0.38), Color(0.9, 0.9, 0.88))
 		_s("carpet", Vector3(-0.93, 0.4, -0.36), Vector3(0.93, 0.5, 0.36), Color(0.14, 0.20, 0.30), 0.03))
-	_make("gun_rack", [0.9, 2.0, 0.22], func():                    # armory rack, mostly empty
+	_make("gun_rack", [0.9, 2.0, 0.22], func():                    # armory rack
 		_b("steel", Vector3(-0.9, 0, -0.22), Vector3(0.9, 2.0, -0.19), DARK)
 		for x: float in [-0.9, 0.87]:
 			_b("steel", Vector3(x, 0, -0.19), Vector3(x + 0.03, 2.0, 0.2), DARK)
@@ -931,14 +939,29 @@ func _police() -> void:
 		_b("steel", Vector3(-0.87, 1.6, -0.19), Vector3(0.87, 1.63, 0.2), DARK)
 		for i in 10:
 			_b("steel", Vector3(-0.8 + i * 0.175, 1.05, -0.02), Vector3(-0.77 + i * 0.175, 1.1, 0.04), GREY)
-		for i: int in [1, 6]:
-			var x := -0.7 + i * 0.175
-			_s("steel", Vector3(x - 0.02, 0.34, -0.05), Vector3(x + 0.02, 0.62, 0.09), BLACK)
-			_s("steel", Vector3(x - 0.022, 0.6, -0.04), Vector3(x + 0.022, 0.9, 0.04), DARK)
-			_r("steel", Vector3(x, 0.9, 0), Vector3(x, 1.35, 0), 0.012, -1, BLACK, 7)
+		kit.goods = true
+		for i in 10:                                                 # rifles, muzzle up; two are gone already
+			if i in [3, 8]:
+				continue
+			var x := -0.7 + i * 0.175 - 0.0875
+			var black := i % 3 != 1                                   # the others have wooden stocks
+			var stock := BLACK if black else Color(0.42, 0.24, 0.12)
+			var m := "steel" if black else "oak"
+			_s(m, Vector3(x - 0.018, 0.34, -0.09), Vector3(x + 0.018, 0.47, 0.05), stock, 0.008)          # butt
+			_s(m, Vector3(x - 0.014, 0.46, -0.055), Vector3(x + 0.014, 0.6, 0.015), stock, 0.008)
+			_s("steel", Vector3(x - 0.02, 0.58, -0.06), Vector3(x + 0.02, 0.82, 0.02), DARK, 0.005)          # receiver
+			kit.soft(m, T * Transform3D(Basis(Vector3.RIGHT, 0.35), Vector3(x, 0.6, 0.01)), Vector3(-0.014, 0, 0), Vector3(0.014, 0.035, 0.1), stock, 0.006)      # grip
+			for k in 3:                                               # a bent magazine
+				kit.soft("steel", T * Transform3D(Basis(Vector3.RIGHT, -0.12 - k * 0.14), Vector3(x, 0.745 + k * k * 0.007, 0.015 + k * 0.05)), Vector3(-0.011, 0, 0), Vector3(0.011, 0.052, 0.056), GREY * 0.6, 0.004)
+			_s(m, Vector3(x - 0.019, 0.82, -0.05), Vector3(x + 0.019, 1.04, 0.01), stock, 0.008)          # handguard
+			_r("steel", Vector3(x, 1.04, -0.025), Vector3(x, 1.27, -0.025), 0.009, -1, BLACK, 8)
+			_r("steel", Vector3(x, 1.27, -0.025), Vector3(x, 1.32, -0.025), 0.013, -1, BLACK, 8)
+			_b("steel", Vector3(x - 0.003, 1.2, -0.07), Vector3(x + 0.003, 1.222, -0.025), BLACK)          # sights
+			_b("steel", Vector3(x - 0.012, 0.78, -0.075), Vector3(x + 0.012, 0.8, -0.058), BLACK)
 		for i in 5:
 			_s("steel", Vector3(-0.8 + i * 0.33, 1.63, -0.12), Vector3(-0.55 + i * 0.33, 1.78, 0.12), Color(0.18, 0.2, 0.12))
-			_on("ammo", -0.798 + i * 0.33, 1.632, -0.552 + i * 0.33, 1.778, 0.1212, Color(0.26, 0.29, 0.18)))
+			_on("ammo", -0.798 + i * 0.33, 1.632, -0.552 + i * 0.33, 1.778, 0.1212, Color(0.26, 0.29, 0.18))
+		kit.goods = false)
 	_make("board", [], func():                                     # notice board
 		_b("oak", Vector3(-0.9, 0, 0), Vector3(0.9, 1.1, 0.03), Color(0.4, 0.33, 0.27))
 		_b("card", Vector3(-0.86, 0.04, 0.03), Vector3(0.86, 1.06, 0.032), Color(0.5, 0.36, 0.24), "b")
@@ -1032,6 +1055,8 @@ func _bust(t: Transform3D, cloth: Color, metal: Color, kind: int, gem: int) -> v
 				normals.append((t.basis * Vector3(sin(h) / rows[k][1], -lean / rows[k][1], cos(h) / rows[k][2])).normalized())
 			kit.quad("velvet", t * p[0], t * p[1], t * p[2], t * p[3], c, Vector2.ONE, Vector2.ZERO, normals)
 	kit.rod("velvet", t, Vector3(0, 0.261, 0.006), Vector3(0, 0.266, 0.006), 0.034, 0.026, cloth, n)
+	var all: bool = kit.goods
+	kit.goods = true                                                 # the necklace; the bust itself stays, unless it's in a case
 	for q: Array in [[0.075, 0.0016], [0.115, 0.0014]] if kind == 2 else [[0.075 if kind == 0 else 0.10, 0.0014 if kind == 0 else 0.0022]]:
 		var pts := []
 		for i in 19:
@@ -1046,6 +1071,7 @@ func _bust(t: Transform3D, cloth: Color, metal: Color, kind: int, gem: int) -> v
 			kit.rod("steel", t, pts[9], low + Vector3(0, 0.006, 0), 0.0016, -1, metal, 4, false)
 			kit.rod("steel", t, low + Vector3(0, 0, -0.002), low + Vector3(0, 0, 0.001), 0.011, -1, metal, 12)
 			_gem(t * Transform3D(Basis(Vector3.RIGHT, PI / 2), low + Vector3(0, 0, 0.001)), Vector3.ZERO, 0.008, GEMS[gem])
+	kit.goods = all
 
 
 ## A watch around its pillow, lying at a slant.
@@ -1100,6 +1126,7 @@ func _earrings(t: Transform3D, r: RandomNumberGenerator, cloth: Color) -> void:
 
 ## Fills a shelf of a case. mix = what stands on it, in turn.
 func _jewels(x0: float, x1: float, y: float, z: float, r: RandomNumberGenerator, cloth: Color, mix: Array) -> void:
+	kit.goods = true
 	var wide := {"rings": 0.27, "bust": 0.24, "watch": 0.095, "bracelets": 0.23, "earrings": 0.18}
 	var x := x0
 	var i := 0
@@ -1115,6 +1142,7 @@ func _jewels(x0: float, x1: float, y: float, z: float, r: RandomNumberGenerator,
 			"earrings": _earrings(t, r, cloth)
 		x += wide[kind] + 0.012
 		i += 1
+	kit.goods = false
 
 
 func _jewelry() -> void:
@@ -1278,6 +1306,7 @@ func _club() -> void:
 			var y := 0.95 + i * 0.42
 			_b("glass", Vector3(-0.72, y, -0.17), Vector3(0.72, y + 0.012, 0.1))
 			_b("neon_blue" if i % 2 else "neon_pink", Vector3(-0.72, y - 0.012, -0.175), Vector3(0.72, y, -0.165))
+			kit.goods = true
 			for j in 15:
 				if r.randf() < 0.75:
 					var x := -0.66 + j * 0.095
@@ -1287,7 +1316,8 @@ func _club() -> void:
 					_wrap("dram_%d" % kind, Vector3(x, y + 0.012, -0.05), h - 0.012, 0.037, -1, r.randf_range(-0.3, 0.3), Color.WHITE, 12)
 					kit.rod("steel", T, Vector3(x, y + h, -0.05), Vector3(x, y + h + 0.045, -0.05), 0.037, 0.014, c, 12, false)
 					kit.rod("steel", T, Vector3(x, y + h + 0.045, -0.05), Vector3(x, y + h + 0.08, -0.05), 0.014, -1, c, 8, false)
-					_r("steel", Vector3(x, y + h + 0.08, -0.05), Vector3(x, y + h + 0.11, -0.05), 0.016, -1, [BLACK, Color(0.55, 0.42, 0.15), Color(0.4, 0.05, 0.04)][kind % 3], 8))
+					_r("steel", Vector3(x, y + h + 0.08, -0.05), Vector3(x, y + h + 0.11, -0.05), 0.016, -1, [BLACK, Color(0.55, 0.42, 0.15), Color(0.4, 0.05, 0.04)][kind % 3], 8)
+			kit.goods = false)
 	_make("booth", [1.0, 0.95, 0.4], func():                       # 2 m of padded bench
 		var c := Color(0.26, 0.04, 0.07)
 		_b("steel", Vector3(-1, 0, -0.4), Vector3(1, 0.28, 0.32), BLACK)
