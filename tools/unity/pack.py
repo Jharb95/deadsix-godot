@@ -35,7 +35,7 @@ ZOMBIES = {"walker": 1.78, "runner": 1.70, "brute": 2.10, "boss": 2.95}     # an
 PROPS = ["Container_Red", "Container_Green", "Barrel", "Pallet", "TrafficBarrier_1", "PlasticBarrier", "TrafficCone_1", "Wheels_Stack",
          "TrafficLight_2", "StreetLights", "TrafficBarrier_2", "TrafficCone_2", "FireHydrant", "Couch", "TrashBag_1", "TrashBag_2",
          "Pallet_Broken", "CinderBlock"]
-THINGS = {"props/Chest_Special.gltf": "box", "perks/machine.gltf": "machine", "perks/injector.gltf": "injector", "perks/mask.gltf": "mask",
+THINGS = {"props/Chest_Special.gltf": "box", "perks/machine.gltf": "machine", "perks/injector.gltf": "injector", "perks/mask.gltf": "mask", "perks/torch.gltf": "torch",
           "press/press.gltf": "press", "armor/vest.gltf": "vest", "armor/plate.gltf": "plate", "melee/Knife.gltf": "knife",
           "power_ups/ammo.glb": "drop_ammo", "power_ups/double.glb": "drop_double", "power_ups/nuke.glb": "drop_nuke",
           "power_ups/skull.glb": "drop_skull", "power_ups/perk.glb": "drop_perk"}

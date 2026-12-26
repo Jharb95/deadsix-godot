@@ -60,7 +60,7 @@ namespace DeadSix
             menu.Section("Zombies");
             menu.Slide("How many to spawn", 1, 24, () => howMany, to => howMany = Mathf.RoundToInt(to), to => to.ToString("0"), true);
             menu.Row(("Walker", () => Spawn("walker", howMany)), ("Runner", () => Spawn("runner", howMany)), ("Brute", () => Spawn("brute", howMany)));
-            menu.Row(("The boss (The Welder)", () => Spawn("boss", 1)),
+            menu.Row(("The boss (Big Weld)", () => Spawn("boss", 1)),
                 ("Go to a boss round", () => GoTo((game.Rounds.Now / Rounds.BossEvery + 1) * Rounds.BossEvery)));
             menu.Row(("Despawn all", Despawn), ("Kill all", KillAll));
             menu.Switch("Stop new zombies coming", () => game.Rounds.hold, on => game.Rounds.hold = on);

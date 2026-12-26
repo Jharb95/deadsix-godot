@@ -55,6 +55,11 @@ namespace UnityEngine
                     bones = skin ? skin.bones.Select(Place).ToArray() : null,
                 });
             }
+            var puffs = Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Exclude).Select(p => new
+            {
+                look = Look(p.GetComponent<ParticleSystemRenderer>().sharedMaterial),
+                all = p.Now().Select(n => new { at = V(n.at), n.size, n.turn, color = C(n.color) }).ToArray(),
+            }).Where(p => p.all.Length > 0).ToArray();
             var cameras = eye is Vector3 e
                 ? new[] { new { at = V(e), way = V((to.Value - e).normalized), up = V(Vector3.up), fov, layers = ~(1 << DeadSix.Layers.Gun) } }
                 : Object.FindObjectsByType<Camera>(FindObjectsInactive.Exclude).Where(c => c.enabled).OrderBy(c => c.depth)
@@ -67,7 +72,7 @@ namespace UnityEngine
                     Flat((RectTransform)c.transform, new Vector2(0, 0), words);
             var all = new
             {
-                things, cameras, lights, words,
+                things, cameras, lights, words, puffs,
                 around = C(RenderSettings.ambientMode == Rendering.AmbientMode.Flat ? RenderSettings.ambientLight : RenderSettings.ambientEquatorColor),
                 back = C(RenderSettings.fogColor),
             };

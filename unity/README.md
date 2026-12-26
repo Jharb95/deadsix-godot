@@ -68,7 +68,7 @@ The buildings and furniture that are there already are one packed file (`Resourc
 | Esc | Closes the bag, the map, the trader or whatever is open. With nothing open: the pause menu, with sliders for mouse speed, field of view and volume. Esc again goes back to the game |
 
 The map in the top right corner shows guns and armor for sale, perk machines, the Mystery Box (blue ?), the Temper Press
-(orange arrows), power-ups, your teammates and the Welder. In PvP it shows your team, and enemies for a moment when they fire.
+(orange arrows), power-ups, your teammates and Big Weld. In PvP it shows your team, and enemies for a moment when they fire.
 
 The debug menu (F1) has everything from the Godot one, also AI teammates and third person. In a finished copy of the game it's hidden until you press Ctrl + Alt + Shift + D.
 

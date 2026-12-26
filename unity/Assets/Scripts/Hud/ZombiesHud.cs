@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace DeadSix
 {
-    /// <summary>What zombies mode adds to the screen: round, points, perks, power-ups, the Welder's health and game over.</summary>
+    /// <summary>What zombies mode adds to the screen: round, points, perks, power-ups, Big Weld's health and game over.</summary>
     public class ZombiesHud : MonoBehaviour
     {
         const float BossWide = 700f;
@@ -164,7 +164,7 @@ namespace DeadSix
                 ghost = Mathf.Max(boss.Share, Mathf.MoveTowards(ghost, boss.Share, dt * 0.25f));
                 bossHealth.rectTransform.sizeDelta = new Vector2(BossWide * boss.Share, 14);
                 bossGhost.rectTransform.sizeDelta = new Vector2(BossWide * ghost, 14);
-                bossTip.text = boss.Masked ? "His mask stops bullets. Shoot it off, or aim for the body" : "The mask is off: aim for the head!";
+                bossTip.text = boss.Burning ? "His blowtorch! Run around him, or get behind a wall" : boss.Masked ? "His mask stops bullets. Shoot it off, or aim for the body" : "The mask is off: aim for the head!";
             }
             else
                 ghost = 1f;

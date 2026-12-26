@@ -692,6 +692,7 @@ namespace UnityEngine
                 foreach (var c in m.routines.ToArray())
                     if (!m.gone && m.gameObject.activeInHierarchy)
                         m.Advance(c);
+            Animations.AnimationMixerPlayable.MoveAll();
             foreach (var m in live)
                 if (!m.gone && m.started && m.isActiveAndEnabled)
                     m.Call("LateUpdate");

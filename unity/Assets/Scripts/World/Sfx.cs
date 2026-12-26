@@ -136,10 +136,10 @@ namespace DeadSix
         }
 
         /// <summary>A sound that never stops, on this object. Heard everywhere, or only within `far` metres.</summary>
-        public static void Loop(GameObject on, string sound, float decibels, float near = 1.6f, float far = 0f)
+        public static AudioSource Loop(GameObject on, string sound, float decibels, float near = 1.6f, float far = 0f)
         {
             if (!Find(sound, out var clip))
-                return;
+                return null;
             var s = on.AddComponent<AudioSource>();
             s.clip = clip;
             s.loop = true;
@@ -153,6 +153,7 @@ namespace DeadSix
                 s.rolloffMode = AudioRolloffMode.Linear;
             }
             s.Play();
+            return s;
         }
 
         /// <summary>

@@ -52,6 +52,34 @@ namespace DeadSix
             return m;
         });
 
+        static float Clouds(float x, float y) => Mathf.PerlinNoise(x, y) * 0.55f + Mathf.PerlinNoise(x * 2.1f + 31f, y * 2.1f + 17f) * 0.3f + Mathf.PerlinNoise(x * 4.3f + 73f, y * 4.3f + 51f) * 0.15f;
+
+        /// <summary>A ball of fire: torn tongues, brightest where it's thickest.</summary>
+        public static Material Fire => Once("fire", () => Make("Glow", new Color(1.4f, 0.64f, 0.24f), Picture(128, (u, v) =>
+        {
+            var (x, y) = (u + (Clouds(u * 1.6f + 9f, v * 1.6f + 4f) - 0.5f) * 0.9f, v + (Clouds(u * 1.6f + 50f, v * 1.6f + 22f) - 0.5f) * 0.9f);
+            var tongues = 1f - Mathf.Abs(Clouds(x * 2.2f + 60f, y * 2.2f + 80f) * 2f - 1f) * 2.4f;
+            var round = Mathf.SmoothStep(0f, 1f, (1f - Mathf.Sqrt(u * u + v * v)) / 0.75f);
+            var a = Mathf.Clamp01(round * (0.28f + 0.85f * Mathf.Clamp01(tongues)));
+            return new Color(1f, Mathf.Lerp(0.4f, 0.95f, a), Mathf.Lerp(0.2f, 0.7f, a * a), a);
+        })));
+
+        /// <summary>The small blue flame that always burns in the blowtorch, pointing up in the picture.</summary>
+        public static Material Pilot => Once("pilot", () => Make("Glow", new Color(0.14f, 0.45f, 1.7f), Picture(64, (u, v) =>
+        {
+            var k = (v + 1f) * 0.5f;
+            var wide = 0.75f * Mathf.Sqrt(Mathf.Clamp01(1f - k)) * Mathf.Clamp01(0.55f + k * 3f);
+            var a = Mathf.Clamp01((wide - Mathf.Abs(u)) / 0.35f) * Mathf.Clamp01(k * 12f);
+            return new Color(0.75f, Mathf.Lerp(0.7f, 1f, a * (1f - k)), 1f, a);
+        })));
+
+        /// <summary>What fire leaves on the ground.</summary>
+        public static Material Soot => Once("soot", () => Make("Stain", Color.white, Picture(64, (u, v) =>
+        {
+            var a = Mathf.Clamp01(1.05f - Mathf.Sqrt(u * u + v * v) - 0.5f * Clouds(u * 2f + 12f, v * 2f + 33f)) * 1.3f;
+            return new Color(0.03f, 0.027f, 0.025f, Mathf.Clamp01(a * a) * 0.75f);
+        })));
+
         public static Material Hole => Once("hole", () => Make("Stain", Color.white, Picture(32, (u, v) =>
         {
             var r = Mathf.Sqrt(u * u + v * v);
@@ -131,7 +159,7 @@ namespace DeadSix
             return m;
         });
 
-        /// <summary>Two smouldering eyes, for behind the Welder's dark glass.</summary>
+        /// <summary>Two smouldering eyes, for behind Big Weld's dark glass.</summary>
         public static Material Embers => Once("embers", () => Make("Glow", new Color(4f, 1f, 0.12f), Picture(64, (u, v) =>
         {
             float Eye(float x) => Mathf.Exp(-((u - x) * (u - x) + v * v * 0.4f) * 60f);
