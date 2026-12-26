@@ -27,6 +27,7 @@ namespace DeadSix.Editing
         static bool ready;                                      // everything is there: only then does a missing piece mean that you deleted it
         static readonly Dictionary<string, CityFile.Item> items = new Dictionary<string, CityFile.Item>();
         static readonly Dictionary<(string, int), (Mesh mesh, Material[] with)> shapes = new Dictionary<(string, int), (Mesh, Material[])>();
+        static readonly Dictionary<Vector3[], Mesh> hulls = new Dictionary<Vector3[], Mesh>();
         static readonly List<(FurniturePiece piece, Renderer look)> seen = new List<(FurniturePiece, Renderer)>();
 
         /// <summary>The names of all models there are, for the window that adds them.</summary>
@@ -166,6 +167,17 @@ namespace DeadSix.Editing
                 var size = t.now.lossyScale;
                 box.size = new Vector3(s.size.x / size.x, s.size.y / size.y, s.size.z / size.z);
             }
+            foreach (var h in t.hulls)
+            {
+                if (!hulls.TryGetValue(h, out var mesh) || !mesh)
+                {
+                    hulls[h] = mesh = CityMap.HullOf(h);
+                    mesh.hideFlags = HideFlags.HideAndDontSave;
+                }
+                var c = go.AddComponent<MeshCollider>();
+                c.convex = true;
+                c.sharedMesh = mesh;
+            }
             seen.Add((p, look));
             return p;
         }
@@ -219,7 +231,11 @@ namespace DeadSix.Editing
             foreach (var s in shapes.Values)
                 if (s.mesh)
                     Object.DestroyImmediate(s.mesh);
+            foreach (var h in hulls.Values)
+                if (h)
+                    Object.DestroyImmediate(h);
             shapes.Clear();
+            hulls.Clear();
             items.Clear();
             seen.Clear();
             city = null;
@@ -301,7 +317,7 @@ namespace DeadSix.Editing
                 if (!items.TryGetValue(g.Key, out var t))
                     continue;
                 var where = t.was.MultiplyPoint3x4(Vector3.zero);
-                var first = true;                               // of several with the same number the nearest is the piece itself, the others are copies
+                var first = !t.spare;                            // of several with the same number the nearest is the piece itself, the others are copies
                 foreach (var p in g.OrderBy(p => (p.transform.position - where).sqrMagnitude))
                 {
                     var c = new FurnitureChange
@@ -316,7 +332,7 @@ namespace DeadSix.Editing
                 }
             }
             var here = pieces.Select(p => p.id).ToHashSet();
-            foreach (var id in items.Keys.Where(k => !here.Contains(k)).OrderBy(k => k, StringComparer.Ordinal))
+            foreach (var id in items.Keys.Where(k => !here.Contains(k) && !items[k].spare).OrderBy(k => k, StringComparer.Ordinal))
                 list.all.Add(new FurnitureChange { id = id, what = FurnitureChange.Removed });
             var text = JsonUtility.ToJson(list, true);
             var had = File.Exists(FurnitureChanges.File) ? File.ReadAllText(FurnitureChanges.File) : "";
@@ -438,11 +454,14 @@ namespace DeadSix.Editing
     /// <summary>A list of every kind of furniture there is: a click puts one in front of you.</summary>
     class FurnitureWindow : EditorWindow
     {
-        string search = "";
+        public string search = "";
         Vector2 at;
 
         [MenuItem("Dead Six/Furniture/Add furniture...")]
-        static void Open() => GetWindow<FurnitureWindow>("Add furniture");
+        static void Open() => GetWindow<FurnitureWindow>("Add furniture").search = "";
+
+        [MenuItem("Dead Six/Furniture/Add a ramp...")]
+        static void Ramps() => GetWindow<FurnitureWindow>("Add furniture").search = "ramp";
 
         void OnGUI()
         {

@@ -27,7 +27,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets", "Resources", "City")
-VERSION = 7
+VERSION = 8
 SOLID, WINDOW, CUT, GLASS, WATER = range(5)             # the five materials
 SURFACE, PROP, CAR, GLOW, PAINT, CHAIN = range(6)       # what a look is, in CityLook.hlsl
 BIG, MID, SMALL, NEAR, MIDFAR, BIGFAR = range(6)        # from how far something is drawn, in CityMap.cs
@@ -36,7 +36,7 @@ PANE = 12.75                                            # a window's size is kep
 
 def budget(name, tris, many):
     """How many triangles the model keeps up close and further away; no second number: the same everywhere."""
-    if not many or tris <= 420 or name.startswith("vault_"):      # there's one vault, and it has to be round
+    if not many or tris <= 420 or name.startswith(("vault_", "ramp_")):      # there's one vault, and it has to be round; thin bars and rails
         return tris, None
     for start, near in (("car_", 3400), ("tree_", 2600), ("hydrant", 2600), ("container", 14000), ("tires", 3000),
                         ("planter_0", 2600), ("barrier_a", 2600), ("cone", 1500), ("plant_", 1600)):
@@ -303,7 +303,12 @@ def turn_of(b):
     return [q[0], -q[1], -q[2], q[3]], size
 
 
-def furniture(o, pieces, things, solids, loot, boxes):
+def corners(s):
+    """Of something solid that isn't a box, in Unity's directions."""
+    return ((np.array(s["basis"]).reshape(3, 3).T @ np.array(s["points" if "points" in s else "faces"]).T).T + s["at"]) * [-1, 1, 1]
+
+
+def furniture(o, d, pieces, things, solids, loot, boxes):
     """Which things, solid boxes and loot belong to each piece of furniture somebody can move in Unity (City/Furniture.cs)."""
     for i, (at, yaw, kind, *_) in enumerate(loot[:boxes]):      # tills, bags and safes are pieces too, with a model of their own
         place = np.eye(4)
@@ -343,14 +348,21 @@ def furniture(o, pieces, things, solids, loot, boxes):
         p["on"] = best["number"] if best else -1
     names = {}
     o.put("i", len(pieces))
+    spare = [s for s in d["solids"] if s["of"] == "Spare"]
     for p in pieces:                                    # the name has where it stood in it, so it stays the same when other things are added
-        name = p["model"] + "@" + ",".join(f"{round(v, 2) + 0.0:.2f}" for v in p["place"][:3, 3])
+        kept = p["where"] == "spare"                    # stands nowhere, but can be added
+        name = p["model"] + "@" + ("new" if kept else ",".join(f"{round(v, 2) + 0.0:.2f}" for v in p["place"][:3, 3]))
         names[name] = names.get(name, 0) + 1
         o.words(name if names[name] == 1 else f"{name}#{names[name]}")
         o.words(p["model"])
         o.words(p["where"])
         o.many(p["place"][:3].astype(np.float32))
-        o.put("ii", p["loot"], p["on"])
+        o.put("iiB", p["loot"], p["on"], int(kept))
+        own = [q for q in (corners(s) for s in spare) if kept and np.abs(q.mean(0) - p["place"][:3, 3]).max() < 15]
+        o.put("i", len(own))                            # solid shapes that aren't boxes, around its own 0, 0, 0
+        for q in own:
+            o.put("i", len(q))
+            o.many((p["back"] @ np.c_[q, np.ones(len(q))].T)[:3].T.astype(np.float32))
     o.many(np.array(things, np.int32))
     o.many(np.array(of, np.int32))
     print(len(pieces), "pieces of furniture,", sum(p["on"] >= 0 for p in pieces), "stand on another,", sum(i >= 0 for i in of), "solid boxes belong to them")
@@ -451,7 +463,7 @@ def write(d, raw, order, stacks, shapes):
             continue
         found = goods(it["name"], shop)
         mine = [None] * len(places)
-        if "model" in it and not FIXED.match(it["model"]) and re.search(r"_stuff\d*_|^things_", it["name"]):
+        if "model" in it and not FIXED.match(it["model"]) and re.search(r"_stuff\d*_|^things_|^spare_", it["name"]):
             part = np.eye(4)
             p = np.array(it["part"]).reshape(4, 3)
             part[:3, :3], part[:3, 3] = p[:3].T, p[3]
@@ -497,6 +509,8 @@ def write(d, raw, order, stacks, shapes):
     # what you bump into
     solids = {"size": [], "points": [], "faces": []}
     for s in d["solids"]:
+        if s["of"] == "Spare":
+            continue                                    # see furniture()
         solids[next(k for k in solids if k in s)].append(s)
     o.put("i", len(solids["size"]))
     for s in solids["size"]:
@@ -505,9 +519,9 @@ def write(d, raw, order, stacks, shapes):
     for kind in ("points", "faces"):
         o.put("i", len(solids[kind]))
         for s in solids[kind]:
-            p = (np.array(s["basis"]).reshape(3, 3).T @ np.array(s[kind]).T).T + s["at"]
+            p = corners(s)
             o.put("i", len(p))
-            o.many((p * [-1, 1, 1]).astype(np.float32))
+            o.many(p.astype(np.float32))
     # the raid
     o.put("4f", -d["start"]["at"][0], *d["start"]["at"][1:], -np.degrees(d["start"]["yaw"]) + 180)
     def mark(at, yaw, name, rich=False, lock="", on=True):
@@ -560,7 +574,7 @@ def write(d, raw, order, stacks, shapes):
     o.put("i", len(d["raid"]["Places"]))
     for m in d["raid"]["Places"]:
         mark([-m["at"][0], *m["at"][1:]], 0, m["kind"], False, m["name"])
-    furniture(o, list(pieces.values()), [q[-1] for q in rows], solids["size"], listed, len(loot))
+    furniture(o, d, list(pieces.values()), [q[-1] for q in rows], solids["size"], listed, len(loot))
     data = b"".join(o.parts)
     small = gzip.compress(data, 7, mtime=0)
     open(os.path.join(OUT, "city.bytes"), "wb").write(small)

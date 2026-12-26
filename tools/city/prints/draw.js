@@ -290,6 +290,11 @@ add('mixer', 560, 400, 330, 'metal', (w, h) => { let s = R(0, 0, w, h, '#26282c'
 add('chart', 210, 297, 400, 'card', (w, h) => sheet(w, h) + T('EYE TEST', w / 2, 18, 80, 9, '#222', 'Bold') + ['E', 'F P', 'T O Z', 'L P E D', 'P E C F D', 'E D F C Z P'].map((t, i) => T(t, w / 2, 58 + [0, 48, 86, 118, 146, 172][i], 0, [44, 30, 23, 17, 13, 10][i], '#111', 'Slab')).join('') + small(30, 262, 150, 3, 3, '#555'));
 for (let i = 0; i < 4; i++) add('keytag_' + i, 26, 50, 1100, 'gloss', (w, h) => R(0, 0, w, h, '#7a1414') + R(2, 2, w - 4, h - 4, 'none', 'stroke="#d8b060" stroke-width="1"') + T(String(204 + i * 101), 13, 28, 18, 11, '#e8c878', 'Play') + C(13, 8, 3, '#1a0808'));
 
+// a metre of checker plate: raised lozenges, bright where wheels rub them, with grime in between
+add('tread', 1000, 1000, 300, 'metal', (w, h) => { let s = R(0, 0, w, h, '#74777a'); for (let i = 0; i < 26; i++) s += E(rnd(w), rnd(h), rnd(40, 170), rnd(30, 120), pick(['#5c5f62', '#83868a', '#64584c']), 'opacity="0.16"');
+  for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) { const x = i * 50 + 25, y = j * 50 + 25, a = (i + j) % 2 ? 45 : -45; s += G(`translate(${x} ${y}) rotate(${a})`, E(2.5, 3, 25, 6.500, '#3c3e40') + E(0, 0, 24, 5.500, pick(['#a9adb0', '#b4b8bb', '#9da1a4'])) + E(-1, -1.500, 17, 1.800, '#d6d9db')); }
+  for (let i = 0; i < 9; i++) s += L(rnd(w), rnd(h), rnd(w), rnd(h), '#e4e6e8', rnd(0.8, 2)); return s; });
+
 // ---------------------------------------------------------------- things that shine by themselves
 const bar = (w, c, t) => R(0, 0, w, 18, c) + W(t, 6, 5, 7, '#fff', 'Sans');
 const SCREENS = [

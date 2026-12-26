@@ -55,6 +55,11 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
 4. For something new: menu **Dead Six**, **Furniture**, **Add furniture...**, look at a spot on the floor, and click a name.
 5. **Ctrl+S** saves. Pressing Play saves it too.
 
+**Ramps** are pieces like any other: menu **Dead Six**, **Furniture**, **Add a ramp...**. A long ramp is 12 metres and climbs 3, a
+platform is 4 by 4 metres, so they fit together: *0 to 3m* from the street, then *3 to 6m* behind it, then a *deck*. Hold **Ctrl** while
+you drag to move in whole steps, or hold **V** to snap a corner of one onto a corner of another. Press **R** to make one longer or
+steeper. A roof of one floor is about 5 to 7 metres up. You can walk on them, and so can computer players.
+
 The game bumps you into furniture where you put it, computer players walk around it, and its loot goes along. All of it is melted
 together when the city loads, so moved furniture costs no speed. Your changes are in a file of your own,
 `Assets/Resources/City/my_furniture.json`: getting a new version from GitHub leaves it alone. **Put all furniture back as it was** in

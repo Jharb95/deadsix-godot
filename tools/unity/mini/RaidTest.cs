@@ -959,6 +959,7 @@ static partial class Program
         {
             if (!foe.alive)
                 return;
+            raid.Me.shield = 1e9f;                              // shooting takes it away, and their friends shoot back
             var at = foe.At + Quaternion.Euler(0, 180, 0) * (foe.body.transform.forward * 4f);
             if (UnityEngine.AI.NavMesh.SamplePosition(at, out var hit, 3f, -1))
                 p.move.Teleport(hit.position, 0f);
