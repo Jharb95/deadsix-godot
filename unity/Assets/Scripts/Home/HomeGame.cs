@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -87,6 +88,7 @@ namespace DeadSix
             cash.text = Ui.Money(Mine.cash);
             if (paused)
                 return;
+            DebugKeys();
             if (Controls.Pressed(Key.Tab))
             {
                 if (menu)
@@ -116,12 +118,57 @@ namespace DeadSix
             if (what == HomeSpot.What.Stash)
             {
                 Sfx.Play("rustle", -8f);
-                open = BagScreen.Open(screens, Mine.kit, new StashSide()).transform;
+                open = BagScreen.Open(screens, Mine.kit, new StashSide(), s => s.scratch = Scratch).transform;
             }
             else if (what == HomeSpot.What.Trader)
                 open = ShopScreen.Open(screens, () => Menu(false)).transform;
             else
                 open = (door = DoorScreen.Open(screens, this, () => Menu(false))).transform;
+        }
+
+        // ================================================================= the debug menu
+        DebugMenu debug;
+
+        void DebugKeys()
+        {
+            if (DebugMenu.Unlock() is string words)
+                hud.Say(words);
+            if (!DebugMenu.KeyPressed)
+                return;
+            if (!debug)
+            {
+                debug = DebugMenu.Create(() => $"{Mine.stash.Count(s => s == null)} free places in your stash", () => { });
+                RaidDebug.Money(debug);
+                debug.Section("What you choose below goes in your stash");
+                RaidDebug.Items(debug, s =>
+                {
+                    s.n = Mine.Store(s);
+                    if (s.n > 0)
+                        hud.Say("Your stash is full");
+                });
+                debug.Section("");
+                debug.Row(true, ("Close  (F1)", () => Menu(false)));
+            }
+            var show = !debug.Open;
+            Close();
+            Menu(show);
+            debug.Show(show);
+        }
+
+        ScratchTicket ticket;
+
+        /// <summary>A lottery ticket out of your bag, or out of the stash. What it wins goes back there.</summary>
+        void Scratch(bool stash)
+        {
+            Close();
+            ticket = ScratchTicket.Open(screens, () => stash ? Mine.stash.Where(s => s?.id == "ticket").Sum(s => s.n) : Mine.kit.Count("ticket"),
+                () => stash ? Kit.Out(Mine.stash, "ticket", 1) == 0 : Mine.kit.Take("ticket", 1) > 0, prize =>
+                {
+                    var s = new Stack { id = Tickets.Winner, n = 1, mag = prize };
+                    if ((stash ? Mine.Store(s) : Mine.kit.Add(s)) > 0 && (stash ? Mine.kit.Add(s) : Mine.Store(s)) > 0)
+                        Mine.cash += prize;                 // no room for it anywhere
+                }, () => Use(HomeSpot.What.Stash));
+            open = ticket.transform;
         }
 
         void Help()
@@ -138,10 +185,15 @@ namespace DeadSix
 
         void Close()
         {
+            if (ticket && ticket.PutAway() is var prize && prize > 0)
+                hud.Big("", $"Your lottery ticket won {Ui.Money(prize)}", 4f, MenuScreen.gold);
+            ticket = null;
             foreach (Transform t in screens)                // all of them, so a screen that went wrong can't stay either
                 Destroy(t.gameObject);
             open = null;
             door = null;
+            if (debug)
+                debug.Show(false);
         }
 
         protected override void Menu(bool on)

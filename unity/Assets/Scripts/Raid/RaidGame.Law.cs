@@ -249,6 +249,7 @@ namespace DeadSix
             if (f == Me)
             {
                 UseUp();
+                Board.PutTicketAway();
                 seized = kit.Confiscate();
                 byWhom = by != null ? by.name : "the police";
                 Net.Send(new Msg("seized").Put(Items.Total(seized)), Net.Host1);

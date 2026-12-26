@@ -87,8 +87,9 @@ The buildings themselves are one packed file (`Resources/City/city.bytes`) and c
 | Tab, held | Scores (PvP) |
 | Tab, M, B, H, X | Bag, map, body cam, heal, hands up or (as a cop) "stop, police" (extraction) |
 | Mouse, with the map open | Names of the places on the map. You can keep walking meanwhile |
+| In the bag: right click, double click, X and a click | What you can do with it, equip or send across, drop |
 | F3 | Under the frame rate: your graphics card, what the card and the game need for a frame, how many pixels are drawn, memory |
-| F1, or the key above Tab | Debug menu (zombies mode) |
+| F1, or the key above Tab | Debug menu (zombies mode, The Trenches and the home base) |
 | Z, T, X | Send zombies, walking or running, clear them (range) |
 | Esc | Closes the bag, the map, the trader or whatever is open. With nothing open: the pause menu, with mouse speed, field of view, volume and picture settings. Esc again goes back to the game |
 
@@ -101,6 +102,8 @@ The map in the top right corner shows guns and armor for sale, perk machines, th
 (orange arrows), power-ups, your teammates and Big Weld. In PvP it shows your team, and enemies for a moment when they fire.
 
 The debug menu (F1) has everything from the Godot one, also AI teammates and third person. In a finished copy of the game it's hidden until you press Ctrl + Alt + Shift + D.
+In The Trenches and at home it gives you any item, money, god mode, a trip to any place, open locks and full containers, and it can freeze the others or
+hide you from them. New items turn up in it by themselves.
 
 Not here yet: the Lab Zeta map (with zombies climbing through its vents), hair and torn shirts that swing,
 soldiers of their own for robbers and cops, and building at the hideout.

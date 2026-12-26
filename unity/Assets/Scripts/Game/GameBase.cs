@@ -235,7 +235,10 @@ namespace DeadSix
                 return;
             if (Controls.Pause)
             {
-                if (menu)
+                if (ItemMenu.Shut())
+                {
+                }
+                else if (menu)
                     Menu(false);
                 else if (paused || !Shut())
                     Lock(paused);

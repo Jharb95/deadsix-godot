@@ -35,6 +35,7 @@ namespace UnityEngine
         public bool HasProperty(int id) => kept.ContainsKey(id);
         public void SetFloat(int id, float v) { }
         public void SetFloat(string n, float v) { }
+        public void SetVector(string n, Vector4 v) => SetVector(Shader.PropertyToID(n), v);
         public void SetVector(int id, Vector4 v) { }
         public void SetTexture(int id, Texture t) => kept[id] = t;
         public void SetTexture(string n, Texture t) => kept[Shader.PropertyToID(n)] = t;
@@ -253,7 +254,8 @@ namespace UnityEngine
         internal string from;           // the picture's file
         internal Color[] dots;
         public static Texture2D whiteTexture { get; } = new Texture2D(4, 4);
-        public Texture2D(int w, int h, TextureFormat f = 0, bool mips = true) { width = w; height = h; }
+        public Texture2D(int w, int h, TextureFormat f = 0, bool mips = true, bool linear = false) { width = w; height = h; }
+        public void SetPixels32(Color32[] c) { if (c.Length != width * height) throw new ArgumentException("not the right number of dots"); dots = Array.ConvertAll(c, d => (Color)d); }
         public void SetPixels(Color[] c) => dots = c;
         public void SetPixel(int x, int y, Color c) { }
         public void Apply(bool a = true, bool b = false) { }

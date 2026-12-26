@@ -37,7 +37,8 @@ namespace DeadSix
         [NonSerialized] public Kit kit;                 // or the editor would put empty things in the free slots
         public OtherSide side;
         public bool keepAGun;                           // in the city you can't put your last gun away
-        public Action<string> use;                      // right click on something to heal with, when nothing is open next to it
+        public Action<string> use;                      // something to heal with; null where you can't
+        public Action<bool> scratch;                    // a lottery ticket; true: one out of the stash
         public bool searching;                          // things on the other side turn up one after the other
 
         readonly List<ItemSlot> mine = new List<ItemSlot>(), others = new List<ItemSlot>();
@@ -94,7 +95,7 @@ namespace DeadSix
         {
             var s = ItemSlot.Make(on, x, y, where, i, wide, ItemSlot.Size, hint);
             s.moved = Move;
-            s.quick = Quick;
+            s.options = Options;
             s.twice = Twice;
             s.pointed = Point;
             s.thrown = Throw;
@@ -115,6 +116,8 @@ namespace DeadSix
             }
             foreach (var s in mine)
                 s.Show(kit.At(s.where, s.index));
+            if (menuOn && menuOn.stack != menuFor)
+                ItemMenu.Shut();
             worth.text = Ui.Money(Items.Total(kit.Everything));
             if (!right)
                 return;
@@ -133,6 +136,9 @@ namespace DeadSix
         {
             if (full && (fullLeft -= Time.unscaledDeltaTime) <= 0f)
                 full.gameObject.SetActive(false);
+            if (pointing && dropping != ItemSlot.Dropping)
+                pointing.Repaint();
+            dropping = ItemSlot.Dropping;
             if (side.Drops && right && Controls.Pressed(Key.F))
                 TakeAll();
             if (!searching || shown >= side.List.Count)
@@ -145,11 +151,15 @@ namespace DeadSix
             Refresh();
         }
 
+        ItemSlot pointing;
+        bool dropping;
+
         void Point(ItemSlot s)
         {
+            pointing = s;
             var there = s && s.stack != null && !s.unseen;
             title.text = there ? $"{Items.Title(s.stack.id)}   {Ui.Money(Items.Worth(s.stack))}" : "";
-            about.text = there ? Items.About(s.stack) : "Drag to move     " + (AtHome ? "Double click: equip     " : "") + "Right click: " + (right ? "other side" : "use or wear") + "     Shift: half";
+            about.text = there ? Items.About(s.stack) : "Right click: what you can do with it     Double click: " + (AtHome ? "equip" : right ? "other side" : "use or wear") + (side.Drops ? "     Hold X and click: drop" : "") + "     Shift and drag: half";
         }
 
         // ================================================================= moving things
@@ -272,13 +282,104 @@ namespace DeadSix
 
         void Throw(ItemSlot a, int n)
         {
-            if (!side.Drops || a.where == "other" || Gone(a) || !Part(a, n, out var part))
+            if (a.where == "other" || Gone(a))
                 return;
+            if (!side.Drops)
+            {
+                No("You can only drop things in The Trenches");
+                return;
+            }
+            if (!Part(a, n, out var part))
+                return;
+            Rustle();
             side.Drop(part);
             kit.Tell();
         }
 
-        /// <summary>Right click: across to the other side. With nothing open: use it, or wear it.</summary>
+        ItemSlot menuOn;
+        Stack menuFor;
+
+        /// <summary>Right click: everything you can do with it, in a small menu.</summary>
+        public void Options(ItemSlot a)
+        {
+            if (a.unseen || Gone(a))
+                return;
+            var s = a.stack;
+            var kind = Items.Kind(s.id);
+            var worn = Kit.PlaceFor(s.id);
+            var yours = a.where != "other";
+            var all = new List<(string, Action)>();
+            // by the time you choose, somebody else may have taken it
+            void Add(string words, Action does) => all.Add((words, () =>
+            {
+                if (a && a.stack == s && !Gone(a))
+                    does();
+            }));
+            if (kind == "ticket" && scratch != null && (yours || AtHome))
+                Add("Scratch", () => scratch(!yours));
+            if (kind == "heal" && use != null && yours)
+                Add("Use", () => use(s.id));
+            if (worn != null && a.where != worn && (yours || AtHome || kit.At(worn) == null))
+                Add("Equip", () => Move(a, mine.Find(m => m.where == worn), 1));
+            if (yours && a.where == worn)
+                Add("Take off", () => TakeOff(a));
+            if (!yours)
+            {
+                Add(AtHome ? "Pack" : "Take", () => Quick(a));
+                if (s.n > 1)
+                    Add(AtHome ? "Pack half" : "Take half", () =>
+                    {
+                        Rustle();
+                        side.Take(a.index, Mathf.CeilToInt(s.n / 2f), null, 0);
+                        Refresh();
+                    });
+            }
+            else if (right)
+                Add(AtHome ? "Put in stash" : "Put in here", () => Quick(a));
+            if (yours && s.n > 1 && (Array.Exists(kit.pockets, p => p == null) || Array.Exists(kit.pack, p => p == null)))
+                Add("Split in half", () => Split(a));
+            if (yours && side.Drops)
+                Add(s.n > 1 ? "Drop all" : "Drop", () => Throw(a, a.stack.n));
+            (menuOn, menuFor) = (a, s);
+            ItemMenu.Open(transform, s, Mouse.current?.position.ReadValue() ?? Vector2.zero, all);
+        }
+
+        /// <summary>Off your body, into the backpack or a pocket.</summary>
+        void TakeOff(ItemSlot a)
+        {
+            var s = a.stack;
+            if (Stuck(a) is string why)
+            {
+                No(why);
+                return;
+            }
+            if (!Array.Exists(kit.pockets, p => p == null) && (a.where == "bag" || !Array.Exists(kit.pack, p => p == null)))
+            {
+                Full();
+                return;
+            }
+            Rustle();
+            kit.Set(a.where, a.index, null);
+            kit.Add(s);
+        }
+
+        /// <summary>Half of it to a free place, in the same part of the bag if there's one.</summary>
+        void Split(ItemSlot a)
+        {
+            foreach (var (where, list) in a.where == "pockets" ? new[] { ("pockets", kit.pockets), ("pack", kit.pack) } : new[] { ("pack", kit.pack), ("pockets", kit.pockets) })
+            {
+                var free = Array.IndexOf(list, null);
+                if (free < 0)
+                    continue;
+                Rustle();
+                var half = a.stack.Copy(a.stack.n / 2);
+                Lose(a, half.n);
+                kit.Put(where, free, half);
+                return;
+            }
+        }
+
+        /// <summary>Double click: across to the other side. With nothing open: use it, or wear it.</summary>
         public void Quick(ItemSlot a)
         {
             if (a.unseen || Gone(a))
@@ -296,13 +397,15 @@ namespace DeadSix
                 GiveAway(a, a.stack.n, -1);
             else if (Items.Kind(a.stack.id) == "heal")
                 use?.Invoke(a.stack.id);
+            else if (Items.Kind(a.stack.id) == "ticket")
+                scratch?.Invoke(false);
             else if (Kit.PlaceFor(a.stack.id) is string worn && a.where != worn)
                 Move(a, mine.Find(s => s.where == worn), 1);
         }
 
         /// <summary>
         /// Double click at home: wear it, and what you wore goes where it came from. On what you wear already it takes it off. Things
-        /// you can't wear, and everything in the city, go across like with a right click.
+        /// you can't wear, and everything in the city, go across, see Quick.
         /// </summary>
         public void Twice(ItemSlot a)
         {
