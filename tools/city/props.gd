@@ -28,6 +28,7 @@ func setup(k: RefCounted) -> void:
 	_bank()
 	_jewelry()
 	_club()
+	_door_line()
 	_work()
 	_lived_in()
 
@@ -1286,6 +1287,51 @@ func _bank() -> void:
 		for i in 10:
 			var f := func(k: float) -> Vector3: return Vector3(k * 0.16, 0.9 - 0.24 * (1.0 - pow(k / 5.0 - 1.0, 2.0)), 0)
 			_r("carpet", f.call(float(i)), f.call(float(i + 1)), 0.022, -1, Color(0.28, 0.04, 0.05), 7))
+
+
+## In front of the club, after a photo of a Las Vegas nightclub's door: brass posts with thick wine red ropes. One velvet_rope is a post
+## with the rope to the next post, 1.7 m along +x (67 inches, what goes with a 6 foot rope); velvet_post ends the line.
+## Only the post is solid: a box around the rope would stop bullets in thin air.
+const BRASS := Color(0.95, 0.80, 0.47)
+
+func _rope_post() -> void:
+	_r("steel", Vector3.ZERO, Vector3(0, 0.018, 0), 0.165, -1, BRASS * 0.8, 24)
+	_r("steel", Vector3(0, 0.018, 0), Vector3(0, 0.045, 0), 0.158, 0.075, BRASS, 24)
+	_r("steel", Vector3(0, 0.045, 0), Vector3(0, 0.075, 0), 0.045, 0.03, BRASS, 16)
+	_r("steel", Vector3(0, 0.075, 0), Vector3(0, 0.9, 0), 0.0255, -1, BRASS, 16)
+	_r("steel", Vector3(0, 0.885, 0), Vector3(0, 0.945, 0), 0.036, -1, BRASS, 16)
+	_r("steel", Vector3(0, 0.945, 0), Vector3(0, 0.965, 0), 0.036, 0.022, BRASS, 16)
+	_r("steel", Vector3(0, 0.965, 0), Vector3(0, 0.985, 0), 0.022, 0.034, BRASS, 16)
+	_r("steel", Vector3(0, 0.985, 0), Vector3(0, 1.0, 0), 0.034, 0.018, BRASS, 16)
+
+
+func _door_line() -> void:
+	_make("velvet_post", [0.16, 1.0, 0.16], _rope_post)
+	_make("velvet_rope", [0.16, 1.0, 0.16], func():
+		_rope_post()
+		var hang := func(k: float) -> Vector3:                    # 25 inches off the floor in the middle
+			return Vector3(lerpf(0.1, 1.6, k), 0.895 - 0.255 * (1.0 - pow(2.0 * k - 1.0, 2.0)), 0)
+		for i in 16:
+			var red := Color(0.86, 0.09, 0.14) * (1.0 if i % 2 else 0.94)
+			_r("velvet", hang.call(i / 16.0), hang.call((i + 1) / 16.0), 0.021, -1, Color(red, 1.0), 12)
+		for e in [[0.0, 0.05, 1.0], [1.0, 0.95, -1.0]]:           # brass end caps, and the hooks that hang in the post's ring
+			var a: Vector3 = hang.call(e[0])
+			var c: Vector3 = hang.call(e[1])
+			_r("steel", a - (c - a) * 0.15, c, 0.026, -1, BRASS, 14)
+			var post := Vector3(a.x - e[2] * 0.064, 0.925, 0)
+			_r("steel", a, Vector3(a.x - e[2] * 0.035, 0.89, 0), 0.007, -1, BRASS, 8)
+			_r("steel", Vector3(a.x - e[2] * 0.035, 0.89, 0), post, 0.007, -1, BRASS, 8)
+			_r("steel", post, post + Vector3(-e[2] * 0.012, -0.03, 0), 0.007, -1, BRASS, 8))
+	# a steel pipe filled with concrete, 6 5/8 inches thick and 40 inches high
+	_make("bollard_steel", [0.1, 1.02, 0.1], func():
+		_r("concrete", Vector3.ZERO, Vector3(0, 0.012, 0), 0.19, 0.185, Color(0.7, 0.7, 0.68), 20)
+		_r("steel", Vector3(0, 0.012, 0), Vector3(0, 0.05, 0), 0.115, 0.1, Color(0.5, 0.5, 0.5), 20)
+		_r("steel", Vector3(0, 0.05, 0), Vector3(0, 0.95, 0), 0.084, -1, Color(0.74, 0.75, 0.76), 20)
+		for q in [[0.95, 0.984, 0.084, 0.07], [0.984, 1.006, 0.07, 0.042], [1.006, 1.014, 0.042, 0.012]]:
+			_r("steel", Vector3(0, q[0], 0), Vector3(0, q[1], 0), q[2], q[3], Color(0.74, 0.75, 0.76), 20)
+		for y: float in [0.70, 0.80]:                             # reflecting tape, so drivers see it at night
+			_r("card", Vector3(0, y, 0), Vector3(0, y + 0.05, 0), 0.0855, -1, Color(0.95, 0.72, 0.12), 20)
+		_r("steel", Vector3(0, 0.88, 0), Vector3(0, 0.885, 0), 0.0855, -1, Color(0.2, 0.2, 0.2), 20))
 
 
 # ---------------------------------------------------------------- club
