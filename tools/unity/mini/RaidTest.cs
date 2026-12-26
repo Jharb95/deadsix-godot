@@ -474,6 +474,18 @@ static partial class Program
     }
 
     /// <summary>What everybody does while you stand somewhere out of the way.</summary>
+    /// <summary>A bot that only wants to get somewhere.</summary>
+    class Runner : Bot
+    {
+        public Vector3 goal;
+        protected override void Think(float dt)
+        {
+            now.speed = 0f;
+            if (Flat(goal - now.at).magnitude > 0.5f)
+                WalkTo(goal, Run, dt);
+        }
+    }
+
     static void RaidBots()
     {
         FreshHome("bots");
@@ -481,6 +493,38 @@ static partial class Program
         Click("Got it");
         GoIntoTheCity();
         raid.Me.shield = 1e9f;
+
+        // nobody walks through you: one runs from one side of you to the other, and you walk into it when it stands still
+        var you = Only<Player>();
+        var nearest = 9f;
+        void Watch(Soldier who)
+        {
+            Mini.Frame(Frame);
+            nearest = Mathf.Min(nearest, new Vector2(who.Feet.x - you.transform.position.x, who.Feet.z - you.transform.position.z).magnitude);
+        }
+        for (var round = 0; round < 6; round++)
+        {
+            var side = Quaternion.Euler(0, round * 60f, 0) * Vector3.forward * 5f;
+            var middle = you.transform.position;
+            if (!Bot.Clear(middle + Vector3.up * 0.5f - side, middle + Vector3.up * 0.5f + side))
+                continue;
+            var runner = Soldier.Make<Runner>(-99, "Runner", "", false, middle + side, 0f);
+            runner.goal = middle - side;
+            var took = 0f;
+            for (; took < 8f && (runner.Feet - runner.goal).magnitude > 1f; took += Frame)
+                Watch(runner);
+            Expect(took is > 1f and < 3f, $"it gets past you in good time: {took:0.0} s");
+            for (var t = 0f; t < 2f; t += Frame)
+            {
+                var way = runner.Feet - you.transform.position;
+                you.move.Teleport(you.transform.position + new Vector3(way.x, 0, way.z).normalized * (4f * Frame), 0f);
+                Watch(runner);
+            }
+            UnityEngine.Object.Destroy(runner.gameObject);
+            Wait(0.1f);
+        }
+        Console.WriteLine($"the runner came as near as {nearest:0.00} m");
+        Expect(nearest > 0.55f, "nobody walks through you");
         var clock = Stopwatch.StartNew();
         var was = raid.fighters.Select(f => f.At).ToArray();
         var still = new int[was.Length];
