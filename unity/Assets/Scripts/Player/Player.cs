@@ -100,7 +100,8 @@ namespace DeadSix
             var what = vitals.Damage(amount);
             if (what == Vitals.Hurt.Nothing)
                 return;
-            Damaged?.Invoke(before - vitals.health - vitals.armor, from, by);
+            var lost = before - vitals.health - vitals.armor;
+            Damaged?.Invoke(lost > 0f ? lost : amount, from, by);         // below 0: that was your last chance, see Vitals
             Feel(what);
         }
 

@@ -40,6 +40,7 @@ static partial class Program
                 case "zombies-more": ZombiesMore(); break;
                 case "zombies-picture": ZombiesPictures(args[1]); break;
                 case "zombies-feet": Feet(); break;
+                case "crawl-picture": CrawlPictures(args[1]); break;
                 case "hud-picture": HudPictures(args[1]); break;
                 case "boss-picture": BossPictures(args[1]); break;
                 case "zombies-host": ZombiesHost(args.Length > 1 ? args[1] : null); break;

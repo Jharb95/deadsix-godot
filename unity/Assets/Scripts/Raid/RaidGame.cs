@@ -12,6 +12,7 @@ namespace DeadSix
 {
     /// <summary>
     /// Extraction: go into the city with your own gear, take what you can find, and leave at a green smoke exit.
+    ///   lose all health  you go down and can only crawl, see RaidGame.Down.cs
     ///   die           everything you carry is gone. Whoever finds your body can take it
     ///   get arrested  the loot is gone, but you keep your guns, armor, backpack and pocket ammo
     ///   get out       all of it is yours (Profile)
@@ -38,7 +39,7 @@ namespace DeadSix
         const float NewShield = 3f;
         const float FarBots = 70f;                  // metres: bots further away are sent less often
         const string RaidKeys = "WASD walk     SHIFT sprint     C crouch     E search, use     TAB bag     M map     H heal     G armor plate\n" +
-            "X hands up     B body cam     R reload     V knife     1 2 guns     ESC close or pause";
+            "X hands up     B body cam     R reload     V knife     1 2 guns     F1 debug menu     ESC close or pause";
 
         static readonly Color[] cloth =
         {
@@ -162,9 +163,16 @@ namespace DeadSix
         {
             var all = base.EnemiesOf(who);
             if (who.team == Cops)
+            {
                 all.RemoveAll(f => !R(f).Is(Raider.Wanted));
+                // first the ones who still shoot, then whoever is on the ground
+                if (all.Exists(f => !Downed(f) && Quarrels(Cops, f.team) && Vector3.Distance(f.At, who.At) < 25f))
+                    all.RemoveAll(Downed);
+            }
             else if (!fighters.Exists(f => f.team == who.team && R(f).Is(Raider.Wanted)))
                 all.RemoveAll(f => f.team == Cops);
+            if (who.team != Cops)
+                all.RemoveAll(Downed);
             if (unseen)
                 all.Remove(Me);
             return all;
@@ -191,7 +199,7 @@ namespace DeadSix
             }
             foreach (var f in fighters)
                 if (f != Me && f.team == Me.team && f.alive && f.body)
-                    m.Arrow(f.At, f.body.now.yaw, new Color(0.45f, 0.8f, 1f));
+                    m.Arrow(f.At, f.body.now.yaw, Downed(f) ? new Color(1f, 0.35f, 0.3f) : new Color(0.45f, 0.8f, 1f));
         }
 
         /// <summary>The picture for a place on the map, made by tools/unity/map_icons.py.</summary>
@@ -216,6 +224,7 @@ namespace DeadSix
             player.view.cullingMask &= ~(1 << Layers.Ghosts);
             player.vitals.heals = false;
             player.Died += IDied;
+            player.vitals.lastChance = FallDown;
             dots = SearchDots.Make(hud, player);
         }
 
@@ -296,6 +305,7 @@ namespace DeadSix
             Net.FromAnyone("bye", (by, m) => SaidBye(by));
             ListenForLoot();
             ListenForLaw();
+            ListenForDown();
         }
 
         // ================================================================= the city: containers and exits (host)
@@ -411,7 +421,8 @@ namespace DeadSix
                     continue;
                 if (!f.bot)
                     return R(f);
-                first ??= f;
+                if (first == null || Downed(first))
+                    first = f;
             }
             return (Raider)first;
         }
@@ -597,6 +608,7 @@ namespace DeadSix
             Wear(cop ? Kit.Police() : Profile.Me.kit);
             Profile.Me.Save(true);
             brought = Items.Total(kit.Everything);
+            StopCrawling();
             player.StandUp(at + Vector3.up * 0.1f, yaw);
             if (again)
                 hud.Big("BACK ON DUTY", "", 2.5f, new Color(0.55f, 0.75f, 1f));
@@ -617,7 +629,7 @@ namespace DeadSix
                 RememberRoutes(dt);
                 Drills();
             }
-            var free = Inside && !paused && !menu && job == null && !handsUp;
+            var free = Inside && !paused && !menu && job == null && !handsUp && !downed;
             var thing = free ? Usable.InReach(player) : null;
             if (free)
                 dots.Show(thing);
@@ -632,6 +644,10 @@ namespace DeadSix
             if (Inside)
             {
                 UseUp();
+                Bleed(dt);
+            }
+            if (Inside)
+            {
                 Work(dt);
                 if (!paused)
                     Keys();
@@ -644,6 +660,8 @@ namespace DeadSix
 
         void Keys()
         {
+            if (downed && !Controls.Pressed(Key.M))
+                return;
             if (Controls.Pressed(Key.Tab))
                 Open(Board.Bag ? null : () => Board.OpenBag(null));
             else if (Controls.Pressed(Key.M))
@@ -793,7 +811,9 @@ namespace DeadSix
                 {
                     f.shield -= dt;
                     f.sinceHurt += dt;
-                    if (f.bot && f.sinceHurt > HealsAfter)
+                    if (f.bot && Downed(f))
+                        BleedBot(f, dt);
+                    else if (f.bot && f.sinceHurt > HealsAfter)
                         f.health = Mathf.Min(Vitals.Full, f.health + HealRate * dt);
                     if (f.lastShot > f.shotHeard)
                     {
@@ -867,14 +887,20 @@ namespace DeadSix
                 Net.Send(new Msg("struck").Put(damage).Put(a.At).Put(a.id).Put(gun).Put(head).Put(dir), b.id);     // their computer keeps their health, because it knows their armor
                 return;
             }
+            if (Downed(b))
+                damage /= Tough;
             var soaked = Mathf.Min(b.armor, damage);
             b.armor -= soaked;
             b.health = Mathf.Max(0f, b.health - (damage - soaked));
             var bot = b.body as RaidBot;
             if (bot)
                 bot.HurtBy(a);
-            if (b.health <= 0f)
-                Kill(a, b, gun, head, dir, Loot.OfBot(b.gun, b.armor, bot ? bot.searched : 0));
+            if (b.health > 0f)
+                return;
+            if (CanGoDown(b))
+                PutDown(a, b, gun, head);
+            else
+                Kill(a, b, gun, head, dir, LootOf(b));
         }
 
         /// <summary>Known() would turn the knife into a gun.</summary>
@@ -886,7 +912,7 @@ namespace DeadSix
                 return;
             (lastHitBy, lastGun, lastHead, lastDir) = ((Raider)Find(by), gun, head, dir);
             job = null;
-            player.TakeDamage(damage, from, lastHitBy);
+            player.TakeDamage(downed ? damage / Tough : damage, from, lastHitBy);
         }
 
         protected override void FellOut()
@@ -995,6 +1021,7 @@ namespace DeadSix
             route = null;
             leaving = 0f;
             handsUp = false;
+            StopCrawling();
             var found = Items.Total(kit.Everything) - brought;
             if (!Net.IsHost || ending == "lost" || ending == "shift" || ending == "lockdown")
                 Me.alive = false;                   // otherwise the host has just been told, and did this
@@ -1136,8 +1163,8 @@ namespace DeadSix
             if (Me.alive && player.alive)
             {
                 var s = SoldierState.Of(player);
-                if (handsUp)
-                    s.doing = Doing.HandsUp;
+                if (handsUp || downed)
+                    s.doing = downed ? Doing.Crawl : Doing.HandsUp;
                 Net.Send(s.Put(new Msg("state").Put(Me.life)), Net.Everyone, Way.Fast);
             }
             if (!Net.IsHost)
