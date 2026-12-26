@@ -244,6 +244,8 @@ namespace UnityEngine
 
         public void SetActive(bool to)
         {
+            if (gone)
+                throw new MissingReferenceException("GameObject");
             if (on == to)
                 return;
             on = to;
@@ -264,7 +266,16 @@ namespace UnityEngine
             foreach (RequireComponent need in kind.GetCustomAttributes(typeof(RequireComponent), true))
                 if (!parts.Any(p => need.kind.IsInstanceOfType(p)))
                     AddComponent(need.kind);
-            var c = (Component)Activator.CreateInstance(kind);
+            Component c;
+            Random.forbidden = true;                    // like Unity: not in the first value of a field
+            try
+            {
+                c = (Component)Activator.CreateInstance(kind);
+            }
+            finally
+            {
+                Random.forbidden = false;
+            }
             c.gameObject = this;
             parts.Add(c);
             c.Added();

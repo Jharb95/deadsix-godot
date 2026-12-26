@@ -274,10 +274,12 @@ namespace DeadSix
         }
 
         const float PoseHalf = 35f, PoseQuarter = 80f;              // metres from the camera: there every second frame does, and every fourth
-        readonly int turn = Random.Range(0, 4);                     // so they don't all do it in the same frame
+        int turn = -1;                                              // so they don't all do it in the same frame
 
         bool Posed()
         {
+            if (turn < 0)
+                turn = Random.Range(0, 4);
             var cam = Camera.main;
             if (!cam || cam.fieldOfView < 40f)                      // looking through a scope: everybody is close
                 return true;
