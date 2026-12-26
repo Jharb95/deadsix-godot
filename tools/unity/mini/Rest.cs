@@ -338,6 +338,8 @@ namespace UnityEngine
                 o = new TextAsset { text = File.ReadAllText(at + ".json") };
             else if (kind == typeof(TextAsset) && File.Exists(at + ".bytes"))
                 o = new TextAsset { bytes = File.ReadAllBytes(at + ".bytes") };
+            else if (kind == typeof(Material) && File.Exists(at + ".mat"))
+                o = new Material(new Shader());
             else if (kind == typeof(Shader) && File.Exists(at + ".shader"))
                 o = new Shader();
             else if (typeof(Texture).IsAssignableFrom(kind) && (File.Exists(at + ".png") || File.Exists(at + ".jpg")))
@@ -471,7 +473,7 @@ namespace UnityEngine.Rendering
     public enum ShadowCastingMode { Off, On, TwoSided, ShadowsOnly }
     public enum CompareFunction { Disabled, Never, Less, Equal, LessEqual, Greater, NotEqual, GreaterEqual, Always }
     public enum ReflectionProbeMode { Baked, Realtime, Custom }
-    public class RenderPipelineAsset : ScriptableObject { public Material defaultMaterial { get; } = new Material(new Shader()); }
+    public class RenderPipelineAsset : ScriptableObject { public Material defaultMaterial => null; /* as in a finished game: only the editor has one */ }
     public static class GraphicsSettings { public static RenderPipelineAsset currentRenderPipeline { get; } = new RenderPipelineAsset(); }
 }
 

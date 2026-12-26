@@ -543,9 +543,13 @@ namespace UnityEngine
         public static void DrawLine(Vector3 a, Vector3 b, Color c = default, float t = 0) { }
     }
 
+    public enum LogType { Error, Assert, Warning, Log, Exception }
+
     public static class Application
     {
         public static bool isEditor => true;
+        public delegate void LogCallback(string words, string trace, LogType kind);
+        public static event LogCallback logMessageReceived;
         public static bool isBatchMode => true;
         public static bool isPlaying => true;
         public static bool isFocused => true;

@@ -7,7 +7,7 @@ namespace DeadSix.Editing
     class ImportRules : AssetPostprocessor
     {
         // raise this after changing a rule, and Unity imports everything again
-        public override uint GetVersion() => 4;
+        public override uint GetVersion() => 5;
 
         bool Ours => assetPath.StartsWith("Assets/Resources/") || assetPath.StartsWith("Assets/Range/") || assetPath.StartsWith("Assets/Downtown/");
 
@@ -17,15 +17,17 @@ namespace DeadSix.Editing
                 return;
             var t = (TextureImporter)assetImporter;
             var name = System.IO.Path.GetFileNameWithoutExtension(assetPath);
-            if (name.EndsWith("_normal") || name.EndsWith("_nor_gl"))
-                t.textureType = TextureImporterType.NormalMap;
-            else if (name.EndsWith("_orm") || name.EndsWith("_rough") || name.EndsWith("_detail") || name == "patches")
-                t.sRGBTexture = false;          // roughness and metal are numbers, not colors
+            // Unity stores a "normal map" with its numbers in other places. Its own material (Range/Surfaces) knows about that, but
+            // glTFast's, which every model has, reads them as they are in the file: everything would be lit from the side
+            var bumps = name.EndsWith("_normal") || name.EndsWith("_nor_gl");
+            t.textureType = bumps && assetPath.StartsWith("Assets/Range/") ? TextureImporterType.NormalMap : TextureImporterType.Default;
+            // roughness, metal and bumps are numbers, not colors
+            t.sRGBTexture = !(bumps || name.EndsWith("_orm") || name.EndsWith("_rough") || name.EndsWith("_detail") || name == "patches");
             // the usual settings, said out loud: a .meta file without them would make all of these zero
             t.textureShape = TextureImporterShape.Texture2D;
             t.filterMode = FilterMode.Trilinear;
             t.wrapMode = TextureWrapMode.Repeat;
-            t.textureCompression = TextureImporterCompression.Compressed;
+            t.textureCompression = bumps ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Compressed;
             t.alphaSource = TextureImporterAlphaSource.FromInput;
             t.npotScale = TextureImporterNPOTScale.ToNearest;
             t.mipmapEnabled = true;

@@ -144,6 +144,10 @@ namespace DeadSix
             paused.text = "Loading...";
         }
 
+        /// <summary>Loading went wrong. Better to read why than to look at a black screen forever.</summary>
+        public void Broken(string why) => paused.text = "Loading stopped because of a mistake in the game.\nPlease send a picture of this screen.\n\n" +
+            $"<size=20>{why}</size>\n\nM   go to the main menu";
+
         public void ShowPaused(bool on)
         {
             cover.gameObject.SetActive(on);

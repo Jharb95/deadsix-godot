@@ -80,6 +80,7 @@ namespace DeadSix
             new GameObject("Effects").AddComponent<Fx>();
             hud = Hud.Create();
             hud.Cover(true);
+            Application.logMessageReceived += Watch;
             yield return null;
 
             yield return Load();
@@ -102,6 +103,7 @@ namespace DeadSix
             SetUp();
             yield return WarmUp();
 
+            Application.logMessageReceived -= Watch;
             hud.Cover(false);
             Prefs.Save();                               // also sets the volume
             Controls.enabled = ready = true;
@@ -124,8 +126,19 @@ namespace DeadSix
         /// <summary>Every frame while the game is running and not paused.</summary>
         protected abstract void Play(float dt);
 
+        string broken;                      // the first thing that went wrong while loading
+
+        void Watch(string words, string trace, LogType kind)
+        {
+            if (kind != LogType.Exception || broken != null)
+                return;
+            broken = words + "\n" + trace.Substring(0, Mathf.Min(trace.Length, 700));
+            hud.Broken(broken);
+        }
+
         protected virtual void OnDestroy()
         {
+            Application.logMessageReceived -= Watch;
             if (!began)
                 return;
             walkable.Remove();
@@ -191,7 +204,14 @@ namespace DeadSix
         void Update()
         {
             if (!ready)
+            {
+                if (broken != null && Controls.Pressed(UnityEngine.InputSystem.Key.M))
+                {
+                    Net.Leave();
+                    SceneManager.LoadScene("Menu");
+                }
                 return;
+            }
             if (Controls.Pause)
             {
                 if (menu)

@@ -79,8 +79,8 @@ namespace DeadSix
         /// <summary>A plain material of one color.</summary>
         public static Material Solid(Color color, float metal, float smooth) => Once($"solid {color} {metal} {smooth}", () =>
         {
-            // starts from the pipeline's own standard material, so its shader is always there
-            var m = new Material(GraphicsSettings.currentRenderPipeline.defaultMaterial);
+            // starts from a material of ours, so a finished game has the shader: the pipeline's own standard one is only in the editor
+            var m = new Material(Resources.Load<Material>("Shaders/Solid"));
             m.SetColor("_BaseColor", color);
             m.SetFloat("_Metallic", metal);
             m.SetFloat("_Smoothness", smooth);
