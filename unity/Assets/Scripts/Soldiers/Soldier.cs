@@ -179,10 +179,10 @@ namespace DeadSix
         public Transform Model => model;
 
         public Vector3 Muzzle => gun != null ? gun.muzzle.position : transform.position + Vector3.up * 1.4f;
-        public Vector3 Eye => transform.position + Vector3.up * Mathf.Lerp(1.6f, 1.05f, crouch);
-        public Vector3 Chest => transform.position + Vector3.up * Mathf.Lerp(1.25f, 0.8f, crouch);
+        public Vector3 Eye => transform.position + Vector3.up * (Crawls ? 0.62f : Mathf.Lerp(1.6f, 1.05f, crouch));
+        public Vector3 Chest => transform.position + Vector3.up * (Crawls ? 0.5f : Mathf.Lerp(1.25f, 0.8f, crouch));
         /// <summary>Where a name goes, above the head.</summary>
-        public Vector3 Above => transform.position + Vector3.up * Mathf.Lerp(2.15f, 1.75f, crouch);
+        public Vector3 Above => transform.position + Vector3.up * (Crawls ? 1.05f : Mathf.Lerp(2.15f, 1.75f, crouch));
 
         /// <summary>They fired: the flash, the sound and the kick.</summary>
         public void ShowShot(string with)
@@ -228,6 +228,9 @@ namespace DeadSix
         }
 
         bool Is(Doing what) => (now.doing & what) != 0;
+        /// <summary>Badly hurt, on hands and knees.</summary>
+        public bool Crawls => Is(Doing.Crawl);
+        bool NoGun => down || Crawls;
 
         void Travel(float dt)
         {
@@ -259,8 +262,9 @@ namespace DeadSix
             body.empty = Is(Doing.Empty);
             body.plate = Is(Doing.Plate) ? now.progress : -1f;
             body.inject = Is(Doing.Inject) ? now.progress : -1f;
-            if (down != wasDown)
-                body.Hold((wasDown = down) ? null : gun);
+            body.crawling = Crawls;
+            if (NoGun != wasDown)
+                body.Hold((wasDown = NoGun) ? null : gun);
             Knife(dt);
             Reload(dt);
             body.Update(dt);
@@ -268,9 +272,9 @@ namespace DeadSix
                 body.Pose();
             if (gun == null)
                 return;
-            gun.root.SetActive(!body.handsUp && !down);
+            gun.root.SetActive(!body.handsUp && !NoGun);
             var cam = Camera.main;
-            gun.ShowFlash(flash > 0f && !body.handsUp && !down, cam ? cam.transform.position : Vector3.zero);
+            gun.ShowFlash(flash > 0f && !body.handsUp && !NoGun, cam ? cam.transform.position : Vector3.zero);
         }
 
         const float PoseHalf = 35f, PoseQuarter = 80f;              // metres from the camera: there every second frame does, and every fourth

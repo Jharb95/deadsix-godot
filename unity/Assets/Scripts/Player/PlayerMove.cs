@@ -10,7 +10,7 @@ namespace DeadSix
         const float GroundGrip = 12f, AirGrip = 2.6f;           // how quickly you reach the speed you want
         const float JumpSpeed = 4.7f, Gravity = 14f;
         const float StandHeight = 1.8f, CrouchHeight = 1.15f;
-        const float EyeStand = 1.62f, EyeCrouch = 1.02f;
+        const float EyeStand = 1.62f, EyeCrouch = 1.02f, EyeCrawl = 0.6f;
         const float Steepest = 88f;
 
         readonly Player player;
@@ -20,6 +20,7 @@ namespace DeadSix
         public float yaw, pitch;                // degrees; pitch up is positive
         public float crouch;                    // 0 standing .. 1 crouched
         bool low;                               // you want to be crouched
+        public bool crawling;                   // badly hurt, on hands and knees: you can't get up by yourself
         public bool sprinting;
         public bool grounded = true;
         public float landDip;
@@ -114,7 +115,9 @@ namespace DeadSix
             sprinting = Controls.Sprint && want.y > 0.3f && crouch < 0.5f && guns.aim < 0.3f && pace >= 1f && !guns.triggerDown && !guns.left.Busy && grounded;
 
             // crouch: shrink the body, but only stand back up if there's room
-            if (Prefs.holdCrouch)
+            if (crawling)
+                low = true;
+            else if (Prefs.holdCrouch)
                 low = Controls.Crouch;
             else if (Controls.CrouchPressed)
                 low = !low;
@@ -141,7 +144,7 @@ namespace DeadSix
                     Sfx.Play("land", -6f);
                 }
                 airTime = 0f;
-                velocity.y = Controls.Jump && crouch < 0.5f ? JumpSpeed * Mathf.Sqrt(Tuning.Of("jump")) : -2f;      // a little down, so you stay on slopes and steps
+                velocity.y = Controls.Jump && crouch < 0.5f && !crawling ? JumpSpeed * Mathf.Sqrt(Tuning.Of("jump")) : -2f;      // a little down, so you stay on slopes and steps
             }
             else
             {
@@ -174,7 +177,9 @@ namespace DeadSix
             if (grounded && Speed > 0.5f)
                 bobTime += dt * Speed * (sprinting ? 1.45f : 1.75f);
             var bob = 0.018f * Mathf.Clamp(Speed / WalkSpeed, 0f, 1.4f) * (1f - guns.aim * 0.85f);
-            var eye = Mathf.Lerp(EyeStand, EyeCrouch, crouch) - landDip + Mathf.Sin(bobTime * 2f) * bob;
+            if (crawling)
+                bob *= 3f;
+            var eye = (crawling ? EyeCrawl : Mathf.Lerp(EyeStand, EyeCrouch, crouch)) - landDip + Mathf.Sin(bobTime * 2f) * bob;
             if (!player.alive)
                 eye = 0.35f;
             var head = player.head;

@@ -51,6 +51,8 @@ namespace DeadSix
         public bool heals = true;                       // health comes back by itself
         public int plates, points, windsBought;
         public readonly List<string> perks = new List<string>();
+        /// <summary>For modes where you don't die right away. Called when your health is gone; true: you live on, with the health it gave you.</summary>
+        public Func<bool> lastChance;
         float sinceHurt = 99f;
 
         public float Most => Has("skin") ? FullSkin : Full;
@@ -82,6 +84,8 @@ namespace DeadSix
             if (health > 0f)
                 return soaked > 0f ? Hurt.ArmorBroke : Hurt.Health;
             health = 0f;
+            if (lastChance != null && lastChance())
+                return Hurt.Health;
             alive = false;
             return Hurt.Down;
         }

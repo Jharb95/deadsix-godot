@@ -99,6 +99,7 @@ namespace DeadSix
         public bool aiming;                         // sights up, or just shot
         public bool sprinting, airborne, empty;     // empty: the gun was shot dry
         public bool handsUp;                        // giving up: gun gone, both hands in the air
+        public bool crawling;                       // badly hurt: on hands and knees, without a gun
         public float pitch;                         // looking up (+) or down (-), radians
         public float reload = -1f, inject = -1f, plate = -1f;       // 0..1 while doing it, otherwise -1
         public float knife = -1f;                   // seconds into the attack, otherwise -1
@@ -140,7 +141,7 @@ namespace DeadSix
         float phase, line, shownPitch, kick, pump = 1f, time;
         bool back;                                  // legs run in reverse
         Vector2 vel;
-        float aim01, sprint01, busy01, air01, move01, raise01 = 1f, giveUp01;
+        float aim01, sprint01, busy01, air01, move01, raise01 = 1f, giveUp01, crawl01;
 
         public SoldierBody(Transform model)
         {
@@ -208,6 +209,7 @@ namespace DeadSix
             Go(ref move01, velocity.magnitude > 0.5f, dt * 6f);
             Go(ref raise01, true, dt * 3.2f);
             Go(ref giveUp01, handsUp, dt * 3f);
+            Go(ref crawl01, crawling, dt * 1.8f);
             var speed = vel.magnitude;
             var angle = Mathf.Atan2(vel.x, vel.y);
             var reverse = Mathf.Abs(angle) > (back ? 80f : 112f) * Mathf.Deg2Rad;
@@ -240,7 +242,7 @@ namespace DeadSix
             d = Mathf.Lerp(d, 2.95f, (speed - 2.8f) / 1.8f);
             d = Mathf.Lerp(d, 3.9f, (speed - 4.6f) / 2.4f);
             d *= 1f - 0.28f * Mathf.Abs(Mathf.Sin(line));           // sideways steps are shorter
-            return d * (back ? 0.8f : 1f) * Mathf.Lerp(1f, 0.72f, crouch);
+            return Mathf.Lerp(d * (back ? 0.8f : 1f) * Mathf.Lerp(1f, 0.72f, crouch), CrawlStride, crawl01);
         }
 
         /// <summary>How much of the walk, the jog and the sprint.</summary>
@@ -418,9 +420,17 @@ namespace DeadSix
             // keep the weight over the feet while they are still catching up
             var middle = (left.at + right.at) * 0.5f;
             hip += new Vector3(Mathf.Clamp(middle.x, -0.1f, 0.1f), 0, Mathf.Clamp(middle.z, -0.1f, 0.1f)) * ((1f - move) * (1f - crouch) * 0.6f);
+            var crawl = Calc.Ease(crawl01);
+            if (crawl > 0f)
+            {
+                hip = Vector3.Lerp(hip, CrawlHip(move, breath), crawl);
+                pelvis = Quaternion.Slerp(pelvis, CrawlBack(move, 1f), crawl);
+                left = Blend(left, CrawlFoot(0, move), crawl);
+                right = Blend(right, CrawlFoot(1, move), crawl);
+            }
             var length = Mathf.Lerp(0.988f, 0.997f, still * (1f - aim));
             var drop = Mathf.Max(TooFar(0, hip, pelvis, left, length), TooFar(1, hip, pelvis, right, length));
-            hip.y -= Mathf.Min(drop, 0.3f) * (1f - air);
+            hip.y -= Mathf.Min(drop, 0.3f) * (1f - air) * (1f - crawl);
             var at = hip - pelvis * (HipMiddle - Rest("root"));
             Put("root", pelvis, at);
             for (var s = 0; s < 2; s++)
@@ -439,6 +449,7 @@ namespace DeadSix
                 tilt -= lean * Mathf.Sin(cyaw) * aim;               // turned side-on, it still leans towards the target
             tilt += restOn * 0.8f * (1f - aim) * still;
             chest = Y(cyaw + sway.y) * X(lean + (sway.x - 0.12f * move) * 0.4f + 0.010f * breath) * Z(-tilt + sway.z * 0.5f);
+            chest = Quaternion.Slerp(chest, CrawlBack(move, -1f), crawl);
             var before = "root";
             var turned = pelvis;
             for (var i = 0; i < spine.Length; i++)
@@ -451,7 +462,7 @@ namespace DeadSix
             chestAt = at;
 
             // where the gun goes, then the head to its sights, then the arms to the gun
-            var armed = gun != null && !handsUp;
+            var armed = gun != null && !handsUp && crawl <= 0f;
             var g1 = armed ? PlaceGun(pistol, aim, sprint, loading) : Place.Zero;
             g1 = PoseHead(g1, aim, loading, armed && !pistol);
             if (armed)
@@ -555,6 +566,8 @@ namespace DeadSix
             // with nothing to do, the soldier keeps glancing around a little
             var glance = (0.10f * Mathf.Sin(time * 0.53f) + 0.06f * Mathf.Sin(time * 1.27f)) * (1f - aim) * (1f - loading) * (1f - Calc.Ease(move01));
             var head = Y(0.10f * loading + glance) * X(-shownPitch * 0.95f + down + 0.20f * weld) * Z(0.26f * weld);
+            // too weak to hold it up, but they look where they're going
+            head *= X((0.62f + 0.04f * Mathf.Sin(time * 2.6f)) * Calc.Ease(crawl01));
             var half = Quaternion.Slerp(chest, head, 0.5f);
             var bend = half;
             if (weld > 0f)
@@ -774,7 +787,70 @@ namespace DeadSix
                 hand = Place.Between(hand, Raised(s), up);
                 pole = Vector3.Lerp(pole, chest * new Vector3(o, -0.7f, -0.25f), up);
             }
+            var crawl = Calc.Ease(crawl01);
+            if (crawl > 0f)
+            {
+                hand = Place.Between(hand, OnFloor(s, move), crawl);
+                pole = Vector3.Lerp(pole, new Vector3(0.45f * o, 0.1f, -1f), crawl);
+            }
             Reach(s, new Hand(hand, straight), pole);
+        }
+
+        // ================================================================= on hands and knees
+        const float CrawlStride = 0.62f;            // metres for a left and a right step
+        const float CrawlSwing = 0.13f;             // how far a knee or a hand goes ahead of the middle, and behind it
+        const float KneeHigh = 0.075f, WristHigh = 0.085f;          // above the floor, with trousers and gloves around the bones
+
+        /// <summary>Where a knee or a hand is in its step: z along the way (-1..1), y how far it's lifted (0..1). The right knee goes with the left hand.</summary>
+        Vector3 CrawlStep(int s, bool hand, float move)
+        {
+            const float Down = 0.64f;               // the part of the step it carries weight
+            var at = Mathf.Repeat(phase + ((s == 0) == hand ? 0.5f : 0f), 1f);
+            var k = (at - Down) / (1f - Down);
+            var step = at < Down ? new Vector3(0, 0, 1f - 2f * at / Down) : new Vector3(0, Mathf.Sin(k * Mathf.PI), Mathf.Lerp(-1f, 1f, Calc.Ease(k)));
+            return step * move;
+        }
+
+        Vector3 CrawlHip(float move, float breath)
+        {
+            var thighs = Span("upperleg01.L", "lowerleg01.L");
+            var sway = Mathf.Sin(phase * Calc.Tau) * move;
+            return new Vector3(0.018f * sway, KneeHigh + thighs * 0.965f + 0.004f * breath, -0.27f);
+        }
+
+        /// <summary>The back is nearly level: as steep as it takes for the arms to reach the floor.</summary>
+        Quaternion CrawlBack(float move, float side)
+        {
+            var arm = arms[0].arm.Longest * 0.93f + WristHigh;
+            var up = arm - CrawlHip(0f, 0f).y;
+            var back = Vector3.Distance(HipMiddle, (Rest("upperarm01.L") + Rest("upperarm01.R")) * 0.5f);
+            var sway = Mathf.Sin(phase * Calc.Tau) * move;
+            return Y(0.07f * side * sway) * X(Mathf.Acos(Mathf.Clamp(up / back, -0.3f, 0.6f)) + 0.012f * Mathf.Sin(time * 2.6f)) * Y(0.06f * side * sway);
+        }
+
+        FootPose CrawlFoot(int s, float move)
+        {
+            var step = CrawlStep(s, false, move);
+            var knee = new Vector3(Out(s) * 0.115f, KneeHigh + 0.03f * step.y, CrawlHip(0f, 0f).z + 0.02f) + Y(line) * new Vector3(0, 0, step.z * CrawlSwing);
+            return new FootPose { at = knee + new Vector3(Out(s) * 0.015f, 0.055f, -Span("lowerleg01.L", "foot.L") * 0.98f), heel = 98f, yaw = 0f };
+        }
+
+        static FootPose Blend(FootPose a, FootPose b, float k) => new FootPose { at = Vector3.Lerp(a.at, b.at, k), heel = Mathf.Lerp(a.heel, b.heel, k), yaw = Calc.Swing(a.yaw, b.yaw, k) };
+
+        /// <summary>A hand flat on the floor under its shoulder, fingers ahead and a little outwards.</summary>
+        Place OnFloor(int s, float move)
+        {
+            var o = Out(s);
+            var step = CrawlStep(s, true, move);
+            var under = OnChest(Rest(upperArm[s]));
+            var at = new Vector3(under.x + 0.03f * o, WristHigh + 0.06f * step.y, under.z + 0.02f) + Y(line) * new Vector3(0, 0, step.z * CrawlSwing);
+            var side = s == 0 ? ".L" : ".R";
+            var wrist = arms[s].arm.rests[4];
+            var fingers = (Rest("finger3-1" + side) - wrist.at).normalized;
+            var across = Rest("finger2-1" + side) - Rest("finger5-1" + side);       // from the little finger to the first one: towards the middle here
+            var was = ArmIK.Frame(fingers, across);
+            var now = ArmIK.Frame(Y(0.22f * o) * new Vector3(0, -0.12f - 0.5f * step.y, 1f), new Vector3(-o, 0, 0));
+            return new Place(at, now * Quaternion.Inverse(was) * wrist.turn);
         }
 
         /// <summary>Hands up: elbows out at shoulder height, open hands beside the head with the palms to the front.</summary>
@@ -826,6 +902,7 @@ namespace DeadSix
             var pole = pelvis * new Vector3(Out(s) * 0.10f, 0.1f, 1f) + Y(foot.yaw) * new Vector3(Out(s) * 0.05f, 0, 1f);
             if (s == 1 && crouch > 0f)
                 pole = Vector3.Lerp(pole, pelvis * new Vector3(-0.25f, -0.75f, 1f), crouch * (1f - Calc.Ease(move01)));
+            pole = Vector3.Lerp(pole, new Vector3(Out(s) * 0.05f, -1f, 0.7f), Calc.Ease(crawl01));
             var bent = (pole - u * Vector3.Dot(pole, u)).normalized;
             var ca = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);
             var knee = from + (u * ca + bent * Mathf.Sqrt(1f - ca * ca)) * l1;

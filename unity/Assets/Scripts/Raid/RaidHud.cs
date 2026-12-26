@@ -25,10 +25,11 @@ namespace DeadSix
             ("Safes", "The small light on a safe shows the key it needs. Green keys lie in drawers, tills and bags, purple keys in green safes, gold keys in purple ones. An orange light needs a drill: the trader sells them, and some lie on workbenches. It takes a minute, and everybody hears it."),
             ("Tickets", "You find lottery tickets now and then, not in first aid cabinets. Right click one in your bag to scratch it. A winner is worth money once you get it out."),
             ("Get out", "Stand in the ring at a green smoke exit for 8 seconds. Then everything you carry is yours: use it, or sell it."),
+            ("Go down", "Without health you go down on hands and knees. You can crawl, and a squadmate can help you up with E, which takes 7 seconds. After a minute you bleed out. If you're wanted, a cop can arrest you there."),
             ("Die", "Everything you're carrying is gone, and somebody else can take it from your body."),
             ("The police", "Rob something or shoot somebody and you're wanted. When a cop tells you to stop, press X for hands up. You lose the loot, but keep your guns, armor, backpack and pocket ammo."),
             ("Body cam", "Kill somebody and the map shows the way they came and where their squad was. Press B to see it through their camera."),
-            ("Be a cop", "Choose it at the door. Press X to order wanted people to stop, then hold them up and arrest them with E. Arrests pay best. If you die, you're back after 10 seconds, then 30, then 45. A kill or an arrest makes it 10 again."),
+            ("Be a cop", "Choose it at the door. Press X to order wanted people to stop, then arrest them with E: with their hands up, or on the ground after you shot them. Arrests pay best. If you die, you're back after 10 seconds, then 30, then 45. A kill or an arrest makes it 10 again."),
         };
 
         RaidGame Raid => (RaidGame)game;
@@ -36,8 +37,9 @@ namespace DeadSix
         BodyCam cam;
         Text wanted, loot, heal, tip, jobWords;
         readonly List<Text> ways = new List<Text>();
-        GameObject job, order;
-        Image jobBar, orderBar;
+        GameObject job, order, down;
+        Image jobBar, orderBar, downBar, giveBar;
+        Text downWords;
         float orderLeft;
         BagScreen bag;
         ScratchTicket ticket;
@@ -72,6 +74,14 @@ namespace DeadSix
             In(back, "POLICE! HANDS UP!", 44, 38);
             In(back, "Press X to surrender. You lose the loot, but keep your guns and armor.", 20, -14);
             orderBar = Bar(back, new Color(1f, 0.35f, 0.25f));
+            back = hud.Box("Down", new Color(0.20f, 0.03f, 0.03f, 0.9f), middle, middle, new Vector2(0, -230), new Vector2(620, 128));
+            down = back.gameObject;
+            In(back, "YOU'RE DOWN", 38, 32);
+            downWords = In(back, "", 20, -12);
+            downWords.rectTransform.sizeDelta = new Vector2(600, 56);
+            downBar = Bar(back, new Color(1f, 0.35f, 0.25f));
+            giveBar = Bar(back, Color.white);
+            down.SetActive(false);
             job.SetActive(false);
             order.SetActive(false);
             cam = BodyCam.Make(hud, Raid);
@@ -117,7 +127,8 @@ namespace DeadSix
             foreach (var t in ways.Append(wanted).Append(loot).Append(heal).Append(tip))
                 t.enabled = inside;
             orderLeft -= Time.deltaTime;
-            order.SetActive(inside && orderLeft > 0f && !Raid.handsUp);
+            order.SetActive(inside && orderLeft > 0f && !Raid.handsUp && !Raid.downed);
+            down.SetActive(inside && Raid.downed);
             Fill(orderBar, orderLeft / RaidBot.OrderTime);
             job.SetActive(inside && (Raid.leaving > 0f || Raid.job != null));
             DrawMap();
@@ -134,13 +145,19 @@ namespace DeadSix
                 jobWords.text = Raid.job.words;
                 Fill(jobBar, Raid.job.t / Raid.job.time);
             }
+            if (Raid.downed)
+            {
+                downWords.text = $"{(Raid.HelpAround ? "Crawl to your squad, they can help you up" : "Nobody can help you up")}     {Mathf.CeilToInt(Raid.bleeds)} s\nHold X to give up";
+                Fill(downBar, Raid.bleeds / RaidGame.BleedOut);
+                Fill(giveBar, Raid.GivingIn);
+            }
             var hot = ((Raider)Raid.Me).Is(Raider.Wanted);
             wanted.text = Raid.cop ? "ON DUTY" : hot ? "WANTED" : "Not wanted";
             wanted.color = Raid.cop ? police : hot ? alarm : new Color(1, 1, 1, 0.5f);
             loot.text = Raid.cop ? "Pay  " + Ui.Money(Raid.pay) : "Carrying  " + Ui.Money(Items.Total(Raid.kit.Everything));
             var best = Raid.You.vitals.health < Raid.You.vitals.Most - 1f ? Raid.BestHeal() : null;
             heal.text = best == null ? "" : $"[H] {Items.Title(best)}  \u00d7{Raid.kit.Count(best)}";
-            tip.text = "[Tab] Bag     [M] Map" + (Raid.cop ? "     [X] Order to stop" : hot ? "     [X] Hands up" : "") +
+            tip.text = "[Tab] Bag     [M] Map" + (Raid.cop ? "     [X] Order to stop" : hot && !Raid.downed ? "     [X] Hands up" : "") +
                 (Raid.route != null ? $"     [B] Body cam  {Mathf.CeilToInt(Raid.route.left)}" : "");
             Ways();
         }
@@ -397,15 +414,16 @@ namespace DeadSix
         /// <summary>How the mode works, over whatever is on the canvas.</summary>
         public static void Help(Transform canvas, Action closed)
         {
+            const float Wide = 1240f, Row = 80f;
             var all = Ui.Dim(canvas, 0.72f);
-            var sheet = Ui.Sheet(all, 960, 130 + how.Length * 88);
+            var sheet = Ui.Sheet(all, Wide, 110 + how.Length * Row);
             Ui.Words(sheet, "HOW IT WORKS", Ui.Edge, 16, 600, 36, null, true);
             for (var i = 0; i < how.Length; i++)
             {
-                Ui.Words(sheet, how[i].Item1, Ui.Edge, 76 + i * 88, 150, 22, MenuScreen.gold, true);
-                Ui.Note(sheet, how[i].Item2, 180, 80 + i * 88, 750, 84, 19);
+                Ui.Words(sheet, how[i].Item1, Ui.Edge, 76 + i * Row, 150, 22, MenuScreen.gold, true);
+                Ui.Note(sheet, how[i].Item2, 180, 80 + i * Row, Wide - 210, 76, 19);
             }
-            Ui.Button(sheet, "Got it", 960 - Ui.Edge - 200, 20, 200, 48, Style.main, () =>
+            Ui.Button(sheet, "Got it", Wide - Ui.Edge - 200, 20, 200, 48, Style.main, () =>
             {
                 Destroy(all.gameObject);
                 closed?.Invoke();

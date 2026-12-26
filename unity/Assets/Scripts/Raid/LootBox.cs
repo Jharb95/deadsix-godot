@@ -205,9 +205,15 @@ namespace DeadSix
         public RaidGame game;
         public Raider who;
 
-        protected override Vector3 Spot => transform.position + Vector3.up * 1.2f;
+        protected override Vector3 Spot => transform.position + Vector3.up * (who != null && RaidGame.Downed(who) ? 0.5f : 1.2f);
         public override bool HasDot => false;
-        public override string Prompt(Player p) => game.CanCuff(who) ? "Press E to arrest " + who.name : "";
-        public override void Use(Player p) => game.StartCuffing(who);
+        public override string Prompt(Player p) => game.CanCuff(who) ? "Press E to arrest " + who.name : game.CanHelp(who) ? $"Press E to help {who.name} up" : "";
+        public override void Use(Player p)
+        {
+            if (game.CanHelp(who))
+                game.StartHelping(who);
+            else
+                game.StartCuffing(who);
+        }
     }
 }

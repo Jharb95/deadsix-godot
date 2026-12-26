@@ -108,7 +108,7 @@ namespace DeadSix
         }
 
         /// <summary>In the city, on your feet and not busy.</summary>
-        bool Free => Inside && running && job == null && !handsUp;
+        bool Free => Inside && running && job == null && !handsUp && !downed;
 
         void StartJob(string words, float time, Action done, bool walk = false) =>
             job = new Job { words = words, time = time, done = done, walk = walk, at = player.transform.position };
@@ -127,8 +127,8 @@ namespace DeadSix
                     done();
                 }
             }
-            player.guns.stowed = handsUp || job != null;
-            player.move.pace = handsUp ? Slow : job != null ? Busy : 1f;
+            player.guns.stowed = handsUp || downed || job != null;
+            player.move.pace = downed ? (Time.time - downSince > DownFor ? Crawling : 0f) : handsUp ? Slow : job != null ? Busy : 1f;
         }
 
         /// <summary>The best thing for how badly you're hurt, or null.</summary>
