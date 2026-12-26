@@ -3,6 +3,7 @@
     npm install gltfpack                                    (in some folder; give it with --gltfpack <folder>)
     godot --headless --path . -s res://tools/unity/dump_animations.gd -- <animations>
     python tools/unity/pack.py --gltfpack <folder> --animations <animations> [guns arms soldiers zombies props things map surfaces sounds data moves raid]
+    python tools/unity/pack.py seams                        (only mends the seams of the copies that are there, the parked cars too)
 
 Models keep their names, bones and markers. They get fewer triangles (KEEP) and smaller pictures (SIZE).
 Needs numpy, scipy and pillow.
@@ -24,10 +25,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets")
 
-KEEP = {"guns": 0.40, "arms": 0.6, "soldiers": 0.40, "zombies": 0.42, "props": 0.2, "things": 0.3, "map": 0.3, "raid": 0.35}      # share of the triangles
+KEEP = {"guns": 0.40, "arms": 0.6, "soldiers": 0.40, "zombies": 0.42, "props": 0.2, "things": 0.3, "map": 1, "raid": 0.35}      # share of the triangles
+OFF = {"props": 0.005, "guns": 0.001, "things": 0.005}      # how far the shape may move, as a share of the model's size. A building must keep all its triangles (KEEP 1): 0.02 of it is half a metre
 SIZE = {"guns": 2048, "arms": 1024, "soldiers": 1024, "zombies": 1024, "props": 1024, "things": 1024, "map": 1024, "raid": 1024}     # most pixels a picture is wide
 
 GUNS = ["jericho", "glock", "mp5", "uzi", "m4", "ak47", "scar", "rpk", "m870", "saiga", "aa12", "svd", "barrett"]
+SCOPED = ["svd", "barrett"]      # you look through these with a picture of their own, the others have a red dot on their glass
 ZOMBIES = {"walker": 1.78, "runner": 1.70, "brute": 2.10, "boss": 2.95}     # and how tall each stands
 PROPS = ["Container_Red", "Container_Green", "Barrel", "Pallet", "TrafficBarrier_1", "PlasticBarrier", "TrafficCone_1", "Wheels_Stack",
          "TrafficLight_2", "StreetLights", "TrafficBarrier_2", "TrafficCone_2", "FireHydrant", "Couch", "TrashBag_1", "TrashBag_2",
@@ -56,7 +59,7 @@ def read(path):
     return d, bytearray(raw[28 + n:28 + n + size])
 
 
-KIND = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+KIND = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
 
@@ -122,8 +125,8 @@ def pack(d, b, source, folder, name, what, prefix=""):
     json.dump(d, open(os.path.join(work, "m.gltf"), "w"))
     os.makedirs(folder, exist_ok=True)
     out = os.path.join(folder, name + ".gltf")
-    subprocess.run(["node", ARGS.cli, "-i", os.path.join(work, "m.gltf"), "-o", out, "-si", str(KEEP[what]), "-se", "0.02",
-                    "-noq", "-kn", "-km", "-tr"], check=True)
+    fewer = ["-si", str(KEEP[what]), "-se", str(OFF.get(what, 0.02))] if KEEP[what] < 1 else []
+    subprocess.run(["node", ARGS.cli, "-i", os.path.join(work, "m.gltf"), "-o", out, *fewer, "-noq", "-kn", "-km", "-tr"], check=True)
     # -tr leaves the pictures alone, with a path to where they were: bring them along
     got = json.load(open(out))
     for im in got.get("images", []):
@@ -134,11 +137,85 @@ def pack(d, b, source, folder, name, what, prefix=""):
         for p in m["primitives"]:
             p["attributes"].pop("COLOR_1", None)        # only the Godot version uses these
     json.dump(got, open(out, "w"), separators=(",", ":"))
+    seams(out)
+    got = json.load(open(out))
     faces = sum(got["accessors"][p["indices"]]["count"] // 3 for m in got["meshes"] for p in m["primitives"])
     before = sum(d["accessors"][p["indices"]]["count"] // 3 for m in d["meshes"] for p in m["primitives"])
     print(f"{name}: {before} -> {faces} triangles", flush=True)
     shutil.rmtree(work)
     return got
+
+
+def seams(path):
+    """Where a picture is laid mirrored on one side of an edge, the corners on that edge must not be shared. Unity works out one
+    direction for the bumps of each corner, and a shared one is wrong for one of the sides: hard triangles in the light."""
+    d, b = read(path)
+    out, views, slots, changed = bytearray(), [], [], 0
+
+    def put(data, a, target):
+        while len(out) % 4:
+            out.append(0)
+        views.append({"buffer": 0, "byteOffset": len(out), "byteLength": data.nbytes, **({"target": target} if target else {})})
+        out.extend(data.tobytes())
+        a = {k: v for k, v in a.items() if k not in ("byteOffset", "min", "max")}
+        a.update(bufferView=len(views) - 1, count=len(data))
+        if a["type"] == "VEC3" and a["componentType"] == 5126:
+            a.update(min=data.min(0).tolist(), max=data.max(0).tolist())
+        slots.append(a)
+        return len(slots) - 1
+
+    done = {}
+    keep = lambda i, target=None: done[i] if i in done else done.setdefault(i, put(numbers(d, b, i), d["accessors"][i], target))
+    for m in d["meshes"]:
+        for p in m["primitives"]:
+            a = p["attributes"]
+            look = d["materials"][p["material"]] if "material" in p else {}
+            twins, faces = [], None
+            if "normalTexture" in look and "TEXCOORD_0" in a and "TANGENT" not in a and "targets" not in p:
+                faces = numbers(d, b, p["indices"]).astype(np.int64).reshape(-1, 3)
+                uv = numbers(d, b, a["TEXCOORD_0"]).astype(float)[faces]
+                one, two = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+                mirrored = one[:, 0] * two[:, 1] - two[:, 0] * one[:, 1] < 0
+                count = d["accessors"][a["POSITION"]]["count"]
+                twins = np.intersect1d(faces[mirrored], faces[~mirrored])
+            if not len(twins):
+                p["attributes"] = {k: keep(i, 34962) for k, i in a.items()}
+                p["indices"] = keep(p["indices"], 34963)
+                continue
+            changed += len(twins)
+            new = np.arange(count)
+            new[twins] = count + np.arange(len(twins))
+            faces[mirrored] = new[faces[mirrored]]
+            p["attributes"] = {k: put(np.concatenate([(n := numbers(d, b, i)), n[twins]]), d["accessors"][i], 34962) for k, i in a.items()}
+            wide = count + len(twins) > 65535
+            p["indices"] = put(faces.reshape(-1, 1).astype(np.uint32 if wide else np.uint16),
+                               {"type": "SCALAR", "componentType": 5125 if wide else 5123}, 34963)
+    if not changed:
+        return
+    for s in d.get("skins", []):
+        if "inverseBindMatrices" in s:
+            s["inverseBindMatrices"] = keep(s["inverseBindMatrices"])
+    for c in d.get("animations", []):
+        for s in c["samplers"]:
+            s["input"], s["output"] = times(d, slots, keep, s["input"]), keep(s["output"])
+    d["accessors"], d["bufferViews"], d["buffers"] = slots, views, [{"uri": os.path.basename(path)[:-5] + ".bin", "byteLength": len(out)}]
+    open(path[:-5] + ".bin", "wb").write(out)
+    json.dump(d, open(path, "w"), separators=(",", ":"))
+    print(f"{os.path.basename(path)}: {changed} corners on mirrored seams", flush=True)
+
+
+def times(d, slots, keep, i):
+    """The times of an animation have to say their first and last."""
+    n = keep(i)
+    slots[n].update({k: d["accessors"][i][k] for k in ("min", "max") if k in d["accessors"][i]})
+    return n
+
+
+def all_seams():
+    for folder, _, files in os.walk(OUT):
+        for f in sorted(files):
+            if f.endswith(".gltf"):
+                seams(os.path.join(folder, f))
 
 
 # ---------------------------------------------------------------- the models
@@ -149,14 +226,17 @@ def guns():
         glass = lens(whole)
         got = pack(whole, b, src, os.path.join(OUT, "Resources", "Guns"), g, "guns")
         for n in got["nodes"]:
-            if n["name"] == "Lens" and "mesh" not in n:
+            if n["name"] == "Lens" and g in SCOPED:
+                n.pop("mesh", None)
                 n["translation"], n["scale"] = glass
+            elif n["name"] == "Lens" and "mesh" not in n:
+                raise SystemExit(f"{g} lost the glass its red dot is drawn on: lower OFF")
         json.dump(got, open(os.path.join(OUT, "Resources", "Guns", g + ".gltf"), "w"), separators=(",", ":"))
 
 
 def lens(d):
-    """The middle and the radius of the sight glass. gltfpack throws the glass of a scope away because it is fully
-    see-through, but the game has to know where it is; then the empty Lens node carries these."""
+    """The middle and the radius of the sight glass. A scope has its glass taken away, because the game draws its picture
+    there, but it has to know where that is: then the empty Lens node carries these."""
     for n in d["nodes"]:
         if n["name"] == "Lens":
             a = d["accessors"][d["meshes"][n["mesh"]]["primitives"][0]["attributes"]["POSITION"]]
@@ -413,10 +493,15 @@ def save(name, what):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--gltfpack", required=True)
+    ap.add_argument("--gltfpack")
     ap.add_argument("--animations")
     ap.add_argument("what", nargs="*")
     ARGS = ap.parse_args()
+    if ARGS.what == ["seams"]:
+        all_seams()
+        raise SystemExit
+    if not ARGS.gltfpack:
+        ap.error("--gltfpack is needed")
     ARGS.cli = next(p for p in [os.path.join(ARGS.gltfpack, x) for x in ("cli.js", "node_modules/gltfpack/cli.js")] if os.path.exists(p))
     JOBS = {"guns": guns, "zombies": zombies, "props": props, "things": things, "map": city, "surfaces": surfaces, "sounds": sounds, "data": data,
             "moves": moves, "raid": raid, "arms": lambda: people({"fp_arms": "arms", "plo_arms": "arms_plo"}, "arms"),
