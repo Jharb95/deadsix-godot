@@ -57,7 +57,7 @@ namespace DeadSix
                     NavMesh.CalculatePath(from.position, to.position, NavMesh.AllAreas, path ??= new NavMeshPath()))
                     count = path.GetCornersNonAlloc(corners);
             }
-            while (next < count && Flat(corners[next] - now.at).magnitude < 0.15f)
+            while (next < count && (Flat(corners[next] - now.at).magnitude < 0.15f || Skips(next)))
                 next++;
             if (next >= count)
                 return;
@@ -68,6 +68,73 @@ namespace DeadSix
             now.speed = speed;
             if (!facing)
                 now.yaw = YawTo(way);
+        }
+
+        // ================================================================= people in the way
+        const float Room = 0.95f;                       // metres it stays away from people: closer, and you'd look inside its head
+        const float Patience = 4f, Squeezes = 1.5f;     // seconds: somebody in a doorway for that long, and it goes through them after all
+        float contact = 99f, stuck, squeezing;          // since somebody was in the way, how long they have been, and until it stops squeezing
+        float side = 1f;
+        Vector3 wasAt;
+
+        protected override bool Person => false;
+
+        /// <summary>Somebody stands on this corner of its way: go for the next one, if there's nothing in between.</summary>
+        bool Skips(int corner) => contact < 0.3f && corner + 1 < count && Flat(corners[corner] - now.at).magnitude < Room * 2f &&
+            Clear(now.at + Vector3.up * 0.5f, corners[corner + 1] + Vector3.up * 0.5f);
+
+        protected override void KeepOff(float dt)
+        {
+            if (Person)
+                return;
+            contact += dt;
+            squeezing -= dt;
+            if (squeezing <= 0f)
+            {
+                if (Player.Here && Player.Here.alive)
+                    KeepOff(Player.Here.transform.position, dt);
+                foreach (var p in people)
+                    if (p && p.Alive && !p.silent)
+                        KeepOff(p.transform.position, dt);
+            }
+            if (contact > 0.5f)
+                stuck = 0f;
+            else if (stuck > Patience)
+                (stuck, squeezing) = (0f, Squeezes);
+            wasAt = now.at;
+        }
+
+        /// <summary>Goes around them in a circle, or steps aside if they walk into it.</summary>
+        void KeepOff(Vector3 who, float dt)
+        {
+            var off = Flat(now.at - who);
+            if (off.magnitude >= Room || Mathf.Abs(now.at.y - who.y) > 1.6f)
+                return;
+            var way = Flat(now.at - wasAt);
+            var walks = now.speed > 0f && way.magnitude < 1f;
+            if (contact > 0.5f)                         // the shorter way round
+                side = way.x * off.z - way.z * off.x > 0f ? -1f : 1f;
+            contact = 0f;
+            off = off.magnitude > 0.01f ? off.normalized : transform.right;
+            if (walks)
+            {
+                stuck += dt;
+                if (Vector3.Dot(way, off) < 0f)
+                    off = Quaternion.Euler(0, side * now.speed * dt / Room * Mathf.Rad2Deg, 0) * off;
+            }
+            var to = new Vector3(who.x, now.at.y, who.z) + off * Room;
+            var up = Vector3.up * 0.5f;
+            if (!Clear(now.at + up, to + off * 0.25f + up))
+            {
+                side = -side;                           // a wall there: wait, and try the other side
+                if (walks)
+                    now.at = wasAt;
+                return;
+            }
+            to.y = Ground(to.y);
+            if (now.speed <= 0f)
+                now.speed = Mathf.Min(Walk, Flat(to - now.at).magnitude / dt);      // so its feet move
+            now.at = to;
         }
 
         float Ground(float likely)

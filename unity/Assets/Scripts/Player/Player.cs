@@ -33,11 +33,14 @@ namespace DeadSix
         void IPrey.Bite(float damage, Vector3 from, Zombie by) => TakeDamage(damage, from, by);
         void IPrey.Push(Vector3 by) => move.Push(by);
 
+        /// <summary>You, wherever you are. Null in the menu.</summary>
+        public static Player Here { get; private set; }
+
         public static Player Create(Vector3 at, float turn)
         {
             var go = new GameObject("Player") { layer = Layers.Body, tag = "Player" };
             go.transform.SetPositionAndRotation(at, Quaternion.Euler(0, turn, 0));
-            var p = go.AddComponent<Player>();
+            var p = Here = go.AddComponent<Player>();
             p.Build();
             return p;
         }

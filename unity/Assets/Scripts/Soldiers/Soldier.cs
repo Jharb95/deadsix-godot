@@ -56,6 +56,8 @@ namespace DeadSix
             s.was = at;
             s.Build(look);
             s.Foe = foe;
+            if (s.Person)
+                people.Add(s);
             return s;
         }
 
@@ -107,7 +109,16 @@ namespace DeadSix
             }
         }
 
-        void OnDestroy() => Shootables.All.Remove(this);
+        /// <summary>Everybody else who is a person, not a bot.</summary>
+        protected static readonly List<Soldier> people = new List<Soldier>();
+        /// <summary>Somebody plays this one.</summary>
+        protected virtual bool Person => true;
+
+        void OnDestroy()
+        {
+            Shootables.All.Remove(this);
+            people.Remove(this);
+        }
 
         /// <summary>What their computer says now.</summary>
         public void Hear(SoldierState s)
@@ -191,6 +202,8 @@ namespace DeadSix
         // ================================================================= every frame
         /// <summary>For bots: decide what to do, and change `now`.</summary>
         protected virtual void Think(float dt) { }
+        /// <summary>For bots, after that: don't walk through people.</summary>
+        protected virtual void KeepOff(float dt) { }
 
         void Update()
         {
@@ -203,6 +216,7 @@ namespace DeadSix
                 return;
             }
             Think(dt);
+            KeepOff(dt);
             Arm(now.gun, now.level);
             transform.position = Vector3.Lerp(transform.position, now.at, dt * 14f);
             transform.rotation = Quaternion.Euler(0, Mathf.LerpAngle(transform.eulerAngles.y, now.yaw, dt * 14f), 0);

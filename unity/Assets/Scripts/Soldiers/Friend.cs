@@ -8,6 +8,7 @@ namespace DeadSix
     /// </summary>
     public class Friend : Teammate
     {
+        protected override bool Person => true;
         public enum Is : byte { Up, Down, Out }
 
         Is life = Is.Out;
