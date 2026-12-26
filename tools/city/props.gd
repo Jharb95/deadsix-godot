@@ -1230,48 +1230,63 @@ func _bank() -> void:
 		for x: float in [-0.75, 0.72]:
 			_s("steel", Vector3(x, 1.1, -0.03), Vector3(x + 0.03, 2.05, 0.02), Color(0.55, 0.45, 0.25))
 		_b("steel", Vector3(-0.75, 2.0, -0.03), Vector3(0.75, 2.05, 0.02), Color(0.55, 0.45, 0.25)))
-	_make("deposit_boxes", [0.75, 2.1, 0.3], func():
-		_b("steel", Vector3(-0.75, 0, -0.3), Vector3(0.75, 2.1, 0.28), Color(0.4, 0.38, 0.33))
+	_make("deposit_boxes", [0.75, 2.1, 0.3], func():               # small doors on top, big ones below, like in a real vault
+		_b("steel", Vector3(-0.75, 0, -0.3), Vector3(0.75, 2.1, 0.278), Color(0.17, 0.165, 0.15))
+		_b("steel", Vector3(-0.75, 2.055, 0.278), Vector3(0.75, 2.1, 0.297), Color(0.62, 0.6, 0.55), "b")
+		_b("steel", Vector3(-0.75, 0, 0.278), Vector3(0.75, 0.05, 0.297), Color(0.4, 0.39, 0.36), "b")
 		var r := RandomNumberGenerator.new()
 		r.seed = 55
-		for i in 8:
-			for j in 14:
-				var x := -0.73 + i * 0.1825
-				var y := 0.07 + j * 0.145
-				if r.randf() < 0.10:
-					_b("steel", Vector3(x + 0.004, y + 0.004, 0.28), Vector3(x + 0.178, y + 0.138, 0.281), BLACK, "b")
-					if r.randf() < 0.6:
-						_b("steel", Vector3(x + 0.01, y + 0.01, 0.281), Vector3(x + 0.17, y + 0.09, 0.28 + r.randf_range(0.1, 0.3)), GREY)
-				else:
-					_b("steel", Vector3(x + 0.004, y + 0.004, 0.28), Vector3(x + 0.178, y + 0.138, 0.29), Color(0.55, 0.49, 0.36), "bf")
-					_on("safebox", x + 0.004, y + 0.004, x + 0.178, y + 0.138, 0.29, Color(0.92, 0.88, 0.76) * r.randf_range(0.9, 1.08)))
-	_make("vault_door", [], func():                                # stands open; 0,0,0 is its hinge side
-		var c := Color(0.62, 0.63, 0.63)
-		_r("steel", Vector3(1.15, 1.2, -0.2), Vector3(1.15, 1.2, 0.16), 1.13, 1.13, c, 40)
-		_r("steel", Vector3(1.15, 1.2, 0.16), Vector3(1.15, 1.2, 0.28), 1.22, -1, Color(0.7, 0.71, 0.7), 40)
-		_r("steel", Vector3(1.15, 1.2, 0.28), Vector3(1.15, 1.2, 0.33), 0.75, -1, Color(0.55, 0.45, 0.25), 30)
-		_r("steel", Vector3(1.15, 1.2, 0.33), Vector3(1.15, 1.2, 0.5), 0.05, -1, LIGHT, 12)
-		for i in 5:
-			var a := TAU * i / 5
-			_r("steel", Vector3(1.15, 1.2, 0.48), Vector3(1.15 + cos(a) * 0.4, 1.2 + sin(a) * 0.4, 0.48), 0.02, -1, LIGHT, 8)
-			_r("steel", Vector3(1.15 + cos(a) * 0.38, 1.2 + sin(a) * 0.38, 0.48), Vector3(1.15 + cos(a) * 0.46, 1.2 + sin(a) * 0.46, 0.48), 0.035, -1, DARK, 8)
-		for i in 16:
-			var a := TAU * i / 16
-			var d := Vector3(cos(a), sin(a), 0)
-			_r("steel", Vector3(1.15, 1.2, 0) + d * 1.1, Vector3(1.15, 1.2, 0) + d * 1.24, 0.05, -1, LIGHT, 10))
-	_make("cash_pallet", [0.45, 0.8, 0.35], func():
-		_b("oldwood", Vector3(-0.5, 0, -0.4), Vector3(0.5, 0.12, 0.4), Color(0.7, 0.6, 0.5))
+		var y := 0.053
+		var n := 0
+		for q in [["deposit_x", 4, 1, 1, 0.284], ["deposit_l", 8, 2, 2, 0.213], ["deposit_m", 8, 3, 3, 0.142], ["deposit_s", 8, 12, 6, 0.0711]]:
+			var across := {"deposit_x": 2, "deposit_l": 2}.get(q[0], 4) as int      # doors next to each other on the printed sheet
+			for j: int in q[2]:
+				for i: int in q[1]:
+					var u: float = 1.456 / q[1]
+					var x: float = -0.728 + i * u
+					n += 1
+					var sheet := Rect2(float(i % across) / across, float(j % q[3]) / q[3], 1.0 / across, 1.0 / q[3])
+					var taken := n % 11 == 4 or n % 23 == 7               # broken open once somebody has been here
+					if taken:
+						_b("steel", Vector3(x + 0.004, y + 0.004, 0.278), Vector3(x + u - 0.004, y + q[4] - 0.004, 0.2785), Color(0.012, 0.012, 0.012), "bdulr")
+						if n % 3:                                         # the tin inside, with its lid's edge and handle
+							_b("steel", Vector3(x + 0.014, y + 0.008, 0.2785), Vector3(x + u - 0.014, y + q[4] * 0.8, 0.281), Color(0.42, 0.43, 0.42), "b")
+							_b("steel", Vector3(x + u * 0.38, y + q[4] * 0.36, 0.281), Vector3(x + u * 0.62, y + q[4] * 0.48, 0.286), Color(0.2, 0.2, 0.2), "b")
+					kit.goods = taken
+					var c := Color(0.70, 0.68, 0.62) * r.randf_range(0.86, 1.06)
+					_b("steel", Vector3(x + 0.0015, y + 0.0015, 0.278), Vector3(x + u - 0.0015, y + q[4] - 0.0015, 0.29), Color(0.5, 0.49, 0.45), "bf")
+					_on(q[0], x + 0.0005, y + 0.0005, x + u - 0.0005, y + q[4] - 0.0005, 0.29, c, sheet)
+					kit.goods = false
+				y += q[4])
+	_vault_door()
+	_make("cash_pallet", [0.48, 0.72, 0.4], func():
+		var wood := Color(0.72, 0.62, 0.5)
+		for i in 7:
+			_b("oldwood", Vector3(-0.5 + i * 0.146, 0.1, -0.41), Vector3(-0.5 + i * 0.146 + 0.122, 0.12, 0.41), wood * (0.85 + 0.05 * (i * 5 % 4)))
+		for z: float in [-0.41, -0.022, 0.366]:
+			_b("oldwood", Vector3(-0.5, 0.018, z), Vector3(0.498, 0.1, z + 0.044), wood * 0.8)
+		for i in 3:
+			_b("oldwood", Vector3(-0.5 + i * 0.438, 0, -0.41), Vector3(-0.5 + i * 0.438 + 0.122, 0.018, 0.41), wood * 0.75)
+		# bundles of ten straps, a hundred notes each: 156 by 66 by 110 mm, stacked like at a cash center and picked at from one corner
 		var r := RandomNumberGenerator.new()
 		r.seed = 6
-		for y in 6:
-			for x in 5:
-				for z in 5:
-					if y < 4 or r.randf() < 0.5:
-						var a := Vector3(-0.42 + x * 0.17, 0.12 + y * 0.11, -0.36 + z * 0.145)
-						var c := Color.WHITE * r.randf_range(0.82, 1.0)
-						_pack("cash_side", a, a + Vector3(0.158, 0.105, 0.138), c, 0.999)
-						_flat("cash", a.x, a.z, a.x + 0.158, a.z + 0.138, a.y + 0.1062, c)
-						_on("cash_side", -a.x - 0.158, a.y, -a.x, a.y + 0.105, -a.z, c, Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)))
+		var high := func(x: int, z: int) -> int:
+			if x < 0 or x > 5 or z < 0 or z > 10: return 0
+			return 5 - int(x + (10 - z) * 0.5 < 2.6) - int(x + (10 - z) * 0.5 < 1.4) - int((x * 7 + z * 3) % 11 == 0) + int((x * 5 + z * 7) % 13 < 3 and x > 1)
+		kit.goods = true
+		for x in 6:
+			for z in 11:
+				var n: int = high.call(x, z)
+				for y in n:
+					var last := y == n - 1
+					var at := Vector3(-0.395 + x * 0.158 + r.randf_range(-0.001, 0.001), 0.12 + y * 0.11, -0.34 + z * 0.068)
+					var c := Color(0.80, 0.80, 0.71) * r.randf_range(0.82, 1.0)
+					var open := [high.call(x, z + 1) <= y, high.call(x, z - 1) <= y, high.call(x + 1, z) <= y, high.call(x - 1, z) <= y]
+					_cash(Transform3D(Basis(Vector3.UP, r.randf_range(-0.03, 0.03) if last else 0.0), at), 10, 0, Color(c, 1.0), open if not last else [true, true, true, true], last)
+		for q in [[1.0, 6.0, 0.5], [2.1, 3.2, -0.35], [4.0, 7.4, 1.2], [3.2, 1.0, 0.15], [0.7, 9.0, -0.7], [4.6, 4.4, 0.9]]:      # loose straps thrown on top
+			var n: int = maxi(high.call(roundi(q[0]), roundi(q[1])), maxi(high.call(floori(q[0]), floori(q[1])), high.call(ceili(q[0]), ceili(q[1]))))
+			_cash(Transform3D(Basis(Vector3.UP, q[2]), Vector3(-0.395 + q[0] * 0.158, 0.12 + n * 0.11, -0.34 + q[1] * 0.068)), 1, n + int(q[1]), Color(0.80, 0.80, 0.71), [true, true, true, true], true)
+		kit.goods = false)
 	_make("atm", [0.35, 1.6, 0.35], func():
 		_s("steel", Vector3(-0.35, 0, -0.35), Vector3(0.35, 1.6, 0.25), Color(0.13, 0.2, 0.32), 0.03)
 		_on("atm", -0.18, 1.12, 0.18, 1.38, 0.2515)
@@ -1287,6 +1302,100 @@ func _bank() -> void:
 		for i in 10:
 			var f := func(k: float) -> Vector3: return Vector3(k * 0.16, 0.9 - 0.24 * (1.0 - pow(k / 5.0 - 1.0, 2.0)), 0)
 			_r("carpet", f.call(float(i)), f.call(float(i + 1)), 0.022, -1, Color(0.28, 0.04, 0.05), 7))
+
+
+## Strapped notes on top of each other, standing on t. straps: how many; from: which ones of the printed ten. open: which sides you can
+## see (front, back, right, left).
+func _cash(t: Transform3D, straps: int, from: int, c: Color, open: Array, top: bool) -> void:
+	var h := straps * 0.011
+	var part := Rect2(0, float(from % 10) / 10.0 if straps < 10 else 0.0, 1, straps / 10.0)
+	for i in 4:
+		if open[i]:
+			var long := i < 2
+			var w := 0.078 if long else 0.033
+			_on("cash_side" if long else "cash_end", -w, 0, w, h, 0.033 if long else 0.078, c, part, t * Transform3D(Basis(Vector3.UP, [0.0, PI, PI / 2, -PI / 2][i]), Vector3.ZERO))
+	if top:
+		_flat("cash", -0.078, -0.033, 0.078, 0.033, h, c, Rect2(0, 0, 1, 1), t)
+
+
+## The bank's round door, after the one in GTA 5's Pacific Standard heist and photos of Mosler and Diebold vaults: a stepped steel plug
+## that fills the hole in the wall. Three parts, because it moves (City/VaultDoor.cs): the door, with 0, 0, 0 on the floor below its
+## hinge and the door toward -x, the wheel, and the ring of bolts, both around the middle of the door. The wall is VAULT_WALL behind 0.
+const VAULT_R := 1.42                    # of the hole
+const VAULT_AT := Vector3(-1.62, 1.47, 0)
+const VAULT_WALL := 0.17
+
+func _vault_door() -> void:
+	var steel := Color(0.60, 0.61, 0.62)
+	var bright := Color(0.86, 0.87, 0.88)
+	var dark := Color(0.27, 0.28, 0.29)
+	var disc := func(z0: float, z1: float, r0: float, r1: float, c: Color) -> void:
+		_r("steel", VAULT_AT + Vector3(0, 0, z0), VAULT_AT + Vector3(0, 0, z1), r0, r1, c, 64)
+	var around := func(i: float, n: int) -> Vector3: return Vector3(cos(TAU * i / n), sin(TAU * i / n), 0)
+	_make("vault_door", [], func():
+		# the plug: two steps, polished where they meet the frame
+		disc.call(-0.17, -0.01, 1.46, 1.46, steel)
+		disc.call(-0.01, 0.012, 1.46, 1.435, bright)
+		disc.call(-0.35, -0.17, 1.39, 1.405, bright)
+		disc.call(-0.55, -0.35, 1.31, 1.33, bright)
+		disc.call(-0.575, -0.55, 1.28, 1.31, steel)
+		# the outside: a raised ring, a sunk one, and the plate with the wheel
+		for q in [[0.012, 0.045, 1.24, 1.21, steel], [0.045, 0.05, 1.12, 1.12, dark], [0.045, 0.075, 0.86, 0.83, bright], [0.075, 0.08, 0.76, 0.76, dark], [0.075, 0.115, 0.42, 0.38, bright], [0.115, 0.15, 0.2, 0.17, steel]]:
+			disc.call(q[0], q[1], q[2], q[3], q[4])
+		for i in 32:
+			var d: Vector3 = around.call(i + 0.5, 32)
+			_r("steel", VAULT_AT + d * 1.35 + Vector3(0, 0, 0.012), VAULT_AT + d * 1.35 + Vector3(0, 0, 0.03), 0.026, 0.018, bright, 10)
+		for i in 24:
+			var d: Vector3 = around.call(i, 24)
+			_r("steel", VAULT_AT + d * 0.98 + Vector3(0, 0, 0.05), VAULT_AT + d * 0.98 + Vector3(0, 0, 0.072), 0.032, 0.026, steel, 6)
+		for s: float in [-1.0, 1.0]:                              # two dials
+			var o := VAULT_AT + Vector3(s * 0.58, 0, 0.08)
+			_r("steel", o, o + Vector3(0, 0, 0.03), 0.095, 0.09, bright, 28)
+			_r("steel", o + Vector3(0, 0, 0.03), o + Vector3(0, 0, 0.05), 0.075, 0.068, BLACK, 28)
+			_r("steel", o + Vector3(0, 0, 0.05), o + Vector3(0, 0, 0.085), 0.03, 0.024, bright, 16)
+			for i in 20:
+				var d: Vector3 = around.call(i, 20)
+				_r("steel", o + d * 0.052 + Vector3(0, 0, 0.0505), o + d * (0.066 if i % 5 else 0.062) + Vector3(0, 0, 0.0505), 0.0016, -1, Color(0.95, 0.95, 0.92), 4)
+		# the inside: a glass-hard ring with the housings of the bolts, and the maker's plate
+		disc.call(-0.6, -0.575, 1.24, 1.26, dark)
+		disc.call(-0.64, -0.575, 0.74, 0.78, steel)
+		disc.call(-0.665, -0.64, 0.5, 0.53, bright)
+		disc.call(-0.685, -0.665, 0.4, 0.42, Color(0.72, 0.56, 0.27))
+		for i in 24:
+			var d: Vector3 = around.call(i, 24)
+			var side := Vector3(-d.y, d.x, 0) * 0.055
+			for q in [[0.86, 1.2, 0.055], [0.96, 1.04, 0.072]]:
+				_r("steel", VAULT_AT + d * q[0] + Vector3(0, 0, -0.605), VAULT_AT + d * q[1] + Vector3(0, 0, -0.605), q[2], -1, steel if q[2] < 0.06 else dark, 10)
+			_r("steel", VAULT_AT + d * 0.72 + Vector3(0, 0, -0.625), VAULT_AT + d * 0.88 + Vector3(0, 0, -0.625), 0.022, -1, bright, 8)
+			_r("steel", VAULT_AT + d * 0.62 + side + Vector3(0, 0, -0.64), VAULT_AT + d * 0.62 + side + Vector3(0, 0, -0.655), 0.018, 0.014, bright, 8)
+		# the hinge: a crane arm on two knuckles
+		_r("steel", Vector3(0, 0.12, 0), Vector3(0, 2.82, 0), 0.055, -1, bright, 16)
+		for y: float in [0.62, 2.32]:
+			_r("steel", Vector3(0, y - 0.2, 0), Vector3(0, y + 0.2, 0), 0.1, -1, steel, 20)
+			for k: float in [-0.215, 0.2]:
+				_r("steel", Vector3(0, y + k, 0), Vector3(0, y + k + 0.015, 0), 0.108, -1, dark, 20)
+			_s("steel", Vector3(-0.62, y - 0.14, -0.02), Vector3(0, y + 0.14, 0.085), steel, 0.02)
+			for x: float in [-0.52, -0.38, -0.24]:
+				for k: float in [-0.08, 0.08]:
+					_r("steel", Vector3(x, y + k, 0.085), Vector3(x, y + k, 0.105), 0.022, 0.016, bright, 6))
+	_make("vault_wheel", [], func():
+		_r("steel", Vector3(0, 0, 0.1), Vector3(0, 0, 0.36), 0.045, -1, bright, 20)
+		_r("steel", Vector3(0, 0, 0.3), Vector3(0, 0, 0.4), 0.1, 0.085, bright, 24)
+		_r("steel", Vector3(0, 0, 0.4), Vector3(0, 0, 0.415), 0.06, 0.045, Color(0.72, 0.56, 0.27), 20)
+		for i in 5:
+			var d: Vector3 = around.call(i + 0.25, 5)
+			_r("steel", d * 0.07 + Vector3(0, 0, 0.35), d * 0.44 + Vector3(0, 0, 0.35), 0.024, 0.019, bright, 12)
+			_r("steel", d * 0.44 + Vector3(0, 0, 0.35), d * 0.56 + Vector3(0, 0, 0.35), 0.03, 0.036, dark, 14)
+			_r("steel", d * 0.56 + Vector3(0, 0, 0.35), d * 0.572 + Vector3(0, 0, 0.35), 0.036, 0.024, bright, 14)
+		for i in 40:
+			var a: Vector3 = around.call(i, 40)
+			var e: Vector3 = around.call(i + 1, 40)
+			_r("steel", a * 0.4 + Vector3(0, 0, 0.35), e * 0.4 + Vector3(0, 0, 0.35), 0.017, -1, bright, 10))
+	_make("vault_bolts", [], func():
+		for i in 24:
+			var d: Vector3 = around.call(i, 24)
+			_r("steel", d * 1.25 + Vector3(0, 0, -0.45), d * 1.47 + Vector3(0, 0, -0.45), 0.047, -1, bright, 14)
+			_r("steel", d * 1.47 + Vector3(0, 0, -0.45), d * 1.485 + Vector3(0, 0, -0.45), 0.047, 0.036, bright, 14))
 
 
 ## In front of the club, after a photo of a Las Vegas nightclub's door: brass posts with thick wine red ropes. One velvet_rope is a post
@@ -1897,6 +2006,15 @@ func _lived_in() -> void:
 		for x: float in [-0.39, 0.36]:
 			for z: float in [-0.2, 0.17]:
 				_b("steel", Vector3(x, 0, z), Vector3(x + 0.03, 0.41, z + 0.03), BLACK))
+	_make("safe_table", [0.39, 0.5, 0.31], func():                   # welded steel, because a safe weighs as much as two people
+		_s("steel", Vector3(-0.39, 0.455, -0.31), Vector3(0.39, 0.5, 0.31), Color(0.36, 0.37, 0.38), 0.008)
+		for x: float in [-0.37, 0.31]:
+			for z: float in [-0.29, 0.23]:
+				_b("steel", Vector3(x, 0.012, z), Vector3(x + 0.06, 0.455, z + 0.06), Color(0.13, 0.135, 0.14))
+				_b("steel", Vector3(x - 0.012, 0, z - 0.012), Vector3(x + 0.072, 0.012, z + 0.072), Color(0.2, 0.2, 0.2))
+		for z: float in [-0.28, 0.25]:
+			_b("steel", Vector3(-0.31, 0.39, z), Vector3(0.31, 0.455, z + 0.03), Color(0.13, 0.135, 0.14))
+		_b("steel", Vector3(-0.35, 0.12, -0.27), Vector3(0.35, 0.14, 0.27), Color(0.3, 0.31, 0.32)))
 	_make("plant_stand", [0.2, 0.42, 0.2], func():
 		_r("oak", Vector3(0, 0.39, 0), Vector3(0, 0.42, 0), 0.21, -1, Color(0.5, 0.4, 0.32), 24)
 		for i in 4:

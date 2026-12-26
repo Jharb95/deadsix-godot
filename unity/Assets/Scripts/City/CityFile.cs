@@ -16,7 +16,7 @@ namespace DeadSix
     /// </summary>
     public class CityFile
     {
-        const int Version = 6;
+        const int Version = 7;
         public const int LootList = 2;              // goes up when loot is moved; gone and fresh say what changed since the first list
         public const float Square = 40f;            // metres
 
@@ -83,6 +83,15 @@ namespace DeadSix
             public bool Moved => now != was;
         }
 
+        /// <summary>Something in the city that moves by itself: the parts of the bank's vault door. Its shape is around its own 0, 0, 0.</summary>
+        public class Moving
+        {
+            public string name;
+            public Vector3 at;
+            public Quaternion turn;
+            public List<Block> blocks;
+        }
+
         public struct Solid
         {
             public Vector3 at, size;
@@ -131,6 +140,7 @@ namespace DeadSix
         public Mark[] places;                       // for the map. name: the picture, needs: what it's called
         public int added;                           // how many of the loot, at the end, came with furniture you copied
         public List<Item> items = new List<Item>();
+        public List<Moving> moving = new List<Moving>();
 
         BinaryReader r;
         Shape[] shapes;                             // these three only while editing
@@ -189,6 +199,9 @@ namespace DeadSix
             things = new Thing[r.ReadInt32()];
             for (var i = 0; i < things.Length; i++)
                 things[i] = ReadThing();
+            var parts = new (string name, Thing thing)[r.ReadInt32()];
+            for (var i = 0; i < parts.Length; i++)
+                parts[i] = (r.ReadString(), ReadThing());
             lamps = new Lamp[r.ReadInt32()];
             for (var i = 0; i < lamps.Length; i++)
                 lamps[i] = new Lamp { at = Three(), to = Three(), color = new Color(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()), power = r.ReadSingle(), reach = r.ReadSingle(), angle = r.ReadSingle() };
@@ -213,6 +226,15 @@ namespace DeadSix
                 Change(changes);
             Arrange(out var stands, apart);
             Melt(shapes, stands);
+            foreach (var (name, thing) in parts)
+            {
+                var m = thing.place;
+                moving.Add(new Moving
+                {
+                    name = name, at = m.GetColumn(3), turn = Quaternion.LookRotation(m.GetColumn(2), m.GetColumn(1)),
+                    blocks = Alone(new[] { thing }, m.inverse, thing.room),
+                });
+            }
             if (!apart)
                 (shapes, things, solidsWere) = (null, null, null);
         }
@@ -361,8 +383,11 @@ namespace DeadSix
         public List<Block> Alone(Item t, int room)
         {
             const int middling = 4;                 // from here on: the simple versions for far away
-            var back = t.was.inverse;
-            var mine = t.things.Select(i => things[i]).Where(x => x.group < middling).ToArray();
+            return Alone(t.things.Select(i => things[i]).Where(x => x.group < middling).ToArray(), t.was.inverse, room);
+        }
+
+        List<Block> Alone(Thing[] mine, Matrix4x4 back, int room)
+        {
             for (var i = 0; i < mine.Length; i++)
                 (mine[i].place, mine[i].room, mine[i].group, mine[i].shadow, mine[i].square) = (back * mine[i].place, room, 0, true, Vector2Int.zero);
             var before = blocks;

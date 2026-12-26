@@ -39,7 +39,7 @@ THINGS = {"props/Chest_Special.gltf": "box", "perks/machine.gltf": "machine", "p
           "press/press.gltf": "press", "armor/vest.gltf": "vest", "armor/plate.gltf": "plate", "melee/Knife.gltf": "knife",
           "power_ups/ammo.glb": "drop_ammo", "power_ups/double.glb": "drop_double", "power_ups/nuke.glb": "drop_nuke",
           "power_ups/skull.glb": "drop_skull", "power_ups/perk.glb": "drop_perk"}
-RAID = ["ammo", "bench", "crate", "door", "drill", "duffel", "medical", "rack", "register", "safe", "toolbox"]
+RAID = ["ammo", "bench", "crate", "door", "drill", "duffel", "medical", "rack", "register", "safe", "toolbox", "vault_drill"]
 SURFACES = ["concrete", "asphalt", "dirt", "steel", "brick", "tiles"]
 OWN_CLIPS = ["Idle", "HitReact", "Death", "Crawl"]      # from inside the model; walks, runs and swings are the baked ones
 

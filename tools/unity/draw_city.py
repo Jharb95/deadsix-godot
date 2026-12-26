@@ -1,13 +1,14 @@
 """Draws the Unity version's loot city without Unity, with the same file, pictures and CityLook.hlsl it uses there.
 
     python3 tools/unity/draw_city.py OUT.png X Y Z YAW [PITCH] [more pictures, 6 values each]     (Unity's directions, degrees)
-    --big: larger pictures; --looted: every shelf the way it looks once it's empty
+    --big: larger pictures; --looted: every shelf the way it looks once it's empty; --vault=150: the bank's vault door open this far
 
 It's NOT exactly how it looks in Unity: shadows, reflections, bloom and the finish of the picture are simpler here.
 Needs numpy, pillow, moderngl, and glslangValidator and spirv-cross (apt: glslang-tools spirv-cross).
 """
 import gzip
 import json
+import math
 import os
 import re
 import struct
@@ -134,6 +135,7 @@ def load():
         shapes.append(pieces)
     c["shapes"] = shapes
     c["things"] = [(*r.get("iBBB"), r.many(np.float32, 3, 4), r.many(np.uint8, 4)) for _ in range(r.get("i"))]
+    c["moving"] = [(r.many(np.uint8, r.get("B")).tobytes().decode(), r.get("iBBB"), r.many(np.float32, 3, 4), r.many(np.uint8, 4)) for _ in range(r.get("i"))]
     c["lamps"] = r.many(np.float32, r.get("i"), 12)
     r.many(np.float32, r.get("i"), 10)                      # the solid shapes, which aren't drawn
     for _ in range(2):
@@ -311,7 +313,12 @@ def corners(c, eye):
 def main():
     c = load()
     c["looted"] = "--looted" in sys.argv                    # shelves the way they are once everything is taken
-    sys.argv = [a for a in sys.argv if a != "--looted"]
+    swung = math.radians(-float(next((a[8:] for a in sys.argv if a.startswith("--vault=")), 0)))     # the bank's door
+    sys.argv = [a for a in sys.argv if a != "--looted" and not a.startswith("--vault=")]
+    hinge = next((m[:, 3] for name, _, m, _ in c["moving"] if name == "vault_door"), None)
+    for name, how, m, color in c["moving"]:
+        turn = np.array([[math.cos(swung), 0, math.sin(swung)], [0, 1, 0], [-math.sin(swung), 0, math.cos(swung)]])
+        c["things"].append((*how, np.c_[turn @ m[:, :3], turn @ (m[:, 3] - hinge) + hinge].astype(np.float32), color))
     gl = moderngl.create_standalone_context(backend="egl")
     size = (1280, 720)
     if "--big" in sys.argv:

@@ -41,6 +41,7 @@ namespace UnityEngine
             Vector3 x = q * Vector3.right * s.x, y = q * Vector3.up * s.y, z = q * Vector3.forward * s.z;
             return new Matrix4x4 { a = new Vector4(x.x, y.x, z.x, p.x), b = new Vector4(x.y, y.y, z.y, p.y), c = new Vector4(x.z, y.z, z.z, p.z) };
         }
+        public Vector4 GetColumn(int i) => new Vector4(this[0, i], this[1, i], this[2, i], i == 3 ? 1f : 0f);
         public Vector3 MultiplyVector(Vector3 v) => new Vector3(a.x * v.x + a.y * v.y + a.z * v.z, b.x * v.x + b.y * v.y + b.z * v.z, c.x * v.x + c.y * v.y + c.z * v.z);
         public Vector3 MultiplyPoint3x4(Vector3 v) => MultiplyVector(v) + new Vector3(a.w, b.w, c.w);
         public static Matrix4x4 operator *(Matrix4x4 m, Matrix4x4 n)

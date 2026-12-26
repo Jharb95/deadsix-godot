@@ -36,6 +36,7 @@ namespace DeadSix
         public CityFile.Mark start;
         public CityFile.Mark[] spawns, cops, exits, loot, gone, places;
         public int[] fresh;
+        public VaultDoor vault { get; private set; }        // of the bank
         public int added;                                   // the last ones of loot came with furniture somebody copied in the editor
 
         readonly List<(Rect square, Vector2 reach, Renderer look)> shown = new List<(Rect, Vector2, Renderer)>();
@@ -130,6 +131,7 @@ namespace DeadSix
             yield return null;
             Solids();
             Lamps();
+            vault = VaultDoor.Make(file.moving, this);
             Loading.Step("Parked cars", 0.55f);
             yield return null;
             if (newCars)
@@ -261,6 +263,43 @@ namespace DeadSix
                 shown.Add((new Rect(b.square.x * size, b.square.y * size, size, size), Reach[b.group], r));
         }
 
+        /// <summary>A part that moves by itself.</summary>
+        public Transform ShowMoving(CityFile.Moving m)
+        {
+            var whole = New(m.name).transform;
+            whole.SetPositionAndRotation(m.at, m.turn);
+            const float near = 4f;
+            foreach (var b in m.blocks)
+            {
+                var mesh = MeshOf(b);
+                mesh.UploadMeshData(true);
+                made.Add(mesh);
+                var go = New(m.name, typeof(MeshFilter), typeof(MeshRenderer));
+                go.transform.SetParent(whole, false);
+                go.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var r = go.GetComponent<MeshRenderer>();
+                r.sharedMaterial = looks[b.kind];
+                r.shadowCastingMode = ShadowCastingMode.Off;            // indoors, where the moon doesn't shine
+                r.lightProbeUsage = LightProbeUsage.Off;
+                shown.Add((new Rect(m.at.x - near, m.at.z - near, near * 2f, near * 2f), Reach[Small], r));
+            }
+            return whole;
+        }
+
+        /// <summary>Solid all around the points, and in the scene for as long as the city is.</summary>
+        public Mesh Hull(Vector3[] points)
+        {
+            var mesh = new Mesh { name = "Solid" };
+            mesh.vertices = points;
+            var faces = new int[(points.Length - 2) * 3];               // a hull is worked out from the corners: any triangles will do
+            for (var i = 0; i < faces.Length; i++)
+                faces[i] = i % 3 == 0 ? 0 : i / 3 + i % 3;
+            mesh.triangles = faces;
+            mesh.RecalculateBounds();
+            made.Add(mesh);
+            return mesh;
+        }
+
         // ================================================================= shelves that are looted
         /// <summary>What's on one shelf, as a part of a mesh that has the whole block in it.</summary>
         class Stock
@@ -307,14 +346,18 @@ namespace DeadSix
 
         void Shape(Vector3[] points, bool hull)
         {
-            var mesh = new Mesh { name = "Solid" };
-            mesh.vertices = points;
-            var faces = new int[hull ? (points.Length - 2) * 3 : points.Length];        // a hull is worked out from the corners: any triangles will do
-            for (var i = 0; i < faces.Length; i++)
-                faces[i] = !hull ? i : i % 3 == 0 ? 0 : i / 3 + i % 3;
-            mesh.triangles = faces;
-            mesh.RecalculateBounds();
-            made.Add(mesh);
+            var mesh = hull ? Hull(points) : null;
+            if (!hull)
+            {
+                mesh = new Mesh { name = "Solid" };
+                mesh.vertices = points;
+                var faces = new int[points.Length];
+                for (var i = 0; i < faces.Length; i++)
+                    faces[i] = i;
+                mesh.triangles = faces;
+                mesh.RecalculateBounds();
+                made.Add(mesh);
+            }
             var go = New("Solid shape");
             var c = go.AddComponent<MeshCollider>();
             c.convex = hull;

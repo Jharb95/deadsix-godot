@@ -110,6 +110,7 @@ static partial class Program
         Loot1();
         TakeAll();
         Locked();
+        Vault();
         Things();
         Leave();
     }
@@ -360,15 +361,18 @@ static partial class Program
         Expect(far == 0, "but not from afar");
         foreach (var kind in Boxes.Values.Where(b => b.bare && !b.empty).GroupBy(b => b.kind))
         {
-            var seen = 0;
+            var (seen, looked) = (0, 0);
             foreach (var b in kind.Take(5))
             {
                 GoTo(b);
                 Wait(0.4f);
+                if (b.empty)            // another robber was here first
+                    continue;
+                looked++;
                 seen += dots.IsOn(b) ? 1 : 0;
             }
-            Console.WriteLine($"dots on {seen} of {Mathf.Min(kind.Count(), 5)} {kind.Key}");
-            Expect(seen * 2 >= Mathf.Min(kind.Count(), 5), "dots on " + kind.Key);
+            Console.WriteLine($"dots on {seen} of {looked} {kind.Key}");
+            Expect(seen * 2 >= looked, "dots on " + kind.Key);
         }
     }
 
@@ -603,6 +607,72 @@ static partial class Program
         Press(Key.E);
         Wait(4f);
         Expect(!shut.open && !raid.lookingIn, "without a key it stays shut");
+    }
+
+    /// <summary>The bank: the vault is shut, the big drill opens it, you can walk in, and the cash pallets hold 10 to 25 thousand.</summary>
+    static void Vault()
+    {
+        var kit = raid.kit;
+        var (pockets, pack, pistol) = (kit.pockets.ToArray(), kit.pack.ToArray(), kit.worn[1]);
+        for (var i = 0; i < kit.pack.Length; i++)
+            kit.Set("pack", i, null);
+        kit.Tell();
+        var door = CityMap.Now.vault;
+        var b = Boxes.Values.Single(b => b.IsVault);
+        var p = Only<Player>();
+        var body = p.GetComponent<CharacterController>();
+        Vector3 At(float z) => b.transform.position + b.transform.forward * z + Vector3.up * 0.05f;
+        // walks straight on from in front of the door; returns how far behind the wall you get
+        float WalkIn(float aside)
+        {
+            p.move.Teleport(At(1.6f) + b.transform.right * aside, 0f);
+            for (var i = 0; i < 90; i++)
+                body.Move(-b.transform.forward * 0.05f + Vector3.down * 0.05f);
+            return -Vector3.Dot(p.transform.position - b.transform.position, b.transform.forward);
+        }
+        var inside = Boxes.Values.Where(o => door.Inside(o.transform.position)).ToArray();
+        Console.WriteLine("in the vault: " + string.Join(", ", inside.GroupBy(o => o.kind).Select(g => g.Count() + " " + g.Key)));
+        Expect(inside.Count(o => o.kind == "safe") == 3 && inside.Count(o => o.kind == "cash") == 2 && inside.Any(o => o.kind == "deposit"), "the vault is full");
+        Expect(!inside.Contains(b) && !door.open && WalkIn(0f) < 0f, "the door is shut");
+        for (var i = 0; i < 400; i++)
+            Expect(raid.NextBox(7, At(-4f)) is var next && (!next || !inside.Contains(next) && next != b), "bots don't try to go in");
+        GoTo(b);
+        Expect(Usable.InReach(p) == b && raid.PromptFor(b) == "Bank vault: you need a bank vault drill", raid.PromptFor(b));
+        kit.Add(Stack.Of("vault_drill"));
+        Console.WriteLine(raid.PromptFor(b));
+        Press(Key.E);
+        Until("it's drilling", () => b.Drilling, 6f);
+        Expect(kit.Count("vault_drill") == 0, "that used it up");
+        Until("it's through", () => b.open, 100f);
+        p.move.Teleport(At(0.7f), 0f);                  // right in the way
+        Wait(5f);
+        Expect(door.open && Vector3.Dot(p.transform.position - b.transform.position, b.transform.forward) > 0.7f, "the door takes you along");
+        Wait(6f);
+        Expect(Mathf.Abs(Mathf.DeltaAngle(door.transform.eulerAngles.y, door.Yaw)) is > 149f and < 151f, $"it's wide open: {door.transform.eulerAngles.y - door.Yaw}");
+        foreach (var aside in new[] { 0f, -0.4f, 0.4f })
+            Expect(WalkIn(aside) > 1.5f, $"you can walk in: {WalkIn(aside)}");
+        GoTo(b);
+        Expect(raid.PromptFor(b) == "" && !b.HasDot, "nothing to search on the door itself");
+        foreach (var cash in inside.Where(o => o.kind == "cash" && !o.empty))
+        {
+            for (var i = 0; i < kit.pack.Length; i++)
+                kit.Set("pack", i, null);
+            kit.Tell();
+            GoTo(cash);
+            Expect(Usable.InReach(p) == cash, "you can reach the money");
+            Press(Key.E);
+            Until("you see the money", () => raid.lookingIn == cash && cash.stacks.Count > 0, 5f);
+            Console.WriteLine($"{raid.PromptFor(cash)}: {Items.Total(cash.stacks)}");
+            Expect(Items.Total(cash.stacks) is >= 10000 and <= 25000, "10 to 25 thousand");
+            Press(Key.F);
+            Until("it closes by itself", () => !raid.lookingIn, 3f);
+            Expect(cash.empty && kit.Count("cash_bundle") >= 10, "and it's yours");
+        }
+        var many = Enumerable.Range(0, 6000).Select(i => Items.Total(Loot.Cash())).ToArray();
+        Console.WriteLine($"cash on a pallet: {many.Min()} to {many.Max()}, {many.Average():0} on average, {many.Count(c => c == 25000) / 60f:0.0}% have it all");
+        Expect(many.Min() == 10000 && many.Max() == 25000 && many.Count(c => c == 25000) < many.Count(c => c == 10000) / 4, "a lot is rarer than a little");
+        (kit.pockets, kit.pack, kit.worn[1]) = (pockets, pack, pistol);
+        kit.Tell();
     }
 
     /// <summary>Healing, dropping, the map, hands up, body cam.</summary>

@@ -40,6 +40,8 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
 - Robbing makes you wanted. If a cop arrests you, you lose the loot but keep your guns and armor.
 - **Orange** safes need a drill (from the trader): 60 seconds, and everybody hears it. **Green** keys lie in shops and houses. Green
   safes can hold a **purple** key, purple ones a **gold** key. A drill and a key work once.
+- The **bank vault** needs a **bank vault drill** (from the trader, or rarely in tool boxes, on tool shelves and in drilled safes):
+  90 seconds. The cash pallets behind the door hold 10 to 25 thousand.
 - Kill somebody and B shows their body cam: where they and their squad walked.
 
 ### Move, add and delete furniture in The Trenches

@@ -113,8 +113,39 @@ def unlock():
     return out
 
 
+def vault_open():
+    """The bank's vault, in time with City/VaultDoor.cs: the lock gives way, the wheel spins over its ratchet, two dozen bolts pull
+    back, the seal lets go, and tons of steel roll around on their hinge until they hit the stop."""
+    out = np.zeros(int(11.5 * R))
+    put(out, click(.9, (62, 118, 240, 610), 9, .6), .02, 1.1)
+    k = .35
+    while k < 2.1:                      # the wheel: slow, fast, slow
+        put(out, click(.09, (720, 1450, 2600), 60, .5), k, .28)
+        k += .05 + .09 * abs((k - 1.22) / .87) ** 2
+    for i in range(24):                 # the bolts, nearly together
+        put(out, click(.25, (180, 390, 900, 1700), 24, .6), 1.75 + i * .026 + rng.uniform(0, .02), .3)
+    put(out, click(1.1, (48, 96, 190, 430), 7, .5), 2.45, 1.2)
+    x = t(1.5)
+    put(out, band(rng.normal(size=len(x)), 1800, 7000) * np.exp(-x * 3.2) * np.minimum(1, x / .03), 2.78, .55)      # air
+    x = t(6.3)                          # the swing: loudest while it's quickest
+    u = x / x[-1]
+    speed = np.gradient(1 - (1 - u ** 1.35) ** 2.4)
+    speed = (speed / speed.max()) ** .6
+    rumble = band(rng.normal(size=len(x)), 28, 120) * 5 + band(rng.normal(size=len(x)), 160, 520) * .7
+    f = 74 + 60 * speed + 5 * np.sin(2 * np.pi * .9 * x)
+    groan = np.tanh(3 * np.sin(2 * np.pi * np.cumsum(f) / R)) * (.5 + .5 * np.sin(2 * np.pi * 11 * x + 3 * np.sin(2 * np.pi * .6 * x))) * band(rng.normal(size=len(x)), 1, 14) * 14
+    creak = np.sin(2 * np.pi * np.cumsum(410 + 90 * np.sin(2 * np.pi * .37 * x) + 40 * band(rng.normal(size=len(x)), 1, 9) * 30) / R) * np.maximum(0, np.sin(2 * np.pi * .31 * x + 1)) ** 3
+    put(out, (rumble * .55 + band(groan, 60, 900) * .3 + creak * .10) * speed * np.minimum(1, x / .15), 2.8, .9)
+    put(out, click(1.8, (41, 83, 167, 350), 4.5, .5), 9.0, 1.3)
+    put(out, click(.5, (520, 1210, 2050), 16, .4), 9.02, .3)
+    for d, g in ((.043, .3), (.089, .22), (.151, .16)):       # a hall of stone
+        n = int(d * R)
+        out[n:] += out[:-n] * g
+    return np.tanh(out * .8)
+
+
 if __name__ == "__main__":
-    for f in (alarm, whistle, cuffs, rustle, dial, drill, unlock):
+    for f in (alarm, whistle, cuffs, rustle, dial, drill, unlock, vault_open):
         if len(sys.argv) > 2 and f.__name__ not in sys.argv[2:]:
             continue
         s = f()

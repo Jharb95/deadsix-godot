@@ -43,6 +43,7 @@ namespace DeadSix
         float tall = 0.35f, deep, lies;
         bool none;
         Vector3? stand, shows;
+        Vector3 home;                           // of the drill
 
         public static LootBox Make(RaidGame game, int id, string kind, Vector3 at, float yaw, bool rich, bool bare, LockKind needs, string title)
         {
@@ -58,7 +59,7 @@ namespace DeadSix
                 b.lies = RaidGame.BodyLies;     // the body itself is on the ground already; later only a bag is left
             else
                 b.ShowModel(kind == "bag" ? "duffel" : kind);
-            if (!b.open)
+            if (!b.open && !b.IsVault)
                 b.ShowLock();
             return b;
         }
@@ -104,20 +105,29 @@ namespace DeadSix
             drill = new GameObject("Drill");
             drill.transform.SetParent(transform, false);
             var front = model ? Looks.Size(model.transform, transform).max.z : 0.25f;
-            // it holds itself on the door, with the bit pointing in
-            drill.transform.localPosition = new Vector3(0, Mathf.Max(tall * 0.55f, 0.3f), front);
+            // it holds itself on the door, with the bit pointing in. On the vault next to the wheel
+            home = IsVault ? new Vector3(-0.99f, 1.38f, 0f) : new Vector3(0, Mathf.Max(tall * 0.55f, 0.3f), front);
+            drill.transform.localPosition = home;
             drill.transform.localRotation = Quaternion.Euler(90, 0, 0);
-            Model("Raid/drill", drill.transform);
-            Sfx.Loop(drill, "drill", -3f, 3f, 70f);
+            Model(IsVault ? "Raid/vault_drill" : "Raid/drill", drill.transform);
+            var sound = Sfx.Loop(drill, "drill", IsVault ? 0f : -3f, 3f, 70f);
+            if (IsVault && sound)
+                sound.pitch = 0.72f;            // a bigger motor
         }
 
-        public void Unlock()
+        /// <summary>atOnce: it was open already when you came in.</summary>
+        public void Unlock(bool atOnce = false)
         {
+            if (IsVault && !open && CityMap.Now && CityMap.Now.vault)
+                CityMap.Now.vault.Open(atOnce);
             open = true;
             drilled = 0f;
             Destroy(drill);
             Destroy(plate);
         }
+
+        /// <summary>The bank's vault door: there's nothing in it, but a room full of money behind it.</summary>
+        public bool IsVault => kind == "vault";
 
         public bool Drilling => drilled > 0f;
         public string Table => Locks.Table(kind, needs);
@@ -149,6 +159,8 @@ namespace DeadSix
             {
                 if (kind == "body" || lies > 0f)
                     return transform.position + Vector3.up * 0.3f;
+                if (IsVault)                    // the wheel
+                    return transform.position + Vector3.up * 1.47f + transform.forward * 0.4f;
                 if (!bare)                      // tills and drills show it from every side, the others stand against a wall
                     return transform.position + Vector3.up * (tall * 0.55f) + transform.forward * (kind == "register" || TakenWhole ? 0f : deep);
                 if (shows is Vector3 known)
@@ -161,7 +173,7 @@ namespace DeadSix
         }
 
         public override Vector3 DotSeen => bare ? Dot + transform.forward * 0.08f : new Vector3(Dot.x, transform.position.y + tall + 0.05f, Dot.z);
-        public override bool HasDot => !none;
+        public override bool HasDot => !none && !(IsVault && open);
 
         protected override Vector3 Spot => transform.position + Vector3.up * Mathf.Clamp(tall * 0.7f, 0.3f, bare ? 1.1f : 0.9f);
 
@@ -171,15 +183,13 @@ namespace DeadSix
         void Update()
         {
             if (drill)
-                drill.transform.localPosition += (Vector3)Random.insideUnitCircle * 0.0006f - Vector3.ClampMagnitude(drill.transform.localPosition - Home, 0.002f) * 0.3f;
+                drill.transform.localPosition += (Vector3)Random.insideUnitCircle * 0.0006f - Vector3.ClampMagnitude(drill.transform.localPosition - home, 0.002f) * 0.3f;
             if (lies <= 0f)
                 return;
             lies -= Time.deltaTime;
             if (lies <= 0f)
                 ShowModel("duffel");
         }
-
-        Vector3 Home => new Vector3(0, Mathf.Max(tall * 0.55f, 0.3f), drill.transform.localPosition.z);
 
         /// <summary>Things far away aren't drawn.</summary>
         public void SeenFrom(Vector3 eye)
