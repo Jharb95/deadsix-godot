@@ -95,6 +95,7 @@ namespace DeadSix
             var s = ItemSlot.Make(on, x, y, where, i, wide, ItemSlot.Size, hint);
             s.moved = Move;
             s.quick = Quick;
+            s.twice = Twice;
             s.pointed = Point;
             s.thrown = Throw;
             to.Add(s);
@@ -146,7 +147,7 @@ namespace DeadSix
         {
             var there = s && s.stack != null && !s.unseen;
             title.text = there ? $"{Items.Title(s.stack.id)}   {Ui.Money(Items.Worth(s.stack))}" : "";
-            about.text = there ? Items.About(s.stack) : "Drag to move     Right click: " + (right ? "other side" : "use or wear") + "     Shift: half";
+            about.text = there ? Items.About(s.stack) : "Drag to move     " + (AtHome ? "Double click: equip     " : "") + "Right click: " + (right ? "other side" : "use or wear") + "     Shift: half";
         }
 
         // ================================================================= moving things
@@ -158,6 +159,21 @@ namespace DeadSix
 
         static void Rustle() => Sfx.Play("rustle", -14f, Random.Range(0.95f, 1.1f));
 
+        /// <summary>Your stash is open next to it, not something in the city.</summary>
+        bool AtHome => right && !side.Drops;
+
+        /// <summary>
+        /// The square shows something that isn't there any more. Moving that would make a copy of it, so look again instead.
+        /// </summary>
+        bool Gone(ItemSlot a)
+        {
+            var there = a.where != "other" ? kit.At(a.where, a.index) : a.index < side.List.Count ? side.List[a.index] : null;
+            if (a.stack != null && a.stack == there)
+                return false;
+            Refresh();
+            return true;
+        }
+
         bool LastGun(ItemSlot a) => keepAGun && (a.where == "primary" && kit.At("sidearm") == null || a.where == "sidearm" && kit.At("primary") == null);
 
         /// <summary>Why this can't leave its slot, or null.</summary>
@@ -166,7 +182,7 @@ namespace DeadSix
         public void Move(ItemSlot a, ItemSlot b, int n)
         {
             var s = a.stack;
-            if (s == null || a.unseen || b.unseen)
+            if (a.unseen || b.unseen || Gone(a))
                 return;
             Rustle();
             if (a.where == "other")
@@ -176,7 +192,7 @@ namespace DeadSix
                 else if (kit.Fits(b.where, s))
                     side.Take(a.index, n, b.where, b.index);
                 else
-                    No("That doesn't go there");
+                    No(WontGo(b, s));
                 Refresh();
                 return;
             }
@@ -207,7 +223,7 @@ namespace DeadSix
                 return;
             }
             if (!kit.Fits(b.where, s) || t != null && !kit.Fits(a.where, t))
-                No(a.where == "bag" ? "Empty your backpack first" : "That doesn't go there");
+                No(a.where == "bag" ? "Empty your backpack first" : WontGo(b, s));
             else if (t == null && Stuck(a) is string why)
                 No(why);
             else
@@ -221,6 +237,8 @@ namespace DeadSix
                 kit.Tell();
             }
         }
+
+        static string WontGo(ItemSlot b, Stack s) => b.where == "bag" && Kit.PlaceFor(s.id) == "bag" ? "You're carrying too much for that backpack" : "That doesn't go there";
 
         void Lose(ItemSlot a, int n)
         {
@@ -252,7 +270,7 @@ namespace DeadSix
 
         void Throw(ItemSlot a, int n)
         {
-            if (!side.Drops || a.where == "other" || !Part(a, n, out var part))
+            if (!side.Drops || a.where == "other" || Gone(a) || !Part(a, n, out var part))
                 return;
             side.Drop(part);
             kit.Tell();
@@ -261,13 +279,16 @@ namespace DeadSix
         /// <summary>Right click: across to the other side. With nothing open: use it, or wear it.</summary>
         public void Quick(ItemSlot a)
         {
-            if (a.stack == null || a.unseen)
+            if (a.unseen || Gone(a))
                 return;
             Rustle();
             if (a.where == "other")
             {
-                side.Take(a.index, a.stack.n, null, 0);
+                var (s, n) = (a.stack, a.stack.n);
+                side.Take(a.index, n, null, 0);
                 Refresh();
+                if (AtHome && a.stack == s && s.n == n)
+                    No("No room. Put something away first");
             }
             else if (right)
                 GiveAway(a, a.stack.n, -1);
@@ -275,6 +296,18 @@ namespace DeadSix
                 use?.Invoke(a.stack.id);
             else if (Kit.PlaceFor(a.stack.id) is string worn && a.where != worn)
                 Move(a, mine.Find(s => s.where == worn), 1);
+        }
+
+        /// <summary>
+        /// Double click at home: wear it, and what you wore goes where it came from. On what you wear already it takes it off. Things
+        /// you can't wear, and everything in the city, go across like with a right click.
+        /// </summary>
+        public void Twice(ItemSlot a)
+        {
+            if (AtHome && a.stack != null && !a.unseen && Kit.PlaceFor(a.stack.id) is string worn && a.where != worn)
+                Move(a, mine.Find(s => s.where == worn), 1);
+            else
+                Quick(a);
         }
 
         /// <summary>The most valuable first, in case it doesn't all fit.</summary>
@@ -312,12 +345,15 @@ namespace DeadSix
                 kit.Put(where, slot, s);
                 return;
             }
-            Me.stash[i].n -= s.n;
-            if (Me.stash[i].n <= 0)
+            var from = Me.stash[i];
+            from.n -= s.n;
+            if (from.n <= 0)
                 Me.stash[i] = null;
-            s.n = kit.PutIn(s, where, slot);
-            if (s.n > 0)
-                Me.Store(s);
+            var left = kit.PutIn(s, where, slot);
+            if (left <= 0)
+                return;
+            from.n += left;                             // what there's no room for stays where it was
+            Me.stash[i] = from;
         }
 
         public override void Give(Stack s, int at)

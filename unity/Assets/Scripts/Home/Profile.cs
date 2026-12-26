@@ -75,7 +75,11 @@ namespace DeadSix
             return p;
         }
 
-        /// <summary>For testing: reads the file again.</summary>
+        /// <summary>
+        /// Reads the file again. In the editor everything static stays from the last time you pressed Play, with whatever that raid
+        /// left behind in it.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void Forget() => me = null;
 
         void FirstTime()

@@ -60,6 +60,10 @@ static partial class Program
     static ItemSlot Slot(string where, Func<ItemSlot, bool> which) =>
         UnityEngine.Object.FindObjectsByType<ItemSlot>(FindObjectsInactive.Exclude).FirstOrDefault(s => s.where == where && s.stack != null && !s.unseen && which(s));
 
+    static void DoubleClick(ItemSlot s) => s.OnPointerClick(new PointerEventData { button = PointerEventData.InputButton.Left, clickCount = 2 });
+    static ItemSlot Square(string where, int i = 0) =>
+        UnityEngine.Object.FindObjectsByType<ItemSlot>(FindObjectsInactive.Exclude).First(s => s.where == where && s.index == i);
+
     static void DragTo(ItemSlot from, ItemSlot to)
     {
         var e = new PointerEventData { button = PointerEventData.InputButton.Left };
@@ -203,6 +207,69 @@ static partial class Program
             Expect(me.kit.Add(Stack.Of(id)) == 0, "there's room for " + id);
         me.Save();
         Console.WriteLine("home: " + string.Join(", ", me.kit.Everything.Select(s => s.n + " " + s.id)));
+    }
+
+    static int Owned(string id) => Profile.Me.kit.Everything.Concat(Profile.Me.stash).Count(s => s?.id == id);
+
+    /// <summary>
+    /// Muzz's six AK-47s: the raid before was cut off by stopping Play in the editor, which keeps Profile.Me, and its RaidGame still
+    /// listened to your things. Then double clicks, and guns in pockets.
+    /// </summary>
+    static void Stash()
+    {
+        FreshHome("stash");
+        StartHome();
+        Click("Got it");
+        GoIntoTheCity("squad", false);
+        StartHome();
+        if (!Controls.enabled)
+            Click("Got it");
+        var me = Profile.Me;
+        Press(Key.Tab);
+        Wait(0.1f);
+        for (var i = 0; i < 3; i++)
+            DragTo(Square("primary"), Square("other", 20 + i));
+        Expect(me.kit.worn[0] == null && Square("primary").stack == null, "your gun is off");
+        Expect(Owned("mp5") == 1 && me.stash[20]?.id == "mp5", $"and once in the stash: {Owned("mp5")}");
+
+        DoubleClick(Slot("other", s => s.stack.id == "ak47"));
+        Expect(me.kit.worn[0]?.id == "ak47" && Square("primary").stack?.id == "ak47", "double click puts the AK-47 in your hands");
+        DoubleClick(Slot("other", s => s.stack.id == "m870"));
+        Expect(Square("primary").stack?.id == "m870" && Slot("other", s => s.stack.id == "ak47"), "the next one changes places with it");
+        DoubleClick(Slot("other", s => s.stack.id == "vest"));
+        Expect(me.kit.worn[2].armor == 0f && me.stash.Any(s => s?.id == "vest" && s.armor == 50f), "a vest too");
+        DoubleClick(Square("primary"));
+        Expect(me.kit.worn[0] == null && Owned("m870") == 1, "on what you wear: back into the stash");
+
+        DragTo(Slot("other", s => s.stack.id == "ak47"), Square("pockets", 3));
+        Expect(me.kit.pockets[3]?.id == "ak47" && Square("pockets", 3).stack?.id == "ak47", "a gun goes in a pocket");
+        DoubleClick(Square("pockets", 3));
+        Expect(me.kit.worn[0]?.id == "ak47" && me.kit.pockets[3] == null, "and from there in your hands");
+        RightClick(Slot("other", s => s.stack.id == "m870"));
+        Expect(me.kit.pack.Any(s => s?.id == "m870") && me.kit.worn[0].id == "ak47", "right click packs it");
+
+        // a smaller backpack with too much in this one
+        me.Store(Stack.Of("bag_large"));
+        for (var i = 0; i < me.kit.pack.Length; i++)
+            me.kit.Set("pack", i, me.kit.pack[i] ?? Stack.Of("scrap", 20));
+        me.kit.Tell();
+        DoubleClick(Slot("other", s => s.stack.id == "bag_large"));
+        Expect(me.kit.worn[3].id == "bag_large" && me.kit.pack.Length == 24 && Owned("bag_small") == 2, "a bigger backpack with everything in it");
+        me.kit.Put("pack", 12, Stack.Of("scrap", 20));
+        DoubleClick(Slot("other", s => s.stack.id == "bag_small"));
+        Expect(me.kit.worn[3].id == "bag_large" && Owned("bag_small") == 2, "but not back to a small one");
+
+        // no room
+        for (var i = 0; i < me.kit.pack.Length; i++)
+            me.kit.Set("pack", i, me.kit.pack[i] ?? Stack.Of("scrap", 20));
+        me.kit.Put("pockets", 3, Stack.Of("scrap", 20));
+        me.stash[40] = Stack.Of("drill");
+        me.kit.Tell();
+        DoubleClick(Square("other", 40));
+        Expect(me.stash[40]?.id == "drill" && UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsInactive.Exclude).Any(t => t.text == "No room. Put something away first"), "it says when there's no room");
+        foreach (var id in new[] { "mp5", "ak47", "m870", "jericho" })
+            Expect(Owned(id) == 1, $"still one {id}: {Owned(id)}");
+        Press(Key.Tab);
     }
 
     static void LookAround()
