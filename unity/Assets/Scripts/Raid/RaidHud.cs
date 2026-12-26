@@ -197,6 +197,14 @@ namespace DeadSix
                 b.searched = true;
         }
 
+        public void NoRoom()
+        {
+            if (bag)
+                bag.Full();
+            else
+                hud.Big("", "Your inventory is full", 2f);
+        }
+
         public void BoxChanged(LootBox b)
         {
             if (!bag || Raid.lookingIn != b)

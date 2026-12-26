@@ -31,6 +31,8 @@ namespace DeadSix
         public static bool JumpHeld => Keys != null && Keys.spaceKey.isPressed;
         public static bool Sprint => Keys != null && Keys.leftShiftKey.isPressed;
         public static bool Crouch => Keys != null && (Keys.cKey.isPressed || Keys.leftCtrlKey.isPressed);
+        public static bool CrouchPressed => Keys != null && (Keys.cKey.wasPressedThisFrame || Keys.leftCtrlKey.wasPressedThisFrame);
+        public static bool SprintPressed => Keys != null && Keys.leftShiftKey.wasPressedThisFrame;
         public static bool Reload => Keys != null && Keys.rKey.wasPressedThisFrame;
         public static bool Aim => Mouse != null && Mouse.rightButton.isPressed;
 
@@ -92,6 +94,7 @@ namespace DeadSix
         public static bool fewerPixels = PlayerPrefs.GetInt("fewerPixels", 1) == 1;         // when that's needed to keep it smooth, see Smooth
         public static Smooth.Looks look = (Smooth.Looks)Mathf.Clamp(PlayerPrefs.GetInt("look", 1), 0, 2);
         public static bool waitForScreen = PlayerPrefs.GetInt("waitForScreen", 0) == 1;     // v-sync
+        public static bool holdCrouch = PlayerPrefs.GetInt("holdCrouch", 0) == 1;           // or you stay down until you press it again
         public const float AimMouseSpeed = 0.7f;        // share of that while aiming
 
         public static void Save()
@@ -102,6 +105,7 @@ namespace DeadSix
             PlayerPrefs.SetInt("fewerPixels", fewerPixels ? 1 : 0);
             PlayerPrefs.SetInt("look", (int)look);
             PlayerPrefs.SetInt("waitForScreen", waitForScreen ? 1 : 0);
+            PlayerPrefs.SetInt("holdCrouch", holdCrouch ? 1 : 0);
             PlayerPrefs.Save();
             AudioListener.volume = volume;
         }

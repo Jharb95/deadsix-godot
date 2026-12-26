@@ -19,6 +19,7 @@ namespace DeadSix
         public Vector3 velocity;
         public float yaw, pitch;                // degrees; pitch up is positive
         public float crouch;                    // 0 standing .. 1 crouched
+        bool low;                               // you want to be crouched
         public bool sprinting;
         public bool grounded = true;
         public float landDip;
@@ -58,6 +59,8 @@ namespace DeadSix
             pitch = 0f;
             velocity = Vector3.zero;
         }
+
+        public void StandUp() => low = false;
 
         /// <summary>Knocks you off your feet for a moment.</summary>
         public void Push(Vector3 by)
@@ -111,10 +114,16 @@ namespace DeadSix
             sprinting = Controls.Sprint && want.y > 0.3f && crouch < 0.5f && guns.aim < 0.3f && pace >= 1f && !guns.triggerDown && !guns.left.Busy && grounded;
 
             // crouch: shrink the body, but only stand back up if there's room
-            var low = Controls.Crouch ? 1f : 0f;
-            if (low < crouch && Physics.SphereCast(player.transform.position + Vector3.up * 0.5f, 0.3f, Vector3.up, out _, StandHeight - 0.75f, 1 << Layers.World))
-                low = crouch;
-            crouch = Mathf.MoveTowards(crouch, low, dt * 7f);
+            if (Prefs.holdCrouch)
+                low = Controls.Crouch;
+            else if (Controls.CrouchPressed)
+                low = !low;
+            else if (Controls.SprintPressed || Controls.Jump)
+                low = false;
+            var down = low ? 1f : 0f;
+            if (down < crouch && Physics.SphereCast(player.transform.position + Vector3.up * 0.5f, 0.3f, Vector3.up, out _, StandHeight - 0.75f, 1 << Layers.World))
+                down = crouch;
+            crouch = Mathf.MoveTowards(crouch, down, dt * 7f);
             SetHeight(Mathf.Lerp(StandHeight, CrouchHeight, crouch));
 
             var speed = Mathf.Lerp(sprinting ? SprintSpeed : WalkSpeed, CrouchSpeed, crouch);
