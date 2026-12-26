@@ -27,7 +27,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets", "Resources", "City")
-VERSION = 4
+VERSION = 5
 SOLID, WINDOW, CUT, GLASS, WATER = range(5)             # the five materials
 SURFACE, PROP, CAR, GLOW, PAINT, CHAIN = range(6)       # what a look is, in CityLook.hlsl
 BIG, MID, SMALL, NEAR, MIDFAR, BIGFAR = range(6)        # from how far something is drawn, in CityMap.cs
@@ -68,6 +68,10 @@ LOCKS = [((27, 0, -12), "purple"), ((32, 4, -3), "drill"), ((189, 0, -147), "gol
          ((45, 0, 101), "green"), ((46, 12, 105), "drill"), ((81, 12, 106), "green"), ((131, 4, 26), "green"), ((-88, 0, 65), "drill"),
          ((8, 0, -109), "green"), ((93, 0, 192), "green")]
 RICH = ("bank", "police", "club")                       # the red zones
+# what can't be moved in the Unity editor: lamps, whose light is worked out ahead of time, and parts of the building
+FIXED = re.compile(r"lamp_(panel|off|bulb|tube|bay)|glow_bulb|light_pendant|canal_lamp|bars$|vault_door|car_(sedan|hatch|suv|van)|car_lift|mirror_ball|stage_light")
+# these hang on a wall: they don't go along with what stands below them
+HANGS = re.compile(r"poster_|art_frame|wall_clock|board$|menu_board|dartboard|guitar|extinguisher|curtain|med_cabinet|aisle_sign|barber_pole|tall_mirror|wall_shelf")
 
 
 def goods(name, shop):
@@ -294,6 +298,59 @@ def turn_of(b):
     return [q[0], -q[1], -q[2], q[3]], size
 
 
+def furniture(o, pieces, things, solids, loot, boxes):
+    """Which things, solid boxes and loot belong to each piece of furniture somebody can move in Unity (City/Furniture.cs)."""
+    for i, (at, yaw, kind, *_) in enumerate(loot[:boxes]):      # tills, bags and safes are pieces too, with a model of their own
+        place = np.eye(4)
+        s, c = np.sin(np.radians(yaw)), np.cos(np.radians(yaw))
+        place[:3, :3], place[:3, 3] = [[c, 0, s], [0, 1, 0], [-s, 0, c]], at
+        pieces.append({"number": len(pieces), "model": "loot_" + kind, "where": "", "place": place, "size": None, "loot": i, "on": -1})
+    for p in pieces:
+        if "shelf" in p:
+            p["loot"] = boxes + p["shelf"]
+        p["back"] = np.linalg.inv(p["place"])
+    at = np.array([p["place"][:3, 3] for p in pieces])
+    of = [-1] * len(solids)                             # the box you bump into, put down in rooms.gd and ground.gd together with the piece
+    middle = np.array([s["at"] for s in solids]) * [-1, 1, 1]
+    for p in pieces:
+        if not p["size"]:
+            continue
+        want = (p["place"] @ [0, p["size"][1] / 2, 0, 1])[:3]
+        for i in np.nonzero(np.abs(middle - want).max(1) < 0.004)[0]:
+            if of[i] < 0 and np.allclose(solids[i]["size"], np.array(p["size"]) * [2, 1, 2], atol=0.004):
+                of[i] = p["number"]
+                break
+        else:
+            print("nothing solid found for", p["where"], p["model"])
+    # what stands on something goes along with it
+    big = [p for p in pieces if "low" in p and not re.match(r"rug|doormat|chair|office_chair|stool|sofa|ladder|table_set|glasses", p["model"])]
+    for p in pieces:
+        if HANGS.match(p["model"]):
+            continue
+        best = None
+        for q in big:
+            if q is p or abs(at[p["number"]] - at[q["number"]]).max() > 4:
+                continue
+            x, y, z = (q["back"] @ [*at[p["number"]], 1])[:3]
+            (x0, _, z0), (x1, h, z1) = q["low"], q["high"]
+            if x0 < x < x1 and z0 < z < z1 and 0.06 < y < h + 0.12 and (best is None or np.prod(q["high"] - q["low"]) < np.prod(best["high"] - best["low"])):
+                best = q
+        p["on"] = best["number"] if best else -1
+    names = {}
+    o.put("i", len(pieces))
+    for p in pieces:                                    # the name has where it stood in it, so it stays the same when other things are added
+        name = p["model"] + "@" + ",".join(f"{round(v, 2) + 0.0:.2f}" for v in p["place"][:3, 3])
+        names[name] = names.get(name, 0) + 1
+        o.words(name if names[name] == 1 else f"{name}#{names[name]}")
+        o.words(p["model"])
+        o.words(p["where"])
+        o.many(p["place"][:3].astype(np.float32))
+        o.put("ii", p["loot"], p["on"])
+    o.many(np.array(things, np.int32))
+    o.many(np.array(of, np.int32))
+    print(len(pieces), "pieces of furniture,", sum(p["on"] >= 0 for p in pieces), "stand on another,", sum(i >= 0 for i in of), "solid boxes belong to them")
+
+
 def main():
     folder, what = sys.argv[1], sys.argv[2:] or ["city", "pictures"]
     d = json.load(open(os.path.join(folder, "city.json")))
@@ -360,6 +417,8 @@ def write(d, raw, order, stacks, shapes):
             o.many(index.astype(np.uint16) if len(at) < 65536 else index)
     # where they stand
     rows, tris, cars, shelves = [], np.zeros(6), [], []
+    where_near = lambda mesh: [q[2] for q in flat[where[mesh, 0]]] if (mesh, 0) in where else []
+    pieces = {}                                         # furniture you can move: (part of the building, model, which one) -> a dict
     has = lambda house, model: any(i["name"].startswith(house + "_") and model in i["name"] for i in d["items"])
     houses = {i["name"].split("_")[0] for i in d["items"] if i["name"].startswith("house")}
     shop = {h: "tools" if has(h, "workbench") else "clothes" if has(h, "clothes_rack") else None for h in houses}
@@ -381,16 +440,35 @@ def write(d, raw, order, stacks, shapes):
         if car:
             cars += [(car[0], m[k], places[k, 12:15]) for k in range(len(places))]
         found = goods(it["name"], shop)
+        mine = [None] * len(places)
+        if "model" in it and not FIXED.match(it["model"]) and re.search(r"_stuff\d*_|^things_", it["name"]):
+            part = np.eye(4)
+            p = np.array(it["part"]).reshape(4, 3)
+            part[:3, :3], part[:3, 3] = p[:3].T, p[3]
+            part[0, :] *= -1
+            part[:, 0] *= -1
+            group = it["name"][:it["name"].rindex("_" + it["model"] + "_")]
+            for k in range(len(places)):
+                key = group, it["model"], k
+                if key not in pieces:
+                    pieces[key] = {"number": len(pieces), "model": it["model"], "where": group, "place": m[k] @ np.linalg.inv(part), "size": it.get("size"), "loot": -1, "on": -1, "low": np.full(3, 9e9), "high": np.full(3, -9e9)}
+                mine[k] = pieces[key]
+                for q in where_near(it["mesh"]):        # how big it is, for what stands on it
+                    q = (part @ np.c_[q, np.ones(len(q))].T)[:3].T
+                    mine[k]["low"], mine[k]["high"] = np.minimum(mine[k]["low"], q.min(0)), np.maximum(mine[k]["high"], q.max(0))
         if found:
-            shelves += [(m[k], it["name"].split("_")[0], *found) for k in range(len(places))]
+            for k in range(len(places)):
+                if mine[k]:
+                    mine[k]["shelf"] = len(shelves)
+                shelves.append((m[k], it["name"].split("_")[0], *found))
         near, far = where.get((it["mesh"], 0)), where.get((it["mesh"], 1))
         uses = [] if near is None else [(near, reach)] if far is None or reach == SMALL else [(near, NEAR), (far, BIGFAR if reach == BIG else MIDFAR)]
         for s, group in uses:
             tris[group] += size(s) * len(places)
             for k in range(len(places)):
-                rows.append((s, room_of[it["light"]], group, int(it["shadow"]) + 2 * bool(car), m[k, :3].astype(np.float32), np.round(np.clip(places[k, 12:], 0, 1) * 255).astype(np.uint8)))
+                rows.append((s, room_of[it["light"]], group, int(it["shadow"]) + 2 * bool(car), m[k, :3].astype(np.float32), np.round(np.clip(places[k, 12:], 0, 1) * 255).astype(np.uint8), mine[k]["number"] if mine[k] else -1))
     o.put("i", len(rows))
-    for s, room, group, shadow, m, color in rows:
+    for s, room, group, shadow, m, color, _ in rows:
         o.put("iBBB", s, room, group, shadow)
         o.many(m)
         o.many(color)
@@ -466,6 +544,7 @@ def write(d, raw, order, stacks, shapes):
     o.put("i", len(d["raid"]["Places"]))
     for m in d["raid"]["Places"]:
         mark([-m["at"][0], *m["at"][1:]], 0, m["kind"], False, m["name"])
+    furniture(o, list(pieces.values()), [q[-1] for q in rows], solids["size"], listed, len(loot))
     data = b"".join(o.parts)
     small = gzip.compress(data, 7, mtime=0)
     open(os.path.join(OUT, "city.bytes"), "wb").write(small)

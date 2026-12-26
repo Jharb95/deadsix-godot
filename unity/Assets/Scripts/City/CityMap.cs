@@ -31,11 +31,13 @@ namespace DeadSix
         static readonly Vector2[] Reach = { new Vector2(0, 9999), new Vector2(0, 130), new Vector2(0, 65), new Vector2(0, 30), new Vector2(30, 130), new Vector2(30, 9999) };
         const int Small = 2, Kinds = 5;
 
+        public CityFile file { get; private set; }
+        public Material[] looks { get; private set; }
         public CityFile.Mark start;
         public CityFile.Mark[] spawns, cops, exits, loot, gone, places;
         public int[] fresh;
+        public int added;                                   // the last ones of loot came with furniture somebody copied in the editor
 
-        CityFile file;
         readonly List<(Rect square, Vector2 reach, Renderer look)> shown = new List<(Rect, Vector2, Renderer)>();
         readonly List<Light> lamps = new List<Light>();
         readonly List<Object> made = new List<Object>();
@@ -88,25 +90,30 @@ namespace DeadSix
         public IEnumerator Load()
         {
             Clear();
+            foreach (var left in FindObjectsByType<FurniturePiece>(FindObjectsInactive.Include))
+                if (Application.isPlaying)                  // from the editor; they're in the blocks below
+                    Destroy(left.gameObject);
             var packed = Resources.Load<TextAsset>(Folder + "city").bytes;
             var newCars = Resources.Load<GameObject>(CarFolder + "car_sedan");
-            var read = Task.Run(() => CityFile.Read(packed, newCars));
+            var (changes, apart) = (FurnitureChanges.Read(), !Application.isPlaying);
+            var read = Task.Run(() => CityFile.Read(packed, newCars, changes, apart));
             Loading.Step("Reading the city", 0.06f);
             while (!read.IsCompleted)
                 yield return null;
             file = read.Result;                             // says what went wrong, if something did
             (start, spawns, cops, exits, loot) = (file.start, file.spawns, file.cops, file.exits, file.loot);
             (gone, fresh, places) = (file.gone, file.fresh, file.places);
+            added = file.added;
             Loading.Step("Pictures of walls and streets", 0.12f);
             yield return null;
             Pictures();
             yield return null;
             var clock = Time.realtimeSinceStartup;
-            var looks = Materials();
+            looks = Materials();
             var done = 0;
             foreach (var b in file.blocks)
             {
-                Show(b, looks);
+                Show(b);
                 done++;
                 if (Time.realtimeSinceStartup - clock < FrameTime)
                     continue;
@@ -213,7 +220,7 @@ namespace DeadSix
             new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4),
         };
 
-        void Show(CityFile.Block b, Material[] looks)
+        public static Mesh MeshOf(CityFile.Block b)
         {
             const MeshUpdateFlags quick = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds;
             var mesh = new Mesh { name = $"City {b.square} {b.group} {b.kind}" };
@@ -224,6 +231,12 @@ namespace DeadSix
             mesh.subMeshCount = 1;
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, b.faces.Length), quick);
             mesh.bounds = b.around;
+            return mesh;
+        }
+
+        void Show(CityFile.Block b)
+        {
+            var mesh = MeshOf(b);
             mesh.UploadMeshData(true);
             made.Add(mesh);
             var go = New(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
@@ -380,19 +393,13 @@ namespace DeadSix
         {
             if (file == null)
                 return Color.gray;
-            var p = new Vector3(-at.x, at.y, at.z);                 // the light is kept in Godot's directions
-            for (var i = 6; i < file.rooms.Length && file.rooms[i + 1].w > 0.5f; i += 6)
+            var i = file.RoomAt(at, out var cell);
+            if (i > 0)
             {
-                Vector4 home = file.rooms[i], corner = file.rooms[i + 1], first = file.rooms[i + 2], cells = file.rooms[i + 3];
-                float s = Mathf.Sin(-home.w), k = Mathf.Cos(-home.w), x = p.x - home.x, z = p.z - home.z;
-                var q = (new Vector3(x * k + z * s, p.y - home.y, z * k - x * s) - (Vector3)corner) * 2f;
-                if (q.x > 0f && q.y > -1f && q.z > 0f && q.x < cells.x && q.y < cells.y && q.z < cells.z)
-                {
-                    var room = Cell(file.inside, file.insideSize, q + (Vector3)first);
-                    return Sum(Mathf.Max(room.x, 0.14f), room.y, room.z, file.rooms[i + 4], file.rooms[i + 5]);
-                }
+                var room = Cell(file.inside, file.insideSize, cell);
+                return Sum(Mathf.Max(room.x, 0.14f), room.y, room.z, file.rooms[i * 6 + 4], file.rooms[i * 6 + 5]);
             }
-            var c = Cell(file.outside, file.outsideSize, (p - new Vector3(-264, -4, -224)) * 0.5f);
+            var c = Cell(file.outside, file.outsideSize, cell);
             return Sum(c.x, c.y, c.z, file.rooms[4], file.rooms[5]);
         }
 

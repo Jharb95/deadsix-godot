@@ -72,7 +72,7 @@ namespace UnityEngine
         }
         public void SetIndexBufferParams(int n, Rendering.IndexFormat f) => indices = n;
         public void SetIndexBufferData<T>(T[] from, int a, int b, int n, Rendering.MeshUpdateFlags f) { }
-        public void SetSubMesh(int i, Rendering.SubMeshDescriptor d, Rendering.MeshUpdateFlags f) { if (d.from + d.count > indices) throw new ArgumentException("too many faces"); }
+        public void SetSubMesh(int i, Rendering.SubMeshDescriptor d, Rendering.MeshUpdateFlags f = 0) { if (d.from + d.count > indices) throw new ArgumentException("too many faces"); }
         public void UploadMeshData(bool done) { }
         public void RecalculateTangents() { }
         public void RecalculateBounds()
@@ -126,6 +126,7 @@ namespace UnityEngine
 
     public class Renderer : Component, ICopied
     {
+        public bool forceRenderingOff { get; set; }
         Material[] all = new Material[1];
         public bool enabled { get; set; } = true;
         public bool receiveShadows { get; set; }
@@ -231,6 +232,7 @@ namespace UnityEngine
     public static class SystemInfo { public static string graphicsDeviceName => "Pretend card"; }
     public struct RefreshRate { public double value => 60; }
     public struct Resolution { public RefreshRate refreshRateRatio => default; }
+    public static class GUILayout { public static bool Button(string text) => false; }
     public static class GUIUtility { public static string systemCopyBuffer { get; set; } = ""; }
     public class Texture : Object { public static ulong currentTextureMemory => 1ul << 30; public int width { get; set; } public int height { get; set; } public TextureWrapMode wrapMode { get; set; } public FilterMode filterMode { get; set; } public int anisoLevel { get; set; } public int mipmapCount => 1; public Experimental.Rendering.GraphicsFormat graphicsFormat => 0; }
     public enum TextureWrapMode { Repeat, Clamp }
@@ -446,7 +448,11 @@ namespace UnityEngine
     public static class JsonUtility
     {
         static readonly JsonSerializerOptions how = new JsonSerializerOptions { IncludeFields = true, IgnoreReadOnlyProperties = true };
-        public static T FromJson<T>(string text) => JsonSerializer.Deserialize<T>(text, how);
+        public static T FromJson<T>(string text)
+        {
+            try { return JsonSerializer.Deserialize<T>(text, how); }
+            catch (JsonException e) { throw new ArgumentException("JSON parse error: " + e.Message); }
+        }
 
         /// <summary>
         /// Like Unity's: it can't write that something is missing, so it writes an empty one, and leaves that behind in the

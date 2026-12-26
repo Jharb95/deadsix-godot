@@ -74,6 +74,11 @@ func _item(n: GeometryInstance3D) -> void:
 		places = n.get_meta("places")
 	_all["items"].append({"name": String(n.name), "mesh": _mesh(mesh), "light": _light_ids[key], "end": n.visibility_range_end, "upstairs": n.layers != 1 << 11,
 		"shadow": n.cast_shadow != 0, "many": many, "frame": _v(n.basis.x) + _v(n.basis.y) + _v(n.basis.z) + _v(n.position), "places": _keep(places.to_byte_array()), "count": places.size() / 16})
+	if n.has_meta("model"):
+		var part: Transform3D = n.get_meta("part")
+		_all["items"][-1].merge({"model": n.get_meta("model")[0], "part_number": n.get_meta("model")[1], "part": _v(part.basis.x) + _v(part.basis.y) + _v(part.basis.z) + _v(part.origin)})
+		if n.has_meta("size"):
+			_all["items"][-1]["size"] = _v(n.get_meta("size"))
 
 
 func _mesh(mesh: Mesh) -> int:

@@ -19,7 +19,7 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="$(Scripts)/Scripts/**/*.cs" Exclude="$(Scripts)/Scripts/Editor/**" />
-    <Compile Include="$(Scripts)/Scripts/Editor/DowntownBuilder.cs;$(Scripts)/Scripts/Editor/MenuBuilder.cs;$(Scripts)/Scripts/Editor/Pieces.cs;$(Scripts)/Scripts/Editor/RangeBuilder.cs;$(Scripts)/Scripts/Editor/HomeBuilder.cs;$(Scripts)/Scripts/Editor/CityBuilder.cs" />
+    <Compile Include="$(Scripts)/Scripts/Editor/DowntownBuilder.cs;$(Scripts)/Scripts/Editor/MenuBuilder.cs;$(Scripts)/Scripts/Editor/Pieces.cs;$(Scripts)/Scripts/Editor/RangeBuilder.cs;$(Scripts)/Scripts/Editor/HomeBuilder.cs;$(Scripts)/Scripts/Editor/CityBuilder.cs;$(Scripts)/Scripts/Editor/FurnitureEditor.cs" />
     <Reference Include="$(Scripts)/Plugins/LiteNetLib/LiteNetLib.dll" />
   </ItemGroup>
 </Project>

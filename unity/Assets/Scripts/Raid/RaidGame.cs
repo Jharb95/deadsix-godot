@@ -303,10 +303,25 @@ namespace DeadSix
             // the scene is built once and may be older than the city: then some things in it have moved, such as the tills that
             // are on counters now, and others are new. What was changed by hand stays as it is
             var spots = FindObjectsByType<LootSpot>(FindObjectsInactive.Exclude).ToList();
-            var old = spots.Count > 0 && lootList < CityFile.LootList;
+            var none = spots.Count == 0;
+            var old = !none && lootList < CityFile.LootList;
             if (old)
                 spots.RemoveAll(s => city.gone.Any(g => (g.at - s.transform.position).sqrMagnitude < 0.01f && g.name == s.Kind));
-            var add = (spots.Count == 0 ? city.loot : old ? city.fresh.Select(i => city.loot[i]) : Enumerable.Empty<CityFile.Mark>()).Where(m => m.on).ToList();
+            // furniture that was moved or deleted in the editor takes its loot along, unless that was moved by hand
+            foreach (var s in spots.ToArray())
+            {
+                var m = city.loot.FirstOrDefault(m => (m.moved || m.away || m.search >= 0) && m.name == s.Kind && (m.was - s.transform.position).sqrMagnitude < 0.01f);
+                if (m.name == null)
+                    continue;
+                if (m.away)
+                    spots.Remove(s);
+                else
+                    s.transform.SetPositionAndRotation(m.at, Quaternion.Euler(0, m.yaw, 0));
+                if (m.search >= 0)
+                    s.lootable = m.search == 1;
+            }
+            var copied = city.loot.Skip(city.loot.Length - city.added);
+            var add = (none ? city.loot : old ? city.fresh.Select(i => city.loot[i]).Concat(copied) : copied).Where(m => m.on && !m.away).ToList();
             var forDrills = spots.Count(s => s.lootable && s.holds == LootSpot.Holds.Drill) + add.Count(m => m.name == "drill");
             var skip = Enumerable.Range(0, forDrills).OrderBy(i => Random.value).Skip(LooseDrills).ToHashSet();
             var drills = 0;

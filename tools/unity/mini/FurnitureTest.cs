@@ -1,0 +1,150 @@
+// Moving, copying and deleting furniture of The Trenches in the editor, and a raid with what was changed.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using DeadSix;
+using DeadSix.Editing;
+using UnityEngine;
+
+static partial class Program
+{
+    static void Run(IEnumerator all)
+    {
+        while (all.MoveNext()) { }
+    }
+
+    static FurniturePiece[] Pieces => UnityEngine.Object.FindObjectsByType<FurniturePiece>(FindObjectsInactive.Include).Where(p => p.id != "").ToArray();
+    static FurnitureChanges Saved
+    {
+        get
+        {
+            FurnitureEditor.Save();
+            return FurnitureChanges.Read();
+        }
+    }
+
+    static void Furniture()
+    {
+        // a project of its own: this writes a file
+        var folder = Path.Combine(Path.GetTempPath(), "mini-furniture-" + Environment.ProcessId);
+        Directory.CreateDirectory(Path.Combine(folder, "Assets/Resources/City"));
+        foreach (var part in Directory.GetDirectories("Assets").Select(Path.GetFullPath).Where(d => !d.EndsWith("Resources")))
+            Directory.CreateSymbolicLink(Path.Combine(folder, "Assets", Path.GetFileName(part)), part);
+        Environment.CurrentDirectory = folder;
+
+        var packed = Resources.Load<TextAsset>("City/city").bytes;
+        int Corners(CityFile f) => f.blocks.Sum(b => b.corners.Length);
+        var plain = CityFile.Read(packed, true);
+        var apart = CityFile.Read(packed, true, null, true);
+        Console.WriteLine($"{plain.items.Count} pieces, {Corners(plain) / 1000} thousand corners, {Corners(apart) / 1000} without furniture, {plain.solids.Length} solid boxes, {apart.solids.Length} without");
+        Expect(Corners(apart) < Corners(plain) && apart.solids.Length < plain.solids.Length, "the furniture can be left out");
+
+        Application.isPlaying = false;
+        var city = new GameObject("City").AddComponent<CityMap>();
+        Run(city.Load());
+        Run(FurnitureEditor.Show(city));
+        FurnitureEditor.Draw(Vector3.zero);
+        Expect(FurnitureEditor.Ready && Pieces.Length == plain.items.Count, $"every piece has an object: {Pieces.Length}");
+        Expect(Saved.all.Count == 0 && !File.Exists(FurnitureChanges.File), "nothing was changed, so there's nothing to save");
+        var other = apart.items.Where(t => t.things.Count > 0 && plain.RoomAt(t.was.MultiplyPoint3x4(Vector3.zero) + Vector3.up * 0.3f) != RoomOf(apart, t)).ToArray();
+        Console.WriteLine($"{other.Length} pieces would get another light: {string.Join(", ", other.Take(12).Select(t => t.id))}");
+
+        // a counter with a till, moved and turned
+        var till = Pieces.First(p => p.holds == "register" && p.transform.parent.GetComponent<FurniturePiece>().id.StartsWith("counter"));
+        var counter = till.transform.parent;
+        var tillWas = till.transform.position;
+        var counterWas = counter.position;
+        counter.position += new Vector3(0.6f, 0f, 0.3f);
+        counter.rotation = Quaternion.Euler(0, 90, 0) * counter.rotation;
+        var tillAt = till.transform.position;
+        Expect(Vector3.Distance(tillAt, tillWas) > 0.3f, "the till goes along with its counter");
+        // a shelf with loot, copied; and one deleted
+        var full = Pieces.Where(p => p.holds == "groceries" && p.lootable).ToArray();
+        var shelf = city.file.items.First(t => t.id == full[0].id);
+        var copied = FurnitureEditor.Make(shelf, shelf.now, full[0].transform.parent);          // Ctrl+D
+        copied.lootable = copied.first = true;
+        copied.transform.position = full[0].transform.position + Vector3.up * 0.01f + Vector3.forward * 0.8f;
+        var goneAt = full[1].transform.position;
+        UnityEngine.Object.DestroyImmediate(full[1].gameObject);
+        full[2].lootable = false;
+        // a desk, twice as wide
+        var desk = Pieces.First(p => p.id.StartsWith("desk@") && p.transform.childCount == 0);
+        desk.transform.localScale = new Vector3(2, 1, 1);
+        var (tillId, offId) = (till.id, full[2].id);
+        var deskId = desk.id;
+        // your own thing, dropped into the furniture by accident
+        var mine = new GameObject("My own lamp");
+        mine.transform.SetParent(counter, true);
+
+        var saved = Saved.all;
+        foreach (var c in saved)
+            Console.WriteLine($"  {c.what} {c.id} to {c.at}, search {c.search}");
+        int Of(string what) => saved.Count(c => c.what == what);
+        Expect(Of("added") == 1 && Of("removed") == 1, "one added, one deleted");
+        Expect(saved.Any(c => c.id == tillId) && saved.Any(c => c.id == offId && c.search == 0), "the till and the shelf that's off are in there");
+        Expect(mine && !mine.transform.parent, "your own thing was taken out of the furniture");
+        FurnitureEditor.Hide();
+        Expect(Pieces.Length == 0 && mine, "the furniture goes, your own things stay");
+
+        // open it again: it's as you left it
+        Run(city.Load());
+        Run(FurnitureEditor.Show(city));
+        Expect(Pieces.Length == plain.items.Count, $"one more and one less: {Pieces.Length}");
+        Expect(Pieces.Any(p => p.holds == "register" && Vector3.Distance(p.transform.position, tillAt) < 0.01f), "the till is where it was left");
+        var before = File.ReadAllText(FurnitureChanges.File);
+        FurnitureEditor.Save();
+        Expect(File.ReadAllText(FurnitureChanges.File) == before || Saved.all.Count == saved.Count, "saving again changes nothing");
+        foreach (var p in Pieces)
+            UnityEngine.Object.DestroyImmediate(p.gameObject);
+        FurnitureEditor.Save();
+        Expect(FurnitureChanges.Read().all.Count == saved.Count, "everything gone at once isn't saved");
+        FurnitureEditor.Hide();
+        UnityEngine.Object.DestroyImmediate(city.gameObject);
+        Application.isPlaying = true;
+
+        // what the game makes of it
+        var now = CityFile.Read(packed, true, FurnitureChanges.Read());
+        Expect(now.solids.Length == plain.solids.Length, $"one shelf more to bump into, one less: {now.solids.Length}");
+        Expect(now.added == 1 && now.loot.Length == plain.loot.Length + 1, "the copy has loot too");
+        var nowApart = CityFile.Read(packed, true, FurnitureChanges.Read(), true);
+        float Wide(CityFile f) => f.SolidsOf(f.items.First(t => t.id == deskId)).Single().size.x;
+        Expect(Mathf.Abs(Wide(nowApart) - 2f * Wide(apart)) < 0.01f, "the desk is twice as wide to bump into");
+        // the city got another piece in that place: what you moved is still there
+        var lost = FurnitureChanges.Read();
+        foreach (var c in lost.all)
+            c.id = c.Model + "@somewhere else";
+        var later = CityFile.Read(packed, true, lost);
+        Expect(later.items.Count(t => t.copy) == saved.Count - 1, "changes to things that are gone from the city become things of their own");
+        File.WriteAllText(FurnitureChanges.File, "{ broken");
+        Expect(FurnitureChanges.Read() == null, "a broken file is noticed");
+        UnityEngine.Debug.Errors--;                                     // it says so, and that's right
+        File.WriteAllText(FurnitureChanges.File, before);
+
+        foreach (var old in new[] { false, true })
+        {
+            oldCity = old;
+            FreshHome("furniture" + old);
+            StartHome();
+            Click("Got it");
+            GoIntoTheCity();
+            bool Has(string kind, Vector3 at) => Boxes.Values.Any(b => b.kind == kind && Vector3.Distance(b.transform.position, at) < 0.15f);
+            Expect(Has("register", tillAt) && !Has("register", tillWas), $"the till moved (old scene: {old})");
+            Expect(!Has("groceries", goneAt) && !Has("groceries", saved.First(c => c.search == 0).at), "nothing to find where the shelf was deleted or turned off");
+            Expect(Has("groceries", saved.First(c => c.what == "added").at), "you can search the new shelf");
+            Expect(!Boxes.Values.GroupBy(b => (b.kind, Mathf.RoundToInt(b.transform.position.x * 5f), Mathf.RoundToInt(b.transform.position.y * 5f), Mathf.RoundToInt(b.transform.position.z * 5f))).Any(g => g.Count() > 1), "nothing is there twice");
+            var middle = saved.First(c => c.id.StartsWith("counter")).at;
+            Expect(Physics.Raycast(middle + Vector3.up * 1.7f, Vector3.down, out var hit, 1.2f) && hit.point.y > middle.y + 0.5f, "you bump into the counter where it is now");
+            Expect(!UnityEngine.AI.NavMesh.SamplePosition(middle, out var walk, 0.2f, UnityEngine.AI.NavMesh.AllAreas), "and computer players walk around it");
+            Expect(Pieces.Length == 0, "none of the editor's things are in the game");
+            Console.WriteLine($"{Boxes.Count} to search");
+        }
+    }
+
+    static int RoomOf(CityFile f, CityFile.Item t)
+    {
+        var thing = Inside<Array>(f, "things").GetValue(t.things[0]);
+        return (int)thing.GetType().GetField("room").GetValue(thing);
+    }
+}

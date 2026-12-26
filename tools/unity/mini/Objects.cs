@@ -68,6 +68,7 @@ namespace UnityEngine
         public string tag { get => gameObject.tag; set => gameObject.tag = value; }
         public T GetComponent<T>() => gameObject.GetComponent<T>();
         public bool TryGetComponent<T>(out T c) => gameObject.TryGetComponent(out c);
+        public T GetComponentInParent<T>(bool all) => gameObject.GetComponentInParent<T>();
         public T GetComponentInParent<T>() => gameObject.GetComponentInParent<T>();
         public T GetComponentInChildren<T>(bool all = false) => gameObject.GetComponentInChildren<T>(all);
         public T[] GetComponentsInChildren<T>(bool all = false) => gameObject.GetComponentsInChildren<T>(all);
@@ -279,6 +280,8 @@ namespace UnityEngine
         public Component GetComponent(Type kind) => parts.FirstOrDefault(kind.IsInstanceOfType);
         public T[] GetComponents<T>() => parts.OfType<T>().ToArray();
         public bool TryGetComponent<T>(out T c) { c = GetComponent<T>(); return c != null; }
+        public SceneManagement.Scene scene => default;
+        public T GetComponentInParent<T>(bool all) => GetComponentInParent<T>();
         public T GetComponentInParent<T>() { for (var t = transform; !(t is null); t = t.parent) if (t.gameObject.TryGetComponent<T>(out var c)) return c; return default; }
         public T GetComponentInChildren<T>(bool all = false) => GetComponentsInChildren<T>(all).FirstOrDefault();
 
@@ -371,6 +374,8 @@ namespace UnityEngine
     public class RequireComponent : Attribute { internal Type kind; public RequireComponent(Type kind) => this.kind = kind; }
     public class SerializeField : Attribute { }
     public class HideInInspector : Attribute { }
+    public class SelectionBase : Attribute { }
+    public class DisallowMultipleComponent : Attribute { }
     public class HeaderAttribute : Attribute { public HeaderAttribute(string words) { } }
     public class TooltipAttribute : Attribute { public TooltipAttribute(string words) { } }
     public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad, AfterAssembliesLoaded, BeforeSplashScreen, SubsystemRegistration }
@@ -415,6 +420,7 @@ namespace UnityEngine
 
         internal int Version { get { Fresh(); return version; } }
 
+        public bool hasChanged { get; set; } = true;             // the tests set it themselves
         public Transform parent { get => over; set => SetParent(value, true); }
         public Transform root => over is null ? this : over.root;
         public int childCount => down.Count;
@@ -552,7 +558,7 @@ namespace UnityEngine
         public delegate void LogCallback(string words, string trace, LogType kind);
         public static event LogCallback logMessageReceived;
         public static bool isBatchMode => true;
-        public static bool isPlaying => true;
+        public static bool isPlaying { get; set; } = true;
         public static bool isFocused => true;
         public static bool runInBackground { get; set; }
         public static int targetFrameRate { get; set; }
@@ -716,7 +722,7 @@ namespace UnityEngine.SceneManagement
 {
     public enum LoadSceneMode { Single, Additive }
 
-    public struct Scene { public string name; public string path; public bool isLoaded => true; public bool isDirty => false; }
+    public struct Scene { public static bool operator ==(Scene a, Scene b) => a.name == b.name; public static bool operator !=(Scene a, Scene b) => a.name != b.name; public string name; public string path; public bool isLoaded => true; public bool isDirty => false; }
 
     public static class SceneManager
     {
@@ -724,6 +730,7 @@ namespace UnityEngine.SceneManagement
         public static void LoadScene(string name) => Mini.NextScene = name;
         public static AsyncOperation LoadSceneAsync(string name) { LoadScene(name); return new AsyncOperation(); }
         public static int sceneCount => 1;
+        public static void MoveGameObjectToScene(GameObject g, Scene s) { }
         public static Scene GetActiveScene() => new Scene { name = Now };
     }
 }
