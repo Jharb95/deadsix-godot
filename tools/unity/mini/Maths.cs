@@ -340,7 +340,9 @@ namespace UnityEngine
 
     public static class Random
     {
-        static System.Random dice = new System.Random(1);
+        static System.Random all = new System.Random(1);
+        internal static bool forbidden;
+        static System.Random dice { get => forbidden ? throw new System.InvalidOperationException("Random is not allowed to be called from a MonoBehaviour constructor (or instance field initializer)") : all; set => all = value; }
         public static void InitState(int seed) => dice = new System.Random(seed);
         public static float value => (float)dice.NextDouble();
         public static float Range(float a, float b) => a + (b - a) * value;

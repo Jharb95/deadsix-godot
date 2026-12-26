@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace DeadSix
 {
-    /// <summary>One square of a bag. Drag things between squares, right click to send something across.</summary>
+    /// <summary>One square of a bag. Drag things between squares, right click to send something across, double click to wear it.</summary>
     public class ItemSlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
     {
         public const float Size = 74f, Gap = 6f;
@@ -24,7 +24,7 @@ namespace DeadSix
         public bool unseen;                     // not found yet while searching
 
         public Action<ItemSlot, ItemSlot, int> moved;       // from, to, how many
-        public Action<ItemSlot> quick, pointed;             // right click; the mouse is on it (null: left)
+        public Action<ItemSlot> quick, twice, pointed;      // right click; double click; the mouse is on it (null: left)
         public Action<ItemSlot, int> thrown;                // let go of outside of everything
 
         static ItemSlot dragging;
@@ -129,8 +129,12 @@ namespace DeadSix
 
         public void OnPointerClick(PointerEventData e)
         {
-            if (Full && (e.button == PointerEventData.InputButton.Right || e.button == PointerEventData.InputButton.Left && e.clickCount == 2))
+            if (!Full)
+                return;
+            if (e.button == PointerEventData.InputButton.Right)
                 quick?.Invoke(this);
+            else if (e.button == PointerEventData.InputButton.Left && e.clickCount == 2)
+                twice?.Invoke(this);
         }
 
         public void OnBeginDrag(PointerEventData e)

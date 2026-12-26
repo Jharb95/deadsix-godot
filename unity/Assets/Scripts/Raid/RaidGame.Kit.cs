@@ -53,6 +53,13 @@ namespace DeadSix
             KitChanged();
         }
 
+        /// <summary>Your things outlive this raid: Profile keeps them, and changing them at home must not end up here.</summary>
+        protected override void OnDestroy()
+        {
+            kit.Changed -= KitChanged;
+            base.OnDestroy();
+        }
+
         /// <summary>The kit was changed: put the same in your hands.</summary>
         void KitChanged()
         {
