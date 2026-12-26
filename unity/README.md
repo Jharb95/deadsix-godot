@@ -85,6 +85,7 @@ The buildings themselves are one packed file (`Resources/City/city.bytes`) and c
 | Tab, held | Scores (PvP) |
 | Tab, M, B, H, X | Bag, map, body cam, heal, hands up or (as a cop) "stop, police" (extraction) |
 | Mouse, with the map open | Names of the places on the map. You can keep walking meanwhile |
+| In the bag: right click, double click, X and a click | What you can do with it, equip or send across, drop |
 | F3 | Under the frame rate: your graphics card, what the card and the game need for a frame, how many pixels are drawn, memory |
 | F1, or the key above Tab | Debug menu (zombies mode) |
 | Z, T, X | Send zombies, walking or running, clear them (range) |

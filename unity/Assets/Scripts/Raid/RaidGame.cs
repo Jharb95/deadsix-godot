@@ -672,6 +672,9 @@ namespace DeadSix
 
         public void CloseMenu() => Menu(false);
 
+        /// <summary>A lottery ticket out of your bag. You can walk on meanwhile.</summary>
+        public void Scratch() => Open(Board.OpenTicket);
+
         protected override bool Shut() => Board.StopFootage();
 
         protected override void Menu(bool open)
@@ -687,8 +690,8 @@ namespace DeadSix
             LegsOnly();
         }
 
-        /// <summary>The map doesn't stop you: you walk on while you look at it. The mouse points at things on the map meanwhile.</summary>
-        void LegsOnly() => Controls.legsOnly = menu && !paused && Board.MapOpen && CanPlay;
+        /// <summary>The map and a lottery ticket don't stop you: you walk on meanwhile. The mouse is for what's on the screen.</summary>
+        void LegsOnly() => Controls.legsOnly = menu && !paused && (Board.MapOpen || Board.Scratching) && CanPlay;
 
         void Warn()
         {
@@ -830,6 +833,7 @@ namespace DeadSix
             running = false;
             if (how != "" || Me == null || !Me.alive && !Waiting)
                 return;
+            Board.PutTicketAway();
             if (!cop)
                 seized = kit.Confiscate();
             Finish(cop ? "shift" : "lockdown");
@@ -908,6 +912,7 @@ namespace DeadSix
         /// <summary>Tells the host you're dead, and what's in your bag.</summary>
         void LeaveEverything()
         {
+            Board.PutTicketAway();
             UseUp();
             Net.Send(Stack.PutAll(new Msg("i fell").Put(lastHitBy != null ? lastHitBy.id : 0).Put(lastGun).Put(lastHead).Put(lastDir), kit.Everything), Net.Host1);
         }
@@ -979,6 +984,7 @@ namespace DeadSix
         {
             if (how != "")
                 return;
+            Board.PutTicketAway();
             how = ending;
             job = null;
             route = null;

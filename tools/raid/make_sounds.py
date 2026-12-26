@@ -3,7 +3,7 @@ Makes the sounds that only raids use, from scratch (nothing recorded, so nothing
   python3 tools/raid/make_sounds.py assets/sounds
 Modelled on how the real things work: an electronic burglar siren sweeping 1.5-3 kHz twice a second through a horn;
 a pea whistle (two close tones that flutter); handcuff pawls clicking over their teeth; hands in a nylon bag;
-a safe dial's wheels dropping into place.
+a safe dial's wheels dropping into place; the edge of a coin on a scratch-off, a dry hiss with a fine crackle in it.
 """
 import sys, os, wave
 import numpy as np
@@ -113,8 +113,24 @@ def unlock():
     return out
 
 
+def scratch():
+    """A second and a half of a coin's edge rubbing silver off card, made to go round and round. The game makes it louder with the hand."""
+    x = t(1.5)
+    n = rng.normal(size=len(x))
+    s = band(n, 2300, 6800) * .8 + band(n, 900, 2100) * .45 + band(rng.normal(size=len(x)), 7000, 13000) * .25
+    s *= .62 + 2.2 * np.abs(band(rng.normal(size=len(x)), 25, 160))           # it sticks and slips
+    grit = np.zeros(len(x))
+    for a in rng.uniform(0, 1.45, 170):
+        put(grit, click(.012, (3600, 5900, 8300), 620, .9), a, rng.uniform(.1, .7))
+    s = s + grit
+    k = int(.12 * R)
+    fade = np.linspace(0, 1, k)
+    s[:k] = s[:k] * np.sqrt(fade) + s[-k:] * np.sqrt(1 - fade)
+    return np.tanh(s[:-k] * .9)
+
+
 if __name__ == "__main__":
-    for f in (alarm, whistle, cuffs, rustle, dial, drill, unlock):
+    for f in (alarm, whistle, cuffs, rustle, dial, drill, unlock, scratch):
         if len(sys.argv) > 2 and f.__name__ not in sys.argv[2:]:
             continue
         s = f()

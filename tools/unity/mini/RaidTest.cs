@@ -57,6 +57,17 @@ static partial class Program
     }
 
     static void RightClick(ItemSlot s) => s.OnPointerClick(new PointerEventData { button = PointerEventData.InputButton.Right });
+    /// <summary>One of the choices of the small menu.</summary>
+    static void Choose(string words)
+    {
+        Mini.Frame(Frame);
+        Expect(ItemMenu.IsOpen, "the menu is open");
+        var b = Only<ItemMenu>().GetComponentsInChildren<UnityEngine.UI.Button>().FirstOrDefault(b => b.name == words);
+        Expect(b, $"it has {words}: " + string.Join(", ", Choices()));
+        b?.onClick.Invoke();
+        Mini.Frame(Frame);
+    }
+    static string[] Choices() => Only<ItemMenu>() is ItemMenu m && m ? m.GetComponentsInChildren<UnityEngine.UI.Button>().Select(b => b.name).ToArray() : new string[0];
     static ItemSlot Slot(string where, Func<ItemSlot, bool> which) =>
         UnityEngine.Object.FindObjectsByType<ItemSlot>(FindObjectsInactive.Exclude).FirstOrDefault(s => s.where == where && s.stack != null && !s.unseen && which(s));
 
@@ -188,7 +199,9 @@ static partial class Program
         Wait(0.1f);
         Expect(me.kit.worn[0]?.id == "m870" && me.stash.Any(s => s?.id == "mp5"), "it changes places with your gun");
         RightClick(Slot("other", s => s.stack.id == "mp5"));
+        Choose("Pack");
         RightClick(Slot("other", s => s.stack.id == "plate"));
+        Choose("Pack");
         Wait(0.1f);
         Press(Key.Tab);
         Expect(!Only<BagScreen>(), "TAB closes it");
@@ -284,7 +297,12 @@ static partial class Program
         DoubleClick(Square("pockets", 3));
         Expect(me.kit.worn[0]?.id == "ak47" && me.kit.pockets[3] == null, "and from there in your hands");
         RightClick(Slot("other", s => s.stack.id == "m870"));
-        Expect(me.kit.pack.Any(s => s?.id == "m870") && me.kit.worn[0].id == "ak47", "right click packs it");
+        Expect(me.stash.Any(s => s?.id == "m870"), "a right click alone does nothing");
+        Choose("Pack");
+        Expect(me.kit.pack.Any(s => s?.id == "m870") && me.kit.worn[0].id == "ak47", "Pack packs it");
+        ItemMenus();
+        TicketAtHome();
+        me = Profile.Me;
 
         // a smaller backpack with too much in this one
         me.Store(Stack.Of("bag_large"));
@@ -313,6 +331,150 @@ static partial class Program
         foreach (var f in raid.fighters)
             f.shield = 1e9f;
         TakeAll();
+        TicketInTheCity();
+    }
+
+    static void ItemMenus()
+    {
+        var me = Profile.Me;
+        RightClick(Square("primary"));
+        Expect(string.Join(",", Choices()) == "Take off,Put in stash", "what you can do with the gun you wear: " + string.Join(",", Choices()));
+        Press(Key.Escape);
+        Expect(!ItemMenu.IsOpen && Only<BagScreen>(), "ESC closes only the menu");
+        RightClick(Square("primary"));
+        Mouse.current.position.v = new Vector2(3, 3);
+        Mouse.current.leftButton.Set(true);
+        Mini.Frame(Frame);
+        Mouse.current.leftButton.Set(false);
+        Mini.Frame(Frame);
+        Expect(!ItemMenu.IsOpen, "a click next to it too");
+        RightClick(Square("primary"));
+        Choose("Take off");
+        Expect(me.kit.worn[0] == null && Owned("ak47") == 1 && me.kit.pack.Any(s => s?.id == "ak47"), "it's off, and in your backpack");
+        RightClick(Slot("pack", s => s.stack.id == "ak47"));
+        Choose("Equip");
+        Expect(me.kit.worn[0]?.id == "ak47" && Owned("ak47") == 1, "and back on");
+        me.kit.Put("pockets", 3, Stack.Of("cash", 9));
+        RightClick(Square("pockets", 3));
+        Choose("Split in half");
+        Expect(me.kit.pockets[3].n == 5 && me.kit.Count("cash") == 9, $"split: {me.kit.pockets[3].n} of {me.kit.Count("cash")}");
+        Keyboard.current[Key.X].Set(true);
+        Mini.Frame(Frame);
+        Square("pockets", 3).OnPointerClick(new PointerEventData { button = PointerEventData.InputButton.Left, clickCount = 1 });
+        Keyboard.current[Key.X].Set(false);
+        Mini.Frame(Frame);
+        Expect(me.kit.Count("cash") == 9, "at home there's no ground to drop it on");
+        me.kit.Take("cash", 9);
+    }
+
+    /// <summary>Rubs over the whole ticket like a hand would.</summary>
+    static void RubItAll(float rows = 14)
+    {
+        var card = Only<ScratchTicket>().transform.Find("Ticket");
+        Mouse.current.leftButton.Set(true);
+        for (var row = 0; row < rows; row++)
+            for (var i = 0; i <= 12; i++)
+            {
+                var x = row % 2 == 0 ? i / 12f : 1f - i / 12f;
+                Mouse.current.position.v = card.TransformPoint(new Vector3(24 + 412 * x - 230, 382 - (160 + 309 * (row + 0.5f) / 14f), 0));
+                Mini.Frame(Frame);
+            }
+        Mouse.current.leftButton.Set(false);
+    }
+
+    static void TicketAtHome()
+    {
+        var me = Profile.Me;
+        // the odds, and that every ticket pays what it was drawn for
+        var many = 200000;
+        var paid = Enumerable.Range(0, many).Select(_ => new Tickets().Prize).ToArray();
+        Console.WriteLine($"tickets: {100.0 * paid.Count(p => p > 0) / many:0.0}% win, on average {paid.Average():0} dollars, " + string.Join(", ", Tickets.Prizes.Select(p => $"{p.prize}: {paid.Count(q => q == p.prize)}")));
+        Expect(Mathf.Abs(paid.Count(p => p > 0) / (float)many - Tickets.Prizes.Sum(p => p.odds)) < 0.006f, "one in four wins");
+        for (var p = -1; p < Tickets.Prizes.Length; p++)
+            Expect(Enumerable.Range(0, 3000).All(_ => new Tickets(p) is var t && t.Prize == (p < 0 ? 0 : Tickets.Prizes[p].prize) && t.under.Count(u => u == 0) == 0), "a ticket for " + p);
+        var share = Loot.Tables.Keys.ToDictionary(k => k, k => Enumerable.Range(0, 4000).Count(_ => Loot.Roll(k).Any(s => s.id == "ticket")) / 40);
+        Console.WriteLine("tickets in: " + string.Join(", ", share.Where(s => s.Value > 0).Select(s => $"{s.Key} {s.Value}%")));
+        Expect(share["medical"] == 0 && share["medicine"] == 0 && share["register"] > 5, "not in first aid cabinets");
+
+        me.stash[45] = Stack.Of("ticket", 3);
+        me.kit.Tell();
+        RightClick(Square("other", 45));
+        Choose("Scratch");
+        Wait(0.6f);
+        var on = Only<ScratchTicket>();
+        Expect(on && !Only<BagScreen>() && me.stash[45].n == 3, "the ticket lies in front of you");
+        Click("Put it away");
+        Wait(0.1f);
+        Expect(!Only<ScratchTicket>() && Only<BagScreen>() && me.stash[45].n == 3, "you can put it back without scratching");
+        RightClick(Square("other", 45));
+        Choose("Scratch");
+        Wait(0.6f);
+        on = Only<ScratchTicket>();
+        var t = Inside<Tickets>(on, "ticket");
+        RubItAll(4);
+        var opened = Inside<bool[]>(on, "open").Count(o => o);
+        Expect(opened > 0 && opened < 12 && !Inside<bool>(on, "over"), $"the first row is off: {opened}");
+        RubItAll();
+        Until("it's all off", () => Inside<bool>(on, "over"), 3f);
+        int Won() => me.stash.Concat(me.kit.Everything).Where(s => s?.id == Tickets.Winner).Sum(Items.Worth);
+        Expect(me.stash[45].n == 2 && Won() == t.Prize, $"one is used, and it paid {t.Prize}: {Won()}");
+        Click("Next ticket  (2 left)");
+        Wait(0.5f);
+        // a winner, and closing the screen halfway
+        typeof(ScratchTicket).GetField("ticket", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(on, new Tickets(4));
+        var had = Won();
+        RubItAll(4);
+        Press(Key.Escape);
+        Wait(0.2f);
+        Expect(!Only<ScratchTicket>() && me.stash[45].n == 1 && Won() == had + 2500, $"closing it halfway doesn't lose the prize: {Won() - had}");
+        me.Save();
+        Profile.Forget();
+        me = Profile.Me;
+        Expect(Won() == had + 2500, "a winning ticket is still worth that after reading the file");
+        var cash = me.cash;
+        me.Sell(s => Items.Kind(s.id) == "valuable");
+        Expect(me.cash >= cash + had + 2500 && me.stash[45].n == 1, "the trader pays it, and doesn't take the ones you didn't scratch");
+        me.stash[45] = null;
+        Press(Key.Tab);
+        Wait(0.1f);
+    }
+
+    static void TicketInTheCity()
+    {
+        raid.kit.Put("pockets", 3, null);
+        raid.kit.Put("pockets", 2, null);
+        raid.kit.Put("pockets", 3, Stack.Of("ticket", 2));
+        Press(Key.Tab);
+        Wait(0.1f);
+        RightClick(Square("pockets", 3));
+        Choose("Scratch");
+        Wait(0.5f);
+        var on = Only<ScratchTicket>();
+        Expect(on && Controls.legsOnly && !Controls.enabled, "you scratch a ticket and can walk on");
+        typeof(ScratchTicket).GetField("ticket", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(on, new Tickets(2));
+        Press(Key.F);
+        Until("F scratches it all", () => Inside<bool>(on, "over"), 5f);
+        Expect(raid.kit.Count("ticket") == 1 && raid.kit.Everything.Any(s => s.id == Tickets.Winner && s.mag == 500), "it paid $500");
+        Click("Done");
+        Wait(0.1f);
+        Expect(!Only<ScratchTicket>() && Controls.enabled, "and back to the game");
+        // X and a click drops it, and somebody can find it
+        Press(Key.Tab);
+        Wait(0.1f);
+        var bags = Boxes.Values.Count(b => b.kind == "bag");
+        Keyboard.current[Key.X].Set(true);
+        Mini.Frame(Frame);
+        DoubleClick(Slot("pack", s => s.stack.id == Tickets.Winner) ?? Slot("pockets", s => s.stack.id == Tickets.Winner));
+        Keyboard.current[Key.X].Set(false);
+        Wait(0.2f);
+        Expect(!raid.kit.Everything.Any(s => s.id == Tickets.Winner) && Boxes.Values.Any(b => b.kind == "bag" && b.stacks.Any(s => s.id == Tickets.Winner && s.mag == 500)), "it's on the ground, and still a $500 ticket");
+        RightClick(Slot("pockets", s => s.stack.id == "ticket"));
+        Choose("Drop");
+        Wait(0.2f);
+        Expect(raid.kit.Count("ticket") == 0, "Drop drops it");
+        Press(Key.Tab);
+        Wait(0.1f);
+        Expect(!Inside<bool>(raid, "handsUp"), "X in the bag doesn't put your hands up");
     }
 
     static void LookAround()

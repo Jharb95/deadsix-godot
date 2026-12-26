@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace DeadSix
 {
-    /// <summary>One square of a bag. Drag things between squares, right click to send something across, double click to wear it.</summary>
+    /// <summary>One square of a bag. Drag things between squares, right click for what you can do with it, double click to wear it or send it across, X and a click to drop it.</summary>
     public class ItemSlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
     {
         public const float Size = 74f, Gap = 6f;
@@ -15,7 +15,7 @@ namespace DeadSix
         {
             ["valuable"] = new Color(0.95f, 0.72f, 0.25f), ["gun"] = new Color(0.55f, 0.65f, 0.8f), ["ammo"] = new Color(0.72f, 0.62f, 0.42f),
             ["heal"] = new Color(0.4f, 0.85f, 0.5f), ["plate"] = new Color(0.35f, 0.62f, 1f), ["vest"] = new Color(0.35f, 0.62f, 1f),
-            ["bag"] = new Color(0.6f, 0.7f, 0.5f), ["key"] = new Color(0.9f, 0.85f, 0.4f), ["tool"] = new Color(0.95f, 0.5f, 0.2f), ["material"] = new Color(0.6f, 0.6f, 0.62f), ["food"] = new Color(0.75f, 0.6f, 0.5f),
+            ["bag"] = new Color(0.6f, 0.7f, 0.5f), ["key"] = new Color(0.9f, 0.85f, 0.4f), ["tool"] = new Color(0.95f, 0.5f, 0.2f), ["material"] = new Color(0.6f, 0.6f, 0.62f), ["food"] = new Color(0.75f, 0.6f, 0.5f), ["ticket"] = new Color(0.85f, 0.4f, 0.8f),
         };
 
         public string where;                    // "primary", "pockets", "pack", "other"... see Kit
@@ -24,8 +24,8 @@ namespace DeadSix
         public bool unseen;                     // not found yet while searching
 
         public Action<ItemSlot, ItemSlot, int> moved;       // from, to, how many
-        public Action<ItemSlot> quick, twice, pointed;      // right click; double click; the mouse is on it (null: left)
-        public Action<ItemSlot, int> thrown;                // let go of outside of everything
+        public Action<ItemSlot> options, twice, pointed;    // right click; double click; the mouse is on it (null: left)
+        public Action<ItemSlot, int> thrown;                // let go of outside of everything, or clicked while holding X
 
         static ItemSlot dragging;
         public static bool Dragging => dragging;
@@ -71,7 +71,7 @@ namespace DeadSix
             words.text = s == null ? hint : unseen ? "?" : "";
             words.fontSize = unseen ? 26 : 14;
             picture.enabled = there;
-            count.text = !there ? "" : Items.Kind(s.id) == "gun" ? s.mag.ToString() : s.n > 1 ? "\u00d7" + s.n : "";
+            count.text = !there ? "" : Items.Kind(s.id) == "gun" ? s.mag.ToString() : s.id == Tickets.Winner ? Ui.Money(s.mag) : s.n > 1 ? "\u00d7" + s.n : "";
             var plate = (wide - 16f) / armor.Length;
             for (var i = 0; i < armor.Length; i++)
             {
@@ -107,11 +107,19 @@ namespace DeadSix
                 c = colors[Items.Kind(stack.id)] * 0.3f;
                 c.a = 0.75f;
             }
+            if (over && Full && thrown != null && where != "other" && Dropping)
+                c = new Color(0.85f, 0.16f, 0.12f, 0.8f);
             back.color = over ? Color.Lerp(c, Color.white, 0.2f) : c;
         }
 
         // ================================================================= the mouse
         bool Full => stack != null && !unseen;
+
+        /// <summary>X is held: a click drops it.</summary>
+        public static bool Dropping => Keyboard.current != null && Keyboard.current.xKey.isPressed;
+
+        /// <summary>X went down or up while the mouse is on it.</summary>
+        public void Repaint() => Paint();
 
         public void OnPointerEnter(PointerEventData e)
         {
@@ -132,7 +140,9 @@ namespace DeadSix
             if (!Full)
                 return;
             if (e.button == PointerEventData.InputButton.Right)
-                quick?.Invoke(this);
+                options?.Invoke(this);
+            else if (e.button == PointerEventData.InputButton.Left && Dropping)
+                thrown?.Invoke(this, stack.n);
             else if (e.button == PointerEventData.InputButton.Left && e.clickCount == 2)
                 twice?.Invoke(this);
         }
