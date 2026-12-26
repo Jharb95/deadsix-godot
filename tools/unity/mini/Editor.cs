@@ -9,9 +9,28 @@ namespace UnityEditor
     public class MenuItem : Attribute { public MenuItem(string path, bool check = false) { } }
     public class InitializeOnLoadAttribute : Attribute { }
     public class InitializeOnLoadMethodAttribute : Attribute { }
-    public static class EditorApplication { public static bool isPlaying { get; set; } public static event Action update, delayCall; public static event Action<PlayModeStateChange> playModeStateChanged; public static double timeSinceStartup => 0; public static bool isCompiling, isUpdating, isPlayingOrWillChangePlaymode; }
+    public static class EditorApplication { public static bool isPlaying { get; set; } public static event Action update, delayCall, hierarchyChanged; public static event Action<PlayModeStateChange> playModeStateChanged; public static double timeSinceStartup => 0; public static bool isCompiling, isUpdating, isPlayingOrWillChangePlaymode; }
+    public static class AssemblyReloadEvents { public static event Action beforeAssemblyReload; }
+    public static class Undo { public static event Action undoRedoPerformed; public static void RecordObject(Object o, string what) { } public static void RegisterCreatedObjectUndo(Object o, string what) { } }
+    [Flags] public enum SelectionMode { TopLevel = 1, Editable = 8 }
+    public static class Selection { public static GameObject activeGameObject { get; set; } public static Transform activeTransform => activeGameObject ? activeGameObject.transform : null; public static Transform[] GetTransforms(SelectionMode how) => activeGameObject ? new[] { activeGameObject.transform } : new Transform[0]; }
+    public class CustomEditor : Attribute { public CustomEditor(Type t) { } }
+    public class CanEditMultipleObjects : Attribute { }
+    public class SerializedProperty { }
+    public class SerializedObject { public void Update() { } public void ApplyModifiedProperties() { } public SerializedProperty FindProperty(string name) => null; }
+    public class Editor { public Object target; public Object[] targets; public SerializedObject serializedObject; public virtual void OnInspectorGUI() { } }
+    public class EditorWindow { public static T GetWindow<T>(string title) where T : EditorWindow => null; public void Repaint() { } }
+    public enum MessageType { None, Info }
+    public static class EditorGUILayout
+    {
+        public static void HelpBox(string text, MessageType kind) { }
+        public static void PropertyField(SerializedProperty p) { }
+        public static string TextField(string name, string text) => text;
+        public static Vector2 BeginScrollView(Vector2 at) => at;
+        public static void EndScrollView() { }
+    }
     public static class SessionState { public static bool GetBool(string k, bool v) => v; public static void SetBool(string k, bool v) { } public static void EraseBool(string k) { } }
-    public static class EditorUtility { public static void RequestScriptReload() { } }
+    public static class EditorUtility { public static void RequestScriptReload() { } public static bool DisplayDialog(string title, string text, string yes, string no) => true; }
     public enum ImportAssetOptions { Default, ForceUpdate }
     public class EditorBuildSettingsScene { public string path; public bool enabled; public EditorBuildSettingsScene(string path, bool on) => (this.path, enabled) = (path, on); }
     public class SceneAsset : Object { }
@@ -34,6 +53,7 @@ namespace UnityEditor
         public static void CreateAsset(Object o, string path) => kept[path] = o;
         public static void ImportAsset(string path, ImportAssetOptions how) { }
         public static void SaveAssets() { }
+        public static bool MoveAssetToTrash(string path) { File.Delete(path); return true; }
     }
 
     public static class PrefabUtility { public static Object InstantiatePrefab(Object o, Transform to = null) => Object.Instantiate((GameObject)o, to, false); }
@@ -47,6 +67,9 @@ namespace UnityEditor.SceneManagement
     {
         public static event Action<UnityEngine.SceneManagement.Scene, bool> sceneClosing;
         public static event Action<UnityEngine.SceneManagement.Scene, int> sceneOpened;
+        public static event Action<UnityEngine.SceneManagement.Scene, string> sceneSaving;
+        public static event Action<UnityEngine.SceneManagement.Scene> sceneSaved;
+        public static bool MarkSceneDirty(UnityEngine.SceneManagement.Scene s) => true;
         public static SceneAsset playModeStartScene { get; set; }
         public static bool SaveCurrentModifiedScenesIfUserWantsTo() => true;
         public static UnityEngine.SceneManagement.Scene NewScene(NewSceneSetup a, NewSceneMode b) => default;

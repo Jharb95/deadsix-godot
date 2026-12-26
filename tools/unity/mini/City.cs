@@ -9,6 +9,7 @@ namespace UnityEngine
     public struct Vector2Int : IEquatable<Vector2Int>
     {
         public int x, y;
+        public static Vector2Int zero => default;
         public Vector2Int(int x, int y) { this.x = x; this.y = y; }
         public bool Equals(Vector2Int o) => x == o.x && y == o.y;
         public override bool Equals(object o) => o is Vector2Int v && Equals(v);
@@ -42,6 +43,31 @@ namespace UnityEngine
         }
         public Vector3 MultiplyVector(Vector3 v) => new Vector3(a.x * v.x + a.y * v.y + a.z * v.z, b.x * v.x + b.y * v.y + b.z * v.z, c.x * v.x + c.y * v.y + c.z * v.z);
         public Vector3 MultiplyPoint3x4(Vector3 v) => MultiplyVector(v) + new Vector3(a.w, b.w, c.w);
+        public static Matrix4x4 operator *(Matrix4x4 m, Matrix4x4 n)
+        {
+            var r = identity;
+            for (var i = 0; i < 3; i++)
+                for (var j = 0; j < 4; j++)
+                    r[i, j] = m[i, 0] * n[0, j] + m[i, 1] * n[1, j] + m[i, 2] * n[2, j] + (j == 3 ? m[i, 3] : 0f);
+            return r;
+        }
+        public Matrix4x4 inverse
+        {
+            get
+            {
+                var k = 1f / determinant;
+                Vector3 x = Vector3.Cross(b, c) * k, y = Vector3.Cross(c, a) * k, z = Vector3.Cross(a, b) * k;      // the columns
+                var r = new Matrix4x4 { a = new Vector4(x.x, y.x, z.x), b = new Vector4(x.y, y.y, z.y), c = new Vector4(x.z, y.z, z.z) };
+                var to = r.MultiplyVector(new Vector3(a.w, b.w, c.w));
+                (r.a.w, r.b.w, r.c.w) = (-to.x, -to.y, -to.z);
+                return r;
+            }
+        }
+        Vector3 Column(int i) => new Vector3(this[0, i], this[1, i], this[2, i]);
+        public Vector3 lossyScale => new Vector3(Column(0).magnitude * (determinant < 0f ? -1f : 1f), Column(1).magnitude, Column(2).magnitude);
+        public Quaternion rotation => Quaternion.LookRotation(Column(2), Column(1));
+        public static bool operator ==(Matrix4x4 m, Matrix4x4 n) => m.a.Equals(n.a) && m.b.Equals(n.b) && m.c.Equals(n.c);
+        public static bool operator !=(Matrix4x4 m, Matrix4x4 n) => !(m == n);
         public float determinant => Vector3.Dot(a, Vector3.Cross(b, c));
     }
 
@@ -62,7 +88,7 @@ namespace UnityEngine
 
     public class LOD { public LOD(float at, Renderer[] all) { } }
     public class LODGroup : Behaviour { public void SetLODs(LOD[] all) { } public Vector3 localReferencePoint; public float size; }
-    [Flags] public enum HideFlags { None = 0, HideInHierarchy = 1, HideAndDontSave = 61 }
+    [Flags] public enum HideFlags { None = 0, HideInHierarchy = 1, DontSaveInEditor = 4, DontSaveInBuild = 16, HideAndDontSave = 61 }
     public enum MotionVectorGenerationMode { Camera, Object, ForceNoMotion }
 
     public static class Gizmos

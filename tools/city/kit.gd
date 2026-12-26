@@ -580,6 +580,11 @@ func finish(folder: String) -> void:
 				var mi := MultiMeshInstance3D.new()
 				mi.set_meta("mesh", mesh)
 				mi.set_meta("places", data)
+				# so that Unity can hand out every piece of furniture on its own (pack_city.py)
+				mi.set_meta("model", [name, models[name].find(part)])
+				mi.set_meta("part", part[1])
+				if sizes.has(name):
+					mi.set_meta("size", sizes[name])
 				mi.custom_aabb = box_
 				number += 1
 				_place(mi, g, "%s_%s_%d" % [key, name, number], layers, box_)

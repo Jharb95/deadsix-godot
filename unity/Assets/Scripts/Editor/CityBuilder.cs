@@ -83,8 +83,8 @@ namespace DeadSix.Editing
     }
 
     /// <summary>
-    /// Shows the whole city in the Scene window while you edit it. What it shows isn't part of the scene: it's never saved, and you
-    /// can't select it, so clicks go to your own things. Turn it on and off with the menu Dead Six.
+    /// Shows the whole city in the Scene window while you edit it. The buildings aren't part of the scene: they're never saved, and you
+    /// can't select them, so clicks go to the furniture (FurnitureEditor) and your own things. Turn it on and off with the menu Dead Six.
     /// </summary>
     [InitializeOnLoad]
     static class CityPreview
@@ -103,7 +103,10 @@ namespace DeadSix.Editing
             EditorApplication.playModeStateChanged += to =>
             {
                 if (to == PlayModeStateChange.ExitingEditMode)
+                {
+                    FurnitureEditor.Save();                 // so you can try out what you changed without saving the scene
                     Hide();
+                }
                 else if (to == PlayModeStateChange.EnteredEditMode)
                     Show();
             };
@@ -115,7 +118,13 @@ namespace DeadSix.Editing
         [MenuItem(Item)]
         static void Switch()
         {
+            FurnitureEditor.Save();
             EditorPrefs.SetBool(Off, !EditorPrefs.GetBool(Off, false));
+            Again();
+        }
+
+        public static void Again()
+        {
             Hide();
             Show();
         }
@@ -132,12 +141,21 @@ namespace DeadSix.Editing
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorPrefs.GetBool(Off, false))
                 return;
             city = Object.FindFirstObjectByType<CityMap>();
-            loading = city ? city.Load() : null;
+            loading = city ? All(city) : null;
+        }
+
+        static IEnumerator All(CityMap city)
+        {
+            foreach (var part in new[] { city.Load(), FurnitureEditor.Show(city) })
+                while (part.MoveNext())
+                    yield return null;
+            SceneVisibilityManager.instance.DisablePicking(city.gameObject, true);
         }
 
         static void Hide()
         {
             loading = null;
+            FurnitureEditor.Hide();
             if (city)
                 city.Clear();
             city = null;
@@ -153,7 +171,6 @@ namespace DeadSix.Editing
                 if (loading.MoveNext())
                     return;
                 loading = null;
-                SceneVisibilityManager.instance.DisablePicking(city.gameObject, true);
                 SceneView.RepaintAll();
                 return;
             }
@@ -162,6 +179,7 @@ namespace DeadSix.Editing
                 return;
             lookAt = EditorApplication.timeSinceStartup + 0.2;
             city.See(view.camera.transform.position);
+            FurnitureEditor.Draw(view.camera.transform.position);
         }
     }
 }

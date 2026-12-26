@@ -20,6 +20,9 @@ namespace DeadSix
         [Tooltip("More and better loot, and an alarm goes off")] public bool rich;
         [Tooltip("Its name on the screen. Empty: the usual one")] public string title = "";
 
+        /// <summary>The editor shows it with the furniture it belongs to, or it's no longer in the game: no need to draw it twice.</summary>
+        [NonSerialized] public bool shown;
+
         public string Kind => holds.ToString().ToLowerInvariant();
 
         /// <summary>Does this kind have a model of its own? The others are shelves and so on, which stand in the city.</summary>
@@ -54,6 +57,8 @@ namespace DeadSix
         // what you see of it in the editor: green can be searched, gray can't
         void OnDrawGizmos()
         {
+            if (shown)
+                return;
             Gizmos.matrix = Matrix4x4.TRS(Place, Quaternion.Euler(0, transform.eulerAngles.y, 0), Vector3.one);
             Gizmos.color = !lootable ? new Color(0.5f, 0.5f, 0.5f, 0.5f) : needs != LockKind.None ? Locks.colors[(int)needs] : new Color(0.3f, 1f, 0.4f);
             Gizmos.DrawWireCube(Vector3.up * 0.9f, new Vector3(1f, 1.8f, 0.45f));

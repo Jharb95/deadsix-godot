@@ -16,7 +16,7 @@ namespace DeadSix
     /// </summary>
     public class CityFile
     {
-        const int Version = 4;
+        const int Version = 5;
         public const int LootList = 2;              // goes up when loot is moved; gone and fresh say what changed since the first list
         public const float Square = 40f;            // metres
 
@@ -58,6 +58,22 @@ namespace DeadSix
             public string needs;                    // the lock on it, see Locks
             public bool on;                         // false: a shelf nobody can search
             public Color color;                     // of a car
+            public Vector3 was;                     // loot: where it stood before you moved the furniture
+            public bool moved, away;                // loot: along with the furniture, or gone with it
+            public int search;                      // loot: 1 you said it can be searched, 0 you said it can't, -1 nothing
+        }
+
+        /// <summary>A piece of furniture that can be moved in the editor.</summary>
+        public class Item
+        {
+            public string id, model, where;         // where: the part of the building it's in
+            public Matrix4x4 was, now;
+            public int loot, on;                    // what you find in it, and what it stands on; -1: nothing
+            public int search = -1;
+            public bool copy, away;
+            public List<int> things = new List<int>(), solids = new List<int>();
+
+            public bool Moved => now != was;
         }
 
         public struct Solid
@@ -101,22 +117,29 @@ namespace DeadSix
         public Vector3[][] hulls, faces;            // the corners of solid shapes that aren't boxes, and loose triangles
         public Mark start;
         public Mark[] spawns, cops, exits, loot, cars;
+        public bool[] lootOn;                       // which loot could be searched before you changed anything
         public Mark[] gone;                         // loot from the first list that isn't there any more
         public int[] fresh;                         // which loot wasn't in the first list
         public Mark[] places;                       // for the map. name: the picture, needs: what it's called
+        public int added;                           // how many of the loot, at the end, came with furniture you copied
+        public List<Item> items = new List<Item>();
 
         BinaryReader r;
+        Shape[] shapes;                             // these three only while editing
+        Thing[] things;
+        Solid[] solidsWere;
 
         bool newCars;                               // the cars in here are the old ones: leave them out
 
-        public static CityFile Read(byte[] packed, bool newCars)
+        /// <summary>apart: leaves the furniture out of the blocks and the solids, for the editor, which shows every piece on its own.</summary>
+        public static CityFile Read(byte[] packed, bool newCars, FurnitureChanges changes = null, bool apart = false)
         {
             var all = new MemoryStream();
             using (var from = new GZipStream(new MemoryStream(packed), CompressionMode.Decompress))
                 from.CopyTo(all);
             all.Position = 0;
             var f = new CityFile { r = new BinaryReader(all), newCars = newCars };
-            f.ReadAll();
+            f.ReadAll(changes, apart);
             f.r = null;
             return f;
         }
@@ -139,7 +162,7 @@ namespace DeadSix
         Vector3 Three() => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
         Vector3Int Whole() => new Vector3Int(r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
 
-        void ReadAll()
+        void ReadAll(FurnitureChanges changes, bool apart)
         {
             var version = r.ReadInt32();
             if (version != Version)
@@ -152,12 +175,12 @@ namespace DeadSix
             outside = r.ReadBytes(outsideSize.x * outsideSize.y * outsideSize.z * 3);
             insideSize = Whole();
             inside = r.ReadBytes(insideSize.x * insideSize.y * insideSize.z * 3);
-            var shapes = new Shape[r.ReadInt32()];
+            shapes = new Shape[r.ReadInt32()];
             for (var i = 0; i < shapes.Length; i++)
                 shapes[i] = ReadShape();
-            var things = new Thing[r.ReadInt32()];
+            things = new Thing[r.ReadInt32()];
             for (var i = 0; i < things.Length; i++)
-                things[i] = ReadThing(shapes);
+                things[i] = ReadThing();
             lamps = new Lamp[r.ReadInt32()];
             for (var i = 0; i < lamps.Length; i++)
                 lamps[i] = new Lamp { at = Three(), to = Three(), color = new Color(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()), power = r.ReadSingle(), reach = r.ReadSingle(), angle = r.ReadSingle() };
@@ -175,8 +198,188 @@ namespace DeadSix
             gone = Marks();
             fresh = Many<int>(r.ReadInt32());
             places = Marks();
-            Melt(shapes, things);
+            ReadItems();
+            solidsWere = solids;
+            lootOn = loot.Select(m => m.on).ToArray();
+            if (changes != null)
+                Change(changes);
+            Arrange(out var stands, apart);
+            Melt(shapes, stands);
+            if (!apart)
+                (shapes, things, solidsWere) = (null, null, null);
         }
+
+        void ReadItems()
+        {
+            var n = r.ReadInt32();
+            for (var i = 0; i < n; i++)
+            {
+                var t = new Item { id = r.ReadString(), model = r.ReadString(), where = r.ReadString() };
+                t.was = t.now = Place();
+                (t.loot, t.on) = (r.ReadInt32(), r.ReadInt32());
+                items.Add(t);
+            }
+            for (var i = 0; i < things.Length; i++)
+                if (r.ReadInt32() is var item && item >= 0)
+                    items[item].things.Add(i);
+            for (var i = 0; i < solids.Length; i++)
+                if (r.ReadInt32() is var item && item >= 0)
+                    items[item].solids.Add(i);
+            for (var i = 0; i < loot.Length; i++)
+                (loot[i].was, loot[i].search) = (loot[i].at, -1);
+        }
+
+        // ================================================================= what you changed in the editor
+        void Change(FurnitureChanges changes)
+        {
+            var byId = items.ToDictionary(t => t.id);
+            var byModel = new Dictionary<string, Item>();
+            foreach (var t in items)
+                byModel.TryAdd(t.model, t);
+            foreach (var c in changes.all)
+            {
+                var known = byId.TryGetValue(c.id, out var t);
+                if (c.what == FurnitureChange.Removed)
+                {
+                    if (known)
+                        t.away = true;
+                }
+                else if (known && c.what == FurnitureChange.Moved)
+                    (t.now, t.search) = (c.Place, c.search);
+                else if (known || byModel.TryGetValue(c.Model, out t))      // a copy, or the city changed and what you moved isn't in it any more
+                    items.Add(new Item
+                    {
+                        id = t.id, model = t.model, where = t.where, was = t.was, now = c.Place, loot = t.loot, on = -1, search = c.search, copy = true,
+                        things = t.things, solids = t.solids,
+                    });
+            }
+        }
+
+        /// <summary>Puts everything where it belongs now.</summary>
+        void Arrange(out Thing[] stands, bool apart)
+        {
+            var own = new bool[things.Length];
+            var solid = new bool[solids.Length];
+            foreach (var t in items)
+            {
+                foreach (var i in t.things)
+                    own[i] = true;
+                foreach (var i in t.solids)
+                    solid[i] = true;
+            }
+            var all = things.Where((t, i) => !own[i]).ToList();
+            var hard = solids.Where((s, i) => !solid[i]).ToList();
+            var found = loot.ToList();
+            foreach (var t in items)
+            {
+                if (t.loot >= 0 && (t.away || t.copy || t.Moved || t.search >= 0))
+                    Loot(t, found);
+                if (apart || t.away)
+                    continue;
+                var by = t.now * t.was.inverse;
+                foreach (var i in t.things)
+                    all.Add(t.Moved || t.copy ? Moved(things[i], by, RoomAt(Middle(t))) : things[i]);
+                hard.AddRange(SolidsOf(t));
+            }
+            stands = all.ToArray();
+            solids = hard.ToArray();
+            loot = found.ToArray();
+        }
+
+        void Loot(Item t, List<Mark> found)
+        {
+            var m = loot[t.loot];
+            var by = t.now * t.was.inverse;
+            var ahead = t.now.MultiplyVector(Vector3.forward);
+            var before = t.was.MultiplyVector(Vector3.forward);
+            m.at = by.MultiplyPoint3x4(m.at);
+            m.yaw += (Mathf.Atan2(ahead.x, ahead.z) - Mathf.Atan2(before.x, before.z)) * Mathf.Rad2Deg;
+            (m.moved, m.away, m.search) = (t.Moved, t.away, t.search);
+            if (t.search >= 0)
+                m.on = t.search == 1;
+            if (t.copy)
+            {
+                m.was = m.at;
+                found.Add(m);
+                added++;
+            }
+            else
+                found[t.loot] = m;
+        }
+
+        static Vector3 Middle(Item t) => t.now.MultiplyPoint3x4(Vector3.zero) + Vector3.up * 0.3f;
+
+        Thing Moved(Thing t, Matrix4x4 by, int room)
+        {
+            t.place = by * t.place;
+            t.room = room;
+            t.square = SquareOf(t);
+            return t;
+        }
+
+        Vector2Int SquareOf(Thing t)
+        {
+            var at = t.place.MultiplyPoint3x4(shapes[t.shape].middle);
+            return new Vector2Int(Mathf.FloorToInt(at.x / Square), Mathf.FloorToInt(at.z / Square));
+        }
+
+        /// <summary>What you bump into, where the piece is now.</summary>
+        public IEnumerable<Solid> SolidsOf(Item t)
+        {
+            foreach (var i in t.solids)
+            {
+                var s = solidsWere[i];
+                if (t.Moved)
+                {
+                    var bigger = t.now.lossyScale;
+                    var was = t.was.lossyScale;
+                    s.at = (t.now * t.was.inverse).MultiplyPoint3x4(s.at);
+                    s.size = Vector3.Scale(s.size, new Vector3(Mathf.Abs(bigger.x / was.x), Mathf.Abs(bigger.y / was.y), Mathf.Abs(bigger.z / was.z)));
+                    s.turn = t.now.rotation * Quaternion.Inverse(t.was.rotation) * s.turn;
+                }
+                yield return s;
+            }
+        }
+
+        /// <summary>What a piece looks like from nearby, with its own 0, 0, 0: a mesh for each of the materials it uses. For the editor.</summary>
+        public List<Block> Alone(Item t, int room)
+        {
+            const int middling = 4;                 // from here on: the simple versions for far away
+            var back = t.was.inverse;
+            var mine = t.things.Select(i => things[i]).Where(x => x.group < middling).ToArray();
+            for (var i = 0; i < mine.Length; i++)
+                (mine[i].place, mine[i].room, mine[i].group, mine[i].shadow, mine[i].square) = (back * mine[i].place, room, 0, true, Vector2Int.zero);
+            var before = blocks;
+            blocks = new List<Block>();
+            Melt(shapes, mine);
+            var made = blocks;
+            blocks = before;
+            return made;
+        }
+
+        /// <summary>Two pieces with the same words here look the same.</summary>
+        public string LookOf(Item t) => t.model + string.Concat(t.things.Select(i => " " + things[i].shape + things[i].color));
+
+        /// <summary>Which building's own light a place has. 0: the light outside. cell: where in that light.</summary>
+        public int RoomAt(Vector3 at, out Vector3 cell)
+        {
+            var p = new Vector3(-at.x, at.y, at.z);                 // the light is kept in Godot's directions
+            for (var i = 6; i < rooms.Length && rooms[i + 1].w > 0.5f; i += 6)
+            {
+                Vector4 home = rooms[i], corner = rooms[i + 1], first = rooms[i + 2], cells = rooms[i + 3];
+                float s = Mathf.Sin(-home.w), k = Mathf.Cos(-home.w), x = p.x - home.x, z = p.z - home.z;
+                var q = (new Vector3(x * k + z * s, p.y - home.y, z * k - x * s) - (Vector3)corner) * 2f;
+                if (q.x > 0f && q.y > -1f && q.z > 0f && q.x < cells.x && q.y < cells.y && q.z < cells.z)
+                {
+                    cell = q + (Vector3)first;
+                    return i / 6;
+                }
+            }
+            cell = (p - new Vector3(-264, -4, -224)) * 0.5f;
+            return 0;
+        }
+
+        public int RoomAt(Vector3 at) => RoomAt(at, out _);
 
         Vector3[][] Loose()
         {
@@ -222,20 +425,24 @@ namespace DeadSix
             return s;
         }
 
-        Thing ReadThing(Shape[] shapes)
+        Thing ReadThing()
         {
             var t = new Thing { shape = r.ReadInt32(), room = r.ReadByte(), group = r.ReadByte() };
             var how = r.ReadByte();
             (t.shadow, t.car) = ((how & 1) != 0, (how & 2) != 0);
+            t.place = Place();
+            t.color = new Color32(r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte());
+            t.square = SquareOf(t);
+            return t;
+        }
+
+        Matrix4x4 Place()
+        {
             var m = Matrix4x4.identity;
             for (var row = 0; row < 3; row++)
                 for (var col = 0; col < 4; col++)
                     m[row, col] = r.ReadSingle();
-            t.place = m;
-            t.color = new Color32(r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte());
-            var at = m.MultiplyPoint3x4(shapes[t.shape].middle);
-            t.square = new Vector2Int(Mathf.FloorToInt(at.x / Square), Mathf.FloorToInt(at.z / Square));
-            return t;
+            return m;
         }
 
         // ================================================================= melting together

@@ -17,6 +17,8 @@ namespace DeadSix.Editing
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
                 return;
+            FurnitureEditor.Save();
+            AssetDatabase.Refresh();
             Pieces.AllScenes();
             SmoothSettings.Apply();
             var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();

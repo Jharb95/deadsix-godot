@@ -42,16 +42,33 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
   safes can hold a **purple** key, purple ones a **gold** key. A drill and a key work once.
 - Kill somebody and B shows their body cam: where they and their squad walked.
 
+### Move, add and delete furniture in The Trenches
+
+1. Menu **Dead Six**, **Open extraction: The Trenches**. Wait until **Furniture** shows up in the Hierarchy on the left.
+2. Click any piece in the Scene window. **W** moves it, **E** turns it, **Ctrl+D** makes a copy, **Delete** removes it, **Ctrl+Z**
+   undoes it. **F** flies the camera to it. What stands on a table goes along with the table.
+3. **End** puts what's selected on the floor, or on the table below it.
+4. For something new: menu **Dead Six**, **Furniture**, **Add furniture...**, look at a spot on the floor, and click a name.
+5. **Ctrl+S** saves. Pressing Play saves it too.
+
+The game bumps you into furniture where you put it, computer players walk around it, and its loot goes along. All of it is melted
+together when the city loads, so moved furniture costs no speed. Your changes are in a file of your own,
+`Assets/Resources/City/my_furniture.json`: getting a new version from GitHub leaves it alone. **Put all furniture back as it was** in
+the same menu throws it away.
+
+Keep your own objects next to **Furniture** in the Hierarchy, not in it. Walls, doors, ceiling lamps, parked cars, jail bars, the vault
+door and the things on the outside of buildings can't be moved this way.
+
 ### Change what can be looted
 
 Menu **Dead Six**, **Open extraction: The Trenches**. The city appears after a moment; **Show the city while editing** turns that on
-and off. In the Hierarchy, **Loot** has every container and shelf. Click one and change it in the Inspector: untick **Lootable** and
+and off. Click a shelf or till in the furniture and tick or untick **Lootable** in the Inspector. Or: in the Hierarchy, **Loot** has every container and shelf. Click one and change it in the Inspector: untick **Lootable** and
 nobody can search it, **Holds** is what's in it, **Needs** is the drill or key that opens it. In the Scene window what can be
 searched is green, what can't is gray, and locked things have the color of their key.
 
 To make something of your own lootable, put it in the scene, press **Add Component**, pick **Loot Spot**, and turn its blue arrow
 to where people stand. Save the scene. **Build The Trenches again** undoes your changes, so only use that to start over.
-The buildings and furniture that are there already are one packed file (`Resources/City/city.bytes`) and can't be moved in Unity.
+The buildings themselves are one packed file (`Resources/City/city.bytes`) and can't be changed in Unity.
 
 ## Keys
 

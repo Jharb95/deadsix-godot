@@ -478,6 +478,7 @@ namespace UnityEngine
             return n > 0;
         }
 
+        public static RaycastHit[] RaycastAll(Vector3 from, Vector3 dir, float far) => some.Take(RaycastNonAlloc(from, dir, some, far, ~0)).ToArray();
         public static bool Raycast(Vector3 from, Vector3 dir, float far = 1000f, int mask = ~0) => Raycast(from, dir, out _, far, mask);
         public static bool Linecast(Vector3 a, Vector3 b, out RaycastHit hit, int mask = ~0) => Raycast(a, b - a, out hit, (b - a).magnitude, mask);
         public static bool Linecast(Vector3 a, Vector3 b, int mask = ~0) => Linecast(a, b, out _, mask);

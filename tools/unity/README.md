@@ -26,6 +26,11 @@ keeps its own `LootSpot`s: `old_loot.json` is the list from before the rooms wer
 Parked cars are `Resources/City/Cars/{car_sedan,car_hatch,car_suv,car_van}.gltf`, made by `tools/vehicles`: with a node Near and a node
 Far, and a material Paint that gets each car's own color.
 
+Furniture that can be moved in the Unity editor: `pack_city.py` lists every piece at the end of `city.bytes` (`furniture()`; FIXED says what
+stays put), with the things, solid boxes and loot that belong to it. A piece is known by its model and where it first stood. What somebody
+changed is in `my_furniture.json`, which is never in this repository unless they add it; `CityFile.Change` applies it while the city loads. If a
+piece is gone from the city, one that was moved stays as a thing of its own.
+
 Packaging, labels, book spines, screens, posters and other printed things in the city are drawn by `tools/city/prints/draw.js`
 (made-up brands, fonts from npm under the OFL). To change them: `npm i` the `@fontsource/...` packages it lists under FONTS in some folder,
 `node tools/city/prints/draw.js THAT_FOLDER`, `godot --headless --path . --import`, build the city, then the two commands above with `pictures city` after
@@ -38,7 +43,7 @@ Packaging, labels, book spines, screens, posters and other printed things in the
 models, scenes and how it plays can only be checked in Unity.
 
 `python3 tools/unity/check.py --play` runs the real game scripts with a small stand-in for Unity (`mini/`), so mistakes show up
-without the editor: zombies mode (also the map, AI teammates and helping each other up), the range, a PvP match against bots, a hosted match that three others join, the home base, raids alone, with a friend and with a cop, and zombies mode with two friends. It needs the
+without the editor: zombies mode (also the map, AI teammates and helping each other up), the range, a PvP match against bots, a hosted match that three others join, the home base, raids alone, with a friend and with a cop, furniture moved in the editor, and zombies mode with two friends. It needs the
 .NET 8 SDK. The stand-in has no joints, so rag dolls fall apart in it.
 
 To see where everything is: `python3 tools/unity/check.py --play /tmp/pics` writes down a few moments of a match, and

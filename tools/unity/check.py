@@ -128,7 +128,7 @@ def play(folder):
                 failed.append(t)
 
     # the online ones all use the same port, so they take turns
-    lanes = [[["picture", os.path.abspath(folder)]]] if folder else [[["zombies"], ["zombies-more"], ["zombies-feet"], ["range"]], [["pvp"], ["raid-ends"]], [["raid"]], [["raid-bots"], ["raid-old"]],
+    lanes = [[["picture", os.path.abspath(folder)]]] if folder else [[["zombies"], ["zombies-more"], ["zombies-feet"], ["range"]], [["pvp"], ["raid-ends"]], [["raid"], ["furniture"]], [["raid-bots"], ["raid-old"]],
                                                                           [["pvp-host"], ["zombies-host"], ["raid-host"], ["net"], ["net-router"], ["net-nobody"]]]
     threads = [threading.Thread(target=run, args=(x,)) for x in lanes]
     for t in threads:

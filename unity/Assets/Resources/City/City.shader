@@ -48,15 +48,16 @@ Shader "DeadSix/City"
             UNITY_VERTEX_OUTPUT_STEREO
         };
 
-        // The city is made of big blocks that stand at 0, 0, 0 and never move: object space is world space.
+        // In the game the city is made of big blocks that stand at 0, 0, 0. In the editor furniture is on its own and can be anywhere.
         Varyings Vert(Attributes v)
         {
             Varyings o = (Varyings)0;
             UNITY_SETUP_INSTANCE_ID(v);
             UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-            o.positionCS = TransformWorldToHClip(v.at);
-            o.at = Flip(v.at);
-            o.normal = Flip(v.normal);
+            float3 at = TransformObjectToWorld(v.at);
+            o.positionCS = TransformWorldToHClip(at);
+            o.at = Flip(at);
+            o.normal = Flip(TransformObjectToWorldNormal(v.normal));
             o.color = v.color;
             o.uv = v.uv;
             o.more = v.more;
@@ -164,13 +165,14 @@ Shader "DeadSix/City"
 
             float4 ShadowVert(Attributes v) : SV_POSITION
             {
+                float3 at = TransformObjectToWorld(v.at), normal = TransformObjectToWorldNormal(v.normal);
                 UNITY_SETUP_INSTANCE_ID(v);
                 #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
-                    float3 light = normalize(_LightPosition - v.at);
+                    float3 light = normalize(_LightPosition - at);
                 #else
                     float3 light = _LightDirection;
                 #endif
-                return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(v.at, v.normal, light)));
+                return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(at, normal, light)));
             }
 
             half4 ShadowFrag() : SV_Target { return 0; }
