@@ -16,7 +16,7 @@ namespace DeadSix
     /// </summary>
     public class CityFile
     {
-        const int Version = 7;
+        const int Version = 8;
         public const int LootList = 2;              // goes up when loot is moved; gone and fresh say what changed since the first list
         public const float Square = 40f;            // metres
 
@@ -78,6 +78,8 @@ namespace DeadSix
             public int loot;                        // what you find in it; -1: nothing
             public int search = -1;
             public bool copy, away;
+            public bool spare;                      // stands nowhere, but you can add it in the editor
+            public Vector3[][] hulls;               // what's solid and isn't a box, around its own 0, 0, 0
             public List<int> things = new List<int>(), solids = new List<int>();
 
             public bool Moved => now != was;
@@ -248,6 +250,8 @@ namespace DeadSix
                 t.was = t.now = Place();
                 t.loot = r.ReadInt32();
                 r.ReadInt32();                      // what it stands on
+                t.spare = t.away = r.ReadByte() != 0;
+                t.hulls = Loose();
                 items.Add(t);
             }
             for (var i = 0; i < things.Length; i++)
@@ -281,7 +285,7 @@ namespace DeadSix
                     items.Add(new Item
                     {
                         id = t.id, model = t.model, where = t.where, was = t.was, now = c.Place, loot = t.loot, search = c.search, copy = true,
-                        things = t.things, solids = t.solids,
+                        things = t.things, solids = t.solids, hulls = t.hulls,
                     });
             }
         }
@@ -300,6 +304,7 @@ namespace DeadSix
             }
             var all = things.Where((t, i) => !own[i]).ToList();
             var hard = solids.Where((s, i) => !solid[i]).ToList();
+            var odd = hulls.ToList();
             var found = loot.ToList();
             foreach (var t in items)
             {
@@ -316,7 +321,9 @@ namespace DeadSix
                     all.Add(thing);
                 }
                 hard.AddRange(SolidsOf(t));
+                odd.AddRange(t.hulls.Select(h => Array.ConvertAll(h, t.now.MultiplyPoint3x4)));
             }
+            hulls = odd.ToArray();
             stands = all.ToArray();
             solids = hard.ToArray();
             loot = found.ToArray();

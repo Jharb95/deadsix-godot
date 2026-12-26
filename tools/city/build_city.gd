@@ -66,6 +66,7 @@ func _go() -> void:
 	kit.enter(Transform3D())
 	if not quick:
 		rooms.outside()
+		props.spares()
 	kit.finish(FOLDER)
 	print("meshes ", Time.get_ticks_msec() - start, "  triangles drawn once: ", kit.tris)
 	if not kit.occluders.is_empty():

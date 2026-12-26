@@ -289,6 +289,13 @@ namespace DeadSix
         /// <summary>Solid all around the points, and in the scene for as long as the city is.</summary>
         public Mesh Hull(Vector3[] points)
         {
+            var mesh = HullOf(points);
+            made.Add(mesh);
+            return mesh;
+        }
+
+        public static Mesh HullOf(Vector3[] points)
+        {
             var mesh = new Mesh { name = "Solid" };
             mesh.vertices = points;
             var faces = new int[(points.Length - 2) * 3];               // a hull is worked out from the corners: any triangles will do
@@ -296,7 +303,6 @@ namespace DeadSix
                 faces[i] = i % 3 == 0 ? 0 : i / 3 + i % 3;
             mesh.triangles = faces;
             mesh.RecalculateBounds();
-            made.Add(mesh);
             return mesh;
         }
 

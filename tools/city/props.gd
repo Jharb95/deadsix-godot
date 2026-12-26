@@ -31,6 +31,7 @@ func setup(k: RefCounted) -> void:
 	_door_line()
 	_work()
 	_lived_in()
+	_ramps()
 
 
 func _b(m: String, a: Vector3, b: Vector3, c := Color.WHITE, skip := "") -> void:
@@ -172,6 +173,229 @@ func _roofs() -> void:
 		for y: float in [3.0, 3.6, 4.3, 5.1]:
 			_r("steel", Vector3(0, y, 0), Vector3(0, y + 0.05, 0), 1.625, -1, DARK, 24)
 		_r("steel", Vector3(0, 5.6, 0), Vector3(0, 6.7, 0), 1.75, 0.05, Color(0.28, 0.26, 0.24), 24))
+
+
+# ---------------------------------------------------------------- ramps
+## Not one of these stands in the city: they're for Unity, where somebody builds ways up with them (menu Dead Six, Furniture, Add).
+## All of them rise away from you, toward -z. A ramp is 12 m long and climbs 3 m, and a deck is 4 m square, so they fit together.
+## After steel yard ramps: checker plate between two beams that stand up as curbs, tube rails, legs with crosses between them.
+const SPARE := ["ramp_steel_0_to_3m", "ramp_steel_3_to_6m", "ramp_steel_6_to_9m", "ramp_deck_3m", "ramp_deck_6m", "ramp_deck_9m", "ramp_concrete_3m", "ramp_wood_small"]
+const YELLOW := Color(0.80, 0.56, 0.06)
+const ZINC := Color(0.52, 0.54, 0.55)
+var HULLS := {}                                  # model -> what's solid, each as eight corners
+
+
+func _ramps() -> void:
+	for k in 3:
+		_steel_ramp("ramp_steel_%d_to_%dm" % [k * 3, k * 3 + 3], k * 3.0)
+		_steel_deck("ramp_deck_%dm" % (k * 3 + 3), k * 3.0 + 3.0)
+	_concrete_ramp()
+	_wood_ramp()
+
+
+## Solid from a to b, but its ends are low and high: `up` higher at -z than at +z.
+func _hull(name: String, a: Vector3, b: Vector3, up := 0.0) -> void:
+	var pts := PackedVector3Array()
+	for x: float in [a.x, b.x]:
+		for y: float in [a.y, b.y]:
+			pts.append(Vector3(x, y, b.z))
+			pts.append(Vector3(x, y + up, a.z))
+	if not HULLS.has(name):
+		HULLS[name] = []
+	HULLS[name].append(pts)
+
+
+func _slanted(length: float, high: float, base: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.RIGHT, atan2(high, length)), Vector3(0, base + high / 2.0, 0))
+
+
+## Two legs side by side with a cross between them, from the ground up.
+func _legs(name: String, z: float, high: float, w := 1.9) -> void:
+	if high < 0.35:
+		return
+	for x: float in [-w, w]:
+		_b("steel", Vector3(x - 0.07, 0.02, z - 0.07), Vector3(x + 0.07, high, z - 0.055), ZINC)      # an H beam
+		_b("steel", Vector3(x - 0.07, 0.02, z + 0.055), Vector3(x + 0.07, high, z + 0.07), ZINC)
+		_b("steel", Vector3(x - 0.008, 0.02, z - 0.055), Vector3(x + 0.008, high, z + 0.055), ZINC * 0.85)
+		_b("steel", Vector3(x - 0.17, 0, z - 0.17), Vector3(x + 0.17, 0.02, z + 0.17), DARK)
+		for q in 4:
+			_r("steel", Vector3(x + (0.12 if q & 1 else -0.12), 0.02, z + (0.12 if q & 2 else -0.12)), Vector3(x + (0.12 if q & 1 else -0.12), 0.05, z + (0.12 if q & 2 else -0.12)), 0.018, -1, GREY, 6)
+		_hull(name, Vector3(x - 0.07, 0, z - 0.07), Vector3(x + 0.07, high, z + 0.07))
+	var rows := maxi(1, roundi(high / 3.0))
+	var step := (high - 0.25) / rows
+	for i in rows:
+		var y := 0.15 + i * step
+		if i > 0:
+			_b("steel", Vector3(-w, y - 0.05, z - 0.04), Vector3(w, y + 0.05, z + 0.04), ZINC)
+		if step > 1.0:
+			_r("steel", Vector3(-w, y, z + 0.03), Vector3(w, y + step, z + 0.03), 0.022, -1, ZINC, 6)
+			_r("steel", Vector3(w, y, z - 0.03), Vector3(-w, y + step, z - 0.03), 0.022, -1, ZINC, 6)
+
+
+func _treads(x0: float, x1: float, z0: float, z1: float) -> void:
+	var nx := roundi(x1 - x0)
+	var nz := roundi(z1 - z0)
+	for i in nx:
+		for j in nz:
+			var c := Color.WHITE * (0.86 + 0.14 * fmod((i / 2) * 0.37 + (j / 2) * 0.61, 1.0))      # sheets of 2 by 2 m
+			c.a = 1.0
+			_flat("tread", lerpf(x0, x1, float(i) / nx), lerpf(z0, z1, float(j) / nz), lerpf(x0, x1, (i + 1.0) / nx), lerpf(z0, z1, (j + 1.0) / nz), 0.0, c)
+	for j in range(2, nz, 2):
+		var z := lerpf(z0, z1, float(j) / nz)
+		_b("steel", Vector3(x0, 0, z - 0.006), Vector3(x1, 0.003, z + 0.006), DARK, "d")
+
+
+func _steel_ramp(name: String, base: float) -> void:
+	_make(name, [], func():
+		var long := Vector2(12, 3).length() / 2.0
+		T = _slanted(12.0, 3.0, base)
+		_treads(-1.94, 1.94, -long, long)
+		_b("steel", Vector3(-1.94, -0.02, -long), Vector3(1.94, -0.001, long), GREY, "u")
+		for s: float in [-1.0, 1.0]:
+			var x := func(a: float, b: float) -> Vector2: return Vector2(minf(a * s, b * s), maxf(a * s, b * s))
+			var web: Vector2 = x.call(1.94, 1.96)
+			var flange: Vector2 = x.call(1.94, 2.05)
+			_b("steel", Vector3(web.x, -0.30, -long), Vector3(web.y, 0.0, long - 1.35), ZINC)             # the beam gets lower where it meets the ground
+			_b("steel", Vector3(web.x, -0.09, long - 1.35), Vector3(web.y, 0.0, long - 0.45), ZINC)
+			_b("steel", Vector3(flange.x, -0.315, -long), Vector3(flange.y, -0.30, long - 1.35), ZINC)
+			_b("steel", Vector3(web.x, 0.0, -long), Vector3(web.y, 0.20, long), YELLOW)
+			_b("steel", Vector3(flange.x, 0.185, -long), Vector3(flange.y, 0.20, long), YELLOW)
+			for i in 11:                                      # stiffeners
+				var z := -long + 0.15 + i * (long * 2 - 1.7) / 10.0
+				_b("steel", Vector3(flange.x, -0.30, z - 0.006), Vector3(flange.y, 0.185, z + 0.006), ZINC)
+			for i in 7:                                       # the rail stands upright, not square to the deck
+				var z := -long + 0.12 + i * (long * 2 - 0.5) / 6.0
+				var foot := Vector3(s * 2.0, 0.2, z)
+				_r("steel", foot, foot + T.basis.inverse() * Vector3(0, 0.86, 0), 0.024, -1, YELLOW, 8)
+			for y: float in [0.62, 1.03]:
+				_r("steel", Vector3(s * 2.0, y, -long + 0.12 - y * 0.24), Vector3(s * 2.0, y, long - 0.38 - y * 0.24), 0.024, -1, YELLOW, 8)
+		for i in 8:
+			var z := -long + 0.1 + i * 1.5
+			_b("steel", Vector3(-1.94, -0.2, z - 0.04), Vector3(1.94, -0.02, z + 0.04), ZINC * 0.9, "u")
+		for x: float in [-0.65, 0.65]:
+			_b("steel", Vector3(x - 0.05, -0.16, -long), Vector3(x + 0.05, -0.02, long - 0.8), ZINC * 0.9, "u")
+		for i in 10:                                          # black and yellow where you drive on
+			_flat("tread", -1.94 + i * 0.388, long - 0.22, -1.94 + (i + 1) * 0.388, long, 0.004, YELLOW if i % 2 else BLACK)
+		_on("tag", -1.9, 0.03, -1.72, 0.1, long + 0.001)
+		T = Transform3D()
+		for z: float in ([-5.8, -1.9] if base == 0.0 else [-5.8, -1.95, 1.95, 5.8]):
+			_legs(name, z, base + 1.5 - z * 0.25 - 0.32))
+	_hull(name, Vector3(-2, base - 0.2, -6), Vector3(2, base, 6), 3.0)
+	for s: float in [-1.0, 1.0]:
+		_hull(name, Vector3(s * 2.0 - 0.06, base - 0.2, -6), Vector3(s * 2.0 + 0.06, base + 0.21, 6), 3.0)
+		for y: float in [0.64, 1.06]:
+			_hull(name, Vector3(s * 2.0 - 0.03, base + y - 0.03, -6), Vector3(s * 2.0 + 0.03, base + y + 0.03, 5.6), 2.9)
+
+
+func _steel_deck(name: String, high: float) -> void:
+	_make(name, [], func():
+		T = Transform3D(Basis(), Vector3(0, high, 0))
+		_treads(-2, 2, -2, 2)
+		_b("steel", Vector3(-2, -0.02, -2), Vector3(2, -0.001, 2), GREY, "u")
+		for s: float in [-1.0, 1.0]:
+			_b("steel", Vector3(minf(s * 2, s * 1.98), -0.30, -2), Vector3(maxf(s * 2, s * 1.98), -0.001, 2), YELLOW)
+			_b("steel", Vector3(-1.98, -0.30, minf(s * 2, s * 1.98)), Vector3(1.98, -0.001, maxf(s * 2, s * 1.98)), YELLOW)
+			for i in 9:
+				_r("steel", Vector3(s * 2.0, -0.16, -1.8 + i * 0.45), Vector3(s * 2.012, -0.16, -1.8 + i * 0.45), 0.018, -1, GREY, 6)
+				_r("steel", Vector3(-1.8 + i * 0.45, -0.16, s * 2.0), Vector3(-1.8 + i * 0.45, -0.16, s * 2.012), 0.018, -1, GREY, 6)
+		for i in 4:
+			_b("steel", Vector3(-1.98, -0.2, -1.2 + i * 0.8 - 0.04), Vector3(1.98, -0.02, -1.2 + i * 0.8 + 0.04), ZINC * 0.9, "u")
+		T = Transform3D()
+		for z: float in [-1.85, 1.85]:
+			_legs(name, z, high - 0.3, 1.85)
+		var rows := maxi(1, roundi(high / 3.0))                # crosses on the other two sides
+		var step := (high - 0.55) / rows
+		for i in rows:
+			for x: float in [-1.85, 1.85]:
+				_r("steel", Vector3(x + 0.03, 0.15 + i * step, -1.85), Vector3(x + 0.03, 0.15 + (i + 1) * step, 1.85), 0.022, -1, ZINC, 6)
+				_r("steel", Vector3(x - 0.03, 0.15 + i * step, 1.85), Vector3(x - 0.03, 0.15 + (i + 1) * step, -1.85), 0.022, -1, ZINC, 6))
+	_hull(name, Vector3(-2, high - 0.3, -2), Vector3(2, high, 2))
+
+
+## Like the way up in a parking garage: poured concrete with a curb on both sides, rubbed yellow.
+func _concrete_ramp() -> void:
+	var name := "ramp_concrete_3m"
+	_make(name, [], func():
+		var p := func(x: float, y: float, z: float) -> Vector3: return Vector3(x, y, z)
+		var grey := Color(0.86, 0.85, 0.82)
+		var side := func(x: float, face: float, up: float) -> void:                  # a wall that follows the slope
+			var pts := [p.call(x, 0, 6), p.call(x, 0, -6), p.call(x, 3 + up, -6), p.call(x, up, 6)]
+			if face < 0:
+				pts = [pts[1], pts[0], pts[3], pts[2]]
+			kit.quad("concrete", pts[0], pts[1], pts[2], pts[3], grey.srgb_to_linear())
+		kit.quad("garagefloor", Vector3(-2, 0.001, 6), Vector3(2, 0.001, 6), Vector3(2, 3, -6), Vector3(-2, 3, -6), Color(0.80, 0.79, 0.77).srgb_to_linear())
+		for s: float in [-1.0, 1.0]:
+			side.call(s * 2.3, s, 0.25)
+			var a := minf(s * 2.0, s * 2.3)
+			var b := maxf(s * 2.0, s * 2.3)
+			kit.quad("concrete", Vector3(a, 0.25, 6), Vector3(b, 0.25, 6), Vector3(b, 3.25, -6), Vector3(a, 3.25, -6), grey.srgb_to_linear())
+			kit.quad("concrete", Vector3(a, 0, 6), Vector3(b, 0, 6), Vector3(b, 0.25, 6), Vector3(a, 0.25, 6), grey.srgb_to_linear())
+			var i := s * 2.0                                      # the inside of the curb, painted
+			var lo := [Vector3(i, 0, 6), Vector3(i, 3, -6), Vector3(i, 3.25, -6), Vector3(i, 0.25, 6)]
+			if s < 0:
+				lo = [lo[1], lo[0], lo[3], lo[2]]
+			kit.quad("paint", lo[0], lo[1], lo[2], lo[3], Color(0.75, 0.55, 0.10).srgb_to_linear())
+		kit.quad("concrete", Vector3(2.3, 0, -6), Vector3(-2.3, 0, -6), Vector3(-2.3, 3, -6), Vector3(2.3, 3, -6), grey.srgb_to_linear())
+		for s: float in [-1.0, 1.0]:
+			_b("concrete", Vector3(minf(s * 2.0, s * 2.3), 3.0, -6), Vector3(maxf(s * 2.0, s * 2.3), 3.25, -5.99), grey, "f")
+		T = _slanted(12.0, 3.0, 0.0)
+		for i in 30:                                          # grooves, so tires don't slip
+			_b("asphalt", Vector3(-1.9, 0.001, 5.7 - i * 0.39), Vector3(1.9, 0.008, 5.715 - i * 0.39), Color(0.70, 0.69, 0.66), "d")
+		for z: float in [3.4, -2.2]:                          # arrows up
+			_b("paint", Vector3(-0.09, 0.004, z - 0.4), Vector3(0.09, 0.012, z + 1.1), Color(0.78, 0.77, 0.72), "d")
+			kit.tri("paint", T * Vector3(-0.38, 0.012, z - 0.4), T * Vector3(0.38, 0.012, z - 0.4), T * Vector3(0, 0.012, z - 1.3), Color(0.78, 0.77, 0.72).srgb_to_linear())
+		T = Transform3D()
+		for s: float in [-1.0, 1.0]:                          # where the planks of the mold met
+			for i in 3:
+				var z := -3.0 + i * 3.0
+				_b("concrete", Vector3(minf(s * 2.3, s * 2.306), 0, z - 0.02), Vector3(maxf(s * 2.3, s * 2.306), 1.7 - z * 0.25, z + 0.02), Color(0.5, 0.49, 0.47)))
+	HULLS[name] = [PackedVector3Array([Vector3(-2, 0, 6), Vector3(2, 0, 6), Vector3(-2, 0, -6), Vector3(2, 0, -6), Vector3(-2, 3, -6), Vector3(2, 3, -6)])]
+	for s: float in [-1.0, 1.0]:
+		var a := minf(s * 2.0, s * 2.3)
+		var b := maxf(s * 2.0, s * 2.3)
+		HULLS[name].append(PackedVector3Array([Vector3(a, 0, 6), Vector3(b, 0, 6), Vector3(a, 0.25, 6), Vector3(b, 0.25, 6), Vector3(a, 0, -6), Vector3(b, 0, -6), Vector3(a, 3.25, -6), Vector3(b, 3.25, -6)]))
+
+
+## Knocked together from plywood and two-by-fours, for jumping.
+func _wood_ramp() -> void:
+	var name := "ramp_wood_small"
+	_make(name, [], func():
+		var pine := Color(0.80, 0.66, 0.47)
+		var long := Vector2(3.6, 1.1).length() / 2.0
+		T = _slanted(3.6, 1.1, 0.0)
+		for i in 3:
+			_b("planks", Vector3(-1.5 + i * 1.0 + 0.004, -0.02, -long), Vector3(-0.5 + i * 1.0 - 0.004, 0.0, long), Color(0.92, 0.80, 0.62) * [1.0, 0.93, 0.97][i])
+			for z in 6:
+				for x: float in [0.06, 0.94]:
+					_r("steel", Vector3(-1.5 + i + x, 0.0, -long + 0.1 + z * 0.72), Vector3(-1.5 + i + x, 0.002, -long + 0.1 + z * 0.72), 0.008, -1, DARK, 5)
+		_b("steel", Vector3(-1.5, 0.0, long - 0.22), Vector3(1.5, 0.004, long + 0.05), GREY)         # a steel plate at the bottom
+		for i in 8:
+			_b("paint", Vector3(-1.5 + i * 0.375, 0.0, -long), Vector3(-1.5 + (i + 1) * 0.375, 0.003, -long + 0.14), Color(0.70, 0.12, 0.07) if i % 2 else Color(0.80, 0.79, 0.74), "d")
+		for x: float in [-1.46, -0.5, 0.5, 1.42]:
+			_b("oldwood", Vector3(x, -0.12, -long), Vector3(x + 0.04, -0.02, long - 0.42), pine)
+		T = Transform3D()
+		for z: float in [-1.76, -0.85, 0.1, 0.9]:
+			var high := 0.55 - z * 1.1 / 3.6 - 0.13
+			for x: float in [-1.42, -0.46, 0.46, 1.38]:
+				_b("oldwood", Vector3(x, 0, z), Vector3(x + 0.04, high, z + 0.09), pine * 0.94)
+			_b("oldwood", Vector3(-1.5, 0.02, z + 0.09), Vector3(1.5, 0.11, z + 0.13), pine * 0.97)
+		for x: float in [-1.47, 1.43]:
+			_b("oldwood", Vector3(x, 0.0, -1.76), Vector3(x + 0.04, 0.09, 1.5), pine)
+			_r("oldwood", Vector3(x + 0.02, 0.05, 0.1), Vector3(x + 0.02, 0.92, -1.7), 0.03, -1, pine, 4)
+		_b("oldwood", Vector3(-1.5, 0.75, -1.80), Vector3(1.5, 0.93, -1.76), pine))
+	HULLS[name] = [PackedVector3Array([Vector3(-1.5, 0, 1.8), Vector3(1.5, 0, 1.8), Vector3(-1.5, 0, -1.8), Vector3(1.5, 0, -1.8), Vector3(-1.5, 1.1, -1.8), Vector3(1.5, 1.1, -1.8)])]
+
+
+## Puts one of each far below the streets, where dump_city.gd finds them and nobody else does.
+func spares() -> void:
+	kit.body("Spare")
+	kit._body.collision_layer = 1 << 20
+	kit.group("spare", 0.0)
+	for i in SPARE.size():
+		var t: Transform3D = kit.at(i * 40.0 - 160.0, -200, 0)
+		kit.put(SPARE[i], t)
+		for h: PackedVector3Array in HULLS[SPARE[i]]:
+			kit.slope(t * h)
 
 
 # ---------------------------------------------------------------- streets

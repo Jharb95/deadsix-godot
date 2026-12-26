@@ -46,7 +46,7 @@ static partial class Program
         Run(city.Load());
         Run(FurnitureEditor.Show(city));
         FurnitureEditor.Draw(Vector3.zero);
-        Expect(FurnitureEditor.Ready && Pieces.Length == plain.items.Count, $"every piece has an object: {Pieces.Length}");
+        Expect(FurnitureEditor.Ready && Pieces.Length == plain.items.Count(t => !t.spare), $"every piece has an object: {Pieces.Length}");
         Expect(Saved.all.Count == 0 && !File.Exists(FurnitureChanges.File), "nothing was changed, so there's nothing to save");
         var other = apart.items.Where(t => t.things.Count > 0 && plain.RoomAt(t.was.MultiplyPoint3x4(Vector3.zero) + Vector3.up * 0.3f) != RoomOf(apart, t)).ToArray();
         Console.WriteLine($"{other.Length} pieces would get another light: {string.Join(", ", other.Take(12).Select(t => t.id))}");
@@ -85,6 +85,23 @@ static partial class Program
         desk.transform.localScale = new Vector3(2, 1, 1);
         var (tillId, offId) = (till.id, full[2].id);
         var deskId = desk.id;
+        // ramps, which stand nowhere until you add them: two on end with a platform, and one that's turned and twice as high
+        CityFile.Item New(string model) => FurnitureEditor.Models.Single(t => t.model == model);
+        Expect(FurnitureEditor.Models.Count(t => t.model.StartsWith("ramp_")) == 8 && Pieces.All(p => !p.id.StartsWith("ramp_")), "there are ramps to add, and none in the city");
+        var street = new Vector3(79f, 0.15f, 192f);
+        Transform Ramp(string model, Vector3 at)
+        {
+            var t = FurnitureEditor.Make(New(model), Matrix4x4.TRS(at, Quaternion.identity, Vector3.one), full[0].transform.parent).transform;
+            Expect(t.GetComponent<MeshFilter>().sharedMesh && t.GetComponents<MeshCollider>().Length > 0, model + " can be seen and stood on");
+            return t;
+        }
+        var ramps = new[]
+        {
+            Ramp("ramp_steel_0_to_3m", street), Ramp("ramp_steel_3_to_6m", street + Vector3.back * 12f), Ramp("ramp_deck_6m", street + Vector3.back * 20f),
+            Ramp("ramp_concrete_3m", new Vector3(66f, 0.15f, 172f)),
+        };
+        ramps[3].rotation = Quaternion.Euler(0, 90, 0);
+        ramps[3].localScale = new Vector3(1, 2, 1);
         // your own thing, dropped into the furniture by accident
         var mine = new GameObject("My own lamp");
         mine.transform.SetParent(counter, true);
@@ -93,7 +110,7 @@ static partial class Program
         foreach (var c in saved)
             Console.WriteLine($"  {c.what} {c.id} to {c.at}, search {c.search}");
         int Of(string what) => saved.Count(c => c.what == what);
-        Expect(Of("added") == 1 && Of("removed") == 1, "one added, one deleted");
+        Expect(Of("added") == 1 + ramps.Length && Of("removed") == 1, "one added, one deleted");
         Expect(saved.Any(c => c.id == tillId) && saved.Any(c => c.id == offId && c.search == 0), "the till and the shelf that's off are in there");
         Expect(mine && !mine.transform.parent, "your own thing was taken out of the furniture");
         FurnitureEditor.Hide();
@@ -102,7 +119,7 @@ static partial class Program
         // open it again: it's as you left it
         Run(city.Load());
         Run(FurnitureEditor.Show(city));
-        Expect(Pieces.Length == plain.items.Count, $"one more and one less: {Pieces.Length}");
+        Expect(Pieces.Length == plain.items.Count(t => !t.spare) + ramps.Length, $"one more and one less: {Pieces.Length}");
         Expect(Pieces.Any(p => p.holds == "register" && Vector3.Distance(p.transform.position, tillAt) < 0.01f), "the till is where it was left");
         var before = File.ReadAllText(FurnitureChanges.File);
         FurnitureEditor.Save();
@@ -117,7 +134,7 @@ static partial class Program
 
         // what the game makes of it
         var now = CityFile.Read(packed, true, FurnitureChanges.Read());
-        Expect(now.solids.Length == plain.solids.Length, $"one shelf more to bump into, one less: {now.solids.Length}");
+        Expect(now.solids.Length == plain.solids.Length && now.hulls.Length > plain.hulls.Length + ramps.Length, $"one shelf more to bump into, one less: {now.solids.Length}");
         Expect(now.added == 1 && now.loot.Length == plain.loot.Length + 1, "the copy has loot too");
         var nowApart = CityFile.Read(packed, true, FurnitureChanges.Read(), true);
         float Wide(CityFile f) => f.SolidsOf(f.items.First(t => t.id == deskId)).Single().size.x;
@@ -166,6 +183,20 @@ static partial class Program
             var middle = saved.First(c => c.id.StartsWith("counter")).at;
             Expect(Physics.Raycast(middle + Vector3.up * 1.7f, Vector3.down, out var hit, 1.2f) && hit.point.y > middle.y + 0.5f, "you bump into the counter where it is now");
             Expect(!UnityEngine.AI.NavMesh.SamplePosition(middle, out var walk, 0.2f, UnityEngine.AI.NavMesh.AllAreas), "and computer players walk around it");
+            // up both ramps, onto the platform, the way you walk
+            var p = Only<Player>();
+            p.move.Teleport(street + new Vector3(0.5f, 0.1f, 7f), 180f);
+            var body = p.GetComponent<CharacterController>();
+            for (var i = 0; i < 280; i++)
+                body.Move(new Vector3(0f, -0.06f, -0.1f));
+            Console.WriteLine($"up the ramps: {p.transform.position}");
+            Expect(p.transform.position.y > 6.1f && p.transform.position.y < 6.4f, "you can walk up the ramps");
+            for (var i = 0; i < 60; i++)
+                body.Move(new Vector3(0f, -0.06f, 0.1f));
+            for (var i = 0; i < 60; i++)
+                body.Move(new Vector3(-0.1f, -0.06f, 0f));
+            Expect(p.transform.position.x > street.x - 2.1f, $"the rail keeps you on it: {p.transform.position}");
+            Expect(Physics.Raycast(new Vector3(66f, 12f, 172f), Vector3.down, out var top, 12f) && Mathf.Abs(top.point.y - 3.15f) < 0.1f, $"the other one is twice as high: {top.point}");
             Expect(Pieces.Length == 0, "none of the editor's things are in the game");
             Console.WriteLine($"{Boxes.Count} to search");
         }

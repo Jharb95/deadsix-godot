@@ -319,6 +319,13 @@ def main():
     for name, how, m, color in c["moving"]:
         turn = np.array([[math.cos(swung), 0, math.sin(swung)], [0, 1, 0], [-math.sin(swung), 0, math.cos(swung)]])
         c["things"].append((*how, np.c_[turn @ m[:, :3], turn @ (m[:, 3] - hinge) + hinge].astype(np.float32), color))
+    # the ramps, which stand nowhere (props.gd): --ramp=number,x,y,z,yaw
+    for number, x, y, z, yaw in (map(float, a[7:].split(",")) for a in sys.argv if a.startswith("--ramp=")):
+        for t in [t for t in c["things"] if t[4][1, 3] < -100 and round((160 - t[4][0, 3]) / 40) == number]:
+            k, q = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+            turn = np.array([[k, 0, q], [0, 1, 0], [-q, 0, k]])
+            c["things"].append((*t[:4], np.c_[turn @ t[4][:, :3], [x, y, z]].astype(np.float32), t[5]))
+    sys.argv = [a for a in sys.argv if not a.startswith("--ramp=")]
     gl = moderngl.create_standalone_context(backend="egl")
     size = (1280, 720)
     if "--big" in sys.argv:
