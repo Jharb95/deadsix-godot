@@ -276,6 +276,16 @@ func molding(m: String, r: Rect2, y: float, outline: Array, col := Color.WHITE, 
 				quad(m, pts[0], pts[1], pts[2], pts[3], c)
 
 
+## How wide words() makes them.
+func words_wide(text: String, high: float, font := "Oswald-Bold") -> float:
+	var tm := TextMesh.new()
+	tm.text = text
+	tm.font = load("res://assets/fonts/%s.woff2" % font)
+	tm.font_size = 64
+	tm.pixel_size = high / 52.0
+	return tm.get_aabb().size.x
+
+
 ## Letters standing out from a wall. `at` = middle of the word, facing +Z of t.
 func words(m: String, t: Transform3D, text: String, high: float, deep := 0.03, col := Color.WHITE, font := "Oswald-Bold", widest := 99.0) -> void:
 	var tm := TextMesh.new()

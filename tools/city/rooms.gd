@@ -302,7 +302,7 @@ func letters(text: String, x: float, up: float, z: float, high: float, m := "glo
 	var t: Transform3D = facade.side(b, side)
 	t = t * Transform3D(Basis(), Vector3(facade.side_length(b, side) / 2 + x, up, z))
 	if board.a > 0:
-		var wide := text.length() * high * 0.56 + 0.7
+		var wide: float = kit.words_wide(text, high, font) + high * 1.1            # half a letter of room on both sides
 		kit.soft("steel", t, Vector3(-wide / 2, -high * 0.8, -0.16), Vector3(wide / 2, high * 0.8, -0.01), board, 0.02)
 	kit.words(m, t, text, high, 0.05, col, font)
 	kit.room = keep
@@ -885,7 +885,7 @@ func club() -> void:
 	p("lamp_tube", 6.8, -8.4, 0, Color.WHITE, top - y)
 	# outside: the sign everyone sees from the road
 	letters("GRANDMA'S", 2.1, 4.65, 0.25, 1.05, "neon_pink", Color.WHITE, 0, "Oswald-Bold", Color(0.03, 0.02, 0.03))
-	letters("LIVE SHOWS  -  OPEN LATE", 2.1, 3.5, 0.2, 0.32, "neon_blue")
+	letters("LIVE SHOWS  -  OPEN LATE", 2.1, 3.36, 0.25, 0.32, "neon_blue", Color.WHITE, 0, "Oswald-Bold", Color(0.03, 0.02, 0.03))
 	kit.room = -1
 	var t: Transform3D = facade.side(b, 0) * Transform3D(Basis(), Vector3(17 + 2.1, 0, 0))
 	kit.group("club_front2", 200.0)
