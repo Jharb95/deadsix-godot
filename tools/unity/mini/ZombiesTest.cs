@@ -4,6 +4,7 @@ using System.Linq;
 using DeadSix;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 static partial class Program
 {
@@ -31,6 +32,50 @@ static partial class Program
         ((IPrey)game.mates[1]).Bite(1000f, Vector3.zero, null);
         Wait(0.6f);
         Picture.Write($"{folder}/down.json");
+    }
+
+    /// <summary>For picture.mjs: everything zombies mode shows on the screen at once.</summary>
+    static void HudPictures(string folder)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
+        Until("zombies mode starts", () => Controls.enabled && Only<Player>());
+        var game = Only<ZombiesGame>();
+        var p = Only<Player>();
+        game.Rounds.hold = true;
+        p.vitals.god = true;
+        for (var i = 0; i < 3; i++)
+            game.AddMate();
+        p.vitals.vest = true;
+        p.vitals.armor = 80f;
+        p.vitals.plates = 2;
+        foreach (var perk in Perks.All)
+            p.GivePerk(perk.id);
+        p.vitals.health = 100f;
+        Wait(3f);
+        void Set(int round)
+        {
+            typeof(Rounds).GetProperty("Now").SetValue(game.Rounds, round);
+            Wait(1.6f);
+        }
+        void Shoot(string name)
+        {
+            p.Earn(Pay.Hit);
+            Wait(0.15f);
+            p.Earn(Pay.Hit);
+            Wait(0.15f);
+            game.Killed(false, true);
+            Wait(0.2f);
+            Picture.Write($"{folder}/{name}.json");
+        }
+        foreach (var round in new[] { 4, 17, 128 })
+        {
+            Set(round);
+            Shoot("hud" + round);
+        }
+        game.Make("boss", p.transform.position + p.transform.forward * 9f);
+        Until("he's up", () => game.Boss.OutOfGround);
+        Wait(1.5f);
+        Picture.Write($"{folder}/hudboss.json");
     }
 
     /// <summary>For picture.mjs: Big Weld and his blowtorch, with real animations.</summary>
@@ -94,6 +139,29 @@ static partial class Program
         Expect(map.On(p.transform.position + p.transform.forward * 10f, out var at) && Mathf.Abs(at.x) < 0.01f && at.y > 50f, $"ahead is up on the map: {at}");
         Expect(map.On(p.transform.position + p.transform.right * 10f, out at) && Mathf.Abs(at.y) < 0.01f && at.x > 50f, $"right is right on the map: {at}");
         Expect(!map.On(p.transform.position + p.transform.right * 200f, out at) && Mathf.Abs(at.magnitude - 0.42f * Minimap.Size) < 0.1f, $"far away is at the edge: {at}");
+
+        // points pop up right of the crosshair: what you really got, the newest at the bottom
+        string[] Gains() => UnityEngine.Object.FindObjectsByType<Text>(FindObjectsInactive.Exclude).Where(t => t.name == "Gain" && t.color.a > 0.01f)
+            .OrderBy(t => t.rectTransform.anchoredPosition.y).Select(t => t.text).ToArray();
+        void Gives(string what, Action how, params string[] shown)
+        {
+            Wait(1.5f);
+            Expect(Gains().Length == 0, "the last points are gone from the screen");
+            how();
+            Wait(0.5f);
+            Expect(Gains().SequenceEqual(shown), $"{what}: {string.Join(" ", Gains())}");
+        }
+        Gives("a hit", () => p.Earn(Pay.Hit), "+10");
+        Gives("a kill", () => game.Killed(false, false), "+60");
+        Gives("a head", () => game.Killed(true, false), "+100");
+        Gives("the knife", () => game.Killed(false, true), "+130");
+        Gives("the knife at a friend's house", () => { p.Earn(Pay.Hit); game.Killed(false, true, Pay.Hit); }, "+130");
+        Gives("three bullets", () => { p.Earn(Pay.Hit); Wait(0.1f); p.Earn(Pay.Hit); Wait(0.1f); game.Killed(false, false); }, "+60", "+10", "+10");
+        Gives("eight at once", () => { for (var i = 0; i < 8; i++) p.Earn(Pay.Hit); }, "+10", "+10", "+10", "+10", "+10", "+10");
+        Gives("shopping", () => p.Spend(100));
+        var said = UnityEngine.Object.FindObjectsByType<Text>(FindObjectsInactive.Exclude).Select(t => t.text ?? "").ToArray();
+        Expect(said.Any(t => t == $"{p.vitals.health:0} / {p.vitals.Most:0}"), "your health in numbers");
+        Expect(!said.Any(t => t.Contains("Best")), "no best round while you play");
 
         // Big Weld's fire: it burns you, not somebody at his side or behind a wall
         var god = p.vitals.god;

@@ -10,7 +10,7 @@ namespace DeadSix
     public class Hud : MonoBehaviour
     {
         public Player player;
-        Text ammo, gun, count, message, help, fps, prompt, title, under, plates;
+        Text ammo, gun, count, message, help, fps, prompt, title, under, plates, healthLeft;
         Image red, health, dot;
         readonly Image[] armor = new Image[Vitals.VestPlates], armorBack = new Image[Vitals.VestPlates];
         float titleLeft;
@@ -49,7 +49,7 @@ namespace DeadSix
             ammo = Words("Ammo", 54, TextAnchor.LowerRight, corner, new Vector2(-40, 62), new Vector2(500, 70));
             gun = Words("Gun", 28, TextAnchor.LowerRight, corner, new Vector2(-40, 30), new Vector2(500, 40));
             Box("Health back", new Color(0, 0, 0, 0.5f), Vector2.zero, Vector2.zero, new Vector2(170, 44), new Vector2(264, 18));
-            health = Box("Health", new Color(0.72f, 0.08f, 0.06f), Vector2.zero, Vector2.zero, new Vector2(170, 44), new Vector2(260, 14));
+            health = Box("Health", new Color(0.95f, 0.95f, 0.93f), Vector2.zero, Vector2.zero, new Vector2(170, 44), new Vector2(260, 14));
             health.rectTransform.pivot = new Vector2(0, 0.5f);
             health.rectTransform.anchoredPosition = new Vector2(40, 44);
             count = Words("Zombies", 28, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(40, -30), new Vector2(500, 40));
@@ -64,7 +64,8 @@ namespace DeadSix
                 armorBack[i].rectTransform.anchoredPosition = new Vector2(38 + i * 89, 64);
                 armor[i].rectTransform.anchoredPosition = new Vector2(39 + i * 89, 64);
             }
-            plates = Words("Plates", 22, TextAnchor.LowerLeft, Vector2.zero, new Vector2(312, 50), new Vector2(300, 30));
+            plates = Words("Plates", 22, TextAnchor.LowerLeft, Vector2.zero, new Vector2(312, 55), new Vector2(300, 30));
+            healthLeft = Words("Health left", 24, TextAnchor.LowerLeft, Vector2.zero, new Vector2(312, 27), new Vector2(200, 32));
             prompt = Words("Prompt", 28, TextAnchor.MiddleCenter, middle, new Vector2(0, -190), new Vector2(1400, 40));
             title = Words("Title", 60, TextAnchor.MiddleCenter, middle, new Vector2(0, 300), new Vector2(1700, 80));
             under = Words("Under", 28, TextAnchor.MiddleCenter, middle, new Vector2(0, 250), new Vector2(1700, 40));
@@ -164,6 +165,7 @@ namespace DeadSix
             ammo.text = $"{g.inMag} / {(player.guns.endlessReserve ? "\u221E" : g.reserve.ToString())}";
             gun.text = g.stats.name;
             health.rectTransform.sizeDelta = new Vector2(260f * player.vitals.health / player.vitals.Most, 14);
+            healthLeft.text = $"{Mathf.CeilToInt(player.vitals.health)} / {player.vitals.Most:0}";
             red.color = new Color(0.6f, 0f, 0f, 0.35f * player.hurt);
 
             var v = player.vitals;
