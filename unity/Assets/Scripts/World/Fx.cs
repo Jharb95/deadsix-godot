@@ -200,6 +200,13 @@ namespace DeadSix
             Destroy(ring.gameObject);
         }
 
+        /// <summary>Fire licked this.</summary>
+        public static void Scorch(Vector3 at, Vector3 normal)
+        {
+            if (me)
+                me.Stain(at, normal, Looks.Soot, Random.Range(1.2f, 2f), null);
+        }
+
         /// <summary>A burst of green light where a power-up was.</summary>
         public static void PowerBurst(Vector3 at)
         {

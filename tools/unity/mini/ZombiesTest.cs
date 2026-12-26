@@ -1,4 +1,4 @@
-// Zombies mode beyond the first minute: rag dolls, the map, AI teammates, helping each other up, and the Welder.
+// Zombies mode beyond the first minute: rag dolls, the map, AI teammates, helping each other up, and Big Weld.
 using System;
 using System.Linq;
 using DeadSix;
@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 
 static partial class Program
 {
-    /// <summary>For picture.mjs: you, your teammates and the map. The zombies are left out, the stand-in can't animate them.</summary>
+    /// <summary>For picture.mjs: you, your teammates and the map.</summary>
     static void ZombiesPictures(string folder)
     {
         UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
@@ -33,6 +33,56 @@ static partial class Program
         Picture.Write($"{folder}/down.json");
     }
 
+    /// <summary>For picture.mjs: Big Weld and his blowtorch, with real animations.</summary>
+    static void BossPictures(string folder)
+    {
+        UnityEngine.Animations.AnimationMixerPlayable.Moves = true;
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
+        Until("zombies mode starts", () => Controls.enabled && Only<Player>());
+        var game = Only<ZombiesGame>();
+        game.Rounds.hold = true;
+        var p = Only<Player>();
+        p.vitals.god = true;
+        p.move.Teleport(new Vector3(0, 0.1f, 6f), 180f);
+        game.Make("boss", new Vector3(0, 0, 0));
+        var boss = game.Boss;
+        void Shot(string name, Vector3 from, Vector3 to, float fov = 40f) =>
+            Picture.Write($"{folder}/{name}.json", boss.transform.TransformPoint(from), boss.transform.TransformPoint(to), fov);
+        void All(string name)
+        {
+            Shot(name + "-front", new Vector3(-1.4f, 1.9f, 5f), new Vector3(0, 1.45f, 0));
+            Shot(name + "-side", new Vector3(-4.6f, 1.7f, 1.4f), new Vector3(0, 1.45f, 0.4f));
+            var hand = boss.transform.InverseTransformPoint(boss.GetComponentsInChildren<Transform>().First(t => t.name == "wrist.R").position);
+            Shot(name + "-hand", hand + new Vector3(-0.9f, 0.35f, 1.5f), hand + new Vector3(0, 0, 0.15f), 40f);
+            Shot(name + "-palm", hand + new Vector3(1.1f, 0.3f, 1.2f), hand + new Vector3(0, 0, 0.15f), 40f);
+        }
+        Until("he's up", () => boss.OutOfGround);
+        Wait(1.2f);
+        All("roar");
+        Until("he walks", () => boss.Doing == "" && boss.OutOfGround, 5f);
+        Wait(0.35f);
+        All("walk");
+        Until("he lights it", () => boss.Doing == "burn", 30f);
+        Wait(0.75f);
+        All("raise");
+        Wait(0.9f);
+        All("burn");
+        Shot("fire-side", new Vector3(-9f, 2.2f, 4.5f), new Vector3(0, 1.4f, 4f), 50f);
+        Shot("fire-you", new Vector3(3f, 1.7f, 9f), new Vector3(0, 1.5f, 0), 55f);
+        Wait(0.6f);
+        Shot("fire-late", new Vector3(-7f, 2.4f, 7f), new Vector3(0, 1.4f, 2.5f), 50f);
+        Until("he throws a rock", () => { p.move.Teleport(boss.transform.position + Vector3.forward * 14f, 180f); return boss.Doing == "throw"; }, 60f);
+        Wait(0.75f);
+        All("throw");
+        Shot("throw-hip", new Vector3(2.4f, 1.6f, 1.6f), new Vector3(0.2f, 1f, 0));
+        Until("he's done", () => boss.Doing != "throw", 5f);
+        Wait(0.3f);
+        All("after");
+        boss.TakeHit(1e7f, false, boss.Feet, Vector3.forward);
+        Wait(1.5f);
+        All("dead");
+    }
+
     static void ZombiesMore()
     {
         UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
@@ -44,6 +94,59 @@ static partial class Program
         Expect(map.On(p.transform.position + p.transform.forward * 10f, out var at) && Mathf.Abs(at.x) < 0.01f && at.y > 50f, $"ahead is up on the map: {at}");
         Expect(map.On(p.transform.position + p.transform.right * 10f, out at) && Mathf.Abs(at.y) < 0.01f && at.x > 50f, $"right is right on the map: {at}");
         Expect(!map.On(p.transform.position + p.transform.right * 200f, out at) && Mathf.Abs(at.magnitude - 0.42f * Minimap.Size) < 0.1f, $"far away is at the edge: {at}");
+
+        // Big Weld's fire: it burns you, not somebody at his side or behind a wall
+        var god = p.vitals.god;
+        p.vitals.god = false;
+        game.Rounds.hold = true;
+        (float health, float armor) Now() => (p.vitals.health, p.vitals.armor);
+        void Fresh(Vector3 at)
+        {
+            foreach (var z in Zombie.All.ToArray())
+                z.Vanish();
+            Wait(0.1f);
+            game.Make("boss", Vector3.zero);
+            game.Boss.transform.rotation = Quaternion.identity;
+            p.vitals.god = true;
+            p.move.Teleport(at, 180f);
+            Until("he lights his torch", () => game.Boss.Doing == "burn", 40f);
+            p.vitals.god = false;
+            p.vitals.health = 100f;
+            p.vitals.armor = 0f;
+        }
+        Fresh(new Vector3(0, 0.1f, 5f));
+        Wait(0.8f);
+        Expect(Now().health > 99f, "you have a moment to get away");
+        Until("the fire burns you", () => Now().health < 99f, 1.5f);
+        Expect(Mathf.Abs(Now().health - 85f) < 3f, $"a bit at a time: {Now()}");
+        Until("it stops", () => game.Boss.Doing != "burn", 4f);
+        Console.WriteLine($"standing still in the fire: {100f - p.vitals.health:0} damage");
+        Expect(Now().health < 50f, "standing still is a bad idea");
+        Fresh(new Vector3(0, 0.1f, 4f));
+        Until("fire", () => game.Boss.Burning && UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude).Any(l => l.name == "Fire light" && l.enabled), 2f);
+        Until("he's done burning", () =>
+        {
+            var c = game.Boss.transform.position;       // running around him
+            var ahead = Mathf.Atan2(p.transform.position.x - c.x, p.transform.position.z - c.z) * Mathf.Rad2Deg;
+            p.move.Teleport(c + Quaternion.Euler(0, ahead + 5f / 3.5f * Mathf.Rad2Deg / 60f, 0) * Vector3.forward * 3.5f + Vector3.up * 0.1f, 0f);
+            return game.Boss.Doing != "burn";
+        }, 5f);
+        Console.WriteLine($"running around him: {100f - p.vitals.health:0} damage");
+        Expect(p.vitals.health > 60f, "you can run around him");
+        // behind a wall
+        var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        wall.transform.localScale = new Vector3(6f, 4f, 0.3f);
+        wall.transform.position = new Vector3(0, -50f, 0);
+        Fresh(new Vector3(0, 0.1f, 5f));
+        wall.transform.position = Vector3.Lerp(game.Boss.transform.position, p.transform.position, 0.6f) + Vector3.up * 2f;
+        Until("he's done burning", () => game.Boss.Doing != "burn", 5f);
+        Expect(p.vitals.health > 99f, $"fire doesn't go through walls: {p.vitals.health}");
+        UnityEngine.Object.Destroy(wall);
+        p.vitals.god = god;
+        game.Rounds.hold = false;
+        foreach (var z in Zombie.All.ToArray())
+            z.Vanish();
+        Expect(!UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude).Any(l => l.name == "Fire light" && l.enabled), "no fire without him");
 
         // three teammates do the shooting
         for (var i = 0; i < 4; i++)

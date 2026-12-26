@@ -154,7 +154,7 @@ namespace DeadSix
 
         protected override List<GameObject> WarmUpThings(Vector3 at)
         {
-            var things = new List<GameObject> { BossRock.Make(null).gameObject };
+            var things = new List<GameObject> { BossRock.Make(null).gameObject, BossTorch.WarmUp(at) };
             foreach (var kind in Drops.Kinds)
                 things.Add(PowerUp.Make(kind, at, 99f).gameObject);
             things.Add(PowerUp.Make("perk", at, 99f).gameObject);
@@ -336,7 +336,7 @@ namespace DeadSix
             return NavMesh.SamplePosition(near, out var any, 5f, NavMesh.AllAreas) ? any.position : near;
         }
 
-        /// <summary>The Welder breaks out of the ground where you can see him, but never on top of you or under a roof.</summary>
+        /// <summary>Big Weld breaks out of the ground where you can see him, but never on top of you or under a roof.</summary>
         Vector3 BossSpot()
         {
             var you = Somebody().Feet;

@@ -418,7 +418,7 @@ namespace DeadSix
                 Show(move, speed, flags & Odd);
         }
 
-        /// <summary>The Welder is in the middle of a move of his own.</summary>
+        /// <summary>Big Weld is in the middle of a move of his own.</summary>
         protected virtual bool Busy => false;
 
         void Show(string move, float speed, int odd)

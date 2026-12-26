@@ -7,7 +7,7 @@ using Random = UnityEngine.Random;
 namespace DeadSix
 {
     /// <summary>
-    /// What zombies sometimes leave behind: Max Ammo, Double Points, Instant Kill and the Nuke. The Welder always leaves a
+    /// What zombies sometimes leave behind: Max Ammo, Double Points, Instant Kill and the Nuke. Big Weld always leaves a
     /// Max Ammo and a free perk. When something drops, and what, is decided in Rules/Drops.cs.
     /// </summary>
     public class PowerUps

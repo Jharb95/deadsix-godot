@@ -179,7 +179,57 @@ def boss_mask():
     save("boss_mask", room(s, .6, .22), .95)
 
 
-ALL = [perk_hum, perk_vend, perk_cap, perk_jab, perk_lost, power_perk, boss_roar1, boss_roar2, boss_throw, boss_slam, boss_crash, boss_rubble, boss_in, boss_clang1, boss_clang2, boss_clang3, boss_mask]
+# ------------------------------------------------------------------ Big Weld's blowtorch
+def endless(d, shape):
+    """Noise with this loudness per frequency that repeats without a seam."""
+    f = np.fft.rfft(rng.normal(size=int(SR * d)))
+    fr = np.maximum(np.fft.rfftfreq(int(SR * d), 1 / SR), 1)
+    return norm(np.fft.irfft(f * shape(fr), int(SR * d)))
+
+
+def bump(fr, at, wide): return np.exp(-(np.log(fr / at) / wide) ** 2)
+
+
+def torch_hiss():
+    # gas through a jet, and the small flame's own flutter
+    s = endless(2.0, lambda f: bump(f, 5200, .55) + .35 * bump(f, 900, .5)) * (1 + .25 * endless(2.0, lambda f: bump(f, 11, .5)))
+    save("torch_hiss", s, .5, 0)
+
+
+def torch_fire():
+    # a deep, tearing roar under the jet: the burning gas flutters 10 to 40 times a second
+    flutter = 1 + .55 * endless(4.0, lambda f: bump(f, 16, .6)) + .25 * endless(4.0, lambda f: bump(f, 3, .5))
+    roar = endless(4.0, lambda f: bump(f, 95, .8) + .5 * bump(f, 320, .7)) * flutter
+    jet = endless(4.0, lambda f: .6 * bump(f, 1500, .8) + .5 * bump(f, 5500, .6)) * (.75 + .25 * flutter)
+    save("torch_fire", np.tanh((roar * 1.5 + jet * .55) * 1.6), .92, 0)
+
+
+def torch_valve():
+    # the knob squeaks open, the gas starts, the striker clicks twice
+    x = t(.8)
+    squeak = np.sin(2 * np.pi * np.cumsum(900 + 260 * x + 40 * np.sin(2 * np.pi * 31 * x)) / SR) * np.exp(-((x - .12) / .06) ** 2) * .25
+    gas = band(noise(.8), 2500, 9500) * np.clip((x - .15) / .4, 0, 1) * .5
+    click = hit(band(noise(.03), 1800, 8000), .004) + hit(ring([2300, 3650, 5200], .03, 4), .008)
+    s = mix([(0, squeak, 1), (0, gas, 1), (.38, click, .9), (.62, click, 1)], .8)
+    save("torch_valve", room(s, .3, .15), .85)
+
+
+def torch_light():
+    # whoomp: the gas that had gathered burns at once
+    puff = low(noise(.9), 420) * np.minimum(1, t(.9) / .03) * np.exp(-t(.9) / .16)
+    s = mix([(0, thud(.6, 105, 42), .9), (0, norm(puff), 1), (.01, hit(band(noise(.6), 700, 5000), .12, .02), .45)], 1.1)
+    save("torch_light", room(np.tanh(s * 1.4), .6, .22, 3000), .95)
+
+
+def torch_off():
+    # the valve shuts: a pop, and the last gas flutters out
+    x = t(.5)
+    rest = band(noise(.5), 500, 4500) * np.exp(-x / .09) * (1 + .7 * np.sin(2 * np.pi * 26 * x))
+    s = mix([(0, rest, .7), (.16, thud(.18, 210, 90), .8), (.16, hit(band(noise(.05), 900, 5000), .01), .8)], .7)
+    save("torch_off", room(s, .35, .18), .8)
+
+
+ALL = [torch_hiss, torch_fire, torch_valve, torch_light, torch_off, perk_hum, perk_vend, perk_cap, perk_jab, perk_lost, power_perk, boss_roar1, boss_roar2, boss_throw, boss_slam, boss_crash, boss_rubble, boss_in, boss_clang1, boss_clang2, boss_clang3, boss_mask]
 for f in ALL:
     if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]:
         f()

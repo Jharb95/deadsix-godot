@@ -12,7 +12,7 @@ namespace DeadSix
     {
         readonly Transform bone;
         readonly Quaternion rest;
-        readonly Vector3 right;             // the model's right-hand side, in the bone's own directions
+        readonly Vector3 right, up;         // the model's right-hand side and up, in the bone's own directions
         Quaternion clean, wrote;
 
         public BoneTurn(Transform bone, Transform model)
@@ -20,6 +20,7 @@ namespace DeadSix
             this.bone = bone;
             rest = clean = wrote = bone.localRotation;
             right = (Quaternion.Inverse(bone.rotation) * model.right).normalized;
+            up = (Quaternion.Inverse(bone.rotation) * model.up).normalized;
         }
 
         static bool Same(Quaternion a, Quaternion b) =>
@@ -41,8 +42,8 @@ namespace DeadSix
             wrote = bone.localRotation;
         }
 
-        /// <summary>Forward and down for positive angles, in degrees.</summary>
-        public void Nod(float angle) => Turn(Quaternion.AngleAxis(angle, right));
+        /// <summary>Forward and down for positive angles, in degrees. aside: to the model's right.</summary>
+        public void Nod(float angle, float aside = 0f) => Turn(Quaternion.AngleAxis(aside, up) * Quaternion.AngleAxis(angle, right));
     }
 
     /// <summary>

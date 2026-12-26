@@ -46,7 +46,7 @@ window.draw = async (file, w, h) => {
   scene.environmentIntensity = dark ? 0.12 : 0.45
   for (const l of d.lights) {
     const at = V(l.at), sun = l.type == 'Directional'
-    if (l.type == 'Point') continue
+    if (l.type == 'Point') { const o = new THREE.PointLight(color(l.color), l.power, l.range); o.position.copy(at); scene.add(o); continue }
     const o = sun ? new THREE.DirectionalLight(color(l.color), 2.6) : new THREE.SpotLight(color(l.color), l.power * 1.4, l.range, l.angle * Math.PI / 360, 0.5)
     const mid = sun ? V(d.cameras[0].at) : at
     o.position.copy(sun ? mid.clone().addScaledVector(V(l.way), -60) : at)
@@ -97,6 +97,13 @@ window.draw = async (file, w, h) => {
       o.userData.layer = t.layer
       scene.add(o)
     }
+  }
+  for (const p of d.puffs ?? []) for (const n of p.all) {
+    const m = await look(p.look), glow = /Glow/.test(p.look.shader), k = p.look.color, c = n.color
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: m.map, transparent: true, depthWrite: false, rotation: n.turn * Math.PI / 180, blending: m.blending, opacity: c[3] * k[3],
+      color: new THREE.Color(c[0] * k[0], c[1] * k[1], c[2] * k[2]) }))
+    s.position.copy(V(n.at)); s.scale.setScalar(n.size); s.renderOrder = glow ? 2 : 1; s.userData.layer = 0
+    scene.add(s)
   }
   const look3 = d => { for (const [i, c] of d.cameras.entries()) {
     const cam = new THREE.PerspectiveCamera(c.fov, w / h, 0.02, 400)

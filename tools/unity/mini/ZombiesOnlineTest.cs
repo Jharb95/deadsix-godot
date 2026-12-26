@@ -119,12 +119,16 @@ static partial class Program
         Both("nuke");
         Expect(Living == 0, "the nuke got them all");
 
-        // the Welder
+        // Big Weld
         Zombie.frozen = false;
         coop.Make("boss", me.transform.position + Vector3.forward * 9f);
         var boss = coop.Boss;
         Part("boss");
         Both("boss");
+        Part("torch");
+        boss.Act("burn");
+        Both("torch");
+        boss.Act("roar");
         boss.TakeHit(1500f, true, boss.Feet, Vector3.forward);
         Expect(!boss.Masked && boss.Alive, "his mask is off");
         Part("berserk");
@@ -266,11 +270,14 @@ static partial class Program
         Done("nuke");
 
         Now("boss");
-        Meanwhile("the Welder is here", () => coop.Boss && coop.Boss.Alive && coop.Boss.OutOfGround, 8f);
+        Meanwhile("Big Weld is here", () => coop.Boss && coop.Boss.Alive && coop.Boss.OutOfGround, 8f);
         Expect(coop.Boss.Masked && coop.Boss.Share > 0.99f, "with his mask on");
         Rest(4f);
         Expect(coop.Boss.Alive, "he does his moves");
         Done("boss");
+        Now("torch");
+        Meanwhile("he raises his blowtorch here too", () => coop.Boss.Doing == "burn", 3f);
+        Done("torch");
         Now("berserk");
         Meanwhile("his mask is off", () => coop.Boss.Berserk && !coop.Boss.Masked && coop.Boss.Share < 0.95f, 3f);
         v.points = 0;

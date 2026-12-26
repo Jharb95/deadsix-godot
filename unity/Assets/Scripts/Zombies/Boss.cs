@@ -5,17 +5,18 @@ using Random = UnityEngine.Random;
 namespace DeadSix
 {
     /// <summary>
-    /// THE WELDER: the giant who comes every fifth round.
+    /// BIG WELD: the giant who comes every fifth round.
     ///   swipe    close by, like any zombie but slower and much harder
     ///   slam     both fists into the ground: a shockwave that hits you unless you're in the air
     ///   charge   braces, then runs in a straight line. Into a wall = he's stunned and takes double damage
-    ///   throw    tears a lump out of the ground and throws it if you keep away
+    ///   burn     raises his blowtorch and sweeps a few metres of fire after you. He turns slowly: run around him, or behind a wall
+    ///   throw    tears a lump out of the ground and throws it if you keep away. The torch hangs on his belt meanwhile
     /// His steel mask stops bullets. Shoot it off (or wound him badly) and he goes berserk: faster, but now a headshot is
-    /// a headshot. The same numbers as the Godot version's boss.gd.
+    /// a headshot. The same numbers as the Godot version's boss.gd, which has no blowtorch.
     /// </summary>
     public class Boss : Zombie
     {
-        public const string Name = "THE WELDER";
+        public const string Name = "BIG WELD";
         const float MaskShare = 0.22f;          // the mask takes this share of his health, in headshots
         const float MaskOffAt = 0.45f;          // or falls off by itself when he's down to this
         const float ThroughMask = 0.2f;         // how much of a hit on the mask he feels
@@ -25,26 +26,35 @@ namespace DeadSix
         const float SwipeAt = 0.58f, SlamAt = 1f, GrabAt = 0.55f, ThrowAt = 1.25f;      // seconds into the move
         const float SwipeDamage = 55f, ChargeDamage = 65f;
         const float SlamReach = 5.5f, ChargeLong = 2.3f;
+        const float BurnFrom = 0.95f, BurnTo = 3.5f, BurnDamage = 15f, BurnEvery = 0.45f;       // the fire comes out, and stops
+        const float BurnTurn = 36f, BurnWide = 10f, Sweep = 15f;        // degrees: a second he turns, half the cone, left and right
         static readonly Vector2 slamDamage = new Vector2(75f, 25f);     // right under his fists, and at the edge
         static readonly Vector3 maskAt = new Vector3(0, 0.09f, 0.035f); // from the head bone, on the model
         static readonly string[] swings = { "Swipe_R", "Swipe_L", "Swipe_Both" };
 
         string act = "";                        // what he's doing, "" = walking around
         float actTime, actSpeed = 1f, mask, noWay;
-        float slamWait = 4f, chargeWait = 7f, throwWait = 5f, swipeWait;
+        float slamWait = 4f, chargeWait = 7f, throwWait = 5f, burnWait = 3f, swipeWait;
         int swingsDone, swing;
         bool rammed;
         Vector3 aim;                            // where the charge is going
         Transform plate, rock;
+        BossTorch torch;
+        float swept, dip;                       // where the torch points: degrees to the right of straight ahead, and down
+        readonly System.Collections.Generic.Dictionary<IPrey, float> burned = new System.Collections.Generic.Dictionary<IPrey, float>();
         BoneTurn[] spine;
         float stoop, lookUp, low;               // how far he's bent over, when he looks for a ceiling again, and how low that is
 
         public bool Masked { get; private set; } = true;
         public bool Berserk { get; private set; }
+        /// <summary>The move he's in the middle of, or nothing.</summary>
+        public string Doing => act;
+        /// <summary>He's about to, or fire is coming out.</summary>
+        public bool Burning => act == "burn" && actTime < BurnTo;
         public float Share => Mathf.Clamp01(health / most);
 
         public event System.Action MaskOff;
-        /// <summary>He starts something: for friends online, whose Welder does it too (see Act).</summary>
+        /// <summary>He starts something: for friends online, whose Big Weld does it too (see Act).</summary>
         public event System.Action<string> Acts;
         public event System.Action<Vector3, Vector3> Threw;     // his rock: from where, to where
 
@@ -61,6 +71,7 @@ namespace DeadSix
             body.center = new Vector3(0, 1.05f, 0);
             spine = System.Array.ConvertAll(stoops, s => new BoneTurn(bones[s.bone], model));
             PutOnMask();
+            torch = new BossTorch(model, bones);
             Sfx.PlayAt("boss_in", transform.position, 4f);
             Fx.GroundHit(transform.position, 2.2f);
         }
@@ -104,7 +115,7 @@ namespace DeadSix
         // ================================================================= with friends online
         protected override bool Busy => act != "";
 
-        /// <summary>The host's Welder does this now.</summary>
+        /// <summary>The host's Big Weld does this now.</summary>
         public void Act(string what)
         {
             if (!Alive)
@@ -115,7 +126,7 @@ namespace DeadSix
                 Begin(what);
         }
 
-        static readonly string[] moves = { "swipe", "charge", "roar", "slam", "throw", "brace", "stun" };
+        static readonly string[] moves = { "swipe", "charge", "roar", "slam", "throw", "brace", "stun", "burn" };
 
         protected override void Follow(float dt)
         {
@@ -141,10 +152,52 @@ namespace DeadSix
                 low = Physics.Raycast(from, Vector3.up, out var roof, 3f, 1 << Layers.World) ? Mathf.Clamp01((2.95f - (roof.point.y - transform.position.y)) / 0.7f) : 0f;
             }
             stoop = Mathf.Lerp(stoop, low, Calc.Toward(6f, dt));
+            Aim(dt);
             for (var i = 0; i < spine.Length; i++)
             {
                 spine[i].Read();
-                spine[i].Nod(stoop < 0.01f ? 0f : stoops[i].bend * stoop);
+                spine[i].Nod(stoop < 0.01f ? 0f : stoops[i].bend * stoop, i < 3 ? swept * 0.4f : 0f);       // the back turns along with the fire
+            }
+            var way = Quaternion.Euler(0, swept, 0) * transform.forward;
+            way = way * Mathf.Cos(dip * Mathf.Deg2Rad) + Vector3.down * Mathf.Sin(dip * Mathf.Deg2Rad);
+            torch.Update(dt, way, Burning && !frozen, Lit, act == "throw" && actTime < ThrowAt + 0.3f);
+        }
+
+        // ================================================================= the blowtorch
+        bool Lit => act == "burn" && actTime >= BurnFrom && actTime < BurnTo && !frozen;
+
+        /// <summary>
+        /// The torch swings from right to left and back in front of him, the same on every computer, and he turns after you as fast
+        /// as he can.
+        /// </summary>
+        void Aim(float dt)
+        {
+            var wide = act != "burn" || actTime >= BurnTo ? 0f : actTime < BurnFrom ? Calc.Smooth(0.2f, BurnFrom, actTime) : Mathf.Cos((actTime - BurnFrom) * 2.5f);
+            swept = Mathf.Lerp(swept, Sweep * wide, Calc.Toward(14f, dt));
+            var to = target.Feet + Vector3.up - torch.Nozzle;
+            var down = Mathf.Atan2(-to.y, Mathf.Max(1.5f, new Vector2(to.x, to.z).magnitude)) * Mathf.Rad2Deg;
+            dip = Mathf.Lerp(dip, Mathf.Clamp(down, -30f, 40f), Calc.Toward(5f, dt));
+        }
+
+        /// <summary>The host: whoever stands in the fire gets burned, again and again.</summary>
+        void BurnWhoeverIsThere()
+        {
+            var from = transform.position + Vector3.up * 1.4f;
+            var way = Quaternion.Euler(0, swept, 0) * transform.forward;
+            var reach = BossTorch.Reach * Mathf.Clamp01((actTime - BurnFrom) / 0.5f);       // it takes a moment to get there
+            foreach (var who in Prey.All.ToArray())
+            {
+                var to = who.Feet - transform.position;
+                var high = Mathf.Abs(to.y);
+                to.y = 0f;
+                var near = to.magnitude;
+                if (!who.Up || near > reach || high > 2.4f || burned.TryGetValue(who, out var last) && Time.time < last + BurnEvery)
+                    continue;
+                var aside = near < 0.8f ? 0f : Vector3.Angle(way, to) - Mathf.Atan2(0.4f, near) * Mathf.Rad2Deg;
+                if (aside > BurnWide || Physics.Linecast(from, who.Feet + Vector3.up * 1.1f, 1 << Layers.World))
+                    continue;
+                burned[who] = Time.time;
+                who.Bite(BurnDamage * Tuning.Of("zombie_damage"), Feet, this);
             }
         }
 
@@ -155,6 +208,7 @@ namespace DeadSix
             slamWait -= quick;
             chargeWait -= quick;
             throwWait -= quick;
+            burnWait -= quick;
             swipeWait -= quick;
             if (act != "")
             {
@@ -178,6 +232,11 @@ namespace DeadSix
                 if (level && near < 4.6f && slamWait <= 0f)
                 {
                     Begin("slam");
+                    return;
+                }
+                if (level && near > 2.2f && near < 7.5f && burnWait <= 0f)
+                {
+                    Begin("burn");
                     return;
                 }
                 if (level && near > 6f && near < 20f && chargeWait <= 0f && OpenRoad())
@@ -240,6 +299,11 @@ namespace DeadSix
                     clips.Play("Throw", 0.15f, actSpeed, false, true);
                     Say("boss_throw", 2f, Random.Range(0.85f, 0.95f));
                     break;
+                case "burn":
+                    clips.Play("Idle", 0.25f, 1f, true);
+                    Sfx.PlayAt("torch_valve", torch.Nozzle, 4f);        // your warning
+                    Say("zombie_growl2", 5f, 0.55f);
+                    break;
                 case "brace":
                     clips.Play("Brace", 0.15f, actSpeed, false, true);
                     Say("boss_throw", 3f, 0.75f);
@@ -264,6 +328,7 @@ namespace DeadSix
             "brace" => 1f,
             "swipe" => 1.25f,
             "stun" => 3f,
+            "burn" => BurnTo + 0.5f,
             _ => ChargeLong,
         };
 
@@ -280,6 +345,16 @@ namespace DeadSix
                 Face(to, 5f * dt);
             switch (act)
             {
+                case "burn" when !Puppet:
+                    if (actTime < BurnFrom)
+                        Face(to, 5f * dt);
+                    else if (actTime < BurnTo)
+                    {
+                        if (to.sqrMagnitude > 0.01f)
+                            transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(to), (Berserk ? 1.4f : 1f) * BurnTurn * dt);
+                        BurnWhoeverIsThere();
+                    }
+                    break;
                 case "roar" when Now(0.65f):
                     Shake(0.8f, 20f);
                     break;
@@ -330,6 +405,10 @@ namespace DeadSix
                     break;
                 case "throw":
                     throwWait = noWay < 1.5f ? 6f : 2.5f;
+                    break;
+                case "burn":
+                    burnWait = 9f;
+                    swipeWait = 0.3f;
                     break;
                 case "charge":
                     chargeWait = 11f;
@@ -507,6 +586,7 @@ namespace DeadSix
             act = "";
             DropRock();
             LoseMask();
+            torch.Drop(transform.forward * 0.8f + Vector3.up * 1.5f);
             Say("boss_roar2", 6f, 0.72f);
             base.Die();
         }
@@ -527,7 +607,7 @@ namespace DeadSix
         }
     }
 
-    /// <summary>A lump of ground the Welder threw. It flies in an arc to one spot; stand clear of the dark patch.</summary>
+    /// <summary>A lump of ground Big Weld threw. It flies in an arc to one spot; stand clear of the dark patch.</summary>
     public class BossRock : MonoBehaviour
     {
         const float Speed = 17f, Reach = 2.2f;

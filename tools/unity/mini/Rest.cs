@@ -286,23 +286,49 @@ namespace UnityEngine
     // ---------------------------------------------------------------- particles
     public enum ParticleSystemStopBehavior { StopEmittingAndClear, StopEmitting }
     public enum ParticleSystemSimulationSpace { Local, World }
-    public struct GradientColorKey { public GradientColorKey(Color c, float t) { } }
-    public struct GradientAlphaKey { public GradientAlphaKey(float a, float t) { } }
+    public struct GradientColorKey { internal Color c; internal float t; public GradientColorKey(Color c, float t) => (this.c, this.t) = (c, t); }
+    public struct GradientAlphaKey { internal float a, t; public GradientAlphaKey(float a, float t) => (this.a, this.t) = (a, t); }
     public enum ParticleSystemShapeType { Sphere, Cone, Box }
-    public struct Keyframe { public Keyframe(float t, float v) { } }
-    public class AnimationCurve { public AnimationCurve(params Keyframe[] all) { } }
-    public class Gradient { public void SetKeys(GradientColorKey[] c, GradientAlphaKey[] a) { } }
+    public struct Keyframe { internal float t, v; public Keyframe(float t, float v) => (this.t, this.v) = (t, v); }
+    public class AnimationCurve
+    {
+        readonly Keyframe[] all;
+        public AnimationCurve(params Keyframe[] all) => this.all = all;
+        public float Evaluate(float t) => Between.Find(all, k => k.t, t, (a, b, k) => Mathf.Lerp(a.v, b.v, k));
+    }
+    static class Between
+    {
+        public static R Find<T, R>(T[] all, Func<T, float> when, float t, Func<T, T, float, R> mix)
+        {
+            for (var i = 1; i < all.Length; i++)
+                if (t < when(all[i]))
+                    return mix(all[i - 1], all[i], Mathf.Clamp01((t - when(all[i - 1])) / (when(all[i]) - when(all[i - 1]))));
+            return mix(all[^1], all[^1], 1f);
+        }
+    }
+    public class Gradient
+    {
+        GradientColorKey[] colors;
+        GradientAlphaKey[] alphas;
+        public void SetKeys(GradientColorKey[] c, GradientAlphaKey[] a) => (colors, alphas) = (c, a);
+        public Color Evaluate(float t)
+        {
+            var c = Between.Find(colors, k => k.t, t, (a, b, k) => Color.Lerp(a.c, b.c, k));
+            c.a = Between.Find(alphas, k => k.t, t, (a, b, k) => Mathf.Lerp(a.a, b.a, k));
+            return c;
+        }
+    }
     public class ParticleSystemRenderer : Renderer { }
     [RequireComponent(typeof(ParticleSystemRenderer))]
     public class ParticleSystem : Component
     {
-        public struct MinMaxCurve { public MinMaxCurve(float a, float b) { } public MinMaxCurve(float a, AnimationCurve b) { } public static implicit operator MinMaxCurve(float v) => default; }
-        public struct MinMaxGradient { public static implicit operator MinMaxGradient(Gradient g) => default; public static implicit operator MinMaxGradient(Color g) => default; }
+        public struct MinMaxCurve { internal float a; internal AnimationCurve curve; public MinMaxCurve(float a, float b) => (this.a, curve) = (b, null); public MinMaxCurve(float a, AnimationCurve b) => (this.a, curve) = (a, b); public static implicit operator MinMaxCurve(float v) => new MinMaxCurve(v, v); }
+        public struct MinMaxGradient { internal Gradient g; public static implicit operator MinMaxGradient(Gradient g) => new MinMaxGradient { g = g }; public static implicit operator MinMaxGradient(Color g) => default; }
         public class MainModule { public bool playOnAwake { get; set; } public bool loop { get; set; } public int maxParticles { get; set; } public ParticleSystemSimulationSpace simulationSpace { get; set; } public MinMaxCurve gravityModifier { get; set; } public bool prewarm { get; set; } public MinMaxCurve startLifetime { get; set; } public MinMaxCurve startSpeed { get; set; } public MinMaxCurve startSize { get; set; } public MinMaxCurve startRotation { get; set; } }
         public class EmissionModule { public MinMaxCurve rateOverTime { get; set; } public bool enabled { get; set; } }
         public class ShapeModule { public ParticleSystemShapeType shapeType { get; set; } public float angle { get; set; } public float radius { get; set; } public Vector3 rotation { get; set; } public bool enabled { get; set; } }
         public class ColorOverLifetimeModule { public bool enabled { get; set; } public MinMaxGradient color { get; set; } }
-        public struct EmitParams { public Vector3 position { get; set; } public Vector3 velocity { get; set; } public float startSize { get; set; } public float startLifetime { get; set; } public Color32 startColor { get; set; } }
+        public struct EmitParams { public Vector3 position { get; set; } public Vector3 velocity { get; set; } public float startSize { get; set; } public float startLifetime { get; set; } public Color32 startColor { get; set; } public float rotation { get; set; } public float angularVelocity { get; set; } }
         public class ForceModule { public bool enabled { get; set; } public ParticleSystemSimulationSpace space { get; set; } public MinMaxCurve x { get; set; } public MinMaxCurve y { get; set; } public MinMaxCurve z { get; set; } }
         public class SizeModule { public bool enabled { get; set; } public MinMaxCurve size { get; set; } }
         public ForceModule forceOverLifetime { get; } = new ForceModule();
@@ -313,11 +339,37 @@ namespace UnityEngine
         public ShapeModule shape { get; } = new ShapeModule();
         public ColorOverLifetimeModule colorOverLifetime { get; } = new ColorOverLifetimeModule();
         public void Stop(bool a, ParticleSystemStopBehavior b) { }
-        public void Emit(EmitParams p, int n) { }
+        readonly List<(EmitParams p, float at)> thrown = new List<(EmitParams, float)>();
+        public void Emit(EmitParams p, int n)
+        {
+            thrown.RemoveAll(t => Time.time >= t.at + t.p.startLifetime);
+            for (var i = 0; i < n && thrown.Count < main.maxParticles; i++)
+                thrown.Add((p, Time.time));
+        }
+
+        /// <summary>For Picture: everything that's in the air now.</summary>
+        internal IEnumerable<(Vector3 at, float size, float turn, Color color)> Now()
+        {
+            foreach (var (p, from) in thrown)
+            {
+                var s = Time.time - from;
+                if (s >= p.startLifetime)
+                    continue;
+                Color c = p.startColor;
+                if (colorOverLifetime.enabled && colorOverLifetime.color.g != null)
+                    c *= colorOverLifetime.color.g.Evaluate(s / p.startLifetime);
+                yield return (p.position + p.velocity * s + Vector3.down * (4.905f * main.gravityModifier.a * s * s),
+                    p.startSize * (sizeOverLifetime.enabled && sizeOverLifetime.size.curve != null ? sizeOverLifetime.size.curve.Evaluate(s / p.startLifetime) : 1f), p.rotation + p.angularVelocity * s, c);
+            }
+        }
     }
 
-    // ---------------------------------------------------------------- animation: clips have a name and a length, but don't move anything
-    public class AnimationClip : Object { public float length { get; set; } = 1f; }
+    // ---------------------------------------------------------------- animation: clips only move the bones if AnimationMixerPlayable.Moves is on (it takes time)
+    public class AnimationClip : Object
+    {
+        public float length { get; set; } = 1f;
+        internal List<(string bone, bool turns, float[] times, float[] values, bool jumps)> tracks = new List<(string, bool, float[], float[], bool)>();
+    }
     public enum AnimatorCullingMode { AlwaysAnimate, CullUpdateTransforms }
     public class Animator : Behaviour { public bool applyRootMotion { get; set; } public AnimatorCullingMode cullingMode { get; set; } }
 
@@ -442,8 +494,44 @@ namespace UnityEngine
                 foreach (var a in all.EnumerateArray())
                 {
                     var most = a.GetProperty("samplers").EnumerateArray().Max(s => r.GetProperty("accessors")[s.GetProperty("input").GetInt32()].GetProperty("max")[0].GetSingle());
-                    yield return new AnimationClip { name = a.GetProperty("name").GetString(), length = most };
+                    var clip = new AnimationClip { name = a.GetProperty("name").GetString(), length = most };
+                    if (Animations.AnimationMixerPlayable.Moves)
+                        foreach (var c in a.GetProperty("channels").EnumerateArray())
+                        {
+                            var to = c.GetProperty("target");
+                            var what = to.GetProperty("path").GetString();
+                            var s = a.GetProperty("samplers")[c.GetProperty("sampler").GetInt32()];
+                            if (what != "scale")
+                                clip.tracks.Add((r.GetProperty("nodes")[to.GetProperty("node").GetInt32()].GetProperty("name").GetString(), what == "rotation",
+                                    Numbers(path, r, s.GetProperty("input").GetInt32()), Numbers(path, r, s.GetProperty("output").GetInt32()),
+                                    s.TryGetProperty("interpolation", out var how) && how.GetString() == "STEP"));
+                        }
+                    yield return clip;
                 }
+        }
+
+        static readonly Dictionary<string, byte[]> bins = new Dictionary<string, byte[]>();
+
+        static float[] Numbers(string path, JsonElement r, int which)
+        {
+            var a = r.GetProperty("accessors")[which];
+            var v = r.GetProperty("bufferViews")[a.GetProperty("bufferView").GetInt32()];
+            var file = Path.Combine(Path.GetDirectoryName(path), r.GetProperty("buffers")[v.GetProperty("buffer").GetInt32()].GetProperty("uri").GetString());
+            if (!bins.TryGetValue(file, out var b))
+                bins[file] = b = File.ReadAllBytes(file);
+            int Get(JsonElement e, string n, int or) => e.TryGetProperty(n, out var x) ? x.GetInt32() : or;
+            var type = a.GetProperty("componentType").GetInt32();
+            var (wide, one) = type == 5126 ? (4, 1f) : type == 5122 ? (2, 32767f) : type == 5120 ? (1, 127f) : throw new NotSupportedException();
+            var each = a.GetProperty("type").GetString() switch { "SCALAR" => 1, "VEC3" => 3, _ => 4 };
+            var from = Get(v, "byteOffset", 0) + Get(a, "byteOffset", 0);
+            var step = Get(v, "byteStride", wide * each);
+            var all = new float[a.GetProperty("count").GetInt32() * each];
+            for (var i = 0; i < all.Length; i++)
+            {
+                var at = from + i / each * step + i % each * wide;
+                all[i] = (type == 5126 ? BitConverter.ToSingle(b, at) : type == 5122 ? BitConverter.ToInt16(b, at) : (sbyte)b[at]) / one;
+            }
+            return all;
         }
 
         static Vector3 V(JsonElement e) => new Vector3(e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle());
@@ -564,7 +652,7 @@ namespace UnityEngine.Playables
         public void Stop() { }
         public bool IsValid() => ok;
         public void Destroy() => ok = false;
-        public void Connect(Animations.AnimationClipPlayable a, int b, Animations.AnimationMixerPlayable c, int d) => c.SetInputWeight(d, 1f);        // yes, fully
+        public void Connect(Animations.AnimationClipPlayable a, int b, Animations.AnimationMixerPlayable c, int d) => c.Take(a, d);        // yes, fully
     }
 }
 
@@ -573,10 +661,11 @@ namespace UnityEngine.Animations
     using Playables;
     public class AnimationClipPlayable
     {
+        internal AnimationClip clip;
         double from;
         float since = Time.time;
         double speed = 1;
-        public static AnimationClipPlayable Create(PlayableGraph g, AnimationClip c) => c ? new AnimationClipPlayable() : throw new ArgumentNullException("clip");
+        public static AnimationClipPlayable Create(PlayableGraph g, AnimationClip c) => c ? new AnimationClipPlayable { clip = c } : throw new ArgumentNullException("clip");
         public double GetTime() => from + (Time.time - since) * speed;
         public void SetTime(double t) { from = t; since = Time.time; }
         public double GetSpeed() => speed;
@@ -587,10 +676,72 @@ namespace UnityEngine.Animations
     {
         public static AnimationMixerPlayable Create(PlayableGraph g, int n) => new AnimationMixerPlayable { weights = new float[n], graph = g };
         float[] weights;
+        readonly AnimationClipPlayable[] from = new AnimationClipPlayable[8];
+        internal Animator body;
+        Dictionary<string, Transform> bones;
+
+        /// <summary>Set this before the first animation is loaded, if a test needs to see bodies move.</summary>
+        public static bool Moves;
+
+        /// <summary>Between Update and LateUpdate, like Unity.</summary>
+        public static void MoveAll()
+        {
+            if (Moves)
+                foreach (var m in all)
+                    if (m.graph.IsValid() && m.body && m.body.enabled)
+                        m.Move();
+        }
+
+        void Move()
+        {
+            bones ??= body.GetComponentsInChildren<Transform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
+            var turns = new Dictionary<Transform, Vector4>();
+            var places = new Dictionary<Transform, Vector3>();
+            for (var i = 0; i < weights.Length; i++)
+            {
+                if (weights[i] <= 0f || from[i] == null)
+                    continue;
+                var time = (float)(from[i].GetTime() % from[i].clip.length);
+                foreach (var (name, turn, times, v, jumps) in from[i].clip.tracks)
+                {
+                    if (!bones.TryGetValue(name, out var bone))
+                        continue;
+                    var b = Array.BinarySearch(times, time);
+                    b = b >= 0 ? b : ~b;
+                    int n = Math.Min(b, times.Length - 1), l = Math.Max(0, b - 1);
+                    var k = jumps || n == l ? jumps ? 0f : 1f : Mathf.Clamp01((time - times[l]) / (times[n] - times[l]));
+                    if (turn)
+                    {
+                        var q = Quaternion.Slerp(Q(v, l), Q(v, n), k);
+                        var w = new Vector4(q.x, q.y, q.z, q.w);
+                        turns.TryGetValue(bone, out var sum);
+                        var same = sum.x * w.x + sum.y * w.y + sum.z * w.z + sum.w * w.w < 0f ? -weights[i] : weights[i];
+                        turns[bone] = new Vector4(sum.x + w.x * same, sum.y + w.y * same, sum.z + w.z * same, sum.w + w.w * same);
+                    }
+                    else
+                    {
+                        places.TryGetValue(bone, out var sum);
+                        places[bone] = sum + Vector3.Lerp(P(v, l), P(v, n), k) * weights[i];
+                    }
+                }
+            }
+            foreach (var (t, q) in turns)
+            {
+                var one = 1f / MathF.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+                t.localRotation = new Quaternion(q.x * one, q.y * one, q.z * one, q.w * one);
+            }
+            foreach (var (t, p) in places)
+                t.localPosition = p;
+        }
+
+        // mirrored left to right, like the model
+        static Quaternion Q(float[] v, int i) => new Quaternion(v[i * 4], -v[i * 4 + 1], -v[i * 4 + 2], v[i * 4 + 3]);
+        static Vector3 P(float[] v, int i) => new Vector3(-v[i * 3], v[i * 3 + 1], v[i * 3 + 2]);
         PlayableGraph graph;
         static readonly List<AnimationMixerPlayable> all = new List<AnimationMixerPlayable>();
         AnimationMixerPlayable() => all.Add(this);
-        public void DisconnectInput(int i) => weights[i] = 0f;
+        public void DisconnectInput(int i) => (weights[i], from[i]) = (0f, null);
+        internal void Take(AnimationClipPlayable c, int i) => (weights[i], from[i]) = (1f, c);
         public void SetInputWeight(int i, float w) => weights[i] = w;
 
         /// <summary>At the end of a frame: more than one whole animation at once makes a body stand too high, less makes it sink.</summary>
@@ -604,8 +755,9 @@ namespace UnityEngine.Animations
     }
     public class AnimationPlayableOutput
     {
-        public static AnimationPlayableOutput Create(PlayableGraph g, string n, Animator a) => new AnimationPlayableOutput();
-        public void SetSourcePlayable(AnimationMixerPlayable m) { }
+        public static AnimationPlayableOutput Create(PlayableGraph g, string n, Animator a) => new AnimationPlayableOutput { body = a };
+        Animator body;
+        public void SetSourcePlayable(AnimationMixerPlayable m) => m.body = body;
     }
 }
 

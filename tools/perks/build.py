@@ -307,6 +307,72 @@ def scorched(n):
     return a, b, n.mul(c, n.inv(n.m("MAXIMUM", soot, drip, clamp=True))), m
 
 
+# ------------------------------------------------------------------ the boss's blowtorch
+TORCH_TIP = 38
+
+
+def torch():
+    """A plumber's torch: a disposable gas bottle (70 mm across, 255 tall), a brass valve with a knob, a bent steel tube and a
+    burner. Studied from archive.org youtube-alKDbycwwxc at 152 s (green bottle, held right under the valve) and "blowtorch"
+    (the flame and the burnt pipe). The flame comes out 232 mm from (0, 0, 212), up at TORCH_TIP degrees."""
+    look("tube", L.iron, 1.0, (.30, .285, .26), .35)
+    look("paint", L.painted, (.016, .080, .052), gloss=.38, wear=1.5, rust=1.1, foot=0, faded=.5, size=.35)
+    look("label", L.flat, (.62, .58, .47), .55, dirt=1.3, foot=0)
+    look("ink", L.flat, (.35, .018, .010), .55, dirt=.8, foot=0)
+    look("steel", L.galvanized, rust=.8, foot=0)
+    look("brass", L.iron, 1.0, (.30, .19, .065), .55)
+    look("knob", L.plastic, (.36, .022, .012), gloss=.34, foot=0, dirt=1.2, grain=.4)
+    look("burner", L.iron, 1.0, (.13, .115, .105), .6)
+    look("straw", L.iron, 1.0, (.155, .112, .066), .55)
+    look("blued", L.iron, 1.0, (.068, .064, .092), .55)
+    look("soot", L.flat, (.012, .011, .010), .85, dirt=.4, foot=0)
+    v, u = "v", "u"
+    K.set_part("Body")
+    # the bottle: a pressed foot, a seam round the middle, a domed top
+    R = 35
+    bottle = K.lathe([(-128, 0), (-126, 20), (-132, 26), (-133, 30), (-130, 33.2), (-122, R), (-6, R), (-4, R + .7), (4, R + .7), (6, R), (92, R),
+                      (106, 33.5), (117, 29), (125, 22), (130, 14), (131, 0)], "paint", (0, 0, 0), v, 56)
+    dent(bottle, (30, -20, -40), 26, (-3.2, 2, 0))
+    dent(bottle, (-20, 30, 70), 30, (2, -3.4, 0))
+    # the label round the lower half, with print on two sides
+    K.lathe([(-116, R), (-116, R + .3), (-46, R + .3), (-46, R)], "label", (0, 0, 0), v, 56)
+    K.lathe([(-114, R + .4), (-108, R + .4)], "ink", (0, 0, 0), v, 56)
+    K.lathe([(-54, R + .4), (-48, R + .4)], "ink", (0, 0, 0), v, 56)
+    for side in (0, 180):
+        for s, off, size in (("PROPANE", 6, 15), ("DANGER  HIGHLY FLAMMABLE", -8, 5.2), ("USE WITH TORCH HEAD ONLY", -16, 4)):
+            for p in text(s, 0, 0, size, 0, "ink", .05, space=1.0).data.vertices:
+                a = math.radians(side) + p.co.x * 1000 / R
+                rr = R + .45 - p.co.y * 1000
+                p.co = K.P(rr * math.cos(a), rr * math.sin(a), -81 + p.co.z * 1000 + off)
+    # the valve
+    K.cyl(127, 139, 14, "steel", (0, 0, 0), v, 1, 32)
+    K.cyl(137, 153, 15.5, "brass", (0, 0, 0), v, 1.2, 6)
+    K.cyl(152, 176, 11.5, "brass", (0, 0, 0), v, 1.2, 32)
+    K.cyl(174, 183, 13, "brass", (0, 0, 0), v, 1, 6)
+    K.cyl(8, 24, 7, "brass", (0, 0, 164), u, 1, 24)
+    K.cyl(20, 25, 9.5, "brass", (0, 0, 164), u, .8, 6)
+    K.lathe([(25, 9), (27, 15.5), (30, 17), (42, 17), (45, 15), (46, 0)], "knob", (0, 0, 164), u, 48, flutes=12, flute_depth=1.6)
+    K.cyl(9, 19, 5, "steel", (0, 0, 164), "x", .6, 6)
+    # the bent tube and the burner: a collar with air holes, then the pipe the flame stands in, blue and brown from the heat.
+    # Made level, then tipped up: held by the neck, the bottle leans back while the flame goes straight ahead.
+    collar = K.tube(-122, -88, 14, 6, "burner", (0, 0, 0), u, 1.2, 40)
+    K.cut(collar, *[K.cyl(-20, 20, 3.6, "burner", (0, -105, 0), "x", 0, 20), K.cyl(-20, 20, 3.6, "burner", (0, -105, 0), v, 0, 20)])
+    head = [collar, K.lathe([(-90, 7), (-88, 12), (-84, 12), (-80, 7)], "brass", (0, 0, 0), u, 32)]
+    for a, b, r0, r1, m in ((-150, -118, 16.5, 16.5, "burner"), (-172, -150, 17, 16.5, "straw"), (-196, -172, 18.5, 17, "blued"), (-228, -196, 21.5, 18.5, "burner")):
+        head.append(K.lathe([(a, r0), (b, r1), (b, r1 - 2.4), (a, r0 - 2.4)], m, (0, 0, 0), u, 44, closed=True))
+    head += [K.tube(-232, -225, 23, 18.6, "burner", (0, 0, 0), u, 1, 44), K.cyl(-172, -168, 14.4, "soot", (0, 0, 0), u, .2, 32),
+             K.tube(-178, -170, 7, 4, "brass", (0, 0, 0), u, .5, 24)]
+    tip = math.radians(TORCH_TIP)
+    M = Matrix.Translation(K.P(0, 0, 212)) @ Matrix.Rotation(-tip, 4, "X")
+    B.place(head, M)
+    out = lambda d: (0, -d * math.cos(tip), 212 + d * math.sin(tip))
+    K.rod([(0, 0, 178), (0, 0, 196), (0, 0, 207), out(6), out(16), out(40), out(96)], 6.2, "tube", 5)
+    # the strap he hangs it on his belt by
+    K.tube(-40, -28, R + 1.8, R - .6, "steel", (0, 0, 0), v, .5, 56)
+    K.plate([(R, -39), (R + 9, -39), (R + 9, -84), (R + 11.5, -84), (R + 11.5, -31), (R, -31)], 15, "steel", .6)
+    hexbolt((0, R + 11.5, -35), u, 4, "steel")
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     K.reset()
@@ -317,5 +383,5 @@ if __name__ == "__main__":
         name = a[0]
         out = os.path.abspath(a[a.index("--out") + 1])
         K.TONE[name] = 1.0
-        K.finish(name, out, {"machine": 4096, "injector": 1024, "mask": 2048}[name])
+        K.finish(name, out, {"machine": 4096, "injector": 1024, "mask": 2048, "torch": 2048}[name])
         clean.clean(os.path.join(out, name + ".gltf"))
