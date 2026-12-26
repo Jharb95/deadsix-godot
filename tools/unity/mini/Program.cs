@@ -2,6 +2,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using DeadSix;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -126,6 +127,13 @@ static partial class Program
     {
         UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
         Until("the range starts", () => Controls.enabled && Only<Player>());
+        foreach (var id in new[] { "mp5", "uzi", "m4", "ak47", "scar", "rpk" })
+        {
+            Only<Player>().guns.Carry(id);
+            Wait(0.5f);
+            var glass = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude).Where(r => r.sharedMaterial == DeadSix.Looks.RedDot(false) || r.sharedMaterial == DeadSix.Looks.RedDot(true));
+            Expect(glass.Any(), $"the {id} has the glass its red dot is drawn on");
+        }
         Press(Key.Z);
         Until("a zombie comes", () => Zombie.All.Count > 0);
         Wait(3f);
