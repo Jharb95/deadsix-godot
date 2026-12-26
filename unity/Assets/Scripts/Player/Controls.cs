@@ -9,6 +9,10 @@ namespace DeadSix
         /// <summary>False while the game is paused or you're down: then nothing below does anything.</summary>
         public static bool enabled = true;
 
+        /// <summary>Your hands and eyes are busy, but your legs still listen: with the map open in a raid.</summary>
+        public static bool legsOnly;
+
+        static Keyboard Legs => enabled || legsOnly ? Keyboard.current : null;
         static Keyboard Keys => enabled ? Keyboard.current : null;
         static Mouse Mouse => enabled ? Mouse.current : null;
 
@@ -17,9 +21,9 @@ namespace DeadSix
         {
             get
             {
-                if (Keys == null)
+                if (Legs == null)
                     return Vector2.zero;
-                var v = new Vector2(Keys.dKey.ReadValue() - Keys.aKey.ReadValue(), Keys.wKey.ReadValue() - Keys.sKey.ReadValue());
+                var v = new Vector2(Legs.dKey.ReadValue() - Legs.aKey.ReadValue(), Legs.wKey.ReadValue() - Legs.sKey.ReadValue());
                 return Vector2.ClampMagnitude(v, 1f);
             }
         }
@@ -27,12 +31,12 @@ namespace DeadSix
         /// <summary>How far the mouse moved this frame, in pixels; y up.</summary>
         public static Vector2 Look => Mouse?.delta.ReadValue() ?? Vector2.zero;
 
-        public static bool Jump => Keys != null && Keys.spaceKey.wasPressedThisFrame;
-        public static bool JumpHeld => Keys != null && Keys.spaceKey.isPressed;
-        public static bool Sprint => Keys != null && Keys.leftShiftKey.isPressed;
-        public static bool Crouch => Keys != null && (Keys.cKey.isPressed || Keys.leftCtrlKey.isPressed);
-        public static bool CrouchPressed => Keys != null && (Keys.cKey.wasPressedThisFrame || Keys.leftCtrlKey.wasPressedThisFrame);
-        public static bool SprintPressed => Keys != null && Keys.leftShiftKey.wasPressedThisFrame;
+        public static bool Jump => Legs != null && Legs.spaceKey.wasPressedThisFrame;
+        public static bool JumpHeld => Legs != null && Legs.spaceKey.isPressed;
+        public static bool Sprint => Legs != null && Legs.leftShiftKey.isPressed;
+        public static bool Crouch => Legs != null && (Legs.cKey.isPressed || Legs.leftCtrlKey.isPressed);
+        public static bool CrouchPressed => Legs != null && (Legs.cKey.wasPressedThisFrame || Legs.leftCtrlKey.wasPressedThisFrame);
+        public static bool SprintPressed => Legs != null && Legs.leftShiftKey.wasPressedThisFrame;
         public static bool Reload => Keys != null && Keys.rKey.wasPressedThisFrame;
         public static bool Aim => Mouse != null && Mouse.rightButton.isPressed;
 

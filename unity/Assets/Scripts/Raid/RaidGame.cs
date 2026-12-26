@@ -178,7 +178,7 @@ namespace DeadSix
             foreach (var e in exits)
                 m.Dot(e.transform.position, ExitZone.green, 6f, true);
             if (callAt is Vector3 call)
-                m.Dot(call, new Color(1f, 0.75f, 0.2f), 6f, true);
+                m.Pointer(call, new Color(1f, 0.6f, 0.1f));
             if (route != null)
             {
                 var way = route.list[0].at;
@@ -608,6 +608,7 @@ namespace DeadSix
         protected override void Play(float dt)
         {
             base.Play(dt);
+            LegsOnly();
             if (Net.IsHost && running)
             {
                 RememberRoutes(dt);
@@ -683,7 +684,11 @@ namespace DeadSix
                 lookingIn = null;
             }
             base.Menu(open);
+            LegsOnly();
         }
+
+        /// <summary>The map doesn't stop you: you walk on while you look at it. The mouse points at things on the map meanwhile.</summary>
+        void LegsOnly() => Controls.legsOnly = menu && !paused && Board.MapOpen && CanPlay;
 
         void Warn()
         {

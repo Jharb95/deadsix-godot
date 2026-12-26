@@ -41,6 +41,8 @@ namespace DeadSix
         BagScreen bag;
         Transform mapSheet, result;
         MapMarks marks;
+        RectTransform sign;                              // says what the mouse is on, on the big map
+        Text signWords;
         readonly List<Text> mapNames = new List<Text>();
 
         public bool Bag => bag;
@@ -228,12 +230,12 @@ namespace DeadSix
                 Raid.CloseMenu();
         }
 
-        const float Side = 860f;                        // of the big map, on the screen
+        const float Side = 860f, Icon = 32f;            // of the big map, on the screen
 
         public void OpenMap()
         {
-            mapSheet = Ui.Dim(screens, 0.45f);
-            const float List = 270f, Line = 32f, Icon = 32f;
+            mapSheet = Ui.Dim(screens, 0.15f);          // you may be walking, so you have to see where
+            const float List = 270f, Line = 32f;
             var sheet = Ui.Sheet(mapSheet, Side + 40 + List, Side + 74);
             var paper = new GameObject("Map", typeof(RawImage)).GetComponent<RawImage>();
             paper.transform.SetParent(sheet, false);
@@ -268,15 +270,41 @@ namespace DeadSix
             marks = go.GetComponent<MapMarks>();
             marks.raycastTarget = false;
             marks.rectTransform.sizeDelta = Vector2.zero;
+            var box = Style.Round(MenuScreen.Box(paper.transform, 0, 0, 0, 34, new Color(0.03f, 0.04f, 0.05f, 0.95f)), 6f);
+            box.raycastTarget = false;
+            box.name = "Sign";
+            sign = box.rectTransform;
+            sign.anchorMin = sign.anchorMax = middle;
+            signWords = Ui.Words(sign, "", 0, 3, 400, 18, null, true);
             Ui.Words(sheet, "Green: exits open this raid     Blue: your squad     Red: body cam     Orange: alarm", 20, Side + 38, Side, 18, MenuScreen.dim);
+        }
+
+        Vector2 At(Vector3 p) => new Vector2(p.x - Raid.Map.Center.x, p.z - Raid.Map.Center.z) * (Side / Raid.Map.Metres);
+
+        /// <summary>The name of the place under the mouse, next to it.</summary>
+        void NameWhatYouPointAt()
+        {
+            Vector2 mouse = sign.parent.InverseTransformPoint(UnityEngine.InputSystem.Mouse.current?.position.ReadValue() ?? Vector2.zero);
+            var on = CityMap.Now.places.OrderBy(p => (At(p.at) - mouse).sqrMagnitude).First();
+            var there = (At(on.at) - mouse).magnitude < Icon * 0.6f;
+            sign.gameObject.SetActive(there);
+            if (!there)
+                return;
+            sign.SetAsLastSibling();                     // over names that came later
+            signWords.text = on.needs;
+            var wide = signWords.preferredWidth + 24f;
+            sign.sizeDelta = new Vector2(wide, sign.sizeDelta.y);
+            signWords.rectTransform.anchoredPosition = new Vector2(12, signWords.rectTransform.anchoredPosition.y);
+            var left = mouse.x + 18f + wide > Side * 0.5f;
+            sign.pivot = new Vector2(left ? 1f : 0f, 0.5f);
+            sign.anchoredPosition = mouse + new Vector2(left ? -14f : 18f, 0);
         }
 
         void DrawMap()
         {
             if (!mapSheet)
                 return;
-            var map = Raid.Map;
-            Vector2 At(Vector3 p) => new Vector2(p.x - map.Center.x, p.z - map.Center.z) * (Side / map.Metres);
+            NameWhatYouPointAt();
             var used = 0;
             void Name(Vector3 p, string words, Color color)
             {

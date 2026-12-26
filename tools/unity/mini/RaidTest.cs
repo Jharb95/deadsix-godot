@@ -404,8 +404,47 @@ static partial class Program
         Wait(0.2f);
         var kinds = places.Select(p => p.name).Distinct().Count();
         Expect(Shown() == before + places.Length + kinds, $"all of them on the big map, and what they mean: {Shown()} = {before} + {places.Length} + {kinds}");
+        // what you point at
+        var club = places.First(p => p.name == "club");
+        var paper = UnityEngine.Object.FindObjectsByType<UnityEngine.UI.RawImage>(FindObjectsInactive.Exclude).First(i => i.name == "Map" && i.transform.parent.name == "Sheet").transform;
+        GameObject Sign() => paper.GetComponentsInChildren<Transform>(true).First(t => t.name == "Sign").gameObject;
+        var k = 860f / raid.Map.Metres;
+        Mouse.current.position.v = paper.TransformPoint(new Vector3((club.at.x - raid.Map.Center.x) * k + 5f, (club.at.z - raid.Map.Center.z) * k, 0));
+        Wait(0.1f);
+        Expect(Sign().activeSelf && Sign().GetComponentInChildren<UnityEngine.UI.Text>().text == "Grandma's strip club", "it says what the mouse is on");
+        Mouse.current.position.v = paper.TransformPoint(new Vector3(-429f, 429f, 0));
+        Wait(0.1f);
+        Expect(!Sign().activeSelf, "and nothing where there's nothing");
         Press(Key.Escape);
         Wait(0.1f);
+        // you walk on with the map open, without letting go of the keys
+        var move = Only<Player>().move;
+        move.Teleport(raid.fighters.First(f => f.bot && f.alive && f.team > 0).At + Vector3.up * 0.1f, 0f);
+        Keyboard.current[Key.W].Set(true);
+        Keyboard.current[Key.LeftShift].Set(true);
+        Wait(0.5f);
+        Press(Key.M);
+        for (var turn = 0; turn < 8 && move.Speed < 5f; turn++)         // away from the wall
+        {
+            move.yaw += 45f;
+            Wait(0.5f);
+        }
+        Expect(raid.Map && Only<RaidHud>().MapOpen && move.sprinting && move.Speed > 5f, $"you sprint with the map open: {move.Speed}");
+        var yaw = move.yaw;
+        Mouse.current.delta.v = new Vector2(200, 0);
+        Mouse.current.leftButton.Set(true);
+        var mag = Only<Player>().guns.Current.inMag;
+        Wait(0.3f);
+        Expect(move.yaw == yaw && Only<Player>().guns.Current.inMag == mag, "the mouse doesn't turn you or shoot");
+        Mouse.current.leftButton.Set(false);
+        Press(Key.M);
+        Expect(!Only<RaidHud>().MapOpen && move.Speed > 1f, "and on when you close it");
+        Press(Key.Tab);
+        Wait(0.6f);
+        Expect(move.Speed < 0.5f, "a bag does stop you");
+        Press(Key.Tab);
+        Keyboard.current[Key.W].Set(false);
+        Keyboard.current[Key.LeftShift].Set(false);
     }
 
     static bool oldCity;
@@ -729,6 +768,14 @@ static partial class Program
         var own = JsonUtility.Peek(me.kit);
         GoIntoTheCity("cop");
         Expect(raid.cop && raid.fighters.Count(f => f.alive) == 25, "you're a cop");
+        int Orange() => Inside<List<UIVertex>>(Inside<MapMarks>(raid.Map, "marks"), "corners").Count(v => ((Color)v.color).r == 1f && Mathf.Abs(((Color)v.color).g - 0.6f) < 0.01f);
+        foreach (var (far, corners) in new[] { (200f, 4), (15f, 21) })
+        {
+            raid.callAt = raid.Me.At + Vector3.forward * far;
+            Mini.Frame(Frame);
+            Expect(Orange() == corners, $"an alarm at {far} m is {(far > 100f ? "an arrow" : "a dot")}: {Orange()}");
+        }
+        raid.callAt = null;
         var thief = (Raider)raid.fighters.First(f => f.bot && f.team == 2);
         thief.shield = 1e9f;
         typeof(RaidGame).GetMethod("MakeWanted", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { thief, "" });
