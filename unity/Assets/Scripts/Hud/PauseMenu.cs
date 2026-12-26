@@ -37,6 +37,7 @@ namespace DeadSix
             Slide("Mouse speed", 0.02f, 1f, () => Prefs.mouseSpeed, v => Prefs.mouseSpeed = Mathf.Round(v * 100f) / 100f, v => v.ToString("0.00"));
             Slide("Field of view", 60f, 110f, () => Prefs.fieldOfView, v => Prefs.fieldOfView = Mathf.Round(v), v => v.ToString("0"));
             Slide("Volume", 0f, 1f, () => Prefs.volume, v => AudioListener.volume = Prefs.volume = Mathf.Round(v * 20f) / 20f, v => $"{v * 100f:0}%");
+            Pick("Crouch", () => Prefs.holdCrouch ? "Hold" : "Toggle", _ => Prefs.holdCrouch = !Prefs.holdCrouch);
             down += Gap;
             Pick("Picture quality", () => Prefs.look.ToString(), way =>
             {

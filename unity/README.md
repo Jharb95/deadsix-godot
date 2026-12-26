@@ -75,7 +75,7 @@ The buildings themselves are one packed file (`Resources/City/city.bytes`) and c
 
 | Key | Does |
 |---|---|
-| W A S D, Shift, Space, C | Walk, sprint, jump, crouch |
+| W A S D, Shift, Space, C | Walk, sprint, jump, crouch (C again, a jump or a sprint stands you up; the pause menu has a setting to hold it instead) |
 | Left click, right click | Shoot, aim |
 | R | Reload |
 | V or F | Knife |

@@ -131,6 +131,8 @@ namespace DeadSix
 
         void Update()
         {
+            if (full && (fullLeft -= Time.unscaledDeltaTime) <= 0f)
+                full.gameObject.SetActive(false);
             if (side.Drops && right && Controls.Pressed(Key.F))
                 TakeAll();
             if (!searching || shown >= side.List.Count)
@@ -288,7 +290,7 @@ namespace DeadSix
                 side.Take(a.index, n, null, 0);
                 Refresh();
                 if (AtHome && a.stack == s && s.n == n)
-                    No("No room. Put something away first");
+                    Full();
             }
             else if (right)
                 GiveAway(a, a.stack.n, -1);
@@ -310,19 +312,51 @@ namespace DeadSix
                 Quick(a);
         }
 
-        /// <summary>The most valuable first, in case it doesn't all fit.</summary>
+        /// <summary>
+        /// Everything that fits, from the first square to the last. When something doesn't fit, what comes after it still gets a try.
+        /// </summary>
         public void TakeAll()
         {
             shown = 999f;
             Rustle();
-            foreach (var s in side.List.Where(s => s != null).OrderByDescending(Items.Worth).ToArray())
-                for (var i = 0; i < side.List.Count; i++)
+            // tried out on a copy first: with friends the host answers later, and what doesn't fit would travel there and back
+            var trial = kit.Checked();
+            var full = false;
+            foreach (var s in side.List.Where(s => s != null).ToArray())
+            {
+                var had = s.n;
+                var left = trial.PutIn(s.Copy(), null, 0);
+                full |= left > 0;
+                for (var i = 0; left < had && i < side.List.Count; i++)
                     if (side.List[i] == s)
                     {
-                        side.Take(i, s.n, null, 0);
+                        side.Take(i, had - left, null, 0);
                         break;
                     }
+            }
             Refresh();
+            if (full)
+                Full();
+        }
+
+        Image full;
+        float fullLeft;
+
+        /// <summary>Says above both halves that you can't carry more.</summary>
+        public void Full()
+        {
+            Sfx.Play("deny", -10f);
+            if (!full)
+            {
+                full = Style.Round(MenuScreen.Box(transform, 0, 0, 420, 58, new Color(0.45f, 0.08f, 0.06f, 0.95f)), 8f);
+                full.raycastTarget = false;
+                var r = full.rectTransform;
+                r.anchorMin = r.anchorMax = r.pivot = new Vector2(0.5f, 1f);
+                r.anchoredPosition = new Vector2(0, -90);
+                Ui.Words(full.transform, "Your inventory is full", 0, 10, 420, 25, null, true).alignment = TextAnchor.MiddleCenter;
+            }
+            full.gameObject.SetActive(true);
+            fullLeft = 3f;
         }
     }
 

@@ -174,6 +174,7 @@ namespace DeadSix
             vitals.StandUp(health);
             hurt = 0f;
             move.velocity = Vector3.zero;
+            move.StandUp();
         }
 
         public void StandUp(Vector3 at, float turn)
