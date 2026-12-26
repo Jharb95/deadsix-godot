@@ -145,6 +145,24 @@ static partial class Program
             Expect(!Has("groceries", goneAt) && !Has("groceries", saved.First(c => c.search == 0).at), "nothing to find where the shelf was deleted or turned off");
             Expect(Has("groceries", saved.First(c => c.what == "added").at), "you can search the new shelf");
             Expect(!Boxes.Values.GroupBy(b => (b.kind, Mathf.RoundToInt(b.transform.position.x * 5f), Mathf.RoundToInt(b.transform.position.y * 5f), Mathf.RoundToInt(b.transform.position.z * 5f))).Any(g => g.Count() > 1), "nothing is there twice");
+            // every shelf that can be searched looks empty when everything is taken, and full when something is put back
+            var stocked = new[] { "liquor", "drinks", "groceries", "medicine", "jewelry", "clothes", "electronics", "guns" };
+            int Drawn() => UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Include).Select(m => m.sharedMesh).Where(m => m && m.name.StartsWith("City ")).Sum(m => m.kept.Count(i => i != 0));
+            // (the fridges in kitchens have a closed door)
+            bool Closed(LootBox b) => CityMap.Now.file.items.Any(t => t.model == "home_fridge" && Vector3.Distance(t.now.MultiplyPoint3x4(Vector3.zero), b.transform.position) < 0.1f);
+            var shelves = Boxes.Values.Where(b => b.bare && stocked.Contains(b.kind) && !Closed(b)).ToArray();
+            var nothing = shelves.Where(b => !CityMap.Now.ShowGoods(b.kind, b.transform.position, !b.empty)).ToArray();
+            Expect(nothing.Length == 0, $"every shelf has goods on it that can go: {nothing.Length} of {shelves.Length} don't, such as {string.Join(", ", nothing.Take(5).Select(b => b.kind + b.transform.position))}");
+            foreach (var kind in shelves.Where(b => !b.empty).GroupBy(b => b.kind))
+            {
+                var (one, at) = (kind.First(), Drawn());
+                one.empty = true;
+                var left = Drawn();
+                one.empty = true;
+                Expect(left < at && Drawn() == left, $"the {kind.Key} shelf is empty: {(at - left) / 3} triangles less");
+                one.empty = false;
+                Expect(Drawn() == at, $"and full again ({kind.Key})");
+            }
             var middle = saved.First(c => c.id.StartsWith("counter")).at;
             Expect(Physics.Raycast(middle + Vector3.up * 1.7f, Vector3.down, out var hit, 1.2f) && hit.point.y > middle.y + 0.5f, "you bump into the counter where it is now");
             Expect(!UnityEngine.AI.NavMesh.SamplePosition(middle, out var walk, 0.2f, UnityEngine.AI.NavMesh.AllAreas), "and computer players walk around it");

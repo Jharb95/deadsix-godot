@@ -47,6 +47,7 @@ var car_shapes := {}               # car name -> [[corner, corner], ...]
 var street_lamps: Array = []       # where the street lamps' light comes from
 var rng := RandomNumberGenerator.new()
 var tris := 0
+var goods := false                 # what's drawn now can be taken: the Unity version hides it once a shelf is looted
 
 var prints := {}                    # name -> [sheet, left, top, width, height, how wide and high it really is]
 var _mats := {}
@@ -98,6 +99,8 @@ func mat(name: String) -> Material:
 
 
 func surf(m: String) -> Surf:
+	if goods:
+		m += "#goods"
 	if not now.surfs.has(m):
 		now.surfs[m] = Surf.new()
 	return now.surfs[m]
@@ -488,8 +491,9 @@ func street_lamp(p: Vector3) -> void:
 # ---------------------------------------------------------------- putting it all in the map
 func _mesh(g: Group) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	for m in g.surfs:
-		var s: Surf = g.surfs[m]
+	for key: String in g.surfs:
+		var s: Surf = g.surfs[key]
+		var m := key.trim_suffix("#goods")
 		if s.v.is_empty():
 			continue
 		var a := []
@@ -505,6 +509,8 @@ func _mesh(g: Group) -> ArrayMesh:
 		a[Mesh.ARRAY_INDEX] = s.i
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mat(m))
+		if m != key:
+			mesh.surface_set_name(mesh.get_surface_count() - 1, "goods")
 		tris += s.i.size() / 3
 	return mesh
 

@@ -57,6 +57,7 @@ func _go() -> void:
 		if (b["enter"] > 0 or b["look"] in ["deck", "frame"]) and not quick:
 			rooms.over.start(b["name"])
 			rooms.build(b)
+			rooms.hang_doors()
 			rooms.over.finish()
 		elif not b["look"] in ["deck", "frame"]:
 			b["enter"] = 0

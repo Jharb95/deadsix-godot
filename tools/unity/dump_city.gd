@@ -90,7 +90,7 @@ func _mesh(mesh: Mesh) -> int:
 	var parts := []
 	for s in mesh.get_surface_count():
 		var a := mesh.surface_get_arrays(s)
-		var p := {"look": _look(mesh.surface_get_material(s)), "corners": (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()}
+		var p := {"look": _look(mesh.surface_get_material(s)), "corners": (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), "goods": mesh is ArrayMesh and mesh.surface_get_name(s) == "goods"}
 		p["at"] = _keep((a[Mesh.ARRAY_VERTEX] as PackedVector3Array).to_byte_array())
 		p["normal"] = _keep((a[Mesh.ARRAY_NORMAL] as PackedVector3Array).to_byte_array())
 		if a[Mesh.ARRAY_COLOR]:

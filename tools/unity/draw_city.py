@@ -1,6 +1,7 @@
 """Draws the Unity version's loot city without Unity, with the same file, pictures and CityLook.hlsl it uses there.
 
     python3 tools/unity/draw_city.py OUT.png X Y Z YAW [PITCH] [more pictures, 6 values each]     (Unity's directions, degrees)
+    --big: larger pictures; --looted: every shelf the way it looks once it's empty
 
 It's NOT exactly how it looks in Unity: shadows, reflections, bloom and the finish of the picture are simpler here.
 Needs numpy, pillow, moderngl, and glslangValidator and spirv-cross (apt: glslang-tools spirv-cross).
@@ -127,9 +128,9 @@ def load():
     for _ in range(r.get("i")):
         pieces = []
         for _ in range(r.get("B")):
-            sub, look, n, k = r.get("BBii")
+            sub, look, stock, n, k = r.get("BBBii")
             pieces.append((sub, look, r.many(np.float32, n, 3), r.many(np.int8, n, 3), r.many(np.uint8, n, 4), r.many(np.float32, n, 2), r.many(np.uint8, n, 2),
-                           r.many(np.uint16 if n < 65536 else np.uint32, k)))
+                           r.many(np.uint16 if n < 65536 else np.uint32, k), stock))
         shapes.append(pieces)
     c["shapes"] = shapes
     c["things"] = [(*r.get("iBBB"), r.many(np.float32, 3, 4), r.many(np.uint8, 4)) for _ in range(r.get("i"))]
@@ -294,7 +295,9 @@ def corners(c, eye):
         if not REACH[group][0] <= far < REACH[group][1]:
             continue
         flip = np.linalg.det(m[:, :3]) < 0
-        for sub, look, at, normal, tint, uv, pane, index in c["shapes"][s]:
+        for sub, look, at, normal, tint, uv, pane, index, stock in c["shapes"][s]:
+            if stock and c["looted"]:
+                continue
             a = np.zeros(len(at), kind)
             a["pos"] = at @ m[:, :3].T + m[:, 3]
             n = normal.astype(np.float32) @ m[:, :3].T
@@ -307,6 +310,8 @@ def corners(c, eye):
 
 def main():
     c = load()
+    c["looted"] = "--looted" in sys.argv                    # shelves the way they are once everything is taken
+    sys.argv = [a for a in sys.argv if a != "--looted"]
     gl = moderngl.create_standalone_context(backend="egl")
     size = (1280, 720)
     if "--big" in sys.argv:

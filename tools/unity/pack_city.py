@@ -27,7 +27,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets", "Resources", "City")
-VERSION = 5
+VERSION = 6
 SOLID, WINDOW, CUT, GLASS, WATER = range(5)             # the five materials
 SURFACE, PROP, CAR, GLOW, PAINT, CHAIN = range(6)       # what a look is, in CityLook.hlsl
 BIG, MID, SMALL, NEAR, MIDFAR, BIGFAR = range(6)        # from how far something is drawn, in CityMap.cs
@@ -198,7 +198,7 @@ def shape(job):
             flat = pa[used] * [-1, 1, 1]
             out[which].append((look["sub"], order[p["look"]], flat.astype(np.float32), np.round(np.clip(pn[used] * [-1, 1, 1], -1, 1) * 127).astype(np.int8),
                                np.round(pc[used] * 255).astype(np.uint8), pu[used].astype(np.float32),
-                               np.round(np.clip(pp[used] / PANE, 0, 1) * 255).astype(np.uint8), i.reshape(-1).astype(np.uint32)))
+                               np.round(np.clip(pp[used] / PANE, 0, 1) * 255).astype(np.uint8), i.reshape(-1).astype(np.uint32), int(p.get("goods", False))))
     return out if far is not None else [out[0], None]
 
 
@@ -415,8 +415,8 @@ def write(d, raw, order, stacks, shapes):
     o.put("i", len(flat))
     for pieces in flat:
         o.put("B", len(pieces))
-        for sub, look, at, normal, color, uv, pane, index in pieces:
-            o.put("BBii", sub, look, len(at), len(index))
+        for sub, look, at, normal, color, uv, pane, index, stock in pieces:
+            o.put("BBBii", sub, look, stock, len(at), len(index))      # stock: gone once the shelf is looted
             for a in (at, normal, color, uv, pane):
                 o.many(a)
             o.many(index.astype(np.uint16) if len(at) < 65536 else index)
