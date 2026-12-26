@@ -94,7 +94,10 @@ namespace DeadSix
             Loading.Step("Light and reflections", 0.6f);
             yield return null;
             if (Edge > 0f)
+            {
                 Corners.Fix();                          // Downtown's walls
+                Floors.Fix();                           // and the tiles in its shops
+            }
             foreach (var probe in FindObjectsByType<ReflectionProbe>(FindObjectsInactive.Exclude))
                 probe.RenderProbe();
             CloseEdge();

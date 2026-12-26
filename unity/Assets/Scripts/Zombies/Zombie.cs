@@ -78,6 +78,8 @@ namespace DeadSix
         float attack = -1f, attackWait, stagger, repath, stepWas = -1f, deadFor, pace;
         protected float deep = 1.9f, riseTime = 1.3f;       // how far under the ground it starts, and how long it takes to come up
         int swipe, snarl, foot;
+        readonly List<(Transform bone, Vector3[] points)> soles = new List<(Transform, Vector3[])>();
+        float floor, dug;                                   // how high the ground under it is, and how far its feet would be in it
 
         /// <summary>One that the host has. size: how big that one is.</summary>
         public static Zombie Copy(int id, string kind, Vector3 at, Player you, bool runs, int round, float size)
@@ -137,6 +139,8 @@ namespace DeadSix
                 c.convex = true;
                 c.sharedMesh = kind.shapes[i];
                 AddShape(c, kind.parts[i].zone == "head");
+                if (kind.parts[i].bone.StartsWith("foot"))
+                    soles.Add((bones[kind.parts[i].bone], kind.shapes[i].vertices));
             }
 
             body = gameObject.AddComponent<CapsuleCollider>();
@@ -160,9 +164,9 @@ namespace DeadSix
             groan = Random.Range(1f, 6f);
             snarl = Random.Range(0, 3);
             stuckAt = transform.position;
-            model.localPosition = new Vector3(0, -deep, 0);
+            floor = Ground();
+            model.localPosition = new Vector3(0, floor - transform.position.y - deep, 0);
             clips.Play("Idle", 0f, 1f, true, false, Random.value);
-            Sfx.PlayAt("dirt_rise", transform.position, -2f, Random.Range(0.85f, 1.1f));
             Fx.Dirt(transform.position);
         }
 
@@ -228,7 +232,6 @@ namespace DeadSix
             if (rising > 0f)
             {
                 rising = Mathf.Max(0f, rising - dt / riseTime);
-                model.localPosition = new Vector3(0, -deep * rising * rising, 0);
                 body.enabled = rising <= 0f;
                 if (rising <= 0f)
                     IsUp();
@@ -249,9 +252,45 @@ namespace DeadSix
         void LateUpdate()
         {
             var dt = Time.deltaTime;
-            if (dt > 0f)
-                Overlay(dt);
+            if (dt <= 0f)
+                return;
+            if (Alive)
+                Stand(dt);
+            Overlay(dt);
         }
+
+        /// <summary>
+        /// Puts its feet on the ground. The walkable surface Unity makes is only roughly as high as the real one: it cuts
+        /// corners between the street and the sidewalk, and there zombies were up to their ankles in it. Some animations also
+        /// push the feet down a bit.
+        /// </summary>
+        void Stand(float dt)
+        {
+            var ground = Ground();
+            var off = Mathf.Abs(ground - floor);
+            floor = off > 0.6f ? ground : Mathf.MoveTowards(floor, ground, dt * (0.6f + 20f * off));       // a curb is a step, not a jump
+            var lowest = float.MaxValue;
+            foreach (var (bone, points) in soles)
+            {
+                var from = bone.position.y;
+                var up = new Vector3(bone.TransformVector(Vector3.right).y, bone.TransformVector(Vector3.up).y, bone.TransformVector(Vector3.forward).y);
+                foreach (var p in points)
+                    lowest = Mathf.Min(lowest, from + Vector3.Dot(up, p));
+            }
+            if (soles.Count > 0)
+            {
+                var deeper = Mathf.Clamp(model.position.y - lowest - 0.008f, 0f, 0.4f);
+                dug = Mathf.Lerp(dug, deeper, Calc.Toward(deeper > dug ? 40f : 10f, dt));
+            }
+            model.localPosition = new Vector3(0, floor - transform.position.y + dug - Buried, 0);
+        }
+
+        /// <summary>How far under the ground it still is while it climbs out.</summary>
+        float Buried => deep * rising * rising;
+
+        /// <summary>How high the ground really is where it stands.</summary>
+        float Ground() => Physics.Raycast(transform.position + Vector3.up * 0.9f, Vector3.down, out var hit, 1.6f, 1 << Layers.World, QueryTriggerInteraction.Ignore)
+            ? hit.point.y : transform.position.y;
 
         protected virtual void Overlay(float dt) =>
             face.Update(dt, Alive && rising <= 0f && !frozen && (clips.Now.StartsWith("Walk") || clips.Now.StartsWith("Run")) && !clips.Now.Contains("Swipe"));
@@ -578,7 +617,7 @@ namespace DeadSix
             agent.enabled = false;
             foreach (var c in shapes)
                 c.enabled = false;
-            if (model.localPosition.y > -0.1f)
+            if (Buried < 0.1f)
                 Drop(new Vector3(moving.x, 0, moving.z));
             else                                    // still half in the ground: that can't fall over
                 clips.Play("Death", 0.1f, 1f, false, true);
