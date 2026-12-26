@@ -106,6 +106,17 @@ static partial class Program
         Leave();
     }
 
+    static UnityEngine.UI.Button TileOf(string id, bool yours) => UnityEngine.Object.FindObjectsByType<ItemSlot>(FindObjectsInactive.Exclude)
+        .First(s => s.stack?.id == id && (s.GetComponent<RectTransform>().sizeDelta.x == ItemSlot.Size) == yours).GetComponent<UnityEngine.UI.Button>();
+
+    static void PauseKeys()
+    {
+        Press(Key.Escape);
+        Expect(!Controls.enabled && Inside<bool>(Only<GameBase>(), "paused"), "ESC with nothing open pauses");
+        Press(Key.Escape);
+        Expect(Controls.enabled && !Inside<bool>(Only<GameBase>(), "paused"), "and goes on");
+    }
+
     static void AtHome()
     {
         var me = Profile.Me;
@@ -141,12 +152,39 @@ static partial class Program
                 b.onClick.Invoke();
                 Wait(0.05f);
             }
+        // Muzz's case: selling the AK-47 by hand makes $4,100, and then a SCAR and a pistol
+        me.cash = 2500;
+        TileOf("ak47", true).onClick.Invoke();
+        Wait(0.1f);
+        Expect(me.cash == 4100 && !me.stash.Any(s => s?.id == "ak47"), $"you can sell a gun: {me.cash}");
+        TileOf("scar", false).onClick.Invoke();
+        Wait(0.1f);
+        Expect(me.cash == 260 && me.stash.Any(s => s?.id == "scar"), $"you can buy a SCAR: {me.cash}");
+        TileOf("jericho", false).onClick.Invoke();
+        Wait(0.1f);
+        Expect(me.cash == 20 && me.stash.Any(s => s?.id == "jericho"), $"and a pistol: {me.cash}");
+        TileOf("jericho", false).onClick.Invoke();
+        Wait(0.1f);
+        Expect(UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsInactive.Exclude).Any(t => t.text == "You can't afford that"), "it says why you can't buy more");
+        (me.cash, me.stash[Array.FindIndex(me.stash, s => s?.id == "scar")]) = (5000, null);
         Click("Close");
+        Wait(0.1f);
+        Expect(!Only<ShopScreen>() && Controls.enabled, "Close closes the trader");
+        // Escape closes a screen, and only the next one pauses
+        foreach (var what in new[] { HomeSpot.What.Stash, HomeSpot.What.Trader, HomeSpot.What.Door })
+        {
+            Home.Use(what);
+            Wait(0.1f);
+            Press(Key.Escape);
+            Wait(0.1f);
+            Expect(!Only<BagScreen>() && !Only<ShopScreen>() && !Only<DoorScreen>() && Controls.enabled && Time.timeScale > 0f, $"ESC closes the {what}, without pausing");
+        }
+        PauseKeys();
         // the file
-        var before = JsonUtility.ToJson(me);
+        var before = JsonUtility.Peek(me);
         me.Save();
         Profile.Forget();
-        Expect(JsonUtility.ToJson(Profile.Me) == before, "it's the same after reading it again");
+        Expect(JsonUtility.Peek(Profile.Me) == before, "it's the same after reading it again");
         // the drill and the keys for the raid, and room for them
         me = Profile.Me;
         me.kit.Put("bag", 0, Stack.Of("bag_large"));
@@ -254,7 +292,14 @@ static partial class Program
         Press(Key.M);
         Wait(0.3f);
         Expect(raid.Me.alive, "the map");
-        Press(Key.M);
+        Press(Key.Escape);
+        Wait(0.1f);
+        Expect(!Only<RaidHud>().MapOpen && Controls.enabled, "ESC closes the map");
+        Press(Key.Tab);
+        Press(Key.Escape);
+        Wait(0.1f);
+        Expect(!Only<BagScreen>() && Controls.enabled, "and the bag");
+        PauseKeys();
         Press(Key.X);
         Wait(0.5f);
         Expect(raid.handsUp, "your hands are up");
@@ -279,8 +324,9 @@ static partial class Program
         Until("you have their body cam", () => raid.route != null, 3f);
         Console.WriteLine($"body cam: {string.Join(", ", raid.route.list.Select(r => $"{r.name} {r.at.Length}"))}");
         Press(Key.B);
-        Wait(3f);
-        Press(Key.B);
+        Wait(1f);
+        Press(Key.Escape);
+        Expect(!Only<BodyCam>().Playing && Controls.enabled, "ESC closes the body cam");
         var body = Boxes.Values.FirstOrDefault(b => b.kind == "body");
         Expect(body && body.stacks.Count > 0, "you can go through their pockets");
     }
@@ -384,7 +430,7 @@ static partial class Program
 
         // you're a cop
         var cash = me.cash;
-        var own = JsonUtility.ToJson(me.kit);
+        var own = JsonUtility.Peek(me.kit);
         GoIntoTheCity("cop");
         Expect(raid.cop && raid.fighters.Count(f => f.alive) == 25, "you're a cop");
         var thief = (Raider)raid.fighters.First(f => f.bot && f.team == 2);
@@ -414,7 +460,7 @@ static partial class Program
         Console.WriteLine($"paid {raid.pay}");
         p.move.Teleport(raid.exits[1].transform.position + Vector3.up * 0.1f, 0f);
         Until("your shift is over", () => raid.how != "", 12f);
-        Expect(raid.how == "shift" && me.cash > cash && JsonUtility.ToJson(me.kit) == own, "you're paid, and your own things are still at home");
+        Expect(raid.how == "shift" && me.cash > cash && JsonUtility.Peek(me.kit) == own, "you're paid, and your own things are still at home");
         GoHome();
     }
 

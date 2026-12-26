@@ -10,7 +10,7 @@ namespace DeadSix
     /// </summary>
     public class HomeGame : GameBase
     {
-        const string Keys = "WASD walk     E use     TAB stash     ESC pause";
+        const string Keys = "WASD walk     E use     TAB stash     ESC close or pause";
 
         public static HomeGame Now { get; private set; }
 
@@ -132,9 +132,8 @@ namespace DeadSix
 
         void Close()
         {
-            if (!open)
-                return;
-            Destroy(open.gameObject);
+            foreach (Transform t in screens)                // all of them, so a screen that went wrong can't stay either
+                Destroy(t.gameObject);
             open = null;
             door = null;
         }

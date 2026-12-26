@@ -65,7 +65,7 @@ The buildings and furniture that are there already are one packed file (`Resourc
 | Tab, M, B, H, X | Bag, map, body cam, heal, hands up or (as a cop) "stop, police" (extraction) |
 | F1, or the key above Tab | Debug menu (zombies mode) |
 | Z, T, X | Send zombies, walking or running, clear them (range) |
-| Esc | Pause: 1/2 mouse speed, 3/4 view width, 5/6 volume, M menu, click to go on. In PvP also: G next gun, T switch team, C copy the join code |
+| Esc | Closes the bag, the map, the trader or whatever is open. With nothing open, pause: 1/2 mouse speed, 3/4 view width, 5/6 volume, M menu, click to go on. In PvP also: G next gun, T switch team, C copy the join code |
 
 The map in the top right corner shows guns and armor for sale, perk machines, the Mystery Box (blue ?), the Temper Press
 (orange arrows), power-ups, your teammates and the Welder. In PvP it shows your team, and enemies for a moment when they fire.

@@ -34,7 +34,7 @@ namespace DeadSix
             public virtual void Drop(Stack s) { }
         }
 
-        public Kit kit;
+        [NonSerialized] public Kit kit;                 // or the editor would put empty things in the free slots
         public OtherSide side;
         public bool keepAGun;                           // in the city you can't put your last gun away
         public Action<string> use;                      // right click on something to heal with, when nothing is open next to it

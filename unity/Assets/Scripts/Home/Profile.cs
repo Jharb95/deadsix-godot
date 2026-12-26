@@ -92,10 +92,21 @@ namespace DeadSix
         public void Save(bool raid = false)
         {
             inRaid = raid;
+            string words;
+            try
+            {
+                words = JsonUtility.ToJson(this, true);
+            }
+            finally
+            {
+                // Unity can't write "nothing here": it puts an empty thing in every free slot, in the file and in the lists themselves
+                foreach (var list in new[] { stash, kit.worn, kit.pockets, kit.pack })
+                    Kit.ThrowOutNothings(list);
+            }
             try
             {
                 // written next to it first: a crash halfway leaves the old one whole
-                File.WriteAllText(Place + ".tmp", JsonUtility.ToJson(this, true));
+                File.WriteAllText(Place + ".tmp", words);
                 if (File.Exists(Place))
                     File.Replace(Place + ".tmp", Place, null);
                 else

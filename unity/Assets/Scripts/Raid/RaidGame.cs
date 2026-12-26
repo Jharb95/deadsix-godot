@@ -36,7 +36,7 @@ namespace DeadSix
         const float NewShield = 3f;
         const float FarBots = 70f;                  // metres: bots further away are sent less often
         const string RaidKeys = "WASD walk     SHIFT sprint     C crouch     E search, use     TAB bag     M map     H heal     G armor plate\n" +
-            "X hands up     B body cam     R reload     V knife     1 2 guns     ESC pause";
+            "X hands up     B body cam     R reload     V knife     1 2 guns     ESC close or pause";
 
         static readonly Color[] cloth =
         {
@@ -624,6 +624,8 @@ namespace DeadSix
         }
 
         public void CloseMenu() => Menu(false);
+
+        protected override bool Shut() => Board.StopFootage();
 
         protected override void Menu(bool open)
         {
