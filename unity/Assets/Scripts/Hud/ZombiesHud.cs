@@ -8,21 +8,34 @@ namespace DeadSix
     public class ZombiesHud : MonoBehaviour
     {
         const float BossWide = 700f;
-        static readonly Color blood = new Color(0.72f, 0.07f, 0.05f), gold = new Color(1f, 0.8f, 0.35f), blue = new Color(0.55f, 0.85f, 1f);
+        const float DigitWide = 86f, DigitTall = 172f, DigitStep = 68f;      // the lower third of a digit is only blood running down
+        const float Beside = 58f, Line = 27f, Stays = 1.3f;                  // points next to the crosshair
+        static readonly Color blood = new Color(0.72f, 0.07f, 0.05f), gold = new Color(1f, 0.8f, 0.35f), blue = new Color(0.55f, 0.85f, 1f), got = new Color(1f, 0.95f, 0.3f);
 
         Hud hud;
         Player player;
         ZombiesGame game;
         NameTags names;
         readonly System.Text.StringBuilder teamWords = new System.Text.StringBuilder();
-        Text round, team, points, best, bossName, bossTip, over, overMore;
+        Text team, points, bossName, over, overMore;
         Image bossBack, bossGhost, bossHealth, overBack;
         readonly Dictionary<string, RawImage> perks = new Dictionary<string, RawImage>();
         readonly Dictionary<string, (RawImage icon, Text left)> powers = new Dictionary<string, (RawImage, Text)>();
-        readonly Text[] paid = new Text[6];
-        readonly float[] paidAge = new float[6];
-        int nextPaid;
+        readonly RawImage[] digits = new RawImage[3];
+        readonly Texture2D[] smeared = new Texture2D[20];
+        int roundShown;
+        float roundAge;
+        readonly Gain[] gains = new Gain[6];        // the newest first
+        Text spent;
+        float spentAge = 9f;
         float ghost = 1f;
+
+        class Gain
+        {
+            public Text words;
+            public int much;
+            public float age = 9f, up;
+        }
 
         public void Build(Hud hud, Player player, ZombiesGame game)
         {
@@ -32,18 +45,29 @@ namespace DeadSix
             var low = Vector2.zero;
             var middle = new Vector2(0.5f, 0.5f);
             var top = new Vector2(0.5f, 1f);
-            round = hud.Words("Round", 96, TextAnchor.LowerLeft, low, new Vector2(38, 76), new Vector2(300, 110));
-            round.color = blood;
-            best = hud.Words("Best", 22, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(40, -30), new Vector2(600, 30));
-            team = hud.Words("Team", 26, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(40, -70), new Vector2(600, 110));
+            for (var i = 0; i < smeared.Length; i++)
+                smeared[i] = Resources.Load<Texture2D>($"Hud/round_{i / 2}{(i % 2 == 0 ? 'a' : 'b')}");
+            for (var i = 0; i < digits.Length; i++)
+            {
+                digits[i] = hud.Icon(null, new Vector2(0, 1), new Vector2(26 + DigitStep * i, -16), DigitWide);
+                digits[i].enabled = false;
+                // red bricks behind red blood: a dark edge keeps it readable
+                var shade = digits[i].gameObject.AddComponent<Shadow>();
+                shade.effectColor = new Color(0, 0, 0, 0.6f);
+                shade.effectDistance = new Vector2(2, -2);
+            }
+            team = hud.Words("Team", 26, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(40, -196), new Vector2(600, 110));
             team.color = blue;
             names = new NameTags(hud);
             points = hud.Words("Points", 44, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(-40, 140), new Vector2(400, 56));
             points.color = gold;
-            for (var i = 0; i < paid.Length; i++)
+            spent = hud.Words("Spent", 30, TextAnchor.LowerRight, new Vector2(1, 0), Vector2.zero, new Vector2(300, 40));
+            spent.color = Color.clear;
+            for (var i = 0; i < gains.Length; i++)
             {
-                paid[i] = hud.Words("Paid", 30, TextAnchor.LowerRight, new Vector2(1, 0), Vector2.zero, new Vector2(300, 40));
-                paidAge[i] = 9f;
+                gains[i] = new Gain { words = hud.Words("Gain", 25, TextAnchor.MiddleLeft, middle, Vector2.zero, new Vector2(160, 34)) };
+                gains[i].words.rectTransform.pivot = new Vector2(0, 0.5f);
+                gains[i].words.color = Color.clear;
             }
             foreach (var p in Perks.All)
                 perks[p.id] = hud.Icon("Things/icon_" + p.id, low, Vector2.zero, 56);
@@ -57,7 +81,6 @@ namespace DeadSix
             bossBack = hud.Box("Boss back", new Color(0.03f, 0.03f, 0.03f, 0.75f), top, top, new Vector2(0, -100), new Vector2(BossWide + 6, 20));
             bossGhost = Bar(new Color(1f, 0.62f, 0.35f, 0.6f));
             bossHealth = Bar(blood);
-            bossTip = hud.Words("Boss tip", 20, TextAnchor.MiddleCenter, top, new Vector2(0, -116), new Vector2(800, 28));
 
             overBack = hud.Box("Over back", Color.clear, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             over = hud.Words("Over", 96, TextAnchor.MiddleCenter, middle, new Vector2(0, 130), new Vector2(1500, 120));
@@ -94,13 +117,67 @@ namespace DeadSix
             return b;
         }
 
-        void Pop(int by)
+        /// <summary>What you got pops up right of the crosshair and pushes the older ones up. What you spent stays by your points.</summary>
+        void Pop(int by, int already)
         {
-            var t = paid[nextPaid];
-            t.text = by > 0 ? $"+{by}" : by.ToString();
-            t.color = by > 0 ? gold : new Color(1f, 0.35f, 0.25f);
-            paidAge[nextPaid] = 0f;
-            nextPaid = (nextPaid + 1) % paid.Length;
+            if (by <= 0)
+            {
+                spent.text = by.ToString();
+                spentAge = 0f;
+                return;
+            }
+            // a friend's zombies live on the host: you get 10 for the hit at once and the rest when the host says it died
+            var same = already > 0 ? System.Array.FindIndex(gains, g => g.much == already && g.age < Stays) : -1;
+            var at = same >= 0 ? same : gains.Length - 1;
+            var gain = gains[at];
+            System.Array.Copy(gains, 0, gains, 1, at);
+            gains[0] = gain;
+            gain.much = same >= 0 ? by + already : by;
+            gain.words.text = $"+{gain.much}";
+            gain.age = gain.up = 0f;
+        }
+
+        void ShowGains(float dt)
+        {
+            for (var i = 0; i < gains.Length; i++)
+            {
+                var g = gains[i];
+                g.age += dt;
+                g.up = Mathf.MoveTowards(g.up, i * Line, dt * 260f);
+                var t = g.words.rectTransform;
+                t.anchoredPosition = new Vector2(Beside, g.up);
+                t.localScale = Vector3.one * Mathf.Lerp(1.3f, 1f, g.age / 0.12f);
+                var seen = Mathf.Clamp01((Stays - g.age) / 0.4f) * (1f - 0.12f * i);
+                g.words.color = new Color(got.r, got.g, got.b, seen);
+            }
+            spentAge += dt;
+            var k = Mathf.Clamp01(spentAge / 0.9f);
+            spent.rectTransform.anchoredPosition = new Vector2(-40 - 60f * k, 192 + 50f * k);
+            spent.color = new Color(1f, 0.35f, 0.25f, 1f - k * k);
+        }
+
+        /// <summary>The round in the corner, in blood. A new one is smeared on from the top down.</summary>
+        void ShowRound(int now, float dt)
+        {
+            if (now != roundShown)
+            {
+                roundShown = now;
+                roundAge = 0f;
+            }
+            roundAge += dt;
+            var words = now > 0 ? Mathf.Min(now, 999).ToString() : "";
+            var breathe = game.Rounds.Fighting ? 1f : 0.5f + 0.5f * Mathf.Abs(Mathf.Sin(Time.time * 2.5f));
+            for (var i = 0; i < digits.Length; i++)
+            {
+                digits[i].enabled = i < words.Length;
+                if (i >= words.Length)
+                    continue;
+                digits[i].texture = smeared[(words[i] - '0') * 2 + i % 2];
+                var done = Mathf.SmoothStep(0.02f, 1f, (roundAge - i * 0.25f) / 0.9f);
+                digits[i].uvRect = new Rect(0, 1f - done, 1, done);
+                digits[i].rectTransform.sizeDelta = new Vector2(DigitWide, DigitTall * done);
+                digits[i].color = new Color(1, 1, 1, breathe);
+            }
         }
 
         public void GameOver(bool record)
@@ -118,21 +195,9 @@ namespace DeadSix
             if (!player)
                 return;
             var dt = Time.deltaTime;
-            round.text = game.Rounds.Now > 0 ? game.Rounds.Now.ToString() : "";
-            var breathe = game.Rounds.Fighting ? 1f : 0.5f + 0.5f * Mathf.Abs(Mathf.Sin(Time.time * 2.5f));
-            round.color = new Color(blood.r, blood.g, blood.b, breathe);
+            ShowRound(game.Rounds.Now, dt);
+            ShowGains(dt);
             points.text = player.vitals.points.ToString();
-            best.text = game.BestRound > 0 ? $"Best: round {game.BestRound}, {Count(game.BestKills, "kill")}" : "";
-
-            for (var i = 0; i < paid.Length; i++)
-            {
-                paidAge[i] += dt;
-                var k = Mathf.Clamp01(paidAge[i] / 0.9f);
-                paid[i].rectTransform.anchoredPosition = new Vector2(-40 - 60f * k, 192 + 50f * k);
-                var c = paid[i].color;
-                c.a = 1f - k * k;
-                paid[i].color = c;
-            }
 
             var at = 0;
             foreach (var p in perks)
@@ -140,7 +205,7 @@ namespace DeadSix
                 var has = player.vitals.Has(p.Key);
                 p.Value.enabled = has;
                 if (has)
-                    p.Value.rectTransform.anchoredPosition = new Vector2(190 + 62 * at++, 92);
+                    p.Value.rectTransform.anchoredPosition = new Vector2(38 + 62 * at++, 84);
             }
 
             at = 0;
@@ -158,13 +223,12 @@ namespace DeadSix
 
             var boss = game.Boss;
             var fight = boss && boss.Alive;
-            bossName.enabled = bossBack.enabled = bossGhost.enabled = bossHealth.enabled = bossTip.enabled = fight;
+            bossName.enabled = bossBack.enabled = bossGhost.enabled = bossHealth.enabled = fight;
             if (fight)
             {
                 ghost = Mathf.Max(boss.Share, Mathf.MoveTowards(ghost, boss.Share, dt * 0.25f));
                 bossHealth.rectTransform.sizeDelta = new Vector2(BossWide * boss.Share, 14);
                 bossGhost.rectTransform.sizeDelta = new Vector2(BossWide * ghost, 14);
-                bossTip.text = boss.Burning ? "His blowtorch! Run around him, or get behind a wall" : boss.Masked ? "His mask stops bullets. Shoot it off, or aim for the body" : "The mask is off: aim for the head!";
             }
             else
                 ghost = 1f;

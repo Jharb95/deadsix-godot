@@ -290,7 +290,7 @@ namespace DeadSix
         public void Killed(bool head, bool knife, int paid = 0)
         {
             Kills++;
-            player.Earn(PowerUps.Earned(Pay.ForKill(head, knife) - paid));
+            player.Earn(PowerUps.Earned(Pay.ForKill(head, knife) - paid), PowerUps.Earned(paid));
         }
 
         // ================================================================= where they come up

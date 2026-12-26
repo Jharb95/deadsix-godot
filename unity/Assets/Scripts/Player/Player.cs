@@ -24,7 +24,7 @@ namespace DeadSix
         /// <summary>You were hit: how much it took off, where it came from and who did it (either can be null).</summary>
         public event Action<float, Vector3?, object> Damaged;
         public event Action<string> GotPerk;
-        public event Action<int> Paid;          // points came in (or went out, below 0)
+        public event Action<int, int> Paid;     // points came in (or went out, below 0), and what you already got for the same hit
 
         bool IPrey.Up => alive;
         Vector3 IPrey.Feet => transform.position;
@@ -143,10 +143,11 @@ namespace DeadSix
             Died?.Invoke();
         }
 
-        public void Earn(int points)
+        /// <param name="already">what you got a moment ago for the same hit: the screen shows both as one</param>
+        public void Earn(int points, int already = 0)
         {
             vitals.points += points;
-            Paid?.Invoke(points);
+            Paid?.Invoke(points, already);
         }
 
         /// <summary>Pays for something, or says no.</summary>
@@ -157,7 +158,7 @@ namespace DeadSix
                 Sfx.Play("deny", -4f);
                 return false;
             }
-            Paid?.Invoke(-points);
+            Paid?.Invoke(-points, 0);
             return true;
         }
 

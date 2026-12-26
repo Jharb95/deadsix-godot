@@ -826,7 +826,7 @@ namespace UnityEngine.UI
         public Type type { get; set; }
         public float pixelsPerUnitMultiplier { get; set; } = 1f;
     }
-    public class RawImage : Graphic { public Texture texture { get; set; } }
+    public class RawImage : Graphic { public Texture texture { get; set; } public Rect uvRect { get; set; } = new Rect(0, 0, 1, 1); }
     public class Text : Graphic
     {
         public Font font { get; set; }
