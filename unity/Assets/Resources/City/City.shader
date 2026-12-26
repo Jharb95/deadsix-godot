@@ -101,7 +101,7 @@ Shader "DeadSix/City"
                 int kind = (int)(_Kind + 0.5);
                 if (kind >= 2 && !front)
                     n = -n;
-                Surf s;
+                Surf s = (Surf)0;
                 if (kind == 0)
                     s = Look(i.at, n, i.color, i.uv, LookOf(i), RoomOf(i), eye);
                 else if (kind == 1)

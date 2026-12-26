@@ -32,6 +32,8 @@ MAIN = """
 #define SAMPLE_TEXTURE2D_LOD(t, s, uv, l) t.SampleLevel(s, uv, l)
 #define SAMPLE_TEXTURE2D_ARRAY(t, s, uv, i) t.Sample(s, float3(uv, i))
 #define SAMPLE_TEXTURE3D_LOD(t, s, uv, l) t.SampleLevel(s, uv, l)
+SAMPLER(sampler_TrilinearRepeat);
+SAMPLER(sampler_LinearClamp);
 #include "CityLook.hlsl"
 float4 Eye;
 float4 Moon;

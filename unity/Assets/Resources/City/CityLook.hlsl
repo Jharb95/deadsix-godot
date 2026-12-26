@@ -20,8 +20,10 @@ TEXTURE2D(_CitySkyPicture);
 TEXTURE3D(_CityOutside);                // red: how much sky reaches a spot, green: warm lamps, blue: white lamps, as square roots
 TEXTURE3D(_CityInside);
 SAMPLER(sampler_CitySurfaces);          // repeats, sharp at an angle
-SAMPLER(sampler_CityPatches);
-SAMPLER(sampler_CityOutside);           // doesn't repeat
+// A sampler named after a picture only works in a shader that also looks at that picture, or Unity refuses the shader and
+// draws it pink. The others go by what they do: these two are in Unity's own GlobalSamplers.hlsl.
+#define CITY_REPEATS sampler_TrilinearRepeat
+#define CITY_ENDS sampler_LinearClamp      // doesn't repeat
 
 #define LOOKS 96
 #define ROOMS 48
@@ -50,7 +52,7 @@ float Hash(float2 p)
     return frac((q.x + q.y) * q.z);
 }
 
-float4 Blotch(float2 uv) { return SAMPLE_TEXTURE2D(_CityPatches, sampler_CityPatches, uv); }
+float4 Blotch(float2 uv) { return SAMPLE_TEXTURE2D(_CityPatches, CITY_REPEATS, uv); }
 
 // ================================================================= light worked out ahead of time
 /// at, n and eye the Godot way round
@@ -64,12 +66,12 @@ float3 Cells(float3 at, float3 n, float3 eye, int room)
         float s = sin(-home.w), k = cos(-home.w);
         p = float3(p.x * k + p.z * s, p.y, p.z * k - p.x * s);
         p = clamp((p - from.xyz) / 0.5, 0.5, _CityRoom[room * 6 + 3].xyz - 0.5) + _CityRoom[room * 6 + 2].xyz;
-        c = SAMPLE_TEXTURE3D_LOD(_CityInside, sampler_CityOutside, p / float3(256, 42, 373), 0).rgb;
+        c = SAMPLE_TEXTURE3D_LOD(_CityInside, CITY_ENDS, p / float3(256, 42, 373), 0).rgb;
         c *= c;
         return float3(max(c.r, 0.14), c.gb);            // never pitch dark
     }
     p = at + n * 1.2;
-    c = SAMPLE_TEXTURE3D_LOD(_CityOutside, sampler_CityOutside, (p - float3(-264, -4, -224)) / float3(528, 48, 448), 0).rgb;
+    c = SAMPLE_TEXTURE3D_LOD(_CityOutside, CITY_ENDS, (p - float3(-264, -4, -224)) / float3(528, 48, 448), 0).rgb;
     return lerp(c * c, float3(1, 0, 0), smoothstep(40.0, 44.0, p.y));
 }
 
@@ -159,7 +161,7 @@ void Car(inout Surf s, float4 tint, float2 uv, int look)
 Surf Look(float3 at, float3 n, float4 tint, float2 uv, int look, int room, float3 eye)
 {
     float4 a = _CityLook[look * 4], b = _CityLook[look * 4 + 1], d = _CityLook[look * 4 + 3];
-    Surf s;
+    Surf s = (Surf)0;                                   // Windows' compiler wants every part filled in before Surface and Car get it
     s.color = b.rgb;
     s.normal = n;
     s.glow = 0;
@@ -216,7 +218,7 @@ Surf Holed(float3 at, float3 n, float4 tint, float2 uv, int look, int room, floa
 float3 SkyPicture(float3 r, float blur)
 {
     float2 uv = float2(atan2(r.x, -r.z) / (2.0 * Pi) + 0.5, clamp(acos(clamp(r.y, 0.0, 1.0)) / (0.5 * Pi), 0.0, 0.99));
-    return SAMPLE_TEXTURE2D_LOD(_CitySkyPicture, sampler_CityPatches, uv, blur).rgb;
+    return SAMPLE_TEXTURE2D_LOD(_CitySkyPicture, CITY_REPEATS, uv, blur).rgb;
 }
 
 /// Windows of rooms you can't go into. A flat pane that shows a room behind it (worked out for every pixel, there is no
@@ -290,7 +292,7 @@ Surf Window(float3 at, float3 n, float4 tint, float2 uv, float2 pane, int room, 
     float skyline = 0.30 + 0.22 * Hash(float2(floor(angle * 9.0), floor(at.x / 40.0) + floor(at.z / 40.0) * 3.0)) - at.y * 0.012;
     mirror = lerp(SkyLight * 0.10 + float3(0.012, 0.008, 0.004), heaven, smoothstep(-0.02, 0.02, r.y - skyline));
 
-    Surf s;
+    Surf s = (Surf)0;
     float dusty = 0.05 + 0.10 * smoothstep(0.5, 0.0, min(e.x, e.y) * 5.0);
     s.color = lerp(float3(0.10, 0.098, 0.09) * dusty * 3.0, float3(0.30, 0.29, 0.27), bar);
     s.glow = inside * ((1.0 - bar) * 0.92);
@@ -314,7 +316,7 @@ float Wave(float2 p, float time)
 Surf Water(float3 at, int room, float3 eye, float time, out float3 mirror)
 {
     float c = Wave(at.xz, time);
-    Surf s;
+    Surf s = (Surf)0;
     s.normal = normalize(float3((c - Wave(at.xz + float2(0.12, 0), time)) * 0.55, 1.0, (c - Wave(at.xz + float2(0, 0.12), time)) * 0.55));
     s.color = float3(0.012, 0.018, 0.016);
     s.glow = 0;
