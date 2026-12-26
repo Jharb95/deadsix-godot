@@ -159,7 +159,7 @@ namespace DeadSix
         }
 
         // ================================================================= searching
-        static string The(LootBox b) => "the " + b.title.ToLowerInvariant();
+        public static string The(LootBox b) => "the " + b.title.ToLowerInvariant();
 
         public string PromptFor(LootBox b)
         {
@@ -168,7 +168,7 @@ namespace DeadSix
             if (b.TakenWhole)
                 return b.empty ? "" : "Press E to take " + The(b);
             if (b.empty)
-                return b.title + "  (empty)";
+                return b.title + "  (empty)     E to open";
             if (b.Drilling)
                 return $"The drill is through in {Mathf.Max(Mathf.CeilToInt(b.drilled - Time.time), 1)}";
             if (b.open)

@@ -23,7 +23,7 @@ namespace DeadSix
         const float StreetLamp = 6.5f, OtherLamp = 3f;      // Unity's lamps fade faster with distance: this much brighter, so the ground is lit the same
         const float LampsOn = 110f;                         // metres
         const string CarFolder = Folder + "Cars/";
-        const float CarsNear = 0.10f, CarsFar = 0.006f;     // how much of the screen's height a car takes up when it changes to the simple one, and when it goes
+        const float CarsNear = 0.12f, CarsFar = 0.006f;     // how much of the screen's height a car takes up when it changes to the simple one (about 23 metres away), and when it goes
         const float FrameTime = 0.02f;                      // seconds of work before the loading screen gets a turn
 
         // from how far each group of things is drawn, in metres from its square: always, medium things, what's indoors, and

@@ -9,6 +9,7 @@ const STAIR := 3.5                 # width of a staircase
 const WHITE_WALL := ["plaster", Color(0.92, 0.91, 0.87)]
 
 var kit: RefCounted
+var over: RefCounted               # look_over.gd
 var facade: RefCounted
 var props: RefCounted
 var ground: RefCounted
@@ -45,6 +46,7 @@ func p(name: String, x: float, z: float, turn := 0.0, col := Color.WHITE, up := 
 	grp("stuff", 62.0)
 	var t: Transform3D = kit.at(x, y + up, z, turn)
 	kit.put(name, t, col)
+	over.things.append([name, t, y])
 	if kit.sizes.has(name):
 		var s: Vector3 = kit.sizes[name]
 		kit.solid(t, Vector3(-s.x, 0, -s.z), Vector3(s.x, s.y, s.z), false)
@@ -56,7 +58,11 @@ func row(name: String, x0: float, z0: float, x1: float, z1: float, n: int, turn 
 		p(name, lerpf(x0, x1, k), lerpf(z0, z1, k), turn, col)
 
 
+## Small things stand on a low bench: only what's heavy or always on the floor stays there.
 func l(kind: String, x: float, z: float, turn := 0.0, rich := false, up := 0.0) -> void:
+	if up == 0.0 and kind in ["duffel", "toolbox", "ammo", "medical"]:
+		p("low_bench", x, z, turn)
+		up = 0.45
 	loot.append([kit.frame * kit.at(x, y + up, z, turn), kind, rich])
 
 
@@ -65,10 +71,18 @@ func on(name: String, x: float, z: float, turn: float, up: float) -> void:
 	p(name, x, z, turn, Color.WHITE, up)
 
 
+## A small plant on a stand.
+func plant(x: float, z: float) -> void:
+	p("plant_stand", x, z)
+	on("plant_floor_02", x, z, 0, 0.42)
+
+
 ## A picture on the wall, this many times as big as the small ones (50 x 70 cm).
 func art(which: int, x: float, z: float, turn: float, up := 1.75, big := 1.8) -> void:
 	grp("stuff", 62.0)
-	kit.put("poster_%d" % which, kit.at(x, y + up, z, turn) * Transform3D(Basis.from_scale(Vector3(big, big, 1)), Vector3.ZERO))
+	var t: Transform3D = kit.at(x, y + up, z, turn) * Transform3D(Basis.from_scale(Vector3(big, big, 1)), Vector3.ZERO)
+	kit.put("poster_%d" % which, t)
+	over.things.append(["poster_%d" % which, t, y])
 
 
 func cop(x: float, z: float, turn := 0.0) -> void:
@@ -103,6 +117,8 @@ func w(x0: float, z0: float, x1: float, z1: float, doors := [], thick := 0.14, m
 			kit.box(m[0], t, Vector3(x, 0, -q), Vector3(s, h, q), m[1], "du")
 			kit.box("oak", t, Vector3(x, 0, -q - 0.014), Vector3(s, 0.1, q + 0.014), Color(0.35, 0.32, 0.3), "d")
 			kit.solid(t, Vector3(x, 0, -q), Vector3(s, h, q))
+			for side: float in [-q, q]:
+				over.walls.append([t, x, s, 0.0, h, side])
 		if s >= long:
 			break
 		var e2: float = o[0] + o[1] / 2
@@ -117,6 +133,8 @@ func w(x0: float, z0: float, x1: float, z1: float, doors := [], thick := 0.14, m
 			grp("stuff", 62.0)
 			var side := 1.0 if rng.randf() < 0.5 else -1.0
 			var hinge: Transform3D = t * Transform3D(Basis(Vector3.UP, deg_to_rad(rng.randf_range(82, 112) * side)), Vector3(s + 0.05, 0, -side * q))
+			var end := hinge * Vector3(minf(o[1] - 0.1, 1.0), 0, 0)
+			over.leaves.append([Vector2(hinge.origin.x, hinge.origin.z), Vector2(end.x, end.z), y])
 			kit.soft("veneer", hinge, Vector3(0, 0.01, -0.02), Vector3(minf(o[1] - 0.1, 1.0), dh - 0.06, 0.02), Color(0.75, 0.66, 0.56), 0.005)
 			for z: float in [-1.0, 1.0]:
 				kit.rod("steel", hinge, Vector3(minf(o[1] - 0.1, 1.0) - 0.09, 1.0, z * 0.02), Vector3(minf(o[1] - 0.1, 1.0) - 0.09, 1.0, z * 0.08), 0.024, -1, Color(0.7, 0.68, 0.62), 8)
@@ -254,16 +272,6 @@ func neon(x: float, z: float, up: float, power := 1.0, white := false) -> void:
 	kit.lamp(Vector3(x, y + up, z), power, white, 7.0)
 
 
-func mess(x0: float, z0: float, x1: float, z1: float, n := 3) -> void:
-	for i in n:
-		p("litter" if rng.randf() < 0.75 else "rubble", rng.randf_range(x0 + 1, x1 - 1), rng.randf_range(z0 + 1, z1 - 1), rng.randf() * 360)
-
-
-func fallen(name: String, x: float, z: float) -> void:
-	grp("stuff", 62.0)
-	kit.put(name, kit.at(x, y + 0.22, z, rng.randf() * 360) * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO))
-
-
 ## Big letters on the front.
 func letters(text: String, x: float, up: float, z: float, high: float, m := "glow_white", col := Color.WHITE, side := 0, font := "Oswald-Bold", board := Color(0, 0, 0, 0)) -> void:
 	var keep: int = kit.room
@@ -387,8 +395,8 @@ func police() -> void:
 	p("reception", 0, 5.6, 0)
 	p("computer", -0.8, 5.15, 180, Color.WHITE, 0.77)
 	p("computer", 0.8, 5.15, 180, Color.WHITE, 0.77)
-	p("office_chair", -0.7, 4.4, 200)
-	fallen("office_chair", 1.2, 3.9)
+	p("office_chair", -0.7, 4.4, 10)
+	p("office_chair", 0.9, 4.35, -14)
 	p("waiting_seats", -5.45, 11.6, 90)
 	p("waiting_seats", 5.45, 11.6, -90)
 	p("vending", -5.35, 8.8, 90)
@@ -402,28 +410,25 @@ func police() -> void:
 	p("rug_1", 0, 8.0)
 	art(1, -3.6, 2.02, 0, 1.8)
 	art(0, 4.4, 2.02, 0, 1.8)
-	on("poster_3", -5.81, 6.9, 90, 1.65)
+	on("poster_3", -5.81, 10.4, 90, 1.65)
 	on("wall_clock", 2.6, 2.02, 0, 2.5)
 	on("extinguisher", -5.81, 4.0, 90, 1.1)
 	p("water_cooler", -5.6, 2.35, 90)
 	p("trash_bin", -5.5, 13.2)
-	mess(-5, 7, 5, 13, 2)
 	lights(-5.5, 2.2, 5.5, 13.4, "lamp_panel", 3.6, 0.8)
 	# corridor
 	lights(-21, -1.6, 21, 1.6, "lamp_tube", 5.0, 0.6)
 	p("cabinet", -9.0, 1.55, 180)
 	p("cabinet", 12.0, 1.55, 180)
-	mess(-20, -1.9, 20, 1.9, 4)
 	# desks where the officers work (right)
 	for i in 3:
 		for j in 2:
 			var x := 9.4 + i * 4.6
 			var z := 5.6 + j * 4.4
 			p("desk", x, z, 0)
-			p("computer", x, z - 0.1, 0 if i % 2 else 180, Color.WHITE, 0.75)
+			p("computer", x, z - 0.1, 180, Color.WHITE, 0.75)
 			p("papers", x + 0.4, z, 30, Color.WHITE, 0.75)
-			if rng.randf() < 0.6: p("office_chair", x, z - 0.85, rng.randf_range(-40, 40))
-			else: fallen("office_chair", x + 0.4, z - 1.0)
+			p("office_chair", x, z - 0.85, rng.randf_range(-18, 18))
 	row("cabinet", 20.9, 3.0, 20.9, 4.6, 4, -90)
 	p("board", 14, 13.62, 180, Color.WHITE, 1.1)
 	for q in [[9.4, 5.6], [18.6, 5.6], [14.0, 10.0]]:
@@ -432,10 +437,9 @@ func police() -> void:
 	p("copier", 6.35, 10.6, 90)
 	p("trash_bin", 11.6, 6.4)
 	on("poster_1", 5.97, 12.2, 90, 1.65)
-	on("wall_clock", 9.4, 2.02, 0, 2.4)
+	on("wall_clock", 11.6, 2.02, 0, 2.4)
 	l("duffel", 21.2, 9.8, -90, true)
 	l("ammo", 6.5, 3.0, 90, true)
-	mess(7, 3, 21, 13, 4)
 	lights(6, 2.2, 21.6, 13.4, "lamp_panel", 4.0, 0.65)
 	# briefing room (left)
 	for i in 4:
@@ -448,7 +452,6 @@ func police() -> void:
 	p("board", -6.0, 10.6, -90, Color.WHITE, 1.1)
 	row("bookcase", -20.0, 2.24, -19.0, 2.24, 2, 0)
 	l("crate", -7.0, 13.0, 180, true)
-	mess(-21, 3, -7, 13, 3)
 	lights(-21.6, 2.2, -6, 13.4, "lamp_panel", 4.4, 0.6)
 	# cells (back left)
 	w(-5.89, -99, -5.89, -1.94, [], 0.2, brick)
@@ -520,7 +523,7 @@ func police() -> void:
 		p("desk", q[0], q[1], 0)
 		p("computer", q[0], q[1] - 0.1, 180, Color.WHITE, 0.75)
 		p("papers", q[0] - 0.4, q[1], 60, Color.WHITE, 0.75)
-		p("office_chair", q[0] + 0.2, q[1] - 0.9, rng.randf_range(-60, 60))
+		p("office_chair", q[0] + 0.2, q[1] - 0.9, rng.randf_range(-18, 18))
 	p("desk", 17.8, 7.4, 180)                               # the chief's office
 	p("chair_arm_modern", 17.8, 8.8, 180)
 	p("sofa_two_seat", 14.6, 11.0, 90)
@@ -530,7 +533,7 @@ func police() -> void:
 	p("floor_lamp", 14.3, 12.7)
 	p("copier", -13.2, 2.45, 0)
 	on("poster_0", -9.74, 11.0, 90, 1.65)
-	on("wall_clock", -5.4, 2.02, 0, 2.4)
+	on("wall_clock", -2.6, 2.02, 0, 2.4)
 	on("poster_2", 2.04, 9.0, 90, 1.65)
 	row("bookcase", 20.6, 2.24, 19.5, 2.24, 2, 0)
 	p("art_frame_landscape", 13.86, 6.6, 90, Color.WHITE, 1.4)
@@ -618,7 +621,7 @@ func bank() -> void:
 	for i in 5:
 		p("computer", -7.6 + i * 3.8, 1.42, 180, Color.WHITE, 0.745)
 		on("phone", -7.05 + i * 3.8, 1.42, 180, 0.745)
-		p("office_chair", -7.4 + i * 3.8, 0.6, rng.randf_range(-50, 50))
+		p("office_chair", -7.4 + i * 3.8, 0.6, rng.randf_range(-18, 18))
 	for i in 4:
 		p("rope_post", -4.8 + i * 1.6, 5.0)
 		p("rope_post", -4.8 + i * 1.6, 6.3)
@@ -644,14 +647,13 @@ func bank() -> void:
 		p("table_work", x, 8.6, 0)
 		on("papers", x - 0.4, 8.6, 20, 0.75)
 		on("desk_lamp", x + 0.5, 8.6, 0, 0.75)
-		p("plant_floor_02", x, 12.2)
-	for x: float in [-13.0, -9.0, 9.0, 13.0]:
+		plant(x, 12.2)
+	for x: float in [-10.6, -8.6, 9.4, 14.2]:               # between the doors
 		art(int(absf(x)) % 3, x, -3.13, 0, 1.9, 2.0)
 	on("wall_clock", 1.2, -3.13, 0, 2.7)
 	for x: float in [2.6, 4.4]:
 		on("poster_%d" % int(x / 2.0), x, -3.13, 0, 1.75)
 	p("trash_bin", -9.9, 6.6)
-	mess(-15, 3, 15, 13, 5)
 	for x: float in [-13.2, -6.6, 0.0, 6.6, 13.2]:
 		for z: float in [4.8, 10.6]:
 			p("light_pendant_industrial", x, z, 0, Color.WHITE, top - y - 1.5)
@@ -694,7 +696,7 @@ func bank() -> void:
 	on("table_lamp", -12.55, -9.05, 0, 0.75)
 	on("phone", -11.45, -8.95, 180, 0.75)
 	on("tv", -6.9, -6.6, -90, 1.8)
-	p("plant_floor_02", -16.0, -4.6)
+	plant(-16.0, -4.6)
 	l("safe", -7.4, -12.6, -90, true)
 	lights(-16.4, -13.2, -7, -4, "lamp_panel", 4.6, 0.7)
 	w(9.8, -8.3, 9.8, -3.4)
@@ -714,13 +716,13 @@ func bank() -> void:
 	for q in [[-14.0, 6.0], [-10.0, 10.0], [10.0, 6.0], [14.0, 10.0], [-13.0, -8.6], [-9.6, -11.6], [1.8, -8.6], [-3.0, -11.0]]:
 		p("desk", q[0], q[1], 0)
 		p("computer", q[0], q[1] - 0.1, 180, Color.WHITE, 0.75)
-		p("office_chair", q[0], q[1] - 0.9, rng.randf_range(-60, 60))
+		p("office_chair", q[0], q[1] - 0.9, rng.randf_range(-18, 18))
 	p("table_work", -1.6, 8.0, 0, Color.WHITE)
 	p("table_work", 0.3, 8.0, 0, Color.WHITE)
 	on("coffee_pot", -2.0, 8.05, 0, 0.75)
 	on("phone", 0.6, 8.0, 0, 0.75)
 	on("tv", -6.56, 10.4, 90, 1.7)
-	on("wall_clock", -2.0, 0.08, 0, 2.5)
+	on("wall_clock", 2.0, 0.08, 0, 2.5)
 	p("copier", 7.05, 1.2, 90)
 	p("water_cooler", 6.95, 2.3, 90)
 	for q in [[-14.0, 6.0], [10.0, 6.0], [14.0, 10.0], [-13.0, -8.6]]:
@@ -734,7 +736,6 @@ func bank() -> void:
 	l("crate", -16.2, 1.6, 90, true)
 	l("duffel", 16.2, 1.6, -90, true)
 	l("toolbox", 5.9, -13.0, -90, true)
-	mess(-6, 1, 6, 13, 2)
 	for q in [[-16, -7], [-6, 6], [7, 16]]:
 		lights(q[0], 0.4, q[1], 13.2, "lamp_panel", 4.6, 0.55)
 	lights(-16, -13, 6, -3.8, "lamp_panel", 5.0, 0.45)
@@ -807,9 +808,7 @@ func club() -> void:
 	for q in [[-9.5, 6.6], [-9.2, 9.8], [-5.6, 9.4], [6.2, 3.2], [5.6, 6.0]]:
 		p("table_cafe_round", q[0], q[1])
 		p("chair_dining", q[0] - 0.95, q[1], 90 + rng.randf_range(-25, 25))
-		if rng.randf() < 0.5: p("chair_dining", q[0] + 0.95, q[1] + 0.1, -90 + rng.randf_range(-25, 25))
-		else: fallen("chair_dining", q[0] + 1.1, q[1] + 0.4)
-	mess(-15, 1, 9, 12, 3)
+		p("chair_dining", q[0] + 0.95, q[1] + 0.1, -90 + rng.randf_range(-20, 20))
 	# the back: office with the safe, dressing room, storage
 	w(-99, -4.2, 99, -4.2, [[1.6, 1.5, "d"], [23.5, 1.8, ""], [29.6, 1.5, "d"]], 0.2)
 	w(-8.3, -99, -8.3, -4.2, [[5.6, 1.5, "d"]])
@@ -836,7 +835,7 @@ func club() -> void:
 	p("rug_0", -12.6, -8.2)
 	on("table_lamp", -13.95, -9.5, 0, 0.75)
 	on("phone", -12.85, -9.3, 180, 0.75)
-	on("tv", -8.42, -7.4, -90, 1.8)
+	on("tv", -8.42, -5.6, -90, 1.8)
 	p("cabinet", -16.2, -12.3, 0)
 	l("safe", -16.3, -6.4, 90, true)
 	l("safe", -16.3, -7.8, 90, true)
@@ -893,7 +892,7 @@ func hospital() -> void:
 	on("extinguisher", 1.2, 0.08, 0, 1.1)
 	p("waiting_seats", 5.4, 11.0, -90)
 	p("waiting_seats", 3.0, 7.4, 180)
-	p("plant_floor_02", -5.2, 12.2)
+	plant(-5.2, 12.2)
 	lights(-5.6, 3.4, 5.6, 12.4, "lamp_panel", 4.0, 0.8)
 	for i in 6:
 		var x := -24.9 + i * 3.2
@@ -906,7 +905,6 @@ func hospital() -> void:
 	l("medical", -6.4, 11.9, -90)
 	p("med_cabinet", -20.0, 3.5, 0)
 	p("med_cabinet", -14.4, 3.5, 0)
-	mess(-26, 4, -7, 10, 4)
 	lights(-26.4, 3.4, -6.2, 12.4, "lamp_panel", 4.4, 0.65)
 	row("wall_shelf_1", 7.0, 12.4, 13.2, 12.4, 5, 180)
 	row("counter", 7.6, 5.4, 10.6, 5.4, 4, 0)
@@ -971,7 +969,6 @@ func hospital() -> void:
 		on("extinguisher", 1.2, 0.08, 0, 1.1)
 		p("table_cafe_round", 13.4, -7.4)
 		p("sofa_three_seat", 22.4, -12.0, 0)
-		mess(-24, 0.4, 24, 2.8, 3)
 		if i == 1:
 			l("medical", -26.2, 4.2, 90)
 			l("duffel", 26.2, -3.0, -90)
@@ -1024,11 +1021,10 @@ func apartments() -> void:
 			p("trash_bin", c - 1.5, -7.2)
 			p("table_cafe_round", c - 0.6, -3.4)
 			p("chair_dining", c - 1.5, -3.4, 90)
-			if i != 2: p("chair_dining", c + 0.4, -3.6, -90)
-			else: fallen("chair_dining", c + 0.6, -3.2)
+			p("chair_dining", c + 0.4, -3.6, -90)
 			var e := (mid + far) / 2
 			p("bed_home", e, 6.4, 180)
-			p("plant_floor_02", far - 0.6 * k, 0.8)
+			plant(far - 0.6 * k, 0.8)
 			p("rug_%d" % ((i + 2) % 3), e, 4.7)
 			p("table_side_tall", e + 1.1, 7.2)
 			on("table_lamp", e + 1.1, 7.2, 0, 0.76)
@@ -1037,8 +1033,6 @@ func apartments() -> void:
 			p("wardrobe", far - 0.45 * k, 2.4, -90 * k)
 			p("bed_home", e, -6.4, 0)
 			p("cabinet_wood_modern", mid + 0.5 * k, -1.0, 90 * k)
-			mess(minf(mid, x0), 0.5, maxf(mid, x0), 7, 1)
-			mess(minf(mid, far), -7, maxf(mid, far), -0.5, 1)
 			lights(minf(x0, mid) + 0.3, 0.4, maxf(x0, mid) - 0.3, 7.4, "lamp_bulb", 7.0, 0.65)
 			lights(minf(x0, mid) + 0.3, -7.4, maxf(x0, mid) - 0.3, -0.4, "lamp_bulb", 7.0, 0.55)
 			lights(minf(far, mid) + 0.3, 0.4, maxf(far, mid) - 0.3, 7.4, "lamp_bulb", 7.0, 0.4)
@@ -1080,7 +1074,7 @@ func supermarket() -> void:
 	p("basket_stack", 11.4, 13.9)
 	for q in [[-17.6, 9.3, 180], [-15.9, 9.3, 180], [-17.6, 10.4, 0], [-15.9, 10.4, 0]]:
 		p("produce_stand", q[0], q[1], q[2])
-	on("poster_3", 21.66, 9.6, -90, 1.7)
+	on("poster_3", 21.66, 11.7, -90, 1.7)
 	on("poster_0", 21.66, 10.8, -90, 1.7)
 	on("wall_clock", 21.66, 12.6, -90, 2.6)
 	for x: float in [-6.2, 0.0, 6.2]:
@@ -1088,8 +1082,6 @@ func supermarket() -> void:
 	p("trash_bin", 10.4, 14.0)
 	l("crate", 21.3, 6.4, -90)
 	l("crate", -21.2, 8.0, 90)
-	mess(-20, -7, 20, 13, 9)
-	fallen("shelf_steel_frame", 8.0, 6.8)
 	lights(-21, -8, 21, 14, "lamp_bay", 7.0, 0.65, 0.9)
 	w(-99, -8.76, 99, -8.76, [[8.0, 1.8, ""], [33.0, 2.2, ""]])
 	w(3.09, -99, 3.09, -8.76, [[3.0, 1.6, "d"]])
@@ -1145,7 +1137,6 @@ func warehouse() -> void:
 	l("toolbox", 11.8, -10.8, -90)
 	l("duffel", 22.2, 5.2, -90)
 	l("crate", -8.0, 11.2, 180)
-	mess(-8, -8, 11, 10, 4)
 	lights(-22, -11, 12, 11, "lamp_bay", 7.5, 0.6, 1.1)
 	lights(13, -11, 22, 0, "lamp_tube", 5, 0.8, 1.2)
 	lights(13, 0.6, 22, 11, "lamp_bay", 8, 1.0)
@@ -1204,7 +1195,6 @@ func hotel() -> void:
 	on("desk_lamp", -11.6, -5.1, 0, 0.75)
 	on("phone", -10.4, -5.0, 0, 0.75)
 	p("copier", -5.2, -9.2)
-	mess(-16, 1, 16, 9, 3)
 	for x: float in [-12.0, -4.0, 4.0, 12.0]:
 		p("light_pendant_industrial", x, 5.6, 0, Color.WHITE, top - y - 1.5)
 		kit.lamp(Vector3(x, top - 1.6, 5.6), 1.8, false, 9.0)
@@ -1241,7 +1231,7 @@ func hotel() -> void:
 		else:
 			l("safe", -17.2, -4.4, 90, true)
 			l("safe", 17.2, 3.2, -90, true)
-			l("duffel", 4.0, 9.1, 180, true)
+			l("duffel", 4.0, 9.1, 180, true, 0.62)
 	letters("GRAND CANAL HOTEL", 0, 4.18, 0.14, 0.5, "steel", Color(0.70, 0.58, 0.3))
 	# the tall sign on the roof
 	letters("HOTEL", 0, 33.4, -1.0, 2.6, "neon_red")
@@ -1284,7 +1274,6 @@ func autoshop() -> void:
 	l("crate", 12.2, -5.6, -90)
 	lights(-12.4, -6.4, 4, 6.4, "lamp_tube", 4.6, 0.75, 1.6)
 	lights(4.4, -6.4, 12.4, 6.4, "lamp_tube", 5, 0.8, 1.2)
-	mess(-12, -5, 3, 6, 2)
 	letters("FOUNDRY AUTO REPAIR", 0, 4.6, 0.12, 0.6, "neon_amber", Color.WHITE, 0, "Oswald-Bold", Color(0.04, 0.05, 0.08))
 
 
@@ -1325,7 +1314,6 @@ func minimart() -> void:
 	l("crate", 9.2, -4.4, -90)
 	l("medical", -9.2, -3.0, 90)
 	lights(-9.4, -5, 9.4, 5, "lamp_panel", 3.6, 0.8, 1.8)
-	mess(-8, -3, 5, 4, 2)
 
 
 func pharmacy() -> void:
@@ -1353,7 +1341,6 @@ func pharmacy() -> void:
 	l("medical", 9.2, 2.6, -90)
 	lights(-9.4, -3.8, 9.4, 6.4, "lamp_panel", 4.0, 0.7, 1.4)
 	lights(-9.4, -6.6, 9.4, -4.1, "lamp_tube", 6.0, 0.7)
-	mess(-8, -1, 8, 6, 3)
 	letters("+", -9.2, 5.4, 0.7, 1.6, "neon_green", Color.WHITE)
 
 
@@ -1388,14 +1375,13 @@ func electronics() -> void:
 	l("crate", 11.2, 2.0, -90)
 	lights(-11.4, -4.2, 11.4, 7.4, "lamp_panel", 4.0, 0.65, 1.4)
 	lights(-11.4, -7.4, 7.6, -4.8, "lamp_tube", 6.0, 0.6)
-	mess(-10, -1, 10, 7, 3)
 	up_to(1)
 	w(-99, 0.0, 6.0, 0.0, [[4.0, 1.4, "d"], [13.0, 1.4, "d"]])
 	w(-2.9, 0.0, -2.9, 99)
 	for q in [[-8.6, 4.0], [-6.0, -4.0], [0.8, 4.6], [1.2, -4.4]]:
 		p("table_work", q[0], q[1], 0)
 		p("computer", q[0], q[1], 180, Color.WHITE, 0.75)
-		p("office_chair", q[0], q[1] - 0.9, rng.randf_range(-60, 60))
+		p("office_chair", q[0], q[1] - 0.9, rng.randf_range(-18, 18))
 	for q in [[-8.6, 4.0], [-6.0, -4.0], [0.8, 4.6]]:
 		on("desk_lamp", q[0] - 0.65, q[1] - 0.15, 0, 0.75)
 	l("drill", -5.35, -4.0, 180, false, 0.75)
@@ -1413,8 +1399,7 @@ func cafe() -> void:
 		p("table_cafe_round", q[0], q[1])
 		on("table_set", q[0], q[1], q[0] * 40.0, 0.747)
 		p("chair_dining", q[0] - 0.95, q[1], 90 + rng.randf_range(-20, 20))
-		if rng.randf() < 0.65: p("chair_dining", q[0] + 0.95, q[1], -90 + rng.randf_range(-20, 20))
-		else: fallen("chair_dining", q[0] + 1.0, q[1] + 0.3)
+		p("chair_dining", q[0] + 0.95, q[1], -90 + rng.randf_range(-20, 20))
 	row("counter", -3.4, -0.9, 3.6, -0.9, 8, 0, Color(0.7, 0.55, 0.45))
 	l("register", 2.6, -0.9, 180, false, 1.045)
 	on("card_reader", 3.3, -0.75, 0, 1.045)
@@ -1444,7 +1429,6 @@ func cafe() -> void:
 		p("light_pendant_industrial", -7.0 + i * 3.4, 2.4, 0, Color.WHITE, top - y - 1.5)
 		if i != 1: kit.lamp(Vector3(-7.0 + i * 3.4, top - 1.55, 2.4), 1.2, false, 7.0)
 	lights(-9.4, -6, 9.4, -3.3, "lamp_tube", 6.0, 0.8)
-	mess(-8, 1, 8, 6, 2)
 
 
 func pawnshop() -> void:
@@ -1472,7 +1456,6 @@ func pawnshop() -> void:
 	l("ammo", -8.2, -4.4, 90)
 	lights(-8.4, -2.8, 8.4, 6, "lamp_bulb", 4.0, 0.8, 1.3)
 	lights(-8.4, -6, 8.4, -3.3, "lamp_tube", 6.0, 0.7)
-	mess(-7, 1, 7, 5, 2)
 
 
 ## The shops in ordinary houses: nine kinds, in turn.
@@ -1500,7 +1483,6 @@ func small_shop() -> void:
 	var warm := kind in [2, 4, 6, 7]
 	lights(-ix, zb, ix, iz, "lamp_bulb" if warm else "lamp_panel", 4.0, 0.75, 1.3)
 	lights(-ix, -iz, ix, zb, "lamp_tube", 7.0, 0.7)
-	mess(-ix, zb + 1, ix, iz - 1, 1)
 	# back room
 	var past := 2.4 if back else 0.0                         # keep the back door free
 	row("shelf_steel_frame", -ix + 1.2 + past, -iz + 0.3, -ix + 4.2 + past, -iz + 0.3, 5, 0)
@@ -1776,7 +1758,6 @@ func garage() -> void:
 					if rng.randf() < 0.7:
 						p("lamp_tube", x, z, 0, Color.WHITE, top - y)
 						kit.lamp(Vector3(x, top - 0.3, z), 1.8, true, 10.0)
-		mess(-10, -9, 12, 9, 2)
 	f = 0
 	y = 0
 	l("toolbox", 20.4, -15.6, -90)
@@ -1832,7 +1813,6 @@ func construction() -> void:
 			p("paint_cans", -8.8, -12.3)
 		if i < 4:
 			p("ladder", -7.0, -7.88)
-		mess(-14, -11, 14, 11, 2)
 		if i == 4:                                           # starter bars for the next columns
 			for x: float in [-15.0, -5.0, 5.0, 15.0]:
 				for z: float in [-12.0, 0.0, 12.0]:

@@ -76,8 +76,7 @@ namespace DeadSix
             blank.cullingMask = 0;
             blank.clearFlags = CameraClearFlags.SolidColor;
             blank.backgroundColor = Color.black;
-            Application.targetFrameRate = -1;
-            QualitySettings.vSyncCount = 1;
+            gameObject.AddComponent<Smooth>();
             Controls.enabled = false;
             AudioListener.pause = false;
             AudioListener.volume = 0f;

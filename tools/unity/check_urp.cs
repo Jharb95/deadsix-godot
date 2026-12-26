@@ -24,6 +24,26 @@ namespace UnityEngine.Rendering.Universal
         public void SetRenderer(int index) { }
     }
 
+    public class ScriptableRendererFeature : ScriptableObject { public bool isActive => true; public void SetActive(bool active) { } }
+    public class ScreenSpaceAmbientOcclusion : ScriptableRendererFeature { }
+    public class ScriptableRendererData : ScriptableObject
+    {
+        public bool TryGetRendererFeature<T>(out T feature) where T : ScriptableRendererFeature { feature = null; return false; }
+    }
+
+    public class UniversalRenderPipelineAsset : RenderPipelineAsset
+    {
+        public float renderScale { get; set; }
+        public float shadowDistance { get; set; }
+        public int shadowCascadeCount { get; set; }
+        public int msaaSampleCount { get; set; }
+        public bool supportsCameraDepthTexture { get; set; }
+        public bool supportsCameraOpaqueTexture { get; set; }
+        public int mainLightShadowmapResolution { get; set; }
+        public System.ReadOnlySpan<ScriptableRendererData> rendererDataList => default;
+        protected override RenderPipeline CreatePipeline() => null;
+    }
+
     public static class CameraExtensions
     {
         public static UniversalAdditionalCameraData GetUniversalAdditionalCameraData(this Camera camera) => null;

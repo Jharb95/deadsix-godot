@@ -8,7 +8,8 @@ Never edit the copies by hand: change the original (see the other folders in `to
    `godot --headless --path . -s tools/unity/dump_animations.gd -- /tmp/anims`
 3. Make the copies: `python tools/unity/pack.py --gltfpack FOLDER --animations /tmp/anims`
    The buildings of Downtown keep every triangle: with fewer, doors and arches lose their shape. Other copies may move a little
-   (OFF in `pack.py`). New parked cars need `python tools/unity/pack.py seams` afterwards, for the light on mirrored parts.
+   (OFF in `pack.py`). After changing a soldier or a gun, `pack.py far` makes the simple version that is drawn from
+   further away. New parked cars need `python tools/unity/pack.py seams` afterwards, for the light on mirrored parts.
    Add names to make only some: `guns arms soldiers zombies props things map surfaces sounds data moves raid`.
 4. `python tools/unity/metas.py` gives new scripts and folders their Unity ids. Commit those `.meta` files too. Pictures, sounds and models must not have one.
 

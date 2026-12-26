@@ -45,6 +45,10 @@ struct Surf
 // The city was made in Godot: there x goes the other way.
 float3 Flip(float3 v) { return float3(-v.x, v.yz); }
 
+// The corners say how far down a picture they are, as in the model files. Unity counts from the bottom row up. Without this
+// every picture is upside down: nobody sees that on a wall, but a chair gets pieces of leather where its legs should be.
+float2 Down(float2 uv) { return float2(uv.x, 1.0 - uv.y); }
+
 float Hash(float2 p)
 {
     float3 q = frac(p.xyx * 0.1031);
@@ -102,14 +106,14 @@ void Surface(inout Surf s, float3 at, float3 n, float4 tint, float2 uv, int look
     float4 a = _CityLook[look * 4], b = _CityLook[look * 4 + 1], c = _CityLook[look * 4 + 2], d = _CityLook[look * 4 + 3];
     float2 place = uv * d.z;                            // in metres
     float4 soft = Blotch(place / 9.0), wide = Blotch(place / 31.0 + 0.37);
-    float3 color = SAMPLE_TEXTURE2D_ARRAY(_CitySurfaces, sampler_CitySurfaces, uv, a.y).rgb;
-    float3 detail = SAMPLE_TEXTURE2D_ARRAY(_CitySurfaceDetail, sampler_CitySurfaces, uv, a.y).rgb;
+    float3 color = SAMPLE_TEXTURE2D_ARRAY(_CitySurfaces, sampler_CitySurfaces, Down(uv), a.y).rgb;
+    float3 detail = SAMPLE_TEXTURE2D_ARRAY(_CitySurfaceDetail, sampler_CitySurfaces, Down(uv), a.y).rgb;
     if (d.y > 0.5)                                      // a second copy, turned, in patches: hides that the picture repeats
     {
         float2 uv2 = float2(uv.y, -uv.x) * 0.83 + 0.41;
         float k = smoothstep(0.42, 0.58, soft.g);
-        color = lerp(color, SAMPLE_TEXTURE2D_ARRAY(_CitySurfaces, sampler_CitySurfaces, uv2, a.y).rgb, k);
-        float3 other = SAMPLE_TEXTURE2D_ARRAY(_CitySurfaceDetail, sampler_CitySurfaces, uv2, a.y).rgb;
+        color = lerp(color, SAMPLE_TEXTURE2D_ARRAY(_CitySurfaces, sampler_CitySurfaces, Down(uv2), a.y).rgb, k);
+        float3 other = SAMPLE_TEXTURE2D_ARRAY(_CitySurfaceDetail, sampler_CitySurfaces, Down(uv2), a.y).rgb;
         detail = lerp(detail, float3(1.0 - other.g, other.r, other.b), k);
     }
     color *= b.rgb * tint.rgb;
@@ -173,8 +177,8 @@ Surf Look(float3 at, float3 n, float4 tint, float2 uv, int look, int room, float
         Surface(s, at, n, tint, uv, look);
     else if (kind == PROP)
     {
-        float3 detail = SAMPLE_TEXTURE2D_ARRAY(_CityModelDetail, sampler_CitySurfaces, uv, a.y).rgb;
-        s.color = SAMPLE_TEXTURE2D_ARRAY(_CityModels, sampler_CitySurfaces, uv, a.y).rgb * b.rgb;
+        float3 detail = SAMPLE_TEXTURE2D_ARRAY(_CityModelDetail, sampler_CitySurfaces, Down(uv), a.y).rgb;
+        s.color = SAMPLE_TEXTURE2D_ARRAY(_CityModels, sampler_CitySurfaces, Down(uv), a.y).rgb * b.rgb;
         s.rough = detail.b * a.z;
         s.normal = Bend(n, at, uv, detail.rg * 2.0 - 1.0);
         s.glow = d.rgb * s.color * 0.2;
@@ -186,6 +190,19 @@ Surf Look(float3 at, float3 n, float4 tint, float2 uv, int look, int room, float
     float3 cells = Cells(at, n, eye, room);
     s.sky = cells.r;
     s.light = LightOf(cells, s.normal, room);
+    return s;
+}
+
+/// Panes, and glasses on a table: clear when you look straight through, and at a slant it shows more of the light around it.
+Surf Glass(float3 at, float3 n, float4 tint, float2 uv, int look, int room, float3 eye)
+{
+    Surf s = Look(at, n, tint, uv, look, room, eye);
+    float slant = 1.0 - saturate(abs(dot(normalize(eye - at), n)));
+    slant *= slant * slant;
+    s.color = float3(0.02, 0.025, 0.025);
+    s.glow = s.light * (0.10 + 0.45 * slant);
+    s.rough = 0.06;
+    s.alpha = 0.06 + 0.55 * slant;
     return s;
 }
 
@@ -205,7 +222,7 @@ Surf Holed(float3 at, float3 n, float4 tint, float2 uv, int look, int room, floa
         s.metal = 0.5;
         return s;
     }
-    float bump = dot(SAMPLE_TEXTURE2D_ARRAY(_CitySurfaces, sampler_CitySurfaces, at.xz / 2.7, 0).rgb, 0.33);
+    float bump = dot(SAMPLE_TEXTURE2D_ARRAY(_CitySurfaces, sampler_CitySurfaces, Down(at.xz / 2.7), 0).rgb, 0.33);
     float worn = Blotch(at.xz / 3.1).r * 0.45 + Blotch(at.xz / 0.7).g * 0.35 + bump * 0.7;
     s.alpha = step(0.44, worn);
     s.color = tint.rgb * (0.62 + bump * 0.7);
@@ -218,7 +235,7 @@ Surf Holed(float3 at, float3 n, float4 tint, float2 uv, int look, int room, floa
 float3 SkyPicture(float3 r, float blur)
 {
     float2 uv = float2(atan2(r.x, -r.z) / (2.0 * Pi) + 0.5, clamp(acos(clamp(r.y, 0.0, 1.0)) / (0.5 * Pi), 0.0, 0.99));
-    return SAMPLE_TEXTURE2D_LOD(_CitySkyPicture, CITY_REPEATS, uv, blur).rgb;
+    return SAMPLE_TEXTURE2D_LOD(_CitySkyPicture, CITY_REPEATS, Down(uv), blur).rgb;
 }
 
 /// Windows of rooms you can't go into. A flat pane that shows a room behind it (worked out for every pixel, there is no

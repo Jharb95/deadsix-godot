@@ -18,6 +18,7 @@ namespace DeadSix
         readonly Image[] cross = new Image[4], marks = new Image[4];
         float messageLeft, hitLeft, frame = 1f / 60f;
         bool hitKilled;
+        static bool slow;                       // also show what the frame rate comes from
 
         public static Hud Create()
         {
@@ -53,7 +54,7 @@ namespace DeadSix
             health.rectTransform.pivot = new Vector2(0, 0.5f);
             health.rectTransform.anchoredPosition = new Vector2(40, 44);
             count = Words("Zombies", 28, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(40, -30), new Vector2(500, 40));
-            fps = Words("Speed", 24, TextAnchor.UpperRight, Vector2.one, new Vector2(-40, -30), new Vector2(300, 40));
+            fps = Words("Speed", 24, TextAnchor.UpperRight, Vector2.one, new Vector2(-40, -30), new Vector2(700, 160));
             message = Words("Message", 34, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0, 220), new Vector2(1400, 60));
             help = Words("Help", 20, TextAnchor.LowerCenter, new Vector2(0.5f, 0), new Vector2(0, 24), new Vector2(1300, 60));
             for (var i = 0; i < armor.Length; i++)
@@ -158,7 +159,9 @@ namespace DeadSix
         void Update()
         {
             frame = Mathf.Lerp(frame, Time.unscaledDeltaTime, 0.05f);
-            fps.text = $"{1f / frame:0} FPS";
+            if (Controls.Speed)
+                slow = !slow;
+            fps.text = $"{1f / frame:0} FPS" + (slow ? "\n" + Smooth.Words() : "");
             if (!player)
                 return;
             var g = player.guns.Current;

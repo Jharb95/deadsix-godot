@@ -66,9 +66,15 @@ The buildings and furniture that are there already are one packed file (`Resourc
 | G, held | Put armor plates in your vest (zombies mode and extraction) |
 | Tab, held | Scores (PvP) |
 | Tab, M, B, H, X | Bag, map, body cam, heal, hands up or (as a cop) "stop, police" (extraction) |
+| F3 | Under the frame rate: your graphics card, what the card and the game need for a frame, how many pixels are drawn, memory |
 | F1, or the key above Tab | Debug menu (zombies mode) |
 | Z, T, X | Send zombies, walking or running, clear them (range) |
-| Esc | Closes the bag, the map, the trader or whatever is open. With nothing open: the pause menu, with sliders for mouse speed, field of view and volume. Esc again goes back to the game |
+| Esc | Closes the bag, the map, the trader or whatever is open. With nothing open: the pause menu, with mouse speed, field of view, volume and picture settings. Esc again goes back to the game |
+
+**Picture quality** (Low, Medium, High) changes edge smoothing, how fine shadows are and how detailed far things are. It never changes how
+far shadows reach, so nobody is easier to spot on one setting than on another. **Keep 90 FPS** draws fewer pixels while the graphics
+card can't keep up. **V-sync** waits for the screen, so you never get more frames than it shows. `Scripts/Game/Smooth.cs` has the numbers;
+`Scripts/Editor/SmoothSettings.cs` sets the project's part each time Unity opens and before the game is made.
 
 The map in the top right corner shows guns and armor for sale, perk machines, the Mystery Box (blue ?), the Temper Press
 (orange arrows), power-ups, your teammates and Big Weld. In PvP it shows your team, and enemies for a moment when they fire.

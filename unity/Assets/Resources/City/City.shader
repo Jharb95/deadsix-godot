@@ -113,10 +113,7 @@ Shader "DeadSix/City"
                     s.alpha = 1.0;
                 }
                 else if (kind == 3)
-                {
-                    s = Look(i.at, n, i.color, i.uv, LookOf(i), RoomOf(i), eye);
-                    s.alpha = 0.22;
-                }
+                    s = Glass(i.at, n, i.color, i.uv, LookOf(i), RoomOf(i), eye);
                 else
                     s = Water(i.at, RoomOf(i), eye, _Time.y, mirror);
                 bool own = kind == 1 || kind == 4;                      // windows and water work out what they reflect themselves

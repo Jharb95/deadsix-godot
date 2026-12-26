@@ -22,6 +22,7 @@ namespace DeadSix
         public bool wronged;                    // a cop shot them without a reason, and paid for it
         public float told = -99f;               // when a cop last ordered them to stop
         public int jailer;                      // who arrested them, until we know what they were carrying
+        public int falls;                       // cops: how often they died in a row, without killing or arresting anybody in between
         public float shotHeard;                 // the last shot of theirs that others have heard
         public readonly List<Step> trail = new List<Step>();
 

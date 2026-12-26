@@ -76,6 +76,7 @@ namespace DeadSix
 
         // these work while paused too
         public static bool Pause => Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+        public static bool Speed => Keyboard.current != null && Keyboard.current.f3Key.wasPressedThisFrame;
         public static bool Scores => Keyboard.current != null && Keyboard.current.tabKey.isPressed;
         public static bool Click => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
 
@@ -88,6 +89,9 @@ namespace DeadSix
         public static float mouseSpeed = PlayerPrefs.GetFloat("mouseSpeed", 0.25f);     // degrees for each pixel
         public static float fieldOfView = PlayerPrefs.GetFloat("fieldOfView", 80f);
         public static float volume = PlayerPrefs.GetFloat("volume", 0.7f);
+        public static bool fewerPixels = PlayerPrefs.GetInt("fewerPixels", 1) == 1;         // when that's needed to keep it smooth, see Smooth
+        public static Smooth.Looks look = (Smooth.Looks)Mathf.Clamp(PlayerPrefs.GetInt("look", 1), 0, 2);
+        public static bool waitForScreen = PlayerPrefs.GetInt("waitForScreen", 0) == 1;     // v-sync
         public const float AimMouseSpeed = 0.7f;        // share of that while aiming
 
         public static void Save()
@@ -95,6 +99,9 @@ namespace DeadSix
             PlayerPrefs.SetFloat("mouseSpeed", mouseSpeed);
             PlayerPrefs.SetFloat("fieldOfView", fieldOfView);
             PlayerPrefs.SetFloat("volume", volume);
+            PlayerPrefs.SetInt("fewerPixels", fewerPixels ? 1 : 0);
+            PlayerPrefs.SetInt("look", (int)look);
+            PlayerPrefs.SetInt("waitForScreen", waitForScreen ? 1 : 0);
             PlayerPrefs.Save();
             AudioListener.volume = volume;
         }

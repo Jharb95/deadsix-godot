@@ -10,7 +10,7 @@ namespace DeadSix
     public class LootBox : Usable
     {
         public const int Room = 30;             // stacks that fit
-        const float DrawnTo = 60f;              // metres
+        const float DrawnTo = 40f;              // metres
 
         public int id;
         public string kind, title;
@@ -66,6 +66,8 @@ namespace DeadSix
             model = Model("Raid/" + what, transform).gameObject;
             var box = Looks.Size(model.transform, transform);
             tall = box.size.y;
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;      // nearly all of them stand indoors, where the moon doesn't shine
             deep = box.max.z;
             if (kind == "bag" || kind == "body" || kind == "duffel" || TakenWhole)
                 return;                         // you step over those, and a drill on a table is in nobody's way

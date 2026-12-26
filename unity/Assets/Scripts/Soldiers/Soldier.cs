@@ -68,7 +68,9 @@ namespace DeadSix
             bones = SoldierLooks.Bones(model);
             foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
-                skin.updateWhenOffscreen = true;                    // or it would vanish while lying down
+                var room = skin.localBounds;                        // big enough for every pose: then it isn't worked out every frame, on screen or not
+                room.Expand(1.6f);
+                skin.localBounds = room;
                 foreach (var b in skin.bones)
                     rest[b] = b.localRotation;
             }
@@ -262,12 +264,26 @@ namespace DeadSix
             Knife(dt);
             Reload(dt);
             body.Update(dt);
-            body.Pose();
+            if (Posed())
+                body.Pose();
             if (gun == null)
                 return;
             gun.root.SetActive(!body.handsUp && !down);
             var cam = Camera.main;
             gun.ShowFlash(flash > 0f && !body.handsUp && !down, cam ? cam.transform.position : Vector3.zero);
+        }
+
+        const float PoseHalf = 35f, PoseQuarter = 80f;              // metres from the camera: there every second frame does, and every fourth
+        readonly int turn = Random.Range(0, 4);                     // so they don't all do it in the same frame
+
+        bool Posed()
+        {
+            var cam = Camera.main;
+            if (!cam || cam.fieldOfView < 40f)                      // looking through a scope: everybody is close
+                return true;
+            var far = (cam.transform.position - transform.position).sqrMagnitude;
+            var every = far > PoseQuarter * PoseQuarter ? 4 : far > PoseHalf * PoseHalf ? 2 : 1;
+            return (Time.frameCount + turn) % every == 0;
         }
 
         /// <summary>The knife is far too quick for 20 updates a second, so it runs by itself once it starts.</summary>
@@ -355,6 +371,8 @@ namespace DeadSix
                 return;
             Alive = false;
             Hide(false);
+            foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                skin.updateWhenOffscreen = true;                    // or it would vanish while lying down
             Foe = false;
             DropGun();
             body.Hold(null);

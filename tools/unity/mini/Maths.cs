@@ -229,6 +229,7 @@ namespace UnityEngine
         public Vector3 center, extents;
         public Bounds(Vector3 center, Vector3 size) { this.center = center; extents = size * 0.5f; }
         public Vector3 size { get => extents * 2f; set => extents = value * 0.5f; }
+        public void Expand(float by) => extents += Vector3.one * (by * 0.5f);
         public Vector3 min => center - extents;
         public Vector3 max => center + extents;
         public void Encapsulate(Vector3 p)

@@ -107,6 +107,8 @@ namespace DeadSix
                 slideAim = Mathf.Min(slideAim, room * ShoveGlass * ShoveFull / stats.recoil);
             }
 
+            if (layer != Layers.Gun)
+                Far.Gun(root, model, "Guns/" + stats.id);
             muzzle = new GameObject("Muzzle").transform;
             muzzle.SetParent(root.transform, false);
             muzzle.localPosition = Axes.Flip(Marker("Attach_Muzzle") + offset);
