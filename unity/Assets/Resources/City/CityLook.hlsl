@@ -237,7 +237,10 @@ Surf Window(float3 at, float3 n, float4 tint, float2 uv, float2 pane, int room, 
     float deep = lerp(lerp(2.6, 4.2, id.x), 6.5, shop);
     float3 lo = float3(-side, lerp(-0.95, -0.55, shop), 0.0), hi = float3(pane.x + side, pane.y + 0.35, deep);
     float3 p = float3(uv, 0.0);
-    float3 t = (lerp(lo, hi, step(0.0, d)) - p) / (abs(d) + 1e-4) * sign(d + 1e-6);
+    // Which way, asked only once: with another test for the sign, looking a hair below level gave a room behind you, and exp()
+    // further down made that pixel endlessly bright. Bloom smeared it over half the screen, for one frame.
+    float3 ahead = step(0.0, d);
+    float3 t = (lerp(lo, hi, ahead) - p) / max(abs(d), 1e-4) * (ahead * 2.0 - 1.0);
     float k = min(t.x, min(t.y, t.z));
     float3 hit = p + d * k;
     float lit = step(Hash(id + 0.77), tint.b);

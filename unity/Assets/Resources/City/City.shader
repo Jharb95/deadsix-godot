@@ -144,7 +144,7 @@ Shader "DeadSix/City"
                 p.preExposureMultiplier = GetPreExposureMultiplier();
                 half4 c = UniversalFragmentPBR(p, d, false, true, false, false, true, kind >= 3, !own);
                 c.rgb = ClampExposed(p.preExposureMultiplier * BlendDistanceFog(c.rgb, i.positionCS));
-                return half4(c.rgb, s.alpha);
+                return half4(clamp(c.rgb, 0.0, 60.0), s.alpha);        // one pixel that's far too bright becomes a flash with bloom
             }
             ENDHLSL
         }
