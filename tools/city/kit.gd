@@ -48,6 +48,7 @@ var street_lamps: Array = []       # where the street lamps' light comes from
 var rng := RandomNumberGenerator.new()
 var tris := 0
 
+var prints := {}                    # name -> [sheet, left, top, width, height, how wide and high it really is]
 var _mats := {}
 var _body: StaticBody3D
 var _shapes := {}
@@ -119,6 +120,40 @@ func quad(m: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col := Colo
 	s.i.append_array([k, k + 3, k + 2, k, k + 2, k + 1])
 
 
+## A printed picture from the shared sheets (tools/city/prints), corners as in quad. part = which piece of the picture.
+func printed(name: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col := Color.WHITE, part := Rect2(0, 0, 1, 1), normals: Array = []) -> void:
+	if prints.is_empty():
+		prints = JSON.parse_string(FileAccess.get_file_as_string("res://tools/city/prints/prints.json"))
+	if not prints.has(name):
+		push_error("WRONG: no print called " + name)
+		return
+	var q: Array = prints[name]
+	quad("uv_" + q[0], a, b, c, d, col.srgb_to_linear(), Vector2.ONE, Vector2.ZERO, normals)
+	var lo := Vector2(q[1] + part.position.x * q[3], q[2] + part.position.y * q[4])
+	var hi := Vector2(q[1] + part.end.x * q[3], q[2] + part.end.y * q[4])
+	var s := surf("uv_" + q[0])
+	var k := s.uv.size() - 4
+	s.uv[k] = Vector2(lo.x, hi.y)
+	s.uv[k + 1] = hi
+	s.uv[k + 2] = Vector2(hi.x, lo.y)
+	s.uv[k + 3] = lo
+
+
+## How wide and high a print really is.
+func print_size(name: String) -> Vector2:
+	if prints.is_empty():
+		prints = JSON.parse_string(FileAccess.get_file_as_string("res://tools/city/prints/prints.json"))
+	return Vector2(prints[name][5], prints[name][6])
+
+
+## Moves the corners of the last print: spots on its picture, from 0,0 upper left to 1,1 lower right.
+func pin(spots: Array, name: String) -> void:
+	var q: Array = prints[name]
+	var s := surf("uv_" + q[0])
+	for i in 4:
+		s.uv[s.uv.size() - 4 + i] = Vector2(q[1] + spots[i].x * q[3], q[2] + spots[i].y * q[4])
+
+
 func tri(m: String, a: Vector3, b: Vector3, c: Vector3, col := Color.WHITE) -> void:
 	var s := surf(m)
 	var k := s.v.size()
@@ -154,6 +189,14 @@ func soft(m: String, t: Transform3D, a: Vector3, b: Vector3, col := Color.WHITE,
 		var q := Vector3(sx, sy, sz) * (h - Vector3.ONE * r)
 		q[face] = signf([sx, sy, sz][face]) * h[face]
 		return t * (mid + q)
+	if r >= 0.02:                        # the corners: too small to see on the rest, holes on these
+		for k in 8:
+			var s := Vector3(1 if k & 1 else -1, 1 if k & 2 else -1, 1 if k & 4 else -1)
+			var p := [at.call(s.x, s.y, s.z, 0), at.call(s.x, s.y, s.z, 1), at.call(s.x, s.y, s.z, 2)]
+			if s.x * s.y * s.z > 0:
+				tri(m, p[0], p[1], p[2], c)
+			else:
+				tri(m, p[0], p[2], p[1], c)
 	var axes := [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
 	var dir := func(face: int, s: float) -> Vector3: return (t.basis * (axes[face] * s)).normalized()
 	for f in 3:
@@ -327,6 +370,8 @@ func prop_mat(name: String, s: int, from: Material) -> Material:
 
 
 func put(name: String, t: Transform3D, col := Color.WHITE) -> void:
+	if name == "computer":                 # not the same thing on every screen
+		name = ["computer", "computer_1", "computer_2"][int(absf(t.origin.x * 7.0 + t.origin.z * 13.0)) % 3]
 	if not models.has(name):
 		push_error("no model " + name)
 		return

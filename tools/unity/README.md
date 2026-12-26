@@ -26,6 +26,11 @@ keeps its own `LootSpot`s: `old_loot.json` is the list from before the rooms wer
 Parked cars are `Resources/City/Cars/{car_sedan,car_hatch,car_suv,car_van}.gltf`, made by `tools/vehicles`: with a node Near and a node
 Far, and a material Paint that gets each car's own color.
 
+Packaging, labels, book spines, screens, posters and other printed things in the city are drawn by `tools/city/prints/draw.js`
+(made-up brands, fonts from npm under the OFL). To change them: `npm i` the `@fontsource/...` packages it lists under FONTS in some folder,
+`node tools/city/prints/draw.js THAT_FOLDER`, `godot --headless --path . --import`, build the city, then the two commands above with `pictures city` after
+`/tmp/city`. In `props.gd`, `_on`, `_flat`, `_pack` and `_wrap` put a print on something.
+
 ## Checking without Unity
 
 `python3 tools/unity/check.py --fetch` once, then `python3 tools/unity/check.py` compiles all scripts, and

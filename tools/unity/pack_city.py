@@ -45,7 +45,9 @@ def budget(name, tris, many):
     if name.startswith("glasses"):
         return tris, 200                                # fewer, and a glass is a heap of splinters
     if name.startswith(("bottles", "gondola", "gun_rack", "fridge", "wall_shelf", "clothes_rack", "deposit_boxes", "tool_chest")):
-        return min(3200, tris), max(100, min(3200, tris) // 6)      # you stand right in front of these to search them
+        return min(4400, tris), max(100, min(3200, tris) // 6)      # you stand right in front of these to search them
+    if tris <= 2000 or name.startswith("produce_stand"):
+        return tris, max(125, tris // 5)                # made in props.gd, with nothing to spare: small labels and keys were gone
     near = int(min(tris, max(500, min(1500, tris * 0.22))))
     return near, near // 4
 
@@ -72,7 +74,7 @@ def goods(name, shop):
     """What's on this shelf and how often it can be searched, or None. name: building_group_model_number."""
     house, _, model = name.partition("_")
     for where, what, kind, often in SHELVES:
-        if where in house and re.search(r"(^|_)" + what + r"(_\d+)*$", model):
+        if where in house and re.search(r"(^|_)" + what + r"(_\d+)*(_(med|tools|tech|cafe|pawn))?(_\d+)*$", model):
             if house.startswith("house") and kind == "groceries" and shop.get(house):
                 kind = shop[house]
             return kind, often
@@ -196,7 +198,7 @@ def shape(job):
 def sort_looks(d):
     """Every material becomes a row of numbers; pictures become a number in one of two stacks (surfaces and models)."""
     stacks = {"surface": [], "model": []}
-    for name, l in d["looks"].items():
+    for name, l in sorted(d["looks"].items(), key=lambda q: q[0].startswith("uv_")):      # prints last: the others keep their numbers
         kind = l["shader"]
         l["sub"] = {"city_window": WINDOW, "city_paint": CUT, "city_water": WATER}.get(kind, SOLID)
         tint, rough, metal, glow = l.get("tint") or [1, 1, 1, 1], l.get("rough", 1.0), l.get("metal", 0.0), l.get("glow", [0, 0, 0])
@@ -212,6 +214,7 @@ def sort_looks(d):
                 d["looks"][name] = None                     # a see-through fringe under two sofas: nobody will miss it
                 continue
             layer, a = pick(stacks["model"], l), PROP
+            b = float(name.startswith("uv_"))           # prints take the color of the thing they're on
         elif kind == "city_car":
             a, tint = CAR, l["color"]
             b, c = float(bool(l.get("painted"))), l.get("coat", 0.0)

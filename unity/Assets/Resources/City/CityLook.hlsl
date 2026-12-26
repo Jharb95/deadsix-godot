@@ -25,7 +25,7 @@ SAMPLER(sampler_CitySurfaces);          // repeats, sharp at an angle
 #define CITY_REPEATS sampler_TrilinearRepeat
 #define CITY_ENDS sampler_LinearClamp      // doesn't repeat
 
-#define LOOKS 96
+#define LOOKS 128
 #define ROOMS 48
 float4 _CityLook[LOOKS * 4];            // see sort_looks in pack_city.py
 float4 _CityRoom[ROOMS * 6];            // home (and its turn), corner of its block of light, where that lies among the others, its cells, two lamp colors
@@ -178,7 +178,7 @@ Surf Look(float3 at, float3 n, float4 tint, float2 uv, int look, int room, float
     else if (kind == PROP)
     {
         float3 detail = SAMPLE_TEXTURE2D_ARRAY(_CityModelDetail, sampler_CitySurfaces, Down(uv), a.y).rgb;
-        s.color = SAMPLE_TEXTURE2D_ARRAY(_CityModels, sampler_CitySurfaces, Down(uv), a.y).rgb * b.rgb;
+        s.color = SAMPLE_TEXTURE2D_ARRAY(_CityModels, sampler_CitySurfaces, Down(uv), a.y).rgb * b.rgb * lerp(1.0, tint.rgb, b.w);
         s.rough = detail.b * a.z;
         s.normal = Bend(n, at, uv, detail.rg * 2.0 - 1.0);
         s.glow = d.rgb * s.color * 0.2;

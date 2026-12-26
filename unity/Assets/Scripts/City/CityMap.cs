@@ -136,7 +136,7 @@ namespace DeadSix
                 Shader.SetGlobalTexture(name, Resources.Load<Texture2D>(Folder + picture));
             Volume("_CityOutside", file.outsideSize, file.outside);
             Volume("_CityInside", file.insideSize, file.inside);
-            Shader.SetGlobalVectorArray("_CityLook", Fill(file.looks, 96 * 4));     // LOOKS and ROOMS in CityLook.hlsl
+            Shader.SetGlobalVectorArray("_CityLook", Fill(file.looks, 128 * 4));     // LOOKS and ROOMS in CityLook.hlsl
             Shader.SetGlobalVectorArray("_CityRoom", Fill(file.rooms, 48 * 6));
             Flat(false);
         }
