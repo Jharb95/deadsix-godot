@@ -43,6 +43,56 @@ func _r(m: String, a: Vector3, b: Vector3, r0: float, r1 := -1.0, c := Color.WHI
 	kit.rod(m, T, a, b, r0, r1, c, n)
 
 
+## A flat print that faces the front, between two corners. c = its tint; the grey metal ones take the color of what they're on.
+func _on(name: String, x0: float, y0: float, x1: float, y1: float, z: float, c := Color.WHITE, part := Rect2(0, 0, 1, 1), t := Transform3D()) -> void:
+	var q := T * t
+	kit.printed(name, q * Vector3(x0, y0, z), q * Vector3(x1, y0, z), q * Vector3(x1, y1, z), q * Vector3(x0, y1, z), c, part)
+
+
+## The same lying down: its lower edge is toward the front.
+func _flat(name: String, x0: float, z0: float, x1: float, z1: float, y: float, c := Color.WHITE, part := Rect2(0, 0, 1, 1), t := Transform3D()) -> void:
+	var q := T * t
+	kit.printed(name, q * Vector3(x0, y, z1), q * Vector3(x1, y, z1), q * Vector3(x1, y, z0), q * Vector3(x0, y, z0), c, part)
+
+
+## A printed box, standing: the picture holds its front and, after `cut`, its side.
+func _pack(name: String, a: Vector3, b: Vector3, c := Color.WHITE, cut := 1.0, turn := 0.0) -> void:
+	var m := (a + b) / 2.0
+	var t := T * Transform3D(Basis(Vector3.UP, turn), Vector3(m.x, 0, m.z))
+	a -= Vector3(m.x, 0, m.z)
+	b -= Vector3(m.x, 0, m.z)
+	var side := Rect2(cut, 0, 1.0 - cut, 1) if cut < 1.0 else Rect2(0.02, 0, 0.12, 1)
+	kit.printed(name, t * Vector3(a.x, a.y, b.z), t * Vector3(b.x, a.y, b.z), t * Vector3(b.x, b.y, b.z), t * Vector3(a.x, b.y, b.z), c, Rect2(0, 0, cut, 1))
+	kit.printed(name, t * Vector3(b.x, a.y, b.z), t * Vector3(b.x, a.y, a.z), t * b, t * Vector3(b.x, b.y, b.z), c, side)
+	kit.printed(name, t * a, t * Vector3(a.x, a.y, b.z), t * Vector3(a.x, b.y, b.z), t * Vector3(a.x, b.y, a.z), c, side)
+	kit.printed(name, t * Vector3(a.x, b.y, b.z), t * b, t * Vector3(b.x, b.y, a.z), t * Vector3(a.x, b.y, a.z), c, Rect2(side.position.x + side.size.x * 0.1, 0.008, side.size.x * 0.8, 0.03))
+
+
+## A label all the way around something round that stands at `at`. turn = where its front looks.
+func _wrap(name: String, at: Vector3, high: float, r0: float, r1 := -1.0, turn := 0.0, c := Color.WHITE, n := 10) -> void:
+	if r1 < 0.0:
+		r1 = r0
+	for k in n:
+		var u := float(k) / n
+		var v := float(k + 1) / n
+		var p := Vector3(sin((u - 0.5) * TAU + turn), 0, cos((u - 0.5) * TAU + turn))
+		var q := Vector3(sin((v - 0.5) * TAU + turn), 0, cos((v - 0.5) * TAU + turn))
+		var up := Vector3(0, high, 0)
+		var np := (T.basis * p).normalized()
+		var nq := (T.basis * q).normalized()
+		kit.printed(name, T * (at + p * r0), T * (at + q * r0), T * (at + q * r1 + up), T * (at + p * r1 + up), c, Rect2(u, 0, v - u, 1), [np, nq, nq, np])
+
+
+## A bag of crisps: fat in the middle, flat where it's sealed.
+func _bag(name: String, at: Vector3, w: float, h: float, turn: float, c: Color) -> void:
+	var t := T * Transform3D(Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, -0.08), at)
+	var f := func(i: int, j: int) -> Vector3: return Vector3((i / 4.0 - 0.5) * w * (1.0 - 0.07 * sin(PI * j / 4.0)), h * j / 4.0, 0.004 + 0.042 * pow(sin(PI * i / 4.0) * sin(PI * j / 4.0), 0.6))
+	var n := func(i: int, j: int) -> Vector3: return (t.basis * Vector3((i / 4.0 - 0.5) * 1.5, (j / 4.0 - 0.5) * 1.1, 1.0)).normalized()
+	for i in 4:
+		for j in 4:
+			kit.printed(name, t * f.call(i, j), t * f.call(i + 1, j), t * f.call(i + 1, j + 1), t * f.call(i, j + 1), c, Rect2(i / 4.0, 1.0 - (j + 1) / 4.0, 0.25, 0.25), [n.call(i, j), n.call(i + 1, j), n.call(i + 1, j + 1), n.call(i, j + 1)])
+
+
 func _make(name: String, size: Array, how: Callable) -> void:
 	kit.model(name, how)
 	if not size.is_empty():
@@ -89,6 +139,7 @@ func _roofs() -> void:
 		for i in 9:
 			_b("steel", Vector3(-0.5, 0.25 + i * 0.08, 0.4), Vector3(0.5, 0.28 + i * 0.08, 0.415), DARK, "b")
 		_r("steel", Vector3(0, 1.05, 0), Vector3(0, 1.12, 0), 0.34, -1, DARK, 16)
+		_on("tag", 0.3, 0.17, 0.48, 0.245, 0.4015)
 		_b("concrete", Vector3(-0.6, 0, -0.45), Vector3(0.6, 0.15, 0.45)))
 	_make("ac_big", [], func():
 		_s("steel", Vector3(-1.5, 0.25, -0.95), Vector3(1.5, 1.7, 0.95), Color(0.66, 0.67, 0.66))
@@ -97,6 +148,9 @@ func _roofs() -> void:
 			_r("steel", Vector3(x, 1.921, 0), Vector3(x, 1.925, 0), 0.47, -1, BLACK, 18)
 		for i in 14:
 			_b("steel", Vector3(-1.4, 0.4 + i * 0.09, 0.95), Vector3(1.4, 0.43 + i * 0.09, 0.97), DARK, "b")
+		for i in 3:
+			_on("m_panel", -1.45 + i * 0.97, 0.3, -0.51 + i * 0.97, 1.65, 0.9515, Color(0.8, 0.81, 0.8), Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
+		_on("hazard", 0.95, 0.75, 1.25, 0.95, 0.953, Color.WHITE, Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
 		for x: float in [-1.3, 1.15]:
 			_b("steel", Vector3(x, 0, -0.9), Vector3(x + 0.15, 0.25, 0.9), DARK)
 		_b("steel", Vector3(1.5, 0.6, -0.35), Vector3(3.2, 1.2, 0.35), GREY)
@@ -152,9 +206,7 @@ func _street() -> void:
 	_make("sign_pole", [], func():
 		_r("steel", Vector3.ZERO, Vector3(0, 2.75, 0), 0.03, -1, GREY, 8)
 		_b("steel", Vector3(-0.23, 2.1, 0.03), Vector3(0.23, 2.7, 0.034), Color(0.85, 0.85, 0.83))
-		_b("steel", Vector3(-0.21, 2.12, 0.035), Vector3(0.21, 2.2, 0.0355), Color(0.6, 0.07, 0.06), "b")
-		kit.words("steel", Transform3D(Basis(), Vector3(0, 2.52, 0.036)), "NO", 0.13, 0.002, Color(0.6, 0.07, 0.06))
-		kit.words("steel", Transform3D(Basis(), Vector3(0, 2.36, 0.036)), "PARKING", 0.09, 0.002, Color(0.6, 0.07, 0.06), "Oswald-Bold", 0.38))
+		_on("noparking", -0.23, 2.1, 0.23, 2.7, 0.0355))
 	_make("street_bench", [0.9, 0.45, 0.28], func():
 		for x: float in [-0.78, 0.0, 0.78]:
 			_s("steel", Vector3(x - 0.03, 0, -0.25), Vector3(x + 0.03, 0.42, 0.25), BLACK)
@@ -166,11 +218,12 @@ func _street() -> void:
 	_make("dumpster", [0.95, 1.35, 0.62], func():
 		var c := Color(0.09, 0.20, 0.15)
 		_s("steel", Vector3(-0.93, 0.16, -0.55), Vector3(0.93, 1.22, 0.6), c, 0.03)
-		for x: float in [-0.62, -0.2, 0.2, 0.62]:
+		for x: float in [-0.75, -0.42, 0.42, 0.75]:
 			_b("steel", Vector3(x - 0.04, 0.2, 0.6), Vector3(x + 0.04, 1.2, 0.64), c, "b")
 		_s("steel", Vector3(-0.98, 1.16, -0.6), Vector3(0.98, 1.23, 0.65), c * 0.8, 0.01)
 		for s: float in [-1.0, 1.0]:
 			kit.soft("steel", Transform3D(Basis(Vector3.RIGHT, 0.09 + (0.10 if s > 0 else 0.0)), Vector3(s * 0.48, 1.24, -0.56)), Vector3(-0.46, 0, 0), Vector3(0.46, 0.05, 1.2), Color(0.07, 0.07, 0.07), 0.02)
+			_on("dumpster", -0.36, 0.42, 0.36, 0.94, 0.6015 if s > 0 else 0.5515, c * 2.2, Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.UP, 0.0 if s > 0 else PI), Vector3.ZERO))
 			for z: float in [-0.42, 0.45]:
 				_r("steel", Vector3(s * 0.8 - 0.03, 0.08, z), Vector3(s * 0.8 + 0.03, 0.08, z), 0.08, -1, BLACK, 10))
 	_make("mailbox", [0.28, 1.2, 0.26], func():
@@ -186,7 +239,9 @@ func _street() -> void:
 			kit.quad("steel", p[0], p[1], p[2], p[3], c.srgb_to_linear())
 			kit.tri("steel", Vector3(0.27, 1.0, 0), p[2], p[1], c.srgb_to_linear())
 			kit.tri("steel", Vector3(-0.27, 1.0, 0), p[0], p[3], c.srgb_to_linear())
-		_b("steel", Vector3(-0.2, 1.02, 0.24), Vector3(0.2, 1.14, 0.255), c * 0.6))
+		_b("steel", Vector3(-0.2, 1.02, 0.24), Vector3(0.2, 1.14, 0.255), c * 0.6)
+		for k in 4:
+			_on("post", -0.2, 0.5, 0.2, 0.86, 0.2715 if k % 2 else 0.2515, Color.WHITE * 0.8, Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.UP, PI / 2 * k), Vector3.ZERO)))
 	_make("bus_shelter", [], func():
 		for x: float in [-1.9, 1.9]:
 			_b("steel", Vector3(x - 0.04, 0, -0.7), Vector3(x + 0.04, 2.4, -0.62), DARK)
@@ -196,6 +251,11 @@ func _street() -> void:
 		_s("steel", Vector3(-2.1, 2.4, -0.85), Vector3(2.1, 2.52, 0.85), DARK, 0.03)
 		_b("glow_white", Vector3(-1.5, 2.385, -0.06), Vector3(1.5, 2.4, 0.0))
 		_s("oldwood", Vector3(-1.5, 0.45, -0.58), Vector3(0.9, 0.5, -0.2), Color(0.7, 0.6, 0.5))
+		_b("steel", Vector3(1.84, 0.4, -0.52), Vector3(1.94, 2.15, 0.5), DARK)                        # the ad at its end, on both sides
+		for k: float in [-1.0, 1.0]:
+			var x := 1.89 + k * 0.0515
+			kit.printed("timetable", Vector3(x, 0.45, -0.01 + 0.47 * k), Vector3(x, 0.45, -0.01 - 0.47 * k), Vector3(x, 2.1, -0.01 - 0.47 * k), Vector3(x, 2.1, -0.01 + 0.47 * k))
+		_on("paper_4", 1.0, 1.1, 1.42, 1.7, -0.654)
 		for x: float in [-1.3, 0.7]:
 			_b("steel", Vector3(x - 0.03, 0, -0.5), Vector3(x + 0.03, 0.45, -0.3), DARK))
 	_make("jersey", [1.5, 0.82, 0.3], func():
@@ -223,11 +283,7 @@ func _street() -> void:
 		_s("steel", Vector3(-0.48, 0.0, -0.28), Vector3(0.48, 1.72, 0.28), Color(0.72, 0.73, 0.72), 0.03)
 		for s: float in [-1.0, 1.0]:
 			var t := Transform3D(Basis(Vector3.UP, 0.0 if s > 0 else PI), Vector3.ZERO)
-			kit.box("steel", t, Vector3(-0.44, 0.1, 0.28), Vector3(0.44, 0.75, 0.29), Color(0.42, 0.07, 0.06), "b")
-			kit.box("steel", t, Vector3(-0.36, 1.1, 0.28), Vector3(0.36, 1.5, 0.29), BLACK, "b")
-			kit.box("neon_green", t, Vector3(-0.3, 1.34, 0.29), Vector3(0.02, 1.44, 0.293), Color.WHITE, "b")
-			for i in 3:
-				kit.box("steel", t, Vector3(-0.3 + i * 0.22, 0.82, 0.28), Vector3(-0.18 + i * 0.22, 1.0, 0.33), [Color(0.08, 0.3, 0.12), DARK, Color(0.45, 0.1, 0.08)][i], "b")
+			_on("pump", -0.45, 0.06, 0.45, 1.68, 0.2815, Color.WHITE, Rect2(0, 0, 1, 1), t)
 		for x: float in [-0.5, 0.5]:
 			for i in 7:
 				var a := Vector3(x + signf(x) * (0.02 + 0.13 * sin(PI * i / 7.0)), 1.45 - 1.1 * sin(PI * 0.5 * i / 7.0), 0.05)
@@ -267,31 +323,83 @@ func _tree(k: int) -> void:
 
 
 # ---------------------------------------------------------------- shops
-func _goods(x0: float, x1: float, y: float, z0: float, z1: float, high: float, r: RandomNumberGenerator, full := 0.75) -> void:
+# what stands on shelves: print, how, width, height, depth (all in meters), and how much of the picture is the front
+const CEREAL := [["cereal_0", "box", 0.19, 0.28, 0.06, 0.754], ["cereal_1", "box", 0.19, 0.28, 0.06, 0.754], ["cereal_2", "box", 0.19, 0.28, 0.06, 0.754], ["cereal_3", "box", 0.19, 0.28, 0.06, 0.754],
+	["cereal_4", "box", 0.19, 0.28, 0.06, 0.754], ["cereal_5", "box", 0.19, 0.28, 0.06, 0.754], ["cereal_6", "box", 0.19, 0.28, 0.06, 0.754]]
+const CANS := [["can_0", "can", 0.074, 0.1], ["can_1", "can", 0.074, 0.1], ["can_2", "can", 0.074, 0.1], ["can_3", "can", 0.086, 0.115], ["can_4", "can", 0.074, 0.1], ["can_5", "can", 0.074, 0.1], ["can_6", "can", 0.086, 0.06], ["can_7", "can", 0.086, 0.115]]
+const BAGS := [["bag_0", "bag", 0.17, 0.235], ["bag_1", "bag", 0.17, 0.235], ["bag_2", "bag", 0.17, 0.235], ["bag_3", "bag", 0.17, 0.235], ["bag_4", "bag", 0.17, 0.235], ["bag_5", "bag", 0.17, 0.235]]
+const DRY := [["box_pasta", "box", 0.09, 0.19, 0.05, 0.643], ["box_crackers", "box", 0.13, 0.19, 0.06, 0.684], ["box_tea", "box", 0.14, 0.09, 0.075, 0.651], ["box_cookies", "box", 0.16, 0.12, 0.06, 0.727], ["box_rice", "box", 0.12, 0.18, 0.055, 0.686]]
+const CLEAN := [["box_soap", "box", 0.17, 0.24, 0.08, 0.68], ["box_tissues", "box", 0.22, 0.10, 0.11, 0.667], ["box_trash", "box", 0.15, 0.11, 0.07, 0.682], ["wash_0", "bottle", 0.06, 0.13], ["wash_1", "bottle", 0.06, 0.13], ["wash_4", "bottle", 0.07, 0.15]]
+const DRINKS := [["drink_0", "bottle", 0.068, 0.15], ["drink_1", "bottle", 0.068, 0.15], ["drink_3", "bottle", 0.068, 0.15], ["drink_4", "bottle", 0.068, 0.15], ["drink_8", "bottle", 0.068, 0.15]]
+const MEDS := [["pill_0", "box", 0.11, 0.07, 0.032, 0.775], ["pill_1", "box", 0.11, 0.07, 0.032, 0.775], ["pill_2", "box", 0.11, 0.07, 0.032, 0.775], ["pill_3", "box", 0.11, 0.07, 0.032, 0.775], ["pill_4", "box", 0.11, 0.07, 0.032, 0.775], ["pill_5", "box", 0.11, 0.07, 0.032, 0.775],
+	["pill_6", "box", 0.11, 0.07, 0.032, 0.775], ["pill_7", "box", 0.11, 0.07, 0.032, 0.775], ["rx_0", "jar", 0.042, 0.06], ["rx_1", "jar", 0.042, 0.06], ["rx_2", "jar", 0.042, 0.06], ["wash_2", "bottle", 0.055, 0.1], ["wash_3", "bottle", 0.055, 0.1]]
+const TOOLS := [["tool_0", "box", 0.30, 0.23, 0.10, 0.75], ["tool_1", "box", 0.14, 0.09, 0.09, 0.609], ["tool_2", "box", 0.16, 0.11, 0.06, 0.727], ["tool_3", "box", 0.28, 0.15, 0.09, 0.757], ["spray_0", "bottle", 0.1, 0.19], ["spray_1", "bottle", 0.066, 0.18], ["spray_2", "bottle", 0.066, 0.18], ["paint_0", "can", 0.17, 0.18], ["paint_1", "can", 0.17, 0.18]]
+const TECH := [["tech_0", "box", 0.19, 0.22, 0.08, 0.704], ["tech_1", "box", 0.10, 0.17, 0.05, 0.667], ["tech_2", "box", 0.26, 0.17, 0.09, 0.743], ["tech_3", "box", 0.38, 0.26, 0.12, 0.76], ["tech_4", "box", 0.20, 0.14, 0.10, 0.667]]
+
+
+## A cardboard box with its labels, tape and stamps.
+func _carton(a: Vector3, b: Vector3, r: RandomNumberGenerator) -> void:
+	var c := Color.WHITE * r.randf_range(0.78, 1.0)
+	var n := r.randi() % 3
+	for i in 4:
+		var u: Vector3 = [Vector3(a.x, a.y, b.z), Vector3(b.x, a.y, b.z), Vector3(b.x, a.y, a.z), a][i]
+		var v: Vector3 = [Vector3(b.x, a.y, b.z), Vector3(b.x, a.y, a.z), a, Vector3(a.x, a.y, b.z)][i]
+		var up := Vector3(0, b.y - a.y, 0)
+		kit.printed("carton_%d" % ((n + (i % 2)) % 3), T * u, T * v, T * (v + up), T * (u + up), c)
+	kit.printed("carton_top", T * Vector3(a.x, b.y, b.z), T * b, T * Vector3(b.x, b.y, a.z), T * Vector3(a.x, b.y, a.z), c)
+
+
+## One product. x = its left side, z = where its front is.
+func _good(g: Array, x: float, y: float, z: float, r: RandomNumberGenerator) -> void:
+	var c := Color.WHITE * r.randf_range(0.82, 1.0)
+	var w: float = g[2]
+	var h: float = g[3]
+	var m := Vector3(x + w / 2, y, z - w / 2)
+	match g[1]:
+		"box":
+			_pack(g[0], Vector3(x, y, z - g[4]), Vector3(x + w, y + h, z), c, g[5], r.randf_range(-0.05, 0.05))
+		"bag":
+			_bag(g[0], Vector3(x + w / 2, y, z - 0.05), w, h, r.randf_range(-0.12, 0.12), c)
+		"can":
+			_wrap(g[0], m, h, w / 2, -1, r.randf_range(-0.5, 0.5), c, 11)
+			for i in 10:                                            # the lid
+				kit.tri("steel", T * (m + Vector3(0, h - 0.002, 0)), T * (m + Vector3(sin(TAU * i / 10), 0, cos(TAU * i / 10)) * w * 0.5 + Vector3(0, h, 0)), T * (m + Vector3(sin(TAU * (i + 1) / 10), 0, cos(TAU * (i + 1) / 10)) * w * 0.5 + Vector3(0, h, 0)), Color(0.4, 0.4, 0.38))
+		"jar":
+			_wrap(g[0], m, h, w / 2, -1, r.randf_range(-0.6, 0.6), c, 9)
+			kit.rod("steel", T, m + Vector3(0, h, 0), m + Vector3(0, h + 0.018, 0), w * 0.54, -1, Color(0.86, 0.86, 0.84), 9)
+		"bottle":
+			_wrap(g[0], m, h, w / 2, -1, r.randf_range(-0.4, 0.4), c, 10)
+			var cap: Color = [Color(0.75, 0.08, 0.06), Color(0.85, 0.85, 0.83), Color(0.08, 0.08, 0.09)][r.randi() % 3]
+			kit.rod("steel", T, m + Vector3(0, h, 0), m + Vector3(0, h + w * 0.42, 0), w * 0.5, w * 0.2, cap * 0.8 + Color(0.1, 0.1, 0.1), 10, false)
+			kit.rod("steel", T, m + Vector3(0, h + w * 0.42, 0), m + Vector3(0, h + w * 0.75, 0), w * 0.21, -1, cap, 8)
+
+
+## Fills one shelf the way shops do: the same thing two to four times side by side, then the next. full = how much is left.
+func _goods(x0: float, x1: float, y: float, z1: float, high: float, r: RandomNumberGenerator, full: float, kinds: Array) -> void:
 	var x := x0
-	while x < x1 - 0.06:
-		var w := r.randf_range(0.07, 0.24)
-		var h := r.randf_range(0.10, high)
-		var c := Color.from_hsv([0.0, 0.03, 0.08, 0.13, 0.33, 0.58, 0.6, 0.95][r.randi() % 8], r.randf_range(0.1, 0.75), r.randf_range(0.25, 0.75))
-		var n := r.randi_range(1, 4)
-		for i in n:
-			if x + w > x1:
+	while x < x1 - 0.08:
+		var g: Array = kinds[r.randi() % kinds.size()]
+		if g[3] + (g[2] * 0.75 if g[1] == "bottle" else 0.0) > high or x + g[2] > x1:
+			g = kinds[r.randi() % kinds.size()]
+			if g[3] + (g[2] * 0.75 if g[1] == "bottle" else 0.0) > high or x + g[2] > x1:
+				x += 0.04
+				continue
+		for i in r.randi_range(1 if g[2] > 0.2 else 2, 2 if g[2] > 0.2 else 4):
+			if x + g[2] > x1:
 				break
 			if r.randf() < full:
-				if h > w * 1.5 and r.randf() < 0.5:
-					_r("steel", Vector3(x + w / 2, y, (z0 + z1) / 2 + 0.03), Vector3(x + w / 2, y + h, (z0 + z1) / 2 + 0.03), minf(w, 0.12) * 0.46, -1, c, 8)
-				else:
-					var back := r.randf_range(0, 0.06)
-					_b("steel", Vector3(x + 0.004, y, z0 + 0.02), Vector3(x + w - 0.004, y + h, z1 - 0.02 - back), c, "bd")
-					if w > 0.09 and h > 0.12:
-						_b("steel", Vector3(x + w * 0.18, y + h * 0.45, z1 - 0.02 - back), Vector3(x + w * 0.82, y + h * 0.8, z1 - 0.018 - back), Color(0.8, 0.78, 0.7), "b")
-			x += w + 0.004
-		x += r.randf_range(0.0, 0.12)
+				var z := z1 - 0.012 - r.randf_range(0.0, 0.03)
+				_good(g, x, y, z, r)
+				if g[3] * 2.0 + 0.01 < high and g[1] in ["can", "box"] and r.randf() < 0.45 * full:
+					_good(g, x + r.randf_range(-0.004, 0.004), y + g[3] + (0.002 if g[1] == "can" else 0.0), z, r)
+			x += g[2] + 0.006
+		x += r.randf_range(0.004, 0.05)
 
 
 func _shops() -> void:
-	for k in 3:
-		_make("gondola_%d" % k, [1.0, 1.65, 0.45], func():       # supermarket shelf, 2 m, goods on both sides
+	for q: Array in [[0, "", CEREAL + BAGS + DRY], [1, "", CANS + DRY + CANS + DRINKS], [2, "", CLEAN + BAGS], [0, "_med", MEDS], [1, "_med", MEDS + CLEAN], [2, "_med", CLEAN + MEDS], [0, "_tools", TOOLS], [1, "_tools", TOOLS], [2, "_tools", TOOLS]]:
+		var k: int = q[0]
+		_make("gondola_%d%s" % [k, q[1]], [1.0, 1.65, 0.45], func():       # supermarket shelf, 2 m, goods on both sides
 			var r := RandomNumberGenerator.new()
 			r.seed = 9 + k
 			_b("steel", Vector3(-1, 0, -0.45), Vector3(1, 0.13, 0.45), Color(0.35, 0.35, 0.34), "d")
@@ -304,13 +412,21 @@ func _shops() -> void:
 				if i > 0:
 					_b("steel", Vector3(-1, y, -d), Vector3(1, y + 0.025, d), LIGHT)
 					for z: float in [-d, d]:
-						_b("steel", Vector3(-1, y - 0.015, z - 0.004), Vector3(1, y + 0.03, z + 0.004), Color(0.75, 0.68, 0.3) if k == 1 else Color(0.55, 0.1, 0.08))
-				_goods(-0.96, 0.96, y + 0.025, 0.04, d - 0.02, 0.30, r, [0.8, 0.45, 0.2][k])
+						_b("steel", Vector3(-1, y - 0.015, z - 0.004), Vector3(1, y + 0.03, z + 0.004), Color(0.6, 0.52, 0.1) if k == 1 else Color(0.5, 0.08, 0.07))
+				_goods(-0.96, 0.96, y + 0.025, d - 0.02, 0.33, r, [0.92, 0.6, 0.35][k], q[2])
 				var keep := T
 				T = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
-				_goods(-0.96, 0.96, y + 0.025, 0.04, d - 0.02, 0.30, r, [0.7, 0.5, 0.25][k])
+				_goods(-0.96, 0.96, y + 0.025, d - 0.02, 0.33, r, [0.85, 0.65, 0.4][k], q[2])
+				T = keep
+				if i > 0:                                         # the strip with the prices
+					for side in 2:
+						T = Transform3D(Basis(Vector3.UP, PI * side), Vector3.ZERO)
+						for h in 2:
+							_on("prices_%d" % int(k == 1), h - 1.0, y - 0.015, h, y + 0.03, d + 0.0055)
 				T = keep)
-		_make("wall_shelf_%d" % k, [0.75, 2.0, 0.2], func():      # against a wall, 1.5 m
+	for q: Array in [[0, "", CEREAL + CANS + DRY + BAGS], [1, "", CANS + DRY + CLEAN + DRINKS], [2, "", CANS + CLEAN + DRY], [1, "_med", MEDS], [1, "_tools", TOOLS], [2, "_tech", TECH], [1, "_cafe", [DRY[2], DRY[3], CANS[3]] + DRINKS], [0, "_pawn", TECH + [TOOLS[0], TOOLS[3]]], [2, "_pawn", TECH + [TOOLS[0], CLEAN[1], DRY[3]]]]:
+		var k: int = q[0]
+		_make("wall_shelf_%d%s" % [k, q[1]], [0.75, 2.0, 0.2], func():      # against a wall, 1.5 m
 			var r := RandomNumberGenerator.new()
 			r.seed = 90 + k
 			_b("oak", Vector3(-0.75, 0, -0.2), Vector3(-0.72, 2.0, 0.2), Color(0.7, 0.6, 0.5))
@@ -320,22 +436,32 @@ func _shops() -> void:
 				var y := 0.06 + i * 0.385
 				_b("oak", Vector3(-0.72, y, -0.18), Vector3(0.72, y + 0.025, 0.2), Color(0.7, 0.6, 0.5))
 				if i < 5:
-					_goods(-0.7, 0.7, y + 0.025, -0.16, 0.18, 0.30, r, [0.85, 0.5, 0.25][k]))
+					_goods(-0.7, 0.7, y + 0.025, 0.18, 0.345, r, [0.95, 0.7, 0.45][k], q[2])
+					if q[1] in ["", "_tech", "_med"]:
+						_on("prices_%d" % (k % 2), -0.72, y - 0.008, 0.72, y + 0.03, 0.2015))
 	_make("fridge", [0.62, 2.05, 0.38], func():                   # drinks fridge with a glass door, still on
 		_b("steel", Vector3(-0.62, 0, -0.38), Vector3(0.62, 2.05, -0.3), LIGHT)
 		for x: float in [-0.62, 0.56]:
 			_b("steel", Vector3(x, 0, -0.3), Vector3(x + 0.06, 2.05, 0.36), LIGHT)
 		_b("steel", Vector3(-0.56, 0, -0.3), Vector3(0.56, 0.2, 0.36), DARK)
 		_b("steel", Vector3(-0.56, 1.75, -0.3), Vector3(0.56, 2.05, 0.36), Color(0.10, 0.22, 0.42))
+		_on("fridge_top", -0.56, 1.75, 0.56, 2.05, 0.362)
+		_on("m_grille", -0.5, 0.03, 0.5, 0.17, 0.362, Color(0.4, 0.4, 0.42))
 		_b("glow_white", Vector3(-0.5, 1.72, 0.2), Vector3(0.5, 1.75, 0.26))
 		var r := RandomNumberGenerator.new()
 		r.seed = 4
+		var kind := 0
 		for i in 4:
 			_b("steel", Vector3(-0.56, 0.2 + i * 0.38, -0.3), Vector3(0.56, 0.215 + i * 0.38, 0.28), GREY)
 			for j in 11:
-				if r.randf() < 0.7:
-					var c := Color.from_hsv(r.randf(), 0.6, 0.6)
-					_r("steel", Vector3(-0.5 + j * 0.1, 0.215 + i * 0.38, 0.2), Vector3(-0.5 + j * 0.1, 0.43 + i * 0.38, 0.2), 0.035, 0.03, c, 8)
+				if j % 4 == 0:
+					kind = r.randi() % 10
+				if r.randf() < 0.8:
+					if i % 2:                                     # cans, two high
+						for up in 2:
+							_good(["drink_%d" % kind, "can", 0.066, 0.12], -0.533 + j * 0.1, 0.215 + i * 0.38 + up * 0.122, 0.24, r)
+					else:
+						_good(["drink_%d" % kind, "bottle", 0.07, 0.19], -0.535 + j * 0.1, 0.215 + i * 0.38, 0.24, r)
 		_b("glass", Vector3(-0.54, 0.2, 0.36), Vector3(0.54, 1.75, 0.365))
 		for x: float in [-0.56, -0.02, 0.52]:
 			_b("steel", Vector3(x, 0.2, 0.36), Vector3(x + 0.04, 1.75, 0.385), DARK))
@@ -345,7 +471,10 @@ func _shops() -> void:
 		_s("steel", Vector3(-0.35, 0.82, 0.35), Vector3(0.3, 0.88, 1.2), Color(0.62, 0.62, 0.6))
 		_s("steel", Vector3(-0.55, 0.82, 0.45), Vector3(-0.25, 1.15, 0.8), DARK)
 		_r("steel", Vector3(0.24, 0.8, -1.1), Vector3(0.24, 2.3, -1.1), 0.025, -1, GREY)
-		_b("steel", Vector3(0.10, 2.05, -1.12), Vector3(0.38, 2.35, -1.08), LIGHT))
+		_b("steel", Vector3(0.10, 2.05, -1.12), Vector3(0.38, 2.35, -1.08), LIGHT)
+		_on("aisle", 0.12, 2.07, 0.36, 2.33, -1.0785, Color.WHITE, Rect2(0.045, 0.2, 0.2, 0.6))
+		for i in 3:                                                 # the side the customers walk along
+			kit.printed("m_panel", Vector3(0.3015, 0.03, -0.42 + i * 0.8), Vector3(0.3015, 0.03, -1.18 + i * 0.8), Vector3(0.3015, 0.8, -1.18 + i * 0.8), Vector3(0.3015, 0.8, -0.42 + i * 0.8), Color(0.62, 0.62, 0.6)))
 	_make("counter", [0.5, 1.05, 0.33], func():                   # 1 m of shop counter
 		_b("veneer", Vector3(-0.5, 0.08, -0.28), Vector3(0.5, 1.0, 0.28), Color(0.75, 0.7, 0.65))
 		_b("steel", Vector3(-0.5, 0, -0.24), Vector3(0.5, 0.08, 0.22), BLACK)
@@ -353,14 +482,18 @@ func _shops() -> void:
 	_make("till", [], func():
 		_s("steel", Vector3(-0.2, 0, -0.2), Vector3(0.2, 0.11, 0.2), DARK)
 		kit.soft("steel", Transform3D(Basis(Vector3.RIGHT, 0.35), Vector3(0, 0.11, 0.02)), Vector3(-0.17, 0, -0.03), Vector3(0.17, 0.25, 0.0), BLACK, 0.006)
-		_b("steel", Vector3(-0.18, 0.115, 0.04), Vector3(0.18, 0.13, 0.18), GREY))
+		_on("sell", -0.155, 0.02, 0.155, 0.235, 0.0015, Color.WHITE, Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.RIGHT, 0.35), Vector3(0, 0.11, 0.02)))
+		_b("steel", Vector3(-0.185, 0.115, 0.03), Vector3(0.185, 0.13, 0.19), DARK)
+		_flat("till", -0.183, 0.032, 0.183, 0.188, 0.1315)
+		_on("m_drawer", -0.185, 0.01, 0.185, 0.1, 0.2015, Color(0.3, 0.3, 0.32)))
 	_make("washer", [0.34, 0.95, 0.36], func():
 		_s("steel", Vector3(-0.34, 0, -0.36), Vector3(0.34, 0.95, 0.33), Color(0.78, 0.79, 0.78), 0.015)
 		_r("steel", Vector3(0, 0.45, 0.33), Vector3(0, 0.45, 0.37), 0.23, 0.21, GREY, 22)
 		_r("glass", Vector3(0, 0.45, 0.37), Vector3(0, 0.45, 0.385), 0.16, 0.12, Color.WHITE, 18)
 		_r("steel", Vector3(0, 0.45, 0.371), Vector3(0, 0.45, 0.372), 0.17, -1, BLACK, 18)
-		_b("steel", Vector3(-0.3, 0.8, 0.33), Vector3(0.3, 0.91, 0.336), DARK, "b")
-		_r("steel", Vector3(0.2, 0.855, 0.336), Vector3(0.2, 0.855, 0.36), 0.03, -1, LIGHT, 10))
+		_on("washer", -0.31, 0.8, 0.31, 0.915, 0.3315)
+		_r("steel", Vector3(0.255, 0.858, 0.3315), Vector3(0.255, 0.858, 0.36), 0.026, 0.022, LIGHT, 14)
+		_on("m_panel", -0.32, 0.03, 0.32, 0.78, 0.3312, Color(0.9, 0.91, 0.9)))
 	_make("vending", [0.48, 1.85, 0.42], func():
 		_s("steel", Vector3(-0.48, 0.05, -0.42), Vector3(0.48, 1.85, 0.38), Color(0.32, 0.05, 0.05), 0.02)
 		_b("glow_white", Vector3(-0.42, 0.55, 0.38), Vector3(0.2, 1.75, 0.383), Color(0.6, 0.6, 0.6), "b")
@@ -369,21 +502,25 @@ func _shops() -> void:
 		for i in 5:
 			_b("steel", Vector3(-0.42, 0.62 + i * 0.22, 0.383), Vector3(0.2, 0.635 + i * 0.22, 0.40), DARK)
 			for j in 6:
-				_b("steel", Vector3(-0.40 + j * 0.1, 0.635 + i * 0.22, 0.384), Vector3(-0.32 + j * 0.1, 0.78 + i * 0.22, 0.40), Color.from_hsv(r.randf(), 0.7, 0.55))
-		_b("steel", Vector3(0.25, 0.9, 0.38), Vector3(0.43, 1.4, 0.392), DARK, "b")
+				if i < 3:
+					_pack("sweet_%d" % (r.randi() % 12), Vector3(-0.398 + j * 0.1, 0.635 + i * 0.22, 0.384), Vector3(-0.325 + j * 0.1, 0.75 + i * 0.22, 0.40))
+				elif j % 2 == 0:
+					_pack("bag_%d" % (r.randi() % 6), Vector3(-0.40 + j * 0.1, 0.635 + i * 0.22, 0.384), Vector3(-0.27 + j * 0.1, 0.815 + i * 0.22, 0.40))
+		_on("coins", 0.25, 0.9, 0.43, 1.4, 0.3815)
+		_on("mascot", 0.22, 1.48, 0.46, 1.72, 0.3815)
+		for side: float in [-1.0, 1.0]:                             # the big picture on its sides
+			var x := side * 0.4815
+			kit.printed("fridge_top", Vector3(x, 0.55, 0.3 * side), Vector3(x, 0.55, -0.34 * side), Vector3(x, 1.4, -0.34 * side), Vector3(x, 1.4, 0.3 * side), Color(0.5, 0.5, 0.5), Rect2(0.05, 0, 0.55, 1))
 		_b("steel", Vector3(-0.35, 0.2, 0.38), Vector3(0.15, 0.4, 0.39), BLACK, "b"))
 	for k in 3:
 		_make("boxes_%d" % k, [0.5, [0.75, 1.1, 0.5][k], 0.38], func():
 			var r := RandomNumberGenerator.new()
 			r.seed = 20 + k
-			var c := Color(0.52, 0.38, 0.24)
 			for q in [[Vector3(-0.25, 0, 0), Vector3(0.5, 0.42, 0.55), 0.08], [Vector3(0.27, 0, 0.02), Vector3(0.42, 0.36, 0.5), -0.1], [Vector3(-0.2, 0.42, 0), Vector3(0.44, 0.33, 0.42), -0.15], [Vector3(-0.15, 0.75, 0), Vector3(0.36, 0.3, 0.36), 0.3]].slice(0, [3, 4, 2][k]):
 				var keep := T
 				T = Transform3D(Basis(Vector3.UP, q[2]), q[0])
 				var e: Vector3 = q[1]
-				_b("card", Vector3(-e.x / 2, 0, -e.z / 2), Vector3(e.x / 2, e.y, e.z / 2), c * r.randf_range(0.85, 1.1))
-				_b("steel", Vector3(-0.03, e.y, -e.z / 2), Vector3(0.03, e.y + 0.002, e.z / 2), Color(0.62, 0.5, 0.34), "d")
-				_b("steel", Vector3(-0.03, e.y - 0.08, e.z / 2), Vector3(0.03, e.y, e.z / 2 + 0.002), Color(0.62, 0.5, 0.34), "b")
+				_carton(Vector3(-e.x / 2, 0, -e.z / 2), Vector3(e.x / 2, e.y, e.z / 2), r)
 				T = keep)
 	_make("clothes_rack", [0.75, 1.4, 0.3], func():
 		_r("steel", Vector3(-0.72, 1.4, 0), Vector3(0.72, 1.4, 0), 0.016, -1, GREY, 8)
@@ -394,10 +531,17 @@ func _shops() -> void:
 		r.seed = 31
 		var x := -0.62
 		while x < 0.62:
-			var c := Color.from_hsv(r.randf(), r.randf_range(0.0, 0.5), r.randf_range(0.08, 0.5))
+			var c := r.randi() % 6
 			var keep := T
 			T = Transform3D(Basis(Vector3.UP, r.randf_range(-0.15, 0.15)), Vector3(x, 0, 0))
-			_s("carpet", Vector3(-0.022, r.randf_range(0.5, 0.75), -0.21), Vector3(0.022, 1.34, 0.21), c, 0.02)
+			var low := r.randf_range(0.5, 0.75)
+			var tint := Color.WHITE * r.randf_range(0.8, 1.1)
+			for side: float in [-1.0, 1.0]:                         # front and back of the shirt, slanted shoulders, the open edges
+				var o := func(z: float, y: float, out: float) -> Vector3: return T * Vector3(side * out, y, z * side)
+				kit.printed("cloth_%d" % c, o.call(0.22, low, 0.026), o.call(-0.22, low, 0.026), o.call(-0.2, 1.27, 0.02), o.call(0.2, 1.27, 0.02), tint)
+				kit.printed("cloth_%d" % c, o.call(0.2, 1.27, 0.02), o.call(-0.2, 1.27, 0.02), o.call(-0.05, 1.35, 0.006), o.call(0.05, 1.35, 0.006), tint, Rect2(0.1, 0.02, 0.5, 0.1))
+				kit.printed("cloth_%d" % c, T * Vector3(-0.026 * side, low, 0.22 * side), T * Vector3(0.026 * side, low, 0.22 * side), T * Vector3(0.02 * side, 1.27, 0.2 * side), T * Vector3(-0.02 * side, 1.27, 0.2 * side), tint * 0.75, Rect2(0.3, 0, 0.12, 1))
+			_r("steel", Vector3(0, 1.345, 0), Vector3(0, 1.41, 0), 0.003, -1, LIGHT, 4)
 			T = keep
 			x += r.randf_range(0.05, 0.14))
 	_make("barber_chair", [0.35, 0.6, 0.4], func():
@@ -416,27 +560,33 @@ func _offices() -> void:
 		_s("steel", Vector3(-0.73, 0.0, -0.34), Vector3(-0.33, 0.70, 0.33), GREY)
 		for i in 3:
 			_b("steel", Vector3(-0.71, 0.05 + i * 0.22, 0.33), Vector3(-0.35, 0.25 + i * 0.22, 0.342), GREY * 1.15, "b")
+			_on("m_drawer", -0.71, 0.05 + i * 0.22, -0.35, 0.25 + i * 0.22, 0.343, Color(0.62, 0.63, 0.63))
 			_b("steel", Vector3(-0.58, 0.17 + i * 0.22, 0.342), Vector3(-0.48, 0.185 + i * 0.22, 0.36), DARK, "b")
 		_b("steel", Vector3(0.69, 0, -0.34), Vector3(0.73, 0.71, 0.34), DARK)
 		_b("steel", Vector3(-0.33, 0.3, -0.34), Vector3(0.69, 0.7, -0.32), GREY))
-	_make("computer", [], func():
-		_s("steel", Vector3(-0.27, 0.12, -0.05), Vector3(0.27, 0.46, -0.02), BLACK)
-		_b("screen", Vector3(-0.25, 0.14, -0.02), Vector3(0.25, 0.44, -0.018), Color.WHITE, "b")
-		_b("steel", Vector3(-0.02, 0, -0.08), Vector3(0.02, 0.2, -0.05), BLACK)
-		_s("steel", Vector3(-0.12, 0, -0.14), Vector3(0.12, 0.012, 0.02), BLACK)
-		_s("steel", Vector3(-0.21, 0, 0.1), Vector3(0.21, 0.02, 0.24), DARK)
-		_s("steel", Vector3(0.27, 0, 0.13), Vector3(0.33, 0.025, 0.22), DARK))
+	for k in 3:
+		_make(["computer", "computer_1", "computer_2"][k], [], func():
+			_s("steel", Vector3(-0.27, 0.12, -0.05), Vector3(0.27, 0.46, -0.02), BLACK)
+			_on("screen_%d" % k, -0.255, 0.145, 0.255, 0.45, -0.0185)
+			_on("tag", -0.03, 0.123, 0.03, 0.142, -0.0185, Color(0.5, 0.5, 0.5), Rect2(0.15, 0.1, 0.7, 0.25))
+			_b("steel", Vector3(-0.02, 0, -0.08), Vector3(0.02, 0.2, -0.05), BLACK)
+			_s("steel", Vector3(-0.12, 0, -0.14), Vector3(0.12, 0.012, 0.02), BLACK)
+			_s("steel", Vector3(-0.21, 0, 0.1), Vector3(0.21, 0.018, 0.24), DARK)
+			_flat("keys", -0.208, 0.102, 0.208, 0.238, 0.0192)
+			_s("steel", Vector3(0.285, 0.003, 0.12), Vector3(0.345, 0.032, 0.22), DARK, 0.012)
+			_b("steel", Vector3(0.314, 0.03, 0.125), Vector3(0.316, 0.0335, 0.16), BLACK)
+			_b("steel", Vector3(0.309, 0.03, 0.135), Vector3(0.321, 0.036, 0.15), LIGHT))
 	_make("papers", [], func():
 		var r := RandomNumberGenerator.new()
 		r.seed = 3
 		for i in 7:
-			kit.box("steel", Transform3D(Basis(Vector3.UP, r.randf() * 3), Vector3(r.randf_range(-0.2, 0.2), 0.001 + i * 0.0015, r.randf_range(-0.15, 0.15))), Vector3(-0.105, 0, -0.148), Vector3(0.105, 0.001, 0.148), Color(0.82, 0.8, 0.75), "d"))
+			_flat("paper_%d" % [1, 0, 2, 4, 1, 0, 2][i], -0.105, -0.148, 0.105, 0.148, 0, Color.WHITE * r.randf_range(0.85, 1.0), Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.UP, r.randf_range(-0.7, 0.7)), Vector3(r.randf_range(-0.2, 0.2), 0.002 + i * 0.0015, r.randf_range(-0.12, 0.12)))))
 	_make("litter", [], func():
 		var r := RandomNumberGenerator.new()
 		r.seed = 8
 		for i in 14:
 			var g := r.randf_range(0.45, 0.8)
-			kit.box("steel", Transform3D(Basis(Vector3.UP, r.randf() * 3) * Basis(Vector3.RIGHT, r.randf_range(-0.05, 0.05)), Vector3(r.randf_range(-1.1, 1.1), 0.006 + i * 0.001, r.randf_range(-1.1, 1.1))), Vector3(-0.105, 0, -0.148) * r.randf_range(0.4, 1.0), Vector3(0.105, 0.001, 0.148) * r.randf_range(0.4, 1.0), Color(g, g * 0.97, g * 0.9), "d"))
+			_flat("paper_%d" % (i % 5), -0.105, -0.148, 0.105, 0.148, 0, Color(g, g * 0.97, g * 0.9), Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.UP, r.randf() * 3), Vector3(r.randf_range(-1.1, 1.1), 0.006 + i * 0.001, r.randf_range(-1.1, 1.1)))))
 	_make("rubble", [], func():
 		var r := RandomNumberGenerator.new()
 		r.seed = 18
@@ -459,7 +609,7 @@ func _offices() -> void:
 		for i in 4:
 			_s("steel", Vector3(-0.215, 0.03 + i * 0.32, 0.28), Vector3(0.215, 0.335 + i * 0.32, 0.305), Color(0.46, 0.46, 0.42), 0.006)
 			_b("steel", Vector3(-0.06, 0.22 + i * 0.32, 0.305), Vector3(0.06, 0.24 + i * 0.32, 0.33), LIGHT)
-			_b("steel", Vector3(-0.05, 0.265 + i * 0.32, 0.305), Vector3(0.05, 0.305 + i * 0.32, 0.31), Color(0.8, 0.78, 0.7), "b"))
+			_on("m_drawer", -0.213, 0.032 + i * 0.32, 0.213, 0.333 + i * 0.32, 0.3062, Color(0.68, 0.68, 0.62)))
 	_make("bookcase", [0.5, 2.0, 0.17], func():
 		var r := RandomNumberGenerator.new()
 		r.seed = 12
@@ -471,12 +621,30 @@ func _offices() -> void:
 			var y := 0.06 + i * 0.383
 			_b("veneer", Vector3(-0.475, y, -0.155), Vector3(0.475, y + 0.025, 0.15), c)
 			if i == 5: break
-			var x := -0.46
-			while x < 0.42:
-				var w := r.randf_range(0.018, 0.05)
-				if r.randf() < 0.8:
-					_b("steel", Vector3(x, y + 0.025, -0.13), Vector3(x + w, y + r.randf_range(0.21, 0.31), r.randf_range(0.05, 0.11)), Color.from_hsv(r.randf(), r.randf_range(0.1, 0.6), r.randf_range(0.12, 0.5)), "bd")
-				x += w + 0.002)
+			var x := -0.465
+			var files := i in [0, 3]                                # two shelves of files, the rest books
+			while x < 0.44:
+				var name := "file_%d" % (r.randi() % 8) if files else "book_%d" % (r.randi() % 26)
+				var w: float = 0.072 if files else kit.print_size(name).x * 0.92
+				var h := 0.318 if files else r.randf_range(0.2, 0.29)
+				if x + w > 0.468:
+					break
+				if r.randf() < (0.85 if files else 0.9):
+					var keep := T
+					if not files and r.randf() < 0.06 and x + w + 0.05 < 0.468:     # one that leans on its neighbor
+						T = Transform3D(Basis(Vector3.BACK, 0.13), Vector3(x + 0.035, y + 0.025, 0)) * Transform3D(Basis(), Vector3(-x, -y - 0.025, 0))
+						x += 0.04
+					var z := 0.11 if files else r.randf_range(0.03, 0.09)
+					var a := Vector3(x if T == keep else x - 0.04, y + 0.025, -0.13)
+					var b := Vector3(a.x + w, a.y + h, z)
+					var tint := Color.WHITE * r.randf_range(0.85, 1.05)
+					_on(name, a.x, a.y, b.x, b.y, z, tint)
+					var cloth := Rect2(0.2, 0.0, 0.1, 0.12) if not files else Rect2(0.02, 0.0, 0.08, 0.1)
+					kit.printed(name, T * Vector3(b.x, a.y, z), T * Vector3(b.x, a.y, -0.13), T * Vector3(b.x, b.y, -0.13), T * Vector3(b.x, b.y, z), tint, cloth)
+					kit.printed(name, T * a, T * Vector3(a.x, a.y, z), T * Vector3(a.x, b.y, z), T * Vector3(a.x, b.y, -0.13), tint, cloth)
+					_flat("books_top", a.x + 0.002, -0.13, b.x - 0.002, z - 0.004, b.y - 0.004, tint)
+					T = keep
+				x += w + 0.0015)
 	_make("reception", [1.4, 1.1, 0.4], func():
 		_b("veneer", Vector3(-1.4, 0.06, -0.3), Vector3(1.4, 1.05, 0.34), Color(0.8, 0.75, 0.7))
 		_b("steel", Vector3(-1.36, 0, -0.26), Vector3(1.36, 0.06, 0.3), BLACK)
@@ -499,6 +667,7 @@ func _offices() -> void:
 				_r("steel", Vector3(0.08, 0.7, 0.34), Vector3(0.52, 0.7, 0.34), 0.012, -1, LIGHT, 6)
 				continue
 			_s("steel", Vector3(-1.19 + i * 0.6, 0.12, 0.28), Vector3(-0.61 + i * 0.6, 0.86, 0.30), Color(0.68, 0.68, 0.63), 0.005)
+			_on("m_door", -1.186 + i * 0.6, 0.124, -0.614 + i * 0.6, 0.856, 0.3012, Color(0.86, 0.86, 0.8))
 			_r("steel", Vector3(-0.68 + i * 0.6, 0.6, 0.32), Vector3(-0.68 + i * 0.6, 0.76, 0.32), 0.008, -1, GREY, 6)
 		_s("slab", Vector3(-1.21, 0.88, -0.31), Vector3(1.21, 0.92, 0.33), Color(0.4, 0.4, 0.4), 0.006)
 		_b("steel", Vector3(-0.85, 0.921, -0.18), Vector3(-0.35, 0.923, 0.2), GREY)
@@ -509,12 +678,20 @@ func _offices() -> void:
 				_r("steel", Vector3(x, 0.92, z), Vector3(x, 0.932, z), 0.085, -1, BLACK, 14)
 		_b("steel", Vector3(-1.2, 1.45, -0.31), Vector3(1.2, 2.1, 0.02), Color(0.66, 0.66, 0.61))
 		for i in 4:
-			_s("steel", Vector3(-1.19 + i * 0.6, 1.46, 0.02), Vector3(-0.61 + i * 0.6, 2.09, 0.04), Color(0.7, 0.7, 0.65), 0.005))
+			_s("steel", Vector3(-1.19 + i * 0.6, 1.46, 0.02), Vector3(-0.61 + i * 0.6, 2.09, 0.04), Color(0.7, 0.7, 0.65), 0.005)
+			_on("m_door", -1.186 + i * 0.6, 1.464, -0.614 + i * 0.6, 2.086, 0.0412, Color(0.88, 0.88, 0.82))
+			_r("steel", Vector3(-0.68 + i * 0.6, 1.5, 0.06), Vector3(-0.68 + i * 0.6, 1.62, 0.06), 0.008, -1, GREY, 6)
+			_r("steel", Vector3(0.12 + i * 0.12, 0.8, 0.31), Vector3(0.12 + i * 0.12, 0.8, 0.335), 0.02, 0.017, LIGHT, 10))      # the cooker's knobs
 	_make("home_fridge", [0.33, 1.8, 0.33], func():
 		_s("steel", Vector3(-0.33, 0.02, -0.33), Vector3(0.33, 1.8, 0.28), LIGHT, 0.02)
 		_s("steel", Vector3(-0.33, 0.62, 0.28), Vector3(0.33, 1.79, 0.33), LIGHT, 0.02)
 		_s("steel", Vector3(-0.33, 0.04, 0.28), Vector3(0.33, 0.6, 0.33), LIGHT, 0.02)
-		_r("steel", Vector3(-0.27, 0.8, 0.36), Vector3(-0.27, 1.2, 0.36), 0.012, -1, GREY, 6))
+		_r("steel", Vector3(-0.27, 0.8, 0.36), Vector3(-0.27, 1.2, 0.36), 0.012, -1, GREY, 6)
+		_on("paper_4", 0.02, 1.2, 0.2, 1.46, 0.3315, Color.WHITE, Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.BACK, 0.04), Vector3.ZERO))      # held by magnets
+		_on("poster_0", -0.17, 1.33, -0.03, 1.52, 0.3315, Color.WHITE, Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.BACK, -0.05), Vector3.ZERO))
+		for q in [[0.1, 1.45, 0.7, 0.1], [-0.06, 1.5, 0.1, 0.5], [0.23, 1.08, 0.8, 0.6]]:
+			_r("steel", Vector3(q[0], q[1], 0.33), Vector3(q[0], q[1], 0.337), 0.013, -1, Color(q[2], q[3], 0.1), 10)
+		_on("tag", -0.04, 1.66, 0.04, 1.7, 0.3315, Color.WHITE, Rect2(0.1, 0.05, 0.8, 0.3)))
 	_make("toilet", [0.2, 0.42, 0.33], func():
 		_s("steel", Vector3(-0.2, 0.4, -0.33), Vector3(0.2, 0.78, -0.16), Color(0.86, 0.86, 0.84), 0.03)
 		_r("steel", Vector3(0, 0, 0.02), Vector3(0, 0.3, 0.05), 0.12, 0.17, Color(0.86, 0.86, 0.84), 16)
@@ -582,7 +759,9 @@ func _medical() -> void:
 		_s("steel", Vector3(-0.46, 0.35, 1.0), Vector3(0.46, 0.85, 1.04), Color(0.7, 0.72, 0.74), 0.02)
 		for x: float in [-0.48, 0.48]:
 			for y: float in [0.68, 0.84]:
-				_r("steel", Vector3(x, y, -0.6), Vector3(x, y, 0.3), 0.012, -1, LIGHT, 6))
+				_r("steel", Vector3(x, y, -0.6), Vector3(x, y, 0.3), 0.012, -1, LIGHT, 6)
+		_b("steel", Vector3(-0.13, 0.46, 1.04), Vector3(0.13, 0.8, 1.05), DARK)                  # the clipboard at the foot of the bed
+		_on("paper_2", -0.11, 0.47, 0.11, 0.775, 1.0515))
 	_make("drip_stand", [], func():
 		for i in 4:
 			var a := TAU * i / 4
@@ -611,15 +790,18 @@ func _medical() -> void:
 		_b("steel", Vector3(-0.42, 1.87, -0.2), Vector3(0.42, 1.9, 0.2), LIGHT)
 		for i in 3:
 			_b("glass", Vector3(-0.42, 1.1 + i * 0.35 - 0.02, -0.2), Vector3(0.42, 1.1 + i * 0.35 - 0.01, 0.15))
-			_goods(-0.4, 0.4, 0.75 + i * 0.36, -0.15, 0.12, 0.2, r, 0.5)
+			_goods(-0.4, 0.4, 0.75 + i * 0.36 if i == 0 else 1.09 + (i - 1) * 0.35, 0.12, 0.3, r, 0.8, MEDS)
 		for x: float in [-0.44, 0.01]:
 			_s("steel", Vector3(x, 0.02, 0.2), Vector3(x + 0.43, 0.73, 0.215), Color(0.86, 0.87, 0.86), 0.005)
+			_on("m_door", x + 0.004, 0.024, x + 0.426, 0.726, 0.2165, Color(0.95, 0.96, 0.95))
 			_b("glass", Vector3(x, 0.76, 0.2), Vector3(x + 0.43, 1.88, 0.206)))
 	_make("monitor_stand", [], func():
 		_r("steel", Vector3(0, 0.05, 0), Vector3(0, 1.2, 0), 0.02, -1, LIGHT, 8)
 		_r("steel", Vector3(0, 0.03, 0), Vector3(0, 0.07, 0), 0.24, 0.05, LIGHT, 12)
 		_s("steel", Vector3(-0.18, 1.2, -0.08), Vector3(0.18, 1.48, 0.06), Color(0.7, 0.72, 0.72), 0.02)
-		_b("screen", Vector3(-0.15, 1.24, 0.06), Vector3(0.15, 1.45, 0.062), Color.WHITE, "b"))
+		_on("vitals", -0.15, 1.25, 0.15, 1.46, 0.0615)
+		for i in 5:
+			_r("steel", Vector3(-0.12 + i * 0.05, 1.225, 0.06), Vector3(-0.12 + i * 0.05, 1.225, 0.066), 0.011, -1, [GREY, GREY, GREY, Color(0.6, 0.1, 0.08), Color(0.1, 0.45, 0.2)][i], 8))
 	_make("waiting_seats", [1.15, 0.45, 0.3], func():
 		_b("steel", Vector3(-1.1, 0.32, -0.05), Vector3(1.1, 0.38, 0.02), DARK)
 		for x: float in [-0.8, 0.8]:
@@ -651,9 +833,10 @@ func _police() -> void:
 		for i in 3:
 			var x := -0.445 + i * 0.3
 			_s("steel", Vector3(x, 0.08, 0.23), Vector3(x + 0.29, 1.83, 0.247), Color(0.33, 0.43, 0.52), 0.004)
-			for j in 5:
-				_b("steel", Vector3(x + 0.07, 1.5 + j * 0.04, 0.247), Vector3(x + 0.22, 1.512 + j * 0.04, 0.249), BLACK, "b")
-			_b("steel", Vector3(x + 0.24, 0.95, 0.247), Vector3(x + 0.265, 1.1, 0.265), LIGHT, "b"))
+			_on("m_locker", x + 0.003, 0.083, x + 0.287, 1.827, 0.2482, Color(0.50, 0.63, 0.75))
+			if i == 1:
+				_on("sticker", x + 0.08, 1.32, x + 0.19, 1.43, 0.2492, Color.WHITE, Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.BACK, 0.03), Vector3.ZERO))
+			_b("steel", Vector3(x + 0.22, 0.95, 0.248), Vector3(x + 0.245, 1.06, 0.262), LIGHT, "b"))
 	_make("bars", [], func():                                      # 1 m of jail bars, 2.6 m high
 		for i in 8:
 			_r("steel", Vector3(-0.4375 + i * 0.125, 0, 0), Vector3(-0.4375 + i * 0.125, 2.6, 0), 0.014, -1, Color(0.3, 0.31, 0.3), 7)
@@ -677,7 +860,8 @@ func _police() -> void:
 			_s("steel", Vector3(x - 0.022, 0.6, -0.04), Vector3(x + 0.022, 0.9, 0.04), DARK)
 			_r("steel", Vector3(x, 0.9, 0), Vector3(x, 1.35, 0), 0.012, -1, BLACK, 7)
 		for i in 5:
-			_s("steel", Vector3(-0.8 + i * 0.33, 1.63, -0.12), Vector3(-0.55 + i * 0.33, 1.78, 0.12), Color(0.18, 0.2, 0.12)))
+			_s("steel", Vector3(-0.8 + i * 0.33, 1.63, -0.12), Vector3(-0.55 + i * 0.33, 1.78, 0.12), Color(0.18, 0.2, 0.12))
+			_on("ammo", -0.798 + i * 0.33, 1.632, -0.552 + i * 0.33, 1.778, 0.1212, Color(0.26, 0.29, 0.18)))
 	_make("board", [], func():                                     # notice board
 		_b("oak", Vector3(-0.9, 0, 0), Vector3(0.9, 1.1, 0.03), Color(0.4, 0.33, 0.27))
 		_b("card", Vector3(-0.86, 0.04, 0.03), Vector3(0.86, 1.06, 0.032), Color(0.5, 0.36, 0.24), "b")
@@ -685,8 +869,8 @@ func _police() -> void:
 		r.seed = 77
 		for i in 16:
 			var t := Transform3D(Basis(Vector3.BACK, r.randf_range(-0.08, 0.08)), Vector3(r.randf_range(-0.7, 0.7), r.randf_range(0.2, 0.9), 0.033 + i * 0.0004))
-			kit.box("steel", t, Vector3(-0.1, -0.14, 0), Vector3(0.1, 0.14, 0.0004), [Color(0.8, 0.78, 0.7), Color(0.75, 0.7, 0.45), Color(0.6, 0.66, 0.7)][r.randi() % 3], "b")
-			kit.box("steel", t, Vector3(-0.06, -0.02, 0.0004), Vector3(0.06, 0.1, 0.0008), Color(0.3, 0.28, 0.26), "b"))
+			_on("paper_%d" % [3, 4, 1, 5, 0, 2, 4, 0][i % 8], -0.1, -0.14, 0.1, 0.14, 0, Color.WHITE * r.randf_range(0.85, 1.0), Rect2(0, 0, 1, 1), t)
+			kit.rod("steel", t, Vector3(0, 0.125, 0), Vector3(0, 0.125, 0.008), 0.006, 0.004, [Color(0.6, 0.06, 0.05), Color(0.06, 0.2, 0.5), Color(0.7, 0.6, 0.05)][i % 3], 7))
 
 
 # ---------------------------------------------------------------- bank
@@ -714,9 +898,8 @@ func _bank() -> void:
 					if r.randf() < 0.6:
 						_b("steel", Vector3(x + 0.01, y + 0.01, 0.281), Vector3(x + 0.17, y + 0.09, 0.28 + r.randf_range(0.1, 0.3)), GREY)
 				else:
-					_b("steel", Vector3(x + 0.004, y + 0.004, 0.28), Vector3(x + 0.178, y + 0.138, 0.29), Color(0.62, 0.55, 0.40) * r.randf_range(0.9, 1.08), "b")
-					_r("steel", Vector3(x + 0.05, y + 0.07, 0.29), Vector3(x + 0.05, y + 0.07, 0.296), 0.013, -1, DARK, 6)
-					_r("steel", Vector3(x + 0.12, y + 0.07, 0.29), Vector3(x + 0.12, y + 0.07, 0.296), 0.013, -1, DARK, 6))
+					_b("steel", Vector3(x + 0.004, y + 0.004, 0.28), Vector3(x + 0.178, y + 0.138, 0.29), Color(0.55, 0.49, 0.36), "bf")
+					_on("safebox", x + 0.004, y + 0.004, x + 0.178, y + 0.138, 0.29, Color(0.92, 0.88, 0.76) * r.randf_range(0.9, 1.08)))
 	_make("vault_door", [], func():                                # stands open; 0,0,0 is its hinge side
 		var c := Color(0.62, 0.63, 0.63)
 		_r("steel", Vector3(1.15, 1.2, -0.2), Vector3(1.15, 1.2, 0.16), 1.13, 1.13, c, 40)
@@ -739,14 +922,18 @@ func _bank() -> void:
 			for x in 5:
 				for z in 5:
 					if y < 4 or r.randf() < 0.5:
-						_b("steel", Vector3(-0.42 + x * 0.17, 0.12 + y * 0.11, -0.36 + z * 0.145), Vector3(-0.262 + x * 0.17, 0.225 + y * 0.11, -0.222 + z * 0.145), Color(0.32, 0.38, 0.28) * r.randf_range(0.85, 1.1), "d")
-						_b("steel", Vector3(-0.36 + x * 0.17, 0.1255 + y * 0.11, -0.361 + z * 0.145), Vector3(-0.32 + x * 0.17, 0.2255 + y * 0.11, -0.2215 + z * 0.145), Color(0.75, 0.7, 0.55), "d"))
+						var a := Vector3(-0.42 + x * 0.17, 0.12 + y * 0.11, -0.36 + z * 0.145)
+						var c := Color.WHITE * r.randf_range(0.82, 1.0)
+						_pack("cash_side", a, a + Vector3(0.158, 0.105, 0.138), c, 0.999)
+						_flat("cash", a.x, a.z, a.x + 0.158, a.z + 0.138, a.y + 0.1062, c)
+						_on("cash_side", -a.x - 0.158, a.y, -a.x, a.y + 0.105, -a.z, c, Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)))
 	_make("atm", [0.35, 1.6, 0.35], func():
 		_s("steel", Vector3(-0.35, 0, -0.35), Vector3(0.35, 1.6, 0.25), Color(0.13, 0.2, 0.32), 0.03)
-		_b("screen", Vector3(-0.18, 1.12, 0.25), Vector3(0.18, 1.38, 0.255), Color.WHITE, "b")
+		_on("atm", -0.18, 1.12, 0.18, 1.38, 0.2515)
+		_on("atm", -0.34, 1.43, 0.34, 1.57, 0.2515, Color.WHITE, Rect2(0, 0.02, 1, 0.2))
+		_on("m_door", -0.31, 0.06, 0.31, 0.8, 0.2512, Color(0.24, 0.36, 0.56))
 		_s("steel", Vector3(-0.3, 0.85, 0.2), Vector3(0.3, 0.92, 0.38), GREY)
-		for i in 12:
-			_b("steel", Vector3(-0.08 + (i % 3) * 0.055, 0.92, 0.23 + (i / 3) * 0.035), Vector3(-0.04 + (i % 3) * 0.055, 0.93, 0.255 + (i / 3) * 0.035), LIGHT)
+		_flat("pad", -0.09, 0.22, 0.09, 0.36, 0.9212)
 		_b("steel", Vector3(-0.15, 0.98, 0.25), Vector3(0.15, 1.02, 0.262), BLACK, "b"))
 	_make("rope_post", [], func():
 		_r("steel", Vector3.ZERO, Vector3(0, 0.04, 0), 0.16, 0.12, Color(0.6, 0.5, 0.28), 16)
@@ -776,13 +963,15 @@ func _club() -> void:
 			_b("glass", Vector3(-0.72, y, -0.17), Vector3(0.72, y + 0.012, 0.1))
 			_b("neon_blue" if i % 2 else "neon_pink", Vector3(-0.72, y - 0.012, -0.175), Vector3(0.72, y, -0.165))
 			for j in 15:
-				if r.randf() < 0.62:
+				if r.randf() < 0.75:
 					var x := -0.66 + j * 0.095
-					var c: Color = [Color(0.25, 0.12, 0.03), Color(0.05, 0.14, 0.06), Color(0.5, 0.52, 0.5), Color(0.08, 0.05, 0.03), Color(0.3, 0.05, 0.04)][r.randi() % 5]
+					var kind := r.randi() % 8
+					var c: Color = [Color("5a2608"), Color("6a3408"), Color("a8742c"), Color("8fa4a8"), Color("3c1408"), Color("6f9c8c"), Color("16210f"), Color("4a1c08")][kind]
 					var h := r.randf_range(0.17, 0.22)
-					_r("steel", Vector3(x, y + 0.012, -0.05), Vector3(x, y + h, -0.05), 0.036, -1, c, 9)
-					_r("steel", Vector3(x, y + h, -0.05), Vector3(x, y + h + 0.05, -0.05), 0.036, 0.013, c, 9)
-					_r("steel", Vector3(x, y + h + 0.05, -0.05), Vector3(x, y + h + 0.11, -0.05), 0.013, -1, c, 7))
+					_wrap("dram_%d" % kind, Vector3(x, y + 0.012, -0.05), h - 0.012, 0.037, -1, r.randf_range(-0.3, 0.3), Color.WHITE, 12)
+					kit.rod("steel", T, Vector3(x, y + h, -0.05), Vector3(x, y + h + 0.045, -0.05), 0.037, 0.014, c, 12, false)
+					kit.rod("steel", T, Vector3(x, y + h + 0.045, -0.05), Vector3(x, y + h + 0.08, -0.05), 0.014, -1, c, 8, false)
+					_r("steel", Vector3(x, y + h + 0.08, -0.05), Vector3(x, y + h + 0.11, -0.05), 0.016, -1, [BLACK, Color(0.55, 0.42, 0.15), Color(0.4, 0.05, 0.04)][kind % 3], 8))
 	_make("booth", [1.0, 0.95, 0.4], func():                       # 2 m of padded bench
 		var c := Color(0.26, 0.04, 0.07)
 		_b("steel", Vector3(-1, 0, -0.4), Vector3(1, 0.28, 0.32), BLACK)
@@ -792,20 +981,18 @@ func _club() -> void:
 	_make("speaker", [0.38, 1.5, 0.35], func():
 		_s("steel", Vector3(-0.38, 0, -0.35), Vector3(0.38, 1.5, 0.33), BLACK, 0.02)
 		for y: float in [0.42, 1.08]:
-			_r("steel", Vector3(0, y, 0.33), Vector3(0, y, 0.345), 0.29, 0.27, DARK, 22)
-			_r("steel", Vector3(0, y, 0.346), Vector3(0, y, 0.30), 0.23, 0.08, Color(0.08, 0.08, 0.08), 22)
-			_r("steel", Vector3(0, y, 0.33), Vector3(0, y, 0.352), 0.08, 0.05, DARK, 14))
+			_on("speaker", -0.3, y - 0.3, 0.3, y + 0.3, 0.3315)
+			_r("steel", Vector3(0, y, 0.332), Vector3(0, y, 0.35), 0.085, 0.05, DARK, 14))
 	_make("dj_desk", [1.0, 1.05, 0.4], func():
 		_s("steel", Vector3(-1, 0, -0.4), Vector3(1, 1.0, 0.36), BLACK, 0.02)
 		_b("neon_blue", Vector3(-0.95, 0.94, 0.36), Vector3(0.95, 0.96, 0.375))
 		_b("neon_blue", Vector3(-0.95, 0.06, 0.36), Vector3(0.95, 0.08, 0.375))
 		for x: float in [-0.62, 0.62]:
 			_s("steel", Vector3(x - 0.24, 1.0, -0.2), Vector3(x + 0.24, 1.06, 0.2), DARK)
-			_r("steel", Vector3(x, 1.06, 0), Vector3(x, 1.075, 0), 0.16, -1, BLACK, 24)
+			_flat("deck", x - 0.238, -0.198, x + 0.238, 0.198, 1.0615)
 		_s("steel", Vector3(-0.28, 1.0, -0.2), Vector3(0.28, 1.05, 0.2), DARK)
-		for i in 12:
-			_b("neon_green" if i % 3 else "neon_red", Vector3(-0.22 + i * 0.038, 1.05, -0.1), Vector3(-0.2 + i * 0.038, 1.056, -0.08))
-			_r("steel", Vector3(-0.22 + (i % 6) * 0.085, 1.05, 0.02 + (i / 6) * 0.08), Vector3(-0.22 + (i % 6) * 0.085, 1.075, 0.02 + (i / 6) * 0.08), 0.014, -1, LIGHT, 8))
+		_flat("mixer", -0.278, -0.198, 0.278, 0.198, 1.0515)
+		_on("poster_4", -0.42, 0.16, 0.42, 0.86, 0.3615, Color.WHITE, Rect2(0, 0.03, 1, 0.62)))
 	_make("mirror_ball", [], func():
 		_r("steel", Vector3(0, 0.3, 0), Vector3(0, 1.2, 0), 0.008, -1, BLACK, 5)
 		for i in 10:
@@ -845,9 +1032,10 @@ func _work() -> void:
 						for a in 3:
 							for b in 2:
 								var hh := h * r.randf_range(0.75, 1.0)
-								_b("card", Vector3(x - 0.54 + a * 0.36, y + 0.12, -0.42 + b * 0.42), Vector3(x - 0.19 + a * 0.36, y + 0.12 + hh, -0.01 + b * 0.42), Color(0.52, 0.38, 0.24) * r.randf_range(0.8, 1.1), "d")
+								_carton(Vector3(x - 0.54 + a * 0.36, y + 0.12, -0.42 + b * 0.42), Vector3(x - 0.19 + a * 0.36, y + 0.12 + hh, -0.01 + b * 0.42), r)
 					else:
-						_s("steel", Vector3(x - 0.52, y + 0.12, -0.42), Vector3(x + 0.52, y + 0.12 + h, 0.42), [Color(0.55, 0.55, 0.5), Color(0.14, 0.2, 0.24)][r.randi() % 2], 0.03))
+						_pack("wrap", Vector3(x - 0.52, y + 0.12, -0.42), Vector3(x + 0.52, y + 0.12 + h, 0.42), Color.WHITE * r.randf_range(0.8, 1.0), 0.66)
+						_on("wrap", -x - 0.52, y + 0.12, -x + 0.52, y + 0.12 + h, 0.42, Color.WHITE, Rect2(0, 0, 0.66, 1), Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)))
 	_make("crate_wood", [0.55, 0.9, 0.45], func():
 		_b("planks", Vector3(-0.52, 0.08, -0.42), Vector3(0.52, 0.88, 0.42), Color(0.95, 0.85, 0.7))
 		for x: float in [-0.55, 0.45]:
@@ -857,13 +1045,17 @@ func _work() -> void:
 			for y: float in [0.05, 0.8]:
 				_b("planks", Vector3(-0.45, y, z), Vector3(0.45, y + 0.1, z + 0.03), Color(1.1, 1.0, 0.85))
 		for x: float in [-0.5, -0.05, 0.4]:
-			_b("planks", Vector3(x, 0, -0.42), Vector3(x + 0.1, 0.08, 0.42), Color(0.8, 0.7, 0.6)))
+			_b("planks", Vector3(x, 0, -0.42), Vector3(x + 0.1, 0.08, 0.42), Color(0.8, 0.7, 0.6))
+		for side in 2:
+			_on("stencil", -0.45, 0.15, 0.45, 0.8, 0.4215, Color.WHITE, Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.UP, PI * side), Vector3.ZERO)))
 	_make("tool_chest", [0.38, 1.0, 0.25], func():
 		var c := Color(0.42, 0.04, 0.03)
 		_s("steel", Vector3(-0.38, 0.12, -0.25), Vector3(0.38, 0.96, 0.24), c, 0.012)
 		for i in 6:
 			_s("steel", Vector3(-0.36, 0.15 + i * 0.132, 0.23), Vector3(0.36, 0.27 + i * 0.132, 0.25), c * 1.15, 0.004)
+			_on("m_panel", -0.358, 0.152 + i * 0.132, 0.358, 0.268 + i * 0.132, 0.2512, Color(0.62, 0.06, 0.045), Rect2(0, 0, 1, 0.45))
 			_b("steel", Vector3(-0.34, 0.25 + i * 0.132, 0.25), Vector3(0.34, 0.262 + i * 0.132, 0.262), LIGHT, "b")
+		_on("tool_3", -0.34, 0.83, -0.12, 0.9, 0.2522, Color.WHITE, Rect2(0.02, 0.05, 0.62, 0.2))
 		_b("carpet", Vector3(-0.38, 0.96, -0.25), Vector3(0.38, 0.975, 0.24), BLACK)
 		for x: float in [-0.3, 0.3]:
 			for z: float in [-0.18, 0.18]:
@@ -872,6 +1064,8 @@ func _work() -> void:
 		for x: float in [-1.55, 1.55]:
 			_s("steel", Vector3(x - 0.15, 0, -0.18), Vector3(x + 0.15, 3.0, 0.18), Color(0.08, 0.18, 0.4), 0.01)
 			_b("steel", Vector3(x - 0.3, 0, -0.35), Vector3(x + 0.3, 0.03, 0.35), DARK)
+			_on("hazard", x - 0.13, 1.45, x + 0.13, 1.63, 0.1815)
+			_on("tag", x - 0.09, 1.25, x + 0.09, 1.35, 0.1815)
 			for z: float in [-0.9, 0.9]:
 				_r("steel", Vector3(x, 0.25, 0), Vector3(x * 0.45, 0.25, z), 0.05, -1, Color(0.08, 0.18, 0.4), 6)
 		_b("steel", Vector3(-1.55, 3.0, -0.08), Vector3(1.55, 3.12, 0.08), Color(0.08, 0.18, 0.4)))
@@ -890,7 +1084,13 @@ func _work() -> void:
 			var c: Color = [Color(0.4, 0.05, 0.04), DARK, GREY, Color(0.5, 0.35, 0.05)][r.randi() % 4]
 			_s("steel", Vector3(x - 0.014, 1.88 - h, -0.32), Vector3(x + 0.014, 1.88, -0.295), GREY, 0.005)
 			_s("steel", Vector3(x - 0.02, 1.88 - h, -0.322), Vector3(x + 0.02, 1.88 - h * 0.5, -0.29), c, 0.008)
-		_s("steel", Vector3(0.55, 0.9, -0.05), Vector3(0.75, 1.08, 0.25), Color(0.12, 0.2, 0.32), 0.02))
+		_s("steel", Vector3(0.55, 0.9, -0.05), Vector3(0.75, 1.08, 0.25), Color(0.12, 0.2, 0.32), 0.02)
+		_on("tag", 0.58, 0.95, 0.72, 1.03, 0.2515)
+		_good(TOOLS[0], -0.8, 0.9, 0.05, r)
+		_good(TOOLS[5], -0.42, 0.9, 0.12, r)
+		_good(TOOLS[6], -0.33, 0.9, 0.06, r)
+		_good(TOOLS[1], 0.1, 0.9, 0.2, r)
+		_good(TOOLS[2], 0.27, 0.9, 0.1, r))
 	_make("scaffold", [], func():                                  # 2.4 m wide, 2 m high piece
 		for x: float in [-1.2, 1.2]:
 			for z: float in [-0.45, 0.45]:
@@ -943,16 +1143,8 @@ func _lived_in() -> void:
 	var wood := Color(0.6, 0.5, 0.42)
 	for k in 3:                                                    # 2.4 x 1.6 m
 		_make("rug_%d" % k, [], func():
-			var c: Color = [Color(0.30, 0.06, 0.06), Color(0.10, 0.15, 0.24), Color(0.34, 0.30, 0.24)][k]
-			var e: Color = [Color(0.52, 0.42, 0.26), Color(0.46, 0.45, 0.42), Color(0.14, 0.13, 0.12)][k]
-			_b("carpet", Vector3(-1.2, 0.013, -0.8), Vector3(1.2, 0.022, 0.8), e, "d")
-			_b("carpet", Vector3(-1.1, 0.022, -0.7), Vector3(1.1, 0.024, 0.7), c, "d")
-			_b("carpet", Vector3(-0.98, 0.024, -0.58), Vector3(0.98, 0.0255, 0.58), e, "d")
-			_b("carpet", Vector3(-0.94, 0.0255, -0.54), Vector3(0.94, 0.027, 0.54), c, "d")
-			for i in 5:
-				var t := Transform3D(Basis(Vector3.UP, PI / 4), Vector3(-0.68 + i * 0.34, 0, 0))
-				kit.box("carpet", t, Vector3(-0.1, 0.027, -0.1), Vector3(0.1, 0.0285, 0.1), e, "d")
-				kit.box("carpet", t, Vector3(-0.055, 0.0285, -0.055), Vector3(0.055, 0.03, 0.055), c * 1.4, "d")
+			_b("carpet", Vector3(-1.2, 0.013, -0.8), Vector3(1.2, 0.022, 0.8), Color(0.3, 0.25, 0.2), "du")
+			_flat("rug_%d" % k, -1.2, -0.8, 1.2, 0.8, 0.022)
 			for x: float in [-1.2, 1.2]:
 				for i in 27:
 					_b("carpet", Vector3(x - 0.035, 0.013, -0.79 + i * 0.06), Vector3(x + 0.035, 0.017, -0.765 + i * 0.06), Color(0.6, 0.56, 0.46), "d"))
@@ -962,54 +1154,24 @@ func _lived_in() -> void:
 			_b("carpet", Vector3(-0.55, 0.025, -0.36 + i * 0.053), Vector3(0.55, 0.029, -0.335 + i * 0.053), Color(0.10, 0.10, 0.095), "d"))
 	_make("wall_clock", [], func():                                 # 0,0,0 on the wall, at its middle
 		_r("steel", Vector3(0, 0, 0), Vector3(0, 0, 0.035), 0.165, 0.16, BLACK, 28)
-		_r("steel", Vector3(0, 0, 0.035), Vector3(0, 0, 0.036), 0.147, -1, Color(0.86, 0.85, 0.8), 28)
-		for i in 12:
-			var t := Transform3D(Basis(Vector3.BACK, TAU * i / 12), Vector3(0, 0, 0.036))
-			kit.box("steel", t, Vector3(-0.004, 0.112 if i % 3 == 0 else 0.124, 0), Vector3(0.004, 0.138, 0.001), BLACK, "b")
+		for i in 28:                                                # a round piece of the square picture
+			var p := Vector2(cos(TAU * i / 28), sin(TAU * i / 28)) * 0.15
+			var q := Vector2(cos(TAU * (i + 1) / 28), sin(TAU * (i + 1) / 28)) * 0.15
+			kit.printed("clock", Vector3(0, 0, 0.0355), Vector3(p.x, p.y, 0.0355), Vector3(q.x, q.y, 0.0355), Vector3(0, 0, 0.0355))
+			kit.pin([Vector2(0.5, 0.5), Vector2(0.5 + p.x / 0.3, 0.5 - p.y / 0.3), Vector2(0.5 + q.x / 0.3, 0.5 - q.y / 0.3), Vector2(0.5, 0.5)], "clock")
 		for q in [[-1.05, 0.085, 0.006], [-4.2, 0.12, 0.004]]:       # twenty to eight, the time of day here
 			kit.box("steel", Transform3D(Basis(Vector3.BACK, q[0]), Vector3(0, 0, 0.0375)), Vector3(-q[2], -0.02, 0), Vector3(q[2], q[1], 0.001), BLACK, "b"))
 	for k in 5:                                                    # framed prints, 50 x 70 cm, 0,0,0 in the middle at the back
 		_make("poster_%d" % k, [], func():
 			_b("steel", Vector3(-0.27, -0.37, 0), Vector3(0.27, 0.37, 0.018), BLACK, "b")
-			var paper: Color = [Color(0.78, 0.74, 0.62), Color(0.10, 0.22, 0.30), Color(0.66, 0.24, 0.12), Color(0.80, 0.80, 0.78), Color(0.12, 0.12, 0.14)][k]
-			_b("card", Vector3(-0.25, -0.35, 0.018), Vector3(0.25, 0.35, 0.019), paper, "b")
-			match k:
-				0:                                                  # hills and a sun
-					_r("steel", Vector3(0.06, 0.12, 0.019), Vector3(0.06, 0.12, 0.0195), 0.085, -1, Color(0.72, 0.28, 0.10), 26)
-					for i in 4:
-						kit.tri("steel", Vector3(-0.25, -0.22 - i * 0.03, 0.0197 + i * 0.0003), Vector3(0.25, -0.22 - i * 0.03, 0.0197 + i * 0.0003), Vector3(-0.15 + i * 0.1, 0.06 - i * 0.07, 0.0197 + i * 0.0003), Color(0.16 - i * 0.03, 0.24 - i * 0.04, 0.22 - i * 0.03).srgb_to_linear())
-					_b("steel", Vector3(-0.25, -0.35, 0.0205), Vector3(0.25, -0.22, 0.021), Color(0.07, 0.11, 0.10), "b")
-				1:                                                  # a skyline at night
-					for i in 9:
-						_b("steel", Vector3(-0.23 + i * 0.052, -0.2, 0.019), Vector3(-0.186 + i * 0.052, -0.05 + 0.17 * absf(sin(i * 2.3)), 0.0195), Color(0.03, 0.05, 0.08), "b")
-					_r("steel", Vector3(-0.1, 0.22, 0.019), Vector3(-0.1, 0.22, 0.0195), 0.04, -1, Color(0.85, 0.83, 0.7), 20)
-				2:                                                  # stripes and a disc
-					for i in 5:
-						_b("steel", Vector3(-0.25, -0.35 + i * 0.05, 0.019), Vector3(0.25, -0.325 + i * 0.05, 0.0195), Color(0.82, 0.70, 0.48), "b")
-					_r("steel", Vector3(0, 0.1, 0.019), Vector3(0, 0.1, 0.0195), 0.15, -1, Color(0.85, 0.72, 0.45), 30)
-				3:                                                  # a printed notice
-					_b("steel", Vector3(-0.2, 0.2, 0.019), Vector3(0.2, 0.29, 0.0195), Color(0.10, 0.25, 0.42), "b")
-				4:                                                  # a record cover sort of thing
-					for i in 6:
-						_r("steel", Vector3(0, 0.04, 0.019 + i * 0.0002), Vector3(0, 0.04, 0.0192 + i * 0.0002), 0.19 - i * 0.03, -1, [Color(0.75, 0.62, 0.25), Color(0.12, 0.12, 0.14)][i % 2], 30)
-			for i in [3, 3, 2, 9, 2][k]:                             # lines of small print
-				var y: float = -0.27 - i * 0.022 if k != 3 else 0.14 - i * 0.045
-				_b("steel", Vector3(-0.17, y, 0.0212), Vector3(0.17 - 0.05 * (i % 3), y + 0.009, 0.0214), Color(0.8, 0.78, 0.7) if k in [0, 1, 4] else Color(0.15, 0.14, 0.13), "b")
+			_on("poster_%d" % k, -0.25, -0.35, 0.25, 0.35, 0.019)
 			_b("glass", Vector3(-0.25, -0.35, 0.022), Vector3(0.25, 0.35, 0.0225), Color.WHITE, "lrudb"))
 	_make("menu_board", [], func():                                 # 1.8 m of chalkboard menu, 0,0,0 bottom middle on the wall
 		_b("oak", Vector3(-0.9, 0, 0), Vector3(0.9, 0.62, 0.035), wood)
-		_b("steel", Vector3(-0.86, 0.04, 0.035), Vector3(0.86, 0.58, 0.037), Color(0.05, 0.06, 0.055), "b")
-		var r := RandomNumberGenerator.new()
-		r.seed = 41
-		for x: float in [-0.8, -0.24, 0.32]:
-			_b("steel", Vector3(x, 0.49, 0.037), Vector3(x + r.randf_range(0.2, 0.34), 0.525, 0.0375), Color(0.78, 0.62, 0.3), "b")
-			for i in 7:
-				var y := 0.43 - i * 0.055
-				_b("steel", Vector3(x, y, 0.037), Vector3(x + r.randf_range(0.18, 0.33), y + 0.014, 0.0375), Color(0.7, 0.7, 0.66), "b")
-				_b("steel", Vector3(x + 0.4, y, 0.037), Vector3(x + 0.46, y + 0.014, 0.0375), Color(0.7, 0.7, 0.66), "b"))
+		_on("menu", -0.86, 0.04, 0.86, 0.58, 0.0362))
 	_make("tv", [], func():                                         # on the wall, 0,0,0 in the middle at the back
 		_s("steel", Vector3(-0.56, -0.33, 0.03), Vector3(0.56, 0.33, 0.07), BLACK, 0.008)
-		_b("screen", Vector3(-0.54, -0.305, 0.07), Vector3(0.54, 0.31, 0.071), Color(0.5, 0.55, 0.65), "b")
+		_on("news", -0.54, -0.3, 0.54, 0.31, 0.0712)
 		_b("steel", Vector3(-0.15, -0.12, 0), Vector3(0.15, 0.12, 0.03), DARK))
 	_make("tv_table", [0.7, 0.45, 0.2], func():                      # the same on a low board
 		_s("oak", Vector3(-0.7, 0.08, -0.2), Vector3(0.7, 0.45, 0.2), Color(0.45, 0.36, 0.3), 0.008)
@@ -1018,7 +1180,8 @@ func _lived_in() -> void:
 		for x: float in [-0.62, 0.58]:
 			_b("steel", Vector3(x, 0, -0.16), Vector3(x + 0.04, 0.08, 0.16), BLACK)
 		_s("steel", Vector3(-0.5, 0.5, -0.04), Vector3(0.5, 1.07, -0.005), BLACK, 0.008)
-		_b("screen", Vector3(-0.48, 0.52, -0.005), Vector3(0.48, 1.05, -0.004), Color(0.10, 0.11, 0.13), "b")
+		_on("news", -0.48, 0.52, 0.48, 1.05, -0.0038, Color(0.75, 0.75, 0.8))
+		_s("steel", Vector3(0.1, 0.45, 0.02), Vector3(0.4, 0.5, 0.17), BLACK, 0.006)                  # a game console
 		for x: float in [-0.32, 0.32]:
 			_b("steel", Vector3(x - 0.02, 0.45, -0.12), Vector3(x + 0.02, 0.51, 0.09), BLACK))
 	_make("trash_bin", [0.17, 0.55, 0.17], func():
@@ -1028,8 +1191,7 @@ func _lived_in() -> void:
 	_make("phone", [], func():
 		_s("steel", Vector3(-0.1, 0, -0.09), Vector3(0.1, 0.05, 0.1), BLACK, 0.012)
 		_s("steel", Vector3(-0.095, 0.05, -0.085), Vector3(-0.045, 0.085, 0.095), DARK, 0.014)
-		for i in 12:
-			_b("steel", Vector3(-0.015 + (i % 3) * 0.032, 0.05, -0.02 + (i / 3) * 0.026), Vector3(0.008 + (i % 3) * 0.032, 0.054, -0.003 + (i / 3) * 0.026), GREY)
+		_flat("pad", -0.022, -0.03, 0.082, 0.088, 0.0512)
 		_b("screen", Vector3(-0.015, 0.05, -0.075), Vector3(0.075, 0.052, -0.035), Color(0.4, 0.5, 0.45)))
 	_make("desk_lamp", [], func():
 		_r("steel", Vector3.ZERO, Vector3(0, 0.02, 0), 0.08, 0.075, BLACK, 18)
@@ -1052,8 +1214,7 @@ func _lived_in() -> void:
 		var t := Transform3D(Basis(Vector3.RIGHT, 0.45), Vector3(0, 0.03, -0.01))
 		kit.soft("steel", t, Vector3(-0.04, 0, -0.085), Vector3(0.04, 0.025, 0.085), DARK, 0.008)
 		kit.box("screen", t, Vector3(-0.03, 0.025, -0.07), Vector3(0.03, 0.026, -0.025), Color(0.6, 0.7, 0.65))
-		for i in 12:
-			kit.box("steel", t, Vector3(-0.028 + (i % 3) * 0.02, 0.025, -0.012 + (i / 3) * 0.022), Vector3(-0.012 + (i % 3) * 0.02, 0.028, 0.002 + (i / 3) * 0.022), LIGHT))
+		_flat("pad", -0.032, -0.016, 0.032, 0.078, 0.0262, Color.WHITE, Rect2(0, 0, 1, 1), t))
 	_make("gum_rack", [], func():                                   # sweets by the till
 		var r := RandomNumberGenerator.new()
 		r.seed = 15
@@ -1061,9 +1222,11 @@ func _lived_in() -> void:
 		for i in 3:
 			var z := 0.1 - i * 0.055                                  # the top row still fits in front of the back
 			_b("steel", Vector3(-0.16, i * 0.09, -0.11), Vector3(0.16, i * 0.09 + 0.008, z), LIGHT)
-			_b("steel", Vector3(-0.16, i * 0.09, z), Vector3(0.16, i * 0.09 + 0.03, z + 0.004), Color(0.6, 0.1, 0.08))
+			_b("steel", Vector3(-0.16, i * 0.09, z), Vector3(0.16, i * 0.09 + 0.022, z + 0.004), Color(0.6, 0.1, 0.08))
+			_on("prices_0", -0.16, i * 0.09, 0.16, i * 0.09 + 0.022, z + 0.0052, Color.WHITE, Rect2(0.03, 0, 0.6, 1))
 			for j in 6:
-				_b("steel", Vector3(-0.152 + j * 0.052, i * 0.09 + 0.008, z - 0.07), Vector3(-0.106 + j * 0.052, i * 0.09 + r.randf_range(0.05, 0.075), z - 0.006), Color.from_hsv(r.randf(), 0.7, 0.6), "d"))
+				_pack("sweet_%d" % ((j + i * 5) % 12), Vector3(-0.152 + j * 0.052, i * 0.09 + 0.008, z - 0.05), Vector3(-0.106 + j * 0.052, i * 0.09 + r.randf_range(0.078, 0.086), z - 0.006), Color.WHITE * r.randf_range(0.85, 1.0))
+		_on("mascot", -0.16, 0.27, 0.16, 0.37, -0.1085, Color.WHITE, Rect2(0.03, 0.22, 0.94, 0.55)))
 	_make("coffee_machine", [], func():
 		_s("steel", Vector3(-0.3, 0.03, -0.22), Vector3(0.3, 0.42, 0.06), Color(0.62, 0.62, 0.6), 0.02)
 		_s("steel", Vector3(-0.3, 0, -0.22), Vector3(0.3, 0.07, 0.22), DARK, 0.01)
@@ -1074,7 +1237,10 @@ func _lived_in() -> void:
 			_r("steel", Vector3(x, 0.07, 0.1), Vector3(x, 0.14, 0.1), 0.03, 0.04, Color(0.8, 0.78, 0.72), 14)
 		for i in 5:
 			_r("steel", Vector3(-0.22 + i * 0.1, 0.42, -0.08), Vector3(-0.22 + i * 0.1, 0.49, -0.08), 0.03, 0.04, Color(0.8, 0.78, 0.72), 12)
-		_r("steel", Vector3(0.27, 0.32, 0.14), Vector3(0.27, 0.12, 0.18), 0.006, -1, LIGHT, 6))
+		_r("steel", Vector3(0.27, 0.32, 0.14), Vector3(0.27, 0.12, 0.18), 0.006, -1, LIGHT, 6)
+		_on("tag", -0.06, 0.33, 0.06, 0.395, 0.1615)
+		for x: float in [-0.24, 0.19]:
+			_on("pad", x - 0.03, 0.325, x + 0.03, 0.4, 0.1615))
 	_make("pastry_case", [], func():                                # 90 cm, stands on a counter
 		_s("steel", Vector3(-0.45, 0, -0.2), Vector3(0.45, 0.03, 0.2), DARK)
 		for x: float in [-0.45, 0.44]:
@@ -1100,6 +1266,7 @@ func _lived_in() -> void:
 			_r("steel", Vector3(q[0], 0.002, 0), Vector3(q[0], 0.045, 0), 0.015, 0.013, q[1], 10)
 			_r("steel", Vector3(q[0], 0.065, 0), Vector3(q[0], 0.085, 0), 0.017, 0.012, LIGHT, 10)
 		kit.box("card", Transform3D(Basis(Vector3.RIGHT, -0.2), Vector3(0, 0, 0.07)), Vector3(-0.07, 0, 0), Vector3(0.07, 0.2, 0.003), Color(0.42, 0.08, 0.06))
+		_on("menu", -0.065, 0.006, 0.065, 0.194, 0.0042, Color.WHITE, Rect2(0.01, 0, 0.32, 1), Transform3D(Basis(Vector3.RIGHT, -0.2), Vector3(0, 0, 0.07)))
 		_r("steel", Vector3(-0.2, 0, 0.12), Vector3(-0.2, 0.008, 0.12), 0.06, 0.07, Color(0.82, 0.8, 0.75), 16)
 		_r("steel", Vector3(-0.2, 0.008, 0.12), Vector3(-0.2, 0.065, 0.12), 0.028, 0.038, Color(0.82, 0.8, 0.75), 14))
 	_make("glasses", [], func():                                    # a tray of clean highball glasses: 7.5 cm wide, 12 high, with a thick bottom
@@ -1142,6 +1309,11 @@ func _lived_in() -> void:
 		for x: float in [-0.48, 0.0, 0.48]:
 			for z: float in [-0.25, 0.25]:
 				var c: Color = [Color(0.55, 0.06, 0.04), Color(0.75, 0.32, 0.04), Color(0.28, 0.42, 0.08), Color(0.72, 0.58, 0.08), Color(0.42, 0.10, 0.08), Color(0.62, 0.52, 0.30)][n]
+				if z > 0:
+					_on("fruit_%d" % n, x - 0.065, 0.02, x + 0.065, 0.1, 0.4915, Color.WHITE, Rect2(0, 0, 1, 1), t)
+				else:                                               # a card on a stick between the fruit
+					_on("fruit_%d" % n, x - 0.065, 0.17, x + 0.065, 0.25, z + 0.2, Color.WHITE, Rect2(0, 0, 1, 1), t)
+					kit.box("steel", t, Vector3(x - 0.004, 0.02, z + 0.195), Vector3(x + 0.004, 0.18, z + 0.199), DARK)
 				n += 1
 				for e in [[Vector3(-0.23, 0, -0.24), Vector3(0.23, 0.02, 0.24)], [Vector3(-0.23, 0, -0.24), Vector3(-0.215, 0.13, 0.24)], [Vector3(0.215, 0, -0.24), Vector3(0.23, 0.13, 0.24)],
 						[Vector3(-0.23, 0, -0.24), Vector3(0.23, 0.13, -0.225)], [Vector3(-0.23, 0, 0.225), Vector3(0.23, 0.13, 0.24)]]:
@@ -1150,34 +1322,36 @@ func _lived_in() -> void:
 					if r.randf() < 0.92:
 						var q := Vector3(x - 0.16 + (i % 5) * 0.08, 0.08 + r.randf() * 0.02, z - 0.16 + (i / 5) * 0.105)
 						var d := c * r.randf_range(0.8, 1.15)
-						kit.rod("steel", t, q, q + Vector3(0, 0.032, 0), 0.028, 0.041, d, 8, false)
-						kit.rod("steel", t, q + Vector3(0, 0.032, 0), q + Vector3(0, 0.068, 0), 0.041, 0.016, d, 8))
+						T = t
+						_wrap("skin", q + Vector3(0, 0.008, 0), 0.028, 0.032, 0.042, 0, d * 1.2, 7)
+						_wrap("skin", q + Vector3(0, 0.036, 0), 0.026, 0.042, 0.03, 0, d * 1.35, 7)
+						_wrap("skin", q + Vector3(0, 0.062, 0), 0.011, 0.03, 0.004, 0, d * 1.45, 7)
+						T = Transform3D())
 	_make("aisle_sign", [], func():                                 # hangs from 0
 		for x: float in [-0.5, 0.5]:
 			_r("steel", Vector3(x, 0, 0), Vector3(x, -0.75, 0), 0.004, -1, GREY, 4)
 		_b("steel", Vector3(-0.65, -1.2, -0.015), Vector3(0.65, -0.75, 0.015), Color(0.10, 0.28, 0.18))
-		for z: float in [-0.0155, 0.0155]:
-			for i in 3:
-				_b("steel", Vector3(-0.25, -0.88 - i * 0.12, z - 0.0005), Vector3(0.5 - i * 0.13, -0.83 - i * 0.12, z + 0.0005), Color(0.85, 0.85, 0.8))
-			_b("steel", Vector3(-0.57, -1.1, z - 0.0005), Vector3(-0.35, -0.85, z + 0.0005), Color(0.85, 0.72, 0.2)))
+		for side in 2:
+			_on("aisle", -0.65, -1.2, 0.65, -0.75, 0.0165, Color.WHITE, Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.UP, PI * side), Vector3.ZERO)))
 	# --- offices, kitchens, back rooms
 	_make("teller_desk", [0.75, 0.75, 0.3], func():                  # 1.5 m of desk behind a bank counter
 		_s("oak", Vector3(-0.75, 0.71, -0.32), Vector3(0.75, 0.745, 0.34), Color(0.6, 0.5, 0.44), 0.006)
 		_s("steel", Vector3(-0.72, 0.03, -0.24), Vector3(-0.3, 0.7, 0.32), GREY)
 		for i in 3:
 			_b("steel", Vector3(-0.70, 0.06 + i * 0.215, -0.252), Vector3(-0.32, 0.25 + i * 0.215, -0.24), GREY * 1.15, "f")
+			_on("m_drawer", 0.32, 0.06 + i * 0.215, 0.70, 0.25 + i * 0.215, 0.2532, Color(0.62, 0.63, 0.63), Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
 			_b("steel", Vector3(-0.57, 0.18 + i * 0.215, -0.268), Vector3(-0.45, 0.195 + i * 0.215, -0.252), DARK, "f")
 		_b("steel", Vector3(0.7, 0, -0.28), Vector3(0.74, 0.71, 0.3), DARK))
 	_make("microwave", [], func():
 		_s("steel", Vector3(-0.24, 0.01, -0.18), Vector3(0.24, 0.28, 0.17), DARK, 0.012)
 		_b("steel", Vector3(-0.22, 0.035, 0.17), Vector3(0.11, 0.255, 0.176), BLACK, "b")
-		_b("steel", Vector3(0.13, 0.03, 0.17), Vector3(0.225, 0.26, 0.175), GREY, "b")
-		_b("screen", Vector3(0.14, 0.21, 0.175), Vector3(0.215, 0.24, 0.176), Color(0.3, 0.7, 0.4), "b")
+		_on("microwave", 0.13, 0.03, 0.225, 0.26, 0.1715)
 		_r("steel", Vector3(0.105, 0.05, 0.2), Vector3(0.105, 0.24, 0.2), 0.008, -1, LIGHT, 6))
 	_make("coffee_pot", [], func():
 		_s("steel", Vector3(-0.1, 0, -0.13), Vector3(0.1, 0.035, 0.12), BLACK, 0.01)
 		_s("steel", Vector3(-0.1, 0.03, -0.13), Vector3(0.1, 0.34, -0.03), BLACK, 0.012)
 		_s("steel", Vector3(-0.1, 0.24, -0.05), Vector3(0.1, 0.34, 0.11), BLACK, 0.012)
+		_on("tag", -0.045, 0.27, 0.045, 0.32, 0.1115)
 		_r("glass", Vector3(0, 0.036, 0.04), Vector3(0, 0.19, 0.04), 0.07, 0.05, Color.WHITE, 16)
 		_r("steel", Vector3(0, 0.038, 0.04), Vector3(0, 0.11, 0.04), 0.066, 0.06, Color(0.06, 0.03, 0.02), 16)
 		for i in 3:
@@ -1189,23 +1363,30 @@ func _lived_in() -> void:
 			_s("steel", Vector3(q[0] - 0.02, 0.8, 0.15), Vector3(q[0] + 0.02, 0.83, 0.2), q[1], 0.005)
 		_r("glass", Vector3(0, 0.98, 0), Vector3(0, 1.06, 0), 0.06, 0.13, Color.WHITE, 18)
 		_r("glass", Vector3(0, 1.06, 0), Vector3(0, 1.36, 0), 0.135, 0.13, Color.WHITE, 18)
-		_r("steel", Vector3(0, 1.0, 0), Vector3(0, 1.22, 0), 0.115, -1, Color(0.35, 0.5, 0.6), 18))
+		_r("steel", Vector3(0, 1.0, 0), Vector3(0, 1.22, 0), 0.115, -1, Color(0.35, 0.5, 0.6), 18)
+		_wrap("drink_4", Vector3(0, 1.12, 0), 0.13, 0.137, -1, 0, Color.WHITE, 18)
+		_on("hazard", 0.03, 0.3, 0.12, 0.36, 0.1515))
 	_make("copier", [0.32, 1.05, 0.32], func():
 		_s("steel", Vector3(-0.31, 0.04, -0.31), Vector3(0.31, 0.82, 0.29), Color(0.66, 0.66, 0.63), 0.015)
 		for i in 3:
 			_s("steel", Vector3(-0.29, 0.07 + i * 0.16, 0.285), Vector3(0.29, 0.22 + i * 0.16, 0.302), Color(0.58, 0.58, 0.56), 0.005)
-			_b("steel", Vector3(-0.09, 0.17 + i * 0.16, 0.302), Vector3(0.09, 0.195 + i * 0.16, 0.306), BLACK, "b")
+			_on("m_drawer", -0.286, 0.074 + i * 0.16, 0.286, 0.216 + i * 0.16, 0.3032, Color(0.8, 0.8, 0.77))
+			_b("steel", Vector3(-0.09, 0.09 + i * 0.16, 0.302), Vector3(0.09, 0.11 + i * 0.16, 0.306), BLACK, "b")
 		_b("steel", Vector3(-0.31, 0.68, 0.05), Vector3(0.24, 0.8, 0.291), BLACK, "b")
 		_s("steel", Vector3(-0.31, 0.84, -0.31), Vector3(0.31, 0.98, 0.24), Color(0.3, 0.31, 0.32), 0.015)
 		kit.soft("steel", Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(0, 0.86, 0.27)), Vector3(-0.15, 0, -0.06), Vector3(0.28, 0.02, 0.1), DARK, 0.006)
-		kit.box("screen", Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(0, 0.881, 0.27)), Vector3(-0.1, 0, -0.04), Vector3(0.06, 0.001, 0.07), Color(0.6, 0.7, 0.8)))
+		var top := Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(0, 0.86, 0.27))
+		_flat("copy", -0.13, -0.045, 0.06, 0.085, 0.0212, Color.WHITE, Rect2(0, 0, 1, 1), top)
+		_flat("pad", 0.08, -0.045, 0.18, 0.085, 0.0212, Color.WHITE, Rect2(0, 0, 1, 1), top))
 	_make("extinguisher", [], func():                               # 0,0,0 on the wall
 		_b("steel", Vector3(-0.04, 0.2, 0), Vector3(0.04, 0.26, 0.04), DARK)
 		_r("steel", Vector3(0, -0.12, 0.095), Vector3(0, 0.3, 0.095), 0.075, -1, Color(0.55, 0.03, 0.02), 18)
 		_r("steel", Vector3(0, 0.3, 0.095), Vector3(0, 0.37, 0.095), 0.075, 0.025, Color(0.55, 0.03, 0.02), 18)
 		_s("steel", Vector3(-0.02, 0.37, 0.05), Vector3(0.02, 0.41, 0.17), BLACK, 0.006)
 		_r("steel", Vector3(0.02, 0.37, 0.1), Vector3(0.09, 0.05, 0.12), 0.011, -1, BLACK, 7)
-		_b("steel", Vector3(-0.05, 0.0, 0.165), Vector3(0.05, 0.16, 0.172), Color(0.8, 0.8, 0.75), "b"))
+		for k in 6:                                                 # the label bends around it
+			var u := func(i: int) -> Vector3: return Vector3(sin((i / 6.0 - 0.5) * 2.0) * 0.0765, 0, 0.095 + cos((i / 6.0 - 0.5) * 2.0) * 0.0765)
+			kit.printed("extinguisher", u.call(k), u.call(k + 1), u.call(k + 1) + Vector3(0, 0.17, 0), u.call(k) + Vector3(0, 0.17, 0), Color.WHITE, Rect2(k / 6.0, 0, 1 / 6.0, 1)))
 	_make("ladder", [], func():                                     # leans back against the wall behind it
 		var t := Transform3D(Basis(Vector3.RIGHT, -0.24), Vector3(0, 0, 0.55))
 		for x: float in [-0.21, 0.21]:
@@ -1226,7 +1407,7 @@ func _lived_in() -> void:
 		for q in [[-0.26, 0, -0.08], [0, 0, -0.08], [0.26, 0, -0.08], [-0.13, 0, 0.12], [0.13, 0, 0.12], [-0.13, 0.2, -0.05], [0.13, 0.2, -0.05], [0, 0.4, -0.05]]:
 			var a := Vector3(q[0], q[1], q[2])
 			_r("steel", a, a + Vector3(0, 0.19, 0), 0.09, -1, Color(0.72, 0.72, 0.7), 18)
-			_r("steel", a + Vector3(0, 0.035, 0), a + Vector3(0, 0.15, 0), 0.0912, -1, Color.from_hsv(r.randf(), 0.6, 0.55), 18)
+			_wrap("paint_%d" % (r.randi() % 4), a + Vector3(0, 0.022, 0), 0.145, 0.0912, -1, PI / 2 + r.randf_range(-0.4, 0.4), Color.WHITE, 18)
 			_r("steel", a + Vector3(0, 0.19, 0), a + Vector3(0, 0.197, 0), 0.082, -1, GREY, 18))
 	_make("hand_truck", [], func():
 		var c := Color(0.5, 0.06, 0.04)
@@ -1244,7 +1425,8 @@ func _lived_in() -> void:
 			var y := 0.3 - (i / 8) * 0.155
 			_r("steel", Vector3(x, y, 0.03), Vector3(x, y, 0.05), 0.005, -1, gold, 6)
 			if i * 7 % 5 != 0:
-				_b("steel", Vector3(x - 0.013, y - 0.085, 0.034), Vector3(x + 0.013, y - 0.035, 0.042), Color(0.42, 0.06, 0.05))
+				_b("steel", Vector3(x - 0.013, y - 0.085, 0.034), Vector3(x + 0.013, y - 0.035, 0.042), Color(0.42, 0.06, 0.05), "bf")
+				_on("keytag_%d" % (i % 4), x - 0.013, y - 0.085, x + 0.013, y - 0.035, 0.042)
 				_b("steel", Vector3(x - 0.004, y - 0.035, 0.036), Vector3(x + 0.004, y, 0.04), gold))
 	_make("luggage_cart", [0.5, 1.75, 0.32], func():
 		_s("carpet", Vector3(-0.5, 0.2, -0.31), Vector3(0.5, 0.25, 0.31), Color(0.35, 0.05, 0.05), 0.012)
@@ -1333,12 +1515,13 @@ func _lived_in() -> void:
 		_s("veneer", Vector3(-0.23, 0.78, -0.21), Vector3(0.23, 0.8, 0.21), Color(0.8, 0.72, 0.6), 0.006)
 		for q in [[0.55, 0.75], [0.1, 0.53]]:
 			_s("steel", Vector3(-0.21, q[0], 0.18), Vector3(0.21, q[1], 0.192), Color(0.55, 0.66, 0.68), 0.004)
+			_on("m_panel", -0.207, q[0] + 0.003, 0.207, q[1] - 0.003, 0.1932, Color(0.7, 0.82, 0.84), Rect2(0, 0, 1, 1) if q[0] < 0.3 else Rect2(0, 0, 1, 0.45))
 			_b("steel", Vector3(-0.06, q[1] - 0.05, 0.192), Vector3(0.06, q[1] - 0.035, 0.21), LIGHT)
 		for x: float in [-0.17, 0.17]:
 			for z: float in [-0.15, 0.13]:
 				_r("steel", Vector3(x, 0.035, z), Vector3(x, 0.08, z), 0.03, -1, BLACK, 8)
 		_r("glass", Vector3(0.1, 0.8, -0.05), Vector3(0.1, 0.9, -0.05), 0.03, 0.035, Color.WHITE, 12)
-		_r("steel", Vector3(-0.1, 0.8, 0.0), Vector3(-0.1, 0.87, 0.0), 0.022, -1, Color(0.65, 0.3, 0.06), 12)
+		_wrap("rx_0", Vector3(-0.1, 0.8, 0.0), 0.07, 0.022, -1, 0.3, Color.WHITE, 12)
 		_r("steel", Vector3(-0.1, 0.87, 0.0), Vector3(-0.1, 0.89, 0.0), 0.024, -1, Color(0.85, 0.85, 0.83), 12))
 	_make("tall_mirror", [], func():                                # leans against the wall
 		var t := Transform3D(Basis(Vector3.RIGHT, -0.1), Vector3(0, 0.01, 0.2))
@@ -1350,8 +1533,8 @@ func _lived_in() -> void:
 		for i in 9:
 			var a := Vector3(-0.24 + i * 0.045, 0, r.randf_range(-0.05, 0.05))
 			var h := r.randf_range(0.06, 0.19)
-			var c := Color.from_hsv(r.randf(), r.randf_range(0.1, 0.7), r.randf_range(0.3, 0.8))
-			_r("steel", a, a + Vector3(0, h, 0), 0.018, -1, c, 10)
+			_wrap("wash_%d" % (i % 5), a, h, 0.02, -1, r.randf_range(-0.5, 0.5), Color.WHITE, 12)
+			kit.rod("steel", T, a + Vector3(0, h, 0), a + Vector3(0, h + 0.008, 0), 0.02, 0.009, LIGHT, 10, false)
 			_r("steel", a + Vector3(0, h, 0), a + Vector3(0, h + 0.03, 0), 0.009, -1, [BLACK, LIGHT][i % 2], 8)
 		_s("carpet", Vector3(0.2, 0, -0.09), Vector3(0.36, 0.07, 0.09), Color(0.7, 0.68, 0.62), 0.025))
 

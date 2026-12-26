@@ -906,7 +906,7 @@ func hospital() -> void:
 	p("med_cabinet", -20.0, 3.5, 0)
 	p("med_cabinet", -14.4, 3.5, 0)
 	lights(-26.4, 3.4, -6.2, 12.4, "lamp_panel", 4.4, 0.65)
-	row("wall_shelf_1", 7.0, 12.4, 13.2, 12.4, 5, 180)
+	row("wall_shelf_1_med", 7.0, 12.4, 13.2, 12.4, 5, 180)
 	row("counter", 7.6, 5.4, 10.6, 5.4, 4, 0)
 	l("medical", 14.2, 10.0, -90, true)
 	l("medical", 6.5, 9.0, 90, true)
@@ -1268,7 +1268,7 @@ func autoshop() -> void:
 	p("ladder", -12.66, -5.0, 90)
 	p("trash_bin", 6.4, 0.6)
 	p("cabinet", 12.2, -3.0, -90)
-	row("wall_shelf_1", 9.4, -6.4, 11.0, -6.4, 2, 0)
+	row("wall_shelf_1_tools", 9.4, -6.4, 11.0, -6.4, 2, 0)
 	l("toolbox", -12.2, 0.2, 90)
 	l("toolbox", 0.4, -6.3, 0)
 	l("crate", 12.2, -5.6, -90)
@@ -1319,7 +1319,7 @@ func minimart() -> void:
 func pharmacy() -> void:
 	shell({0: [["S", -4.6, 6.0], ["S", 3.4, 6.0], ["P", 8.4, 1.2, 2.7]], 2: [["D", 6.0, 1.4]], 1: [], 3: []}, [[[-10, -7, 10, 7] + ["floortile", Color(0.82, 0.84, 0.82)]]], [], ["plaster", Color(0.90, 0.92, 0.88)], "HARBOR PHARMACY")
 	for i in 4:
-		p("gondola_%d" % (i % 3), -6.6 + i * 3.4, 2.6, 90)
+		p("gondola_%d_med" % (i % 3), -6.6 + i * 3.4, 2.6, 90)
 	row("counter", -5.0, -1.6, 4.0, -1.6, 10, 0)
 	l("register", 0.4, -1.6, 180, false, 1.045)
 	on("card_reader", 1.2, -1.45, 0, 1.045)
@@ -1364,10 +1364,10 @@ func electronics() -> void:
 		for j in 2:
 			on("phone", -6.95 + i * 4.4, 1.75 + j * 3.2, 0, 0.75)
 	p("doormat", 3.0, 6.9)
-	row("wall_shelf_2", 4.0, -4.26, 5.6, -4.26, 2, 0)
+	row("wall_shelf_2_tech", 4.0, -4.26, 5.6, -4.26, 2, 0)
 	p("tv_table", 8.6, 1.6, 180)
 	p("tv_table", 8.6, 1.95, 0)
-	row("wall_shelf_2", -11.4, -1.0, -11.4, 5.0, 4, 90)
+	row("wall_shelf_2_tech", -11.4, -1.0, -11.4, 5.0, 4, 90)
 	w(-99, -4.56, 7.8, -4.56, [[6.0, 1.5, "d"]])
 	row("shelf_steel_frame", -10.8, -7.2, -4.8, -7.2, 9, 0)
 	p("boxes_1", 1.0, -6.4, 20)
@@ -1418,7 +1418,7 @@ func cafe() -> void:
 	art(1, 9.66, 3.4, -90)
 	p("trash_bin", 6.6, 6.1)
 	w(-99, -3.05, 99, -3.05, [[4.2, 1.4, ""], [16.6, 1.4, "d"]])
-	row("wall_shelf_1", -2.6, -2.75, 2.6, -2.75, 3, 0)
+	row("wall_shelf_1_cafe", -2.6, -2.75, 2.6, -2.75, 3, 0)
 	p("fridge", -9.2, -1.4, 90)
 	row("stool_bar_metal", -2.4, 0.4, 1.8, 0.4, 4, 180)
 	p("kitchen", -2.0, -5.85, 0)
@@ -1445,7 +1445,7 @@ func pawnshop() -> void:
 	art(0, -8.66, -0.6, 90)
 	p("floor_lamp", 8.2, 5.2)
 	p("tall_mirror", 8.66, -1.6, -90)
-	row("wall_shelf_0", -8.4, 1.4, -8.4, 4.6, 3, 90)
+	row("wall_shelf_0_pawn", -8.4, 1.4, -8.4, 4.6, 3, 90)
 	p("gun_rack", -1.4, -2.72, 0)
 	p("bookcase", 1.4, -2.75, 0)
 	p("clothes_rack", 5.4, 3.0, 90)
@@ -1531,7 +1531,7 @@ func small_shop() -> void:
 		2:
 			for i in 3:
 				p("clothes_rack", -ix + 2.0 + (i % 2) * 2.4, zb + 2.6 + i * 1.6, 90 * (i % 2))
-			row("wall_shelf_2", ix - 0.3, zb + 3.0, ix - 0.3, iz - 1.4, 2, -90)
+			row("wall_shelf_2_pawn", ix - 0.3, zb + 3.0, ix - 0.3, iz - 1.4, 2, -90)
 			p("tall_mirror", -ix + 0.01, iz - 1.3, 90)
 			p("rug_1", -1.4, iz - 2.6, 90)
 			on("poster_0", -ix + 0.01, zb + 3.6, 90, 1.7)
@@ -1565,14 +1565,14 @@ func small_shop() -> void:
 			on("poster_1", -ix + 3.9, zb + 0.08, 0, 1.7)
 		5:
 			for i in 2:
-				p("gondola_%d" % (i + 1), -ix + 2.8 + i * 2.6, (zb + iz) / 2 + 0.4, 90)
+				p("gondola_%d_tools" % (i + 1), -ix + 2.8 + i * 2.6, (zb + iz) / 2 + 0.4, 90)
 			p("workbench", -ix + 3.4, zb + 0.5, 0)
 			l("drill", -ix + 3.0, zb + 0.55, 0, false, 0.9)
 			p("paint_cans", -ix + 0.4, iz - 1.4, 90)
 			p("ladder", -ix + 0.01, zb + 2.7, 90)
 			p("hand_truck", -ix + 1.4, zb + 0.6, 10)
 			on("wall_clock", 0.6, zb + 0.08, 0, 2.3)
-			row("wall_shelf_1", ix - 0.3, zb + 3.2, ix - 0.3, iz - 1.4, 2, -90)
+			row("wall_shelf_1_tools", ix - 0.3, zb + 3.2, ix - 0.3, iz - 1.4, 2, -90)
 		6:
 			row("bar_front", -ix + 2.6, zb + 2.6, -ix + 2.6, iz - 2.0, maxi(2, int(d - 4.6)), 90, Color(1, 1, 1))
 			row("bottles", -ix + 0.3, zb + 3.2, -ix + 0.3, iz - 2.4, 2, 90)
@@ -1626,7 +1626,7 @@ func small_shop() -> void:
 		match kind:
 			0: p("washer", x, zb + 0.44, 0)
 			1: p("wall_shelf_%d" % (int(x + 20) % 2), x, zb + 0.3, 0)
-			2, 5: p("wall_shelf_%d" % (2 if kind == 2 else 1), x, zb + 0.3, 0)
+			2, 5: p("wall_shelf_2_pawn" if kind == 2 else "wall_shelf_1_tools", x, zb + 0.3, 0)
 			4: p("bookcase", x, zb + 0.26, 0)
 			6, 7:
 				p("booth", x + 0.3, zb + 0.5, 0)
@@ -1640,7 +1640,7 @@ func small_shop() -> void:
 		var z := (zb + iz) / 2 + 0.4
 		match kind:
 			0: p("street_bench", x, z, 90)
-			1, 5: p("gondola_%d" % (int(x) % 3), x, z, 90)
+			1, 5: p("gondola_%d%s" % [int(x) % 3, "_tools" if kind == 5 else ""], x, z, 90)
 			2: p("clothes_rack", x, z, 90)
 			3:
 				p("barber_chair", x, z, 180)
