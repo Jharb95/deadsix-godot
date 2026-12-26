@@ -355,10 +355,23 @@ static partial class Program
             var inside = Items.Total(raid.lookingIn.stacks);
             Console.WriteLine($"{raid.lookingIn.title}: {string.Join(", ", raid.lookingIn.stacks.Select(s => s.n + " " + s.id))}");
             Wait(4f);
+            Expect(raid.lookingIn, "it stays open while there's something in it");
             Press(Key.F);
-            Wait(0.5f);
-            Expect(raid.lookingIn.stacks.Count == 0 || raid.kit.Loot.Count > 10, "it's empty now");
-            Expect(raid.lookingIn.stacks.Count > 0 || Items.Total(raid.kit.Everything) == had + inside, $"and you have it: {had} + {inside} = {Items.Total(raid.kit.Everything)}");
+            Wait(1f);
+            if (b.stacks.Count > 0)                 // no room for all of it
+            {
+                Expect(raid.lookingIn && raid.kit.Loot.Count > 10, "it stays open with what didn't fit");
+                Press(Key.Tab);
+            }
+            else
+                Expect(Items.Total(raid.kit.Everything) == had + inside, $"it's empty now, and you have it: {had} + {inside} = {Items.Total(raid.kit.Everything)}");
+            Expect(!raid.lookingIn, "it closes by itself once it's empty");
+            if (b.stacks.Count > 0 || Usable.InReach(Only<Player>()) != b)
+                continue;
+            Press(Key.E);
+            Until("the empty one opens again when you ask for it", () => raid.lookingIn, 5f);
+            Wait(2f);
+            Expect(raid.lookingIn, "and then it stays open");
             Press(Key.Tab);
             Expect(!raid.lookingIn, "TAB closes it");
         }
@@ -586,6 +599,32 @@ static partial class Program
         Keyboard.current[Key.E].Set(false);
         Keyboard.current[Key.X].Set(false);
         Console.WriteLine($"paid {raid.pay}");
+        // cops come back: after 10 seconds, 30, 45 and 45
+        var robber = raid.fighters.First(f => f.bot && f.alive && f.team != RaidGame.Cops && f != thief);
+        void Dies(float wait)
+        {
+            raid.Me.shield = 0f;
+            Hit(robber, raid.Me, 900f);
+            Wait(0.1f);
+            Expect(raid.how == "" && !raid.Inside && Mathf.Abs(raid.Me.backIn - wait) < 1f, $"you're back in {raid.Me.backIn:0.0} seconds: {wait}");
+            raid.Me.backIn = 0.5f;
+            Until("you're back on duty", () => raid.Inside, 3f);
+            Expect(p.vitals.health == 100f && p.vitals.armor > 50f && raid.cop, "with everything a cop has");
+        }
+        foreach (var wait in new[] { 10f, 30f, 45f, 45f })
+            Dies(wait);
+        robber.shield = 0f;
+        Hit(raid.Me, robber, 900f);
+        Expect(!robber.alive, "you kill one");
+        robber = raid.fighters.First(f => f.bot && f.alive && f.team != RaidGame.Cops);
+        Dies(10f);
+        var other = raid.fighters.First(f => f.bot && f.alive && f.team == RaidGame.Cops);
+        other.shield = 0f;
+        Hit(robber, other, 900f);
+        Expect(!other.alive && Mathf.Abs(other.backIn - 10f) < 1f, "computer cops wait too");
+        other.backIn = 0.2f;
+        Wait(1f);
+        Expect(other.alive && other.body && raid.pay > 0, "and come back, and you keep your pay");
         p.move.Teleport(raid.exits[1].transform.position + Vector3.up * 0.1f, 0f);
         Until("your shift is over", () => raid.how != "", 12f);
         Expect(raid.how == "shift" && me.cash > cash && JsonUtility.Peek(me.kit) == own, "you're paid, and your own things are still at home");

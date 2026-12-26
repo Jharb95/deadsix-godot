@@ -28,17 +28,19 @@ namespace DeadSix
             var l = Get(look);
             var model = Object.Instantiate(Resources.Load<GameObject>("Characters/" + l.body), parent, false);
             model.name = "Soldier";
+            Far.Body(model, "Characters/" + l.body);
             if (l.extra != null)
-                Wear(model, l.extra);
+                Wear(model, Resources.Load<GameObject>("Characters/" + l.extra));
             return model;
         }
 
         /// <summary>Puts something on that was made for the same bones: it's hung on the soldier's own.</summary>
-        static void Wear(GameObject model, string extra)
+        public static Renderer[] Wear(GameObject model, GameObject extra)
         {
             var bones = Bones(model.transform);
-            var worn = Object.Instantiate(Resources.Load<GameObject>("Characters/" + extra));       // not on the model: its own bones only live until the end of this frame
-            foreach (var skin in worn.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            var worn = Object.Instantiate(extra);       // not on the model: its own bones only live until the end of this frame
+            var skins = worn.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            foreach (var skin in skins)
             {
                 var mine = skin.bones;
                 for (var i = 0; i < mine.Length; i++)
@@ -49,6 +51,7 @@ namespace DeadSix
                 skin.transform.SetParent(model.transform, false);
             }
             Object.Destroy(worn);
+            return skins;
         }
 
         public static Dictionary<string, Transform> Bones(Transform model)

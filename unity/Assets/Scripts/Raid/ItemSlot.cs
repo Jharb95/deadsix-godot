@@ -28,6 +28,7 @@ namespace DeadSix
         public Action<ItemSlot, int> thrown;                // let go of outside of everything
 
         static ItemSlot dragging;
+        public static bool Dragging => dragging;
         static int amount;
         static GameObject ghost;
 

@@ -1059,7 +1059,7 @@ func _lived_in() -> void:
 		r.seed = 15
 		_b("steel", Vector3(-0.16, 0, -0.12), Vector3(0.16, 0.34, -0.11), LIGHT)
 		for i in 3:
-			var z := 0.1 - i * 0.075
+			var z := 0.1 - i * 0.055                                  # the top row still fits in front of the back
 			_b("steel", Vector3(-0.16, i * 0.09, -0.11), Vector3(0.16, i * 0.09 + 0.008, z), LIGHT)
 			_b("steel", Vector3(-0.16, i * 0.09, z), Vector3(0.16, i * 0.09 + 0.03, z + 0.004), Color(0.6, 0.1, 0.08))
 			for j in 6:
@@ -1102,13 +1102,12 @@ func _lived_in() -> void:
 		kit.box("card", Transform3D(Basis(Vector3.RIGHT, -0.2), Vector3(0, 0, 0.07)), Vector3(-0.07, 0, 0), Vector3(0.07, 0.2, 0.003), Color(0.42, 0.08, 0.06))
 		_r("steel", Vector3(-0.2, 0, 0.12), Vector3(-0.2, 0.008, 0.12), 0.06, 0.07, Color(0.82, 0.8, 0.75), 16)
 		_r("steel", Vector3(-0.2, 0.008, 0.12), Vector3(-0.2, 0.065, 0.12), 0.028, 0.038, Color(0.82, 0.8, 0.75), 14))
-	_make("glasses", [], func():                                    # a tray of clean glasses
-		_s("steel", Vector3(-0.2, 0, -0.14), Vector3(0.2, 0.015, 0.14), DARK, 0.005)
+	_make("glasses", [], func():                                    # a tray of clean highball glasses: 7.5 cm wide, 12 high, with a thick bottom
+		_s("steel", Vector3(-0.2, 0, -0.15), Vector3(0.2, 0.012, 0.15), DARK, 0.005)
 		for i in 12:
-			var x := -0.15 + (i % 4) * 0.1
-			var z := -0.09 + (i / 4) * 0.09
-			_r("glass", Vector3(x, 0.015, z), Vector3(x, 0.14, z), 0.03, 0.036, Color.WHITE, 12)
-			_r("steel", Vector3(x, 0.015, z), Vector3(x, 0.022, z), 0.029, -1, Color(0.7, 0.74, 0.75), 12))
+			var x := -0.147 + (i % 4) * 0.098
+			var z := -0.096 + (i / 4) * 0.096
+			_tumbler(x, 0.012, z))
 	_make("basket_stack", [0.24, 0.6, 0.17], func():
 		for i in 7:
 			_s("steel", Vector3(-0.22, 0.02 + i * 0.06, -0.15), Vector3(0.22, 0.06 + i * 0.06, 0.15), Color(0.5, 0.05, 0.04), 0.012)
@@ -1318,6 +1317,17 @@ func _lived_in() -> void:
 		for i in 9:
 			var q := Vector3(r.randf_range(-0.14, 0.14), 0.2 + i * 0.022, r.randf_range(-0.07, 0.07))
 			kit.soft("carpet", Transform3D(Basis(Vector3.UP, r.randf() * 3) * Basis(Vector3.RIGHT, r.randf_range(-0.3, 0.3)), q), Vector3(-0.13, 0, -0.09), Vector3(0.13, 0.07, 0.09), Color.from_hsv(r.randf(), r.randf_range(0.0, 0.5), r.randf_range(0.25, 0.75)), 0.03))
+	_make("low_bench", [0.42, 0.45, 0.22], func():                   # under bags and boxes, so they don't lie on the floor
+		_s("oak", Vector3(-0.42, 0.41, -0.22), Vector3(0.42, 0.45, 0.22), Color(0.55, 0.45, 0.36), 0.008)
+		_b("steel", Vector3(-0.36, 0.14, -0.17), Vector3(0.36, 0.155, 0.17), DARK)
+		for x: float in [-0.39, 0.36]:
+			for z: float in [-0.2, 0.17]:
+				_b("steel", Vector3(x, 0, z), Vector3(x + 0.03, 0.41, z + 0.03), BLACK))
+	_make("plant_stand", [0.2, 0.42, 0.2], func():
+		_r("oak", Vector3(0, 0.39, 0), Vector3(0, 0.42, 0), 0.21, -1, Color(0.5, 0.4, 0.32), 24)
+		for i in 4:
+			var a := TAU * (i + 0.5) / 4
+			_r("oak", Vector3(cos(a) * 0.19, 0, sin(a) * 0.19), Vector3(cos(a) * 0.15, 0.39, sin(a) * 0.15), 0.014, 0.018, Color(0.5, 0.4, 0.32), 8))
 	_make("bedside", [0.22, 0.8, 0.2], func():                       # next to a hospital bed
 		_s("steel", Vector3(-0.22, 0.08, -0.2), Vector3(0.22, 0.78, 0.18), Color(0.74, 0.76, 0.76), 0.012)
 		_s("veneer", Vector3(-0.23, 0.78, -0.21), Vector3(0.23, 0.8, 0.21), Color(0.8, 0.72, 0.6), 0.006)
@@ -1344,3 +1354,12 @@ func _lived_in() -> void:
 			_r("steel", a, a + Vector3(0, h, 0), 0.018, -1, c, 10)
 			_r("steel", a + Vector3(0, h, 0), a + Vector3(0, h + 0.03, 0), 0.009, -1, [BLACK, LIGHT][i % 2], 8)
 		_s("carpet", Vector3(0.2, 0, -0.09), Vector3(0.36, 0.07, 0.09), Color(0.7, 0.68, 0.62), 0.025))
+
+
+## A drinking glass: the outside, the inside, and the thick bottom between them.
+func _tumbler(x: float, y: float, z: float) -> void:
+	var a := Vector3(x, y, z)
+	kit.rod("glass", T, a, a + Vector3(0, 0.12, 0), 0.030, 0.0375, Color.WHITE, 14, false)
+	kit.rod("glass", T, a + Vector3(0, 0.014, 0), a + Vector3(0, 0.12, 0), 0.0275, 0.0355, Color.WHITE, 14, false)
+	kit.rod("glass", T, a + Vector3(0, 0.12, 0), a + Vector3(0, 0.1208, 0), 0.0375, 0.0355, Color.WHITE, 14, false)
+	kit.rod("glass", T, a, a + Vector3(0, 0.014, 0), 0.029, 0.0275, Color.WHITE, 14)

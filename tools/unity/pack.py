@@ -2,7 +2,7 @@
 
     npm install gltfpack                                    (in some folder; give it with --gltfpack <folder>)
     godot --headless --path . -s res://tools/unity/dump_animations.gd -- <animations>
-    python tools/unity/pack.py --gltfpack <folder> --animations <animations> [guns arms soldiers zombies props things map surfaces sounds data moves raid]
+    python tools/unity/pack.py --gltfpack <folder> --animations <animations> [guns arms soldiers zombies props things map surfaces sounds data moves raid far]
     python tools/unity/pack.py seams                        (only mends the seams of the copies that are there, the parked cars too)
 
 Models keep their names, bones and markers. They get fewer triangles (KEEP) and smaller pictures (SIZE).
@@ -341,6 +341,43 @@ def people(names, what):
         pack(*read(os.path.join(src, name + ".gltf")), src, os.path.join(OUT, "Resources", "Characters"), to, what)
 
 
+FAR = {"Characters": (["soldier", "plo"], 0.14), "Guns": (GUNS, 0.08)}       # share of the triangles that are left of the copies in Unity
+
+
+def far():
+    """Very simple versions of people and their guns, for further away. They use the pictures of
+    the full ones, and in the game their materials too (World/Far.cs)."""
+    for what, (names, keep) in FAR.items():
+        folder = os.path.join(OUT, "Resources", what)
+        for name in names:
+            work = tempfile.mkdtemp()
+            d, b = read(os.path.join(folder, name + ".gltf"))
+            for n in d["nodes"]:
+                if n.get("name") in ("Lens", "Rounds"):
+                    n.pop("mesh", None)                         # the glass, and cartridges you only see while loading
+            before = sum(d["accessors"][p["indices"]]["count"] // 3 for m in d["meshes"] for p in m["primitives"])
+            for im in d.get("images", []):
+                shutil.copy(os.path.join(folder, im["uri"]), work)
+            d["buffers"] = [{"uri": "m.bin", "byteLength": len(b)}]
+            open(os.path.join(work, "m.bin"), "wb").write(b)
+            json.dump(d, open(os.path.join(work, "m.gltf"), "w"))
+            out = os.path.join(folder, name + "_far.gltf")
+            subprocess.run(["node", ARGS.cli, "-i", os.path.join(work, "m.gltf"), "-o", out, "-si", str(keep), "-se", "0.02", "-sp", "-noq", "-km", "-tr",
+                            *(["-kn"] if what == "Characters" else [])], check=True)
+            got = json.load(open(out))
+            for im in got.get("images", []):
+                im["uri"] = os.path.basename(im["uri"])
+            for m in got["meshes"]:
+                for p in m["primitives"]:
+                    p["attributes"].pop("COLOR_1", None)
+            json.dump(got, open(out, "w"), separators=(",", ":"))
+            seams(out)
+            got = json.load(open(out))
+            after = sum(got["accessors"][p["indices"]]["count"] // 3 for m in got["meshes"] for p in m["primitives"])
+            print(f"{name}: {before} -> {after} triangles far away", flush=True)
+            shutil.rmtree(work)
+
+
 def zombies():
     src = os.path.join(GAME, "assets", "zombies")
     data = []
@@ -505,6 +542,7 @@ if __name__ == "__main__":
     ARGS.cli = next(p for p in [os.path.join(ARGS.gltfpack, x) for x in ("cli.js", "node_modules/gltfpack/cli.js")] if os.path.exists(p))
     JOBS = {"guns": guns, "zombies": zombies, "props": props, "things": things, "map": city, "surfaces": surfaces, "sounds": sounds, "data": data,
             "moves": moves, "raid": raid, "arms": lambda: people({"fp_arms": "arms", "plo_arms": "arms_plo"}, "arms"),
+            "far": far,
             "soldiers": lambda: people({"Soldier": "soldier", "Plo": "plo", "armbands_blue": "armbands_blue"}, "soldiers")}
     for job in ARGS.what or JOBS:
         JOBS[job]()

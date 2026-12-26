@@ -59,7 +59,7 @@ float4 main(In i) : SV_Target
     if (sub == 0) s = Look(at, n, i.tint, i.uv, look, room, Eye.xyz);
     else if (sub == 1) s = Window(at, n, i.tint, i.uv, i.more.zw * 12.75, room, Eye.xyz, mirror);
     else if (sub == 2) s = Holed(at, n, i.tint, i.uv, look, room, Eye.xyz);
-    else if (sub == 3) { s = Look(at, n, i.tint, i.uv, look, room, Eye.xyz); s.alpha = 0.22; }
+    else if (sub == 3) s = Glass(at, n, i.tint, i.uv, look, room, Eye.xyz);
     else s = Water(at, room, Eye.xyz, 3.0, mirror);
     clip(s.alpha - (sub == 2 ? 0.4 : 0.0));
     float3 c = s.color * (1.0 - s.metal) * s.light + s.glow + mirror;
@@ -332,7 +332,7 @@ def main():
         units[name] = (len(units), t)
         t.use(units[name][0])
     def stack(name, files):
-        a = np.stack([np.asarray(Image.open(f"{CITY}/{f}.jpg").convert("RGB")) for f in files])
+        a = np.stack([np.asarray(Image.open(f"{CITY}/{f}.jpg").convert("RGB"))[::-1] for f in files])         # Unity keeps the bottom row first
         if name in ("_CitySurfaces", "_CityModels"):
             a = ((np.arange(256) / 255) ** 2.2).astype(np.float16)[a]
             t = gl.texture_array((a.shape[2], a.shape[1], len(a)), 3, a.tobytes(), dtype="f2", alignment=1)
@@ -347,7 +347,7 @@ def main():
     stack("_CityModels", [f"model{i:02}_albedo" for i in range(c["models"])])
     stack("_CityModelDetail", [f"model{i:02}_detail" for i in range(c["models"])])
     for name, f, linear in (("_CityPatches", "patches.png", True), ("_CitySkyPicture", "sky.jpg", False)):
-        a = np.asarray(Image.open(f"{CITY}/{f}").convert("RGB"), np.float32) / 255
+        a = np.asarray(Image.open(f"{CITY}/{f}").convert("RGB"), np.float32)[::-1] / 255
         a = a if linear else a ** 2.2
         t = gl.texture((a.shape[1], a.shape[0]), 3, a.astype(np.float16).tobytes(), dtype="f2", alignment=1)
         t.build_mipmaps()

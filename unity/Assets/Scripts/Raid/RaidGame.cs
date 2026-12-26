@@ -32,6 +32,7 @@ namespace DeadSix
         const int LooseDrills = 6;                  // lie on tables and workbenches; there are more places for them, so you have to look
         const float HealsAfter = 14f, HealRate = 12f;       // bots patch themselves up
         const float FreshSquad = 30f;               // seconds until a new squad takes the place of one that's gone, and up to 40 more
+        static readonly float[] copBack = { 10f, 30f, 45f };        // seconds until a cop is back: the first time, the second, and every time after that
         const float TooLate = 120f;                 // nobody new comes in this close to the end
         const float FarFromExit = 20f;              // metres: an exit next to you is too easy
         const float NewShield = 3f;
@@ -82,6 +83,8 @@ namespace DeadSix
         Raider Mine => (Raider)Me;
         static Raider R(Fighter f) => (Raider)f;
         /// <summary>You're in the city, on your feet.</summary>
+        /// <summary>You're a cop who died, and you'll be back in a moment.</summary>
+        bool Waiting => cop && how == "" && Me != null && !Me.alive;
         public bool Inside => Me != null && Me.alive && how == "" && player.alive;
         public Player You => player;
         public Minimap Map => map;
@@ -281,6 +284,7 @@ namespace DeadSix
             base.Listen();
             Net.FromHost("world", (by, m) => ReadWorld(m));
             Net.FromHost("got out", (by, m) => GotOut(m.Int()));
+            Net.FromHost("wait", (by, m) => board.WaitToReturn(lastHitBy != null ? lastHitBy.name : "", m.Float()));
             Net.FromHost("time up", (by, m) => TimeUp());
             Net.FromHost("no room", (by, m) => NoRoom(m.Text()));
             Net.FromHost("city closed", (by, m) => CityClosed("The host went home, so the raid is over"));
@@ -549,7 +553,7 @@ namespace DeadSix
         protected override void Back(int id, int life, Vector3 at, float yaw, string gun)
         {
             var f = Find(id);
-            if (f == null)
+            if (f == null || f == Me && how != "")
                 return;
             f.flags = 0;
             if (f != Me)
@@ -565,6 +569,7 @@ namespace DeadSix
         /// <summary>You step into the city with what you packed at home.</summary>
         void GoIn(Vector3 at, float yaw)
         {
+            var again = Waiting;
             wentAway = false;
             cop = Me.team == Cops;
             if (!cop)
@@ -576,7 +581,9 @@ namespace DeadSix
             Profile.Me.Save(true);
             brought = Items.Total(kit.Everything);
             player.StandUp(at + Vector3.up * 0.1f, yaw);
-            if (cop)
+            if (again)
+                hud.Big("BACK ON DUTY", "", 2.5f, new Color(0.55f, 0.75f, 1f));
+            else if (cop)
                 hud.Big("YOU'RE ON DUTY", "Find wanted people. Press X to order them to stop, then arrest them", 6f, new Color(0.55f, 0.75f, 1f));
             else
                 hud.Big("LOOT THE TRENCHES", "Leave at a green smoke exit before the time runs out", 6f, MenuScreen.gold);
@@ -731,6 +738,13 @@ namespace DeadSix
         /// <summary>Host: when a whole bot squad is gone, another one comes into the city later, all of them together.</summary>
         void CheckSquad(int team)
         {
+            if (team == Cops)
+            {
+                foreach (var f in Crew(team))
+                    if (f.bot && !f.alive && f.backIn >= float.MaxValue)
+                        f.backIn = copBack[0];          // the spot of a person who went home
+                return;
+            }
             var all = Crew(team).ToList();
             var gone = all.All(f => f.bot && !f.alive);
             var wait = gone ? FreshSquad + Random.Range(0f, 40f) : float.MaxValue;
@@ -760,23 +774,28 @@ namespace DeadSix
                     }
                     continue;
                 }
-                if (!f.bot || f.backIn >= float.MaxValue)
+                if (!f.bot && f.team != Cops || f.backIn >= float.MaxValue)
                     continue;
                 f.backIn -= dt;
-                if (f.backIn <= 0f && timeLeft > TooLate)
+                if (f.backIn <= 0f && timeLeft > (f.team == Cops ? 0f : TooLate))
                     (fresh ??= new List<int>()).Add(i);
             }
             if (fresh != null)
             {
                 foreach (var i in fresh)
                 {
+                    if (fighters[i].team == Cops)
+                    {
+                        R(fighters[i]).armor = 100f;        // the same person again, not somebody new
+                        continue;
+                    }
                     PutBot(i);
                     ForgetSquad(fighters[i].team);
                 }
                 SendRoster();
                 foreach (var i in fresh)
                 {
-                    R(fighters[i]).late = LeaderOf(fighters[i].team) != null;
+                    R(fighters[i]).late = fighters[i].team != Cops && LeaderOf(fighters[i].team) != null;
                     BringBack(fighters[i]);
                 }
             }
@@ -789,7 +808,7 @@ namespace DeadSix
         void TimeUp()
         {
             running = false;
-            if (how != "" || Me == null || !Me.alive)
+            if (how != "" || Me == null || !Me.alive && !Waiting)
                 return;
             if (!cop)
                 seized = kit.Confiscate();
@@ -854,8 +873,16 @@ namespace DeadSix
             if (how != "" || Me == null || !Me.alive)
                 return;
             byWhom = lastHitBy != null ? lastHitBy.name : "";
+            if (!cop)
+            {
+                LeaveEverything();
+                Finish("died");
+                return;
+            }
+            (job, route, leaving, handsUp) = (null, null, 0f, false);
+            CloseMenu();
             LeaveEverything();
-            Finish("died");
+            Me.alive = false;                       // the host only tells the others
         }
 
         /// <summary>Tells the host you're dead, and what's in your bag.</summary>
@@ -882,6 +909,7 @@ namespace DeadSix
             if (by != null)
             {
                 by.kills++;
+                by.falls = 0;
                 if (by.team == Cops && to.Is(Raider.Wanted))
                     Pay(by, PayKill, "Stopped " + to.name);
             }
@@ -890,7 +918,14 @@ namespace DeadSix
             LeaveBox("body", at, to.name, had);
             if (by != null)
                 SendFootage(by, to);
-            CheckSquad(to.team);
+            if (to.team == Cops)
+            {
+                to.backIn = copBack[Mathf.Min(to.falls++, copBack.Length - 1)];
+                if (!to.bot)
+                    Net.Send(new Msg("wait").Put(to.backIn), to.id);
+            }
+            else
+                CheckSquad(to.team);
         }
 
         protected override void Killed(int byId, int id, string gun, bool head, Vector3 dir)
@@ -935,7 +970,7 @@ namespace DeadSix
             var home = Profile.Me;
             if (cop)
             {
-                pay = how == "died" ? (int)(pay * PayDead) : how == "quit" ? 0 : pay;
+                pay = how == "quit" ? 0 : pay;
                 home.cash += pay;
             }
             else if (how == "left" || how == "lost")
@@ -963,7 +998,7 @@ namespace DeadSix
         }
 
         /// <summary>Anybody of flesh and blood still in the city, besides you?</summary>
-        public bool OthersInside => Net.IsHost && Net.Online && fighters.Exists(f => !f.bot && f != Me && f.alive);
+        public bool OthersInside => Net.IsHost && Net.Online && fighters.Exists(f => !f.bot && f != Me && (f.alive || f.team == Cops && f.backIn < float.MaxValue));
 
         public void GoHome()
         {
@@ -995,7 +1030,7 @@ namespace DeadSix
                 return;
             }
             byWhom = why;
-            if (Me != null && Me.alive)
+            if (Me != null && (Me.alive || Waiting))
                 Finish(cop ? "shift" : "lost");
             else
                 NoRoom(why);
@@ -1015,7 +1050,7 @@ namespace DeadSix
         /// <summary>Walking out in the middle of a raid is the same as dying there, so it asks first.</summary>
         protected override bool MayLeave()
         {
-            if (!Inside || quitting)
+            if (!Inside && !Waiting || quitting)
                 return true;
             quitting = true;
             Invoke(nameof(StayedAfterAll), 6f);
@@ -1032,6 +1067,8 @@ namespace DeadSix
                 LeaveEverything();
                 Finish("quit");
             }
+            else if (Waiting)
+                Finish("quit");
             SayGoodbye();
         }
 

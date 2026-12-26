@@ -61,7 +61,7 @@ namespace UnityEngine
     public static class Graphics { public static void CopyTexture(Texture from, int a, Texture to, int b) { } }
 
     public class LOD { public LOD(float at, Renderer[] all) { } }
-    public class LODGroup : Behaviour { public void SetLODs(LOD[] all) { } }
+    public class LODGroup : Behaviour { public void SetLODs(LOD[] all) { } public Vector3 localReferencePoint; public float size; }
     [Flags] public enum HideFlags { None = 0, HideInHierarchy = 1, HideAndDontSave = 61 }
     public enum MotionVectorGenerationMode { Camera, Object, ForceNoMotion }
 

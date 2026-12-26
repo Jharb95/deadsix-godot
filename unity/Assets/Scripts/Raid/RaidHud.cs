@@ -27,7 +27,7 @@ namespace DeadSix
             ("Die", "Everything you're carrying is gone, and somebody else can take it from your body."),
             ("The police", "Rob something or shoot somebody and you're wanted. When a cop tells you to stop, press X for hands up. You lose the loot, but keep your guns, armor, backpack and pocket ammo."),
             ("Body cam", "Kill somebody and the map shows the way they came and where their squad was. Press B to see it through their camera."),
-            ("Be a cop", "Choose it at the door. Press X to order wanted people to stop, then hold them up and arrest them with E. Arrests pay best."),
+            ("Be a cop", "Choose it at the door. Press X to order wanted people to stop, then hold them up and arrest them with E. Arrests pay best. If you die, you're back after 10 seconds, then 30, then 45. A kill or an arrest makes it 10 again."),
         };
 
         RaidGame Raid => (RaidGame)game;
@@ -116,6 +116,7 @@ namespace DeadSix
             Fill(orderBar, orderLeft / RaidBot.OrderTime);
             job.SetActive(inside && (Raid.leaving > 0f || Raid.job != null));
             DrawMap();
+            CloseWhenEmpty();
             if (!inside)
                 return;
             if (Raid.leaving > 0f)
@@ -181,6 +182,7 @@ namespace DeadSix
         /// <summary>b: the container next to it, or null.</summary>
         public void OpenBag(LootBox b)
         {
+            (closes, heard, closeIn) = (b && !b.empty, false, Closes);
             bag = BagScreen.Open(screens, Raid.kit, b ? new BoxSide(Raid, b) : new Ground(Raid), s =>
             {
                 s.keepAGun = true;
@@ -197,8 +199,25 @@ namespace DeadSix
 
         public void BoxChanged(LootBox b)
         {
-            if (bag && Raid.lookingIn == b)
-                bag.Refresh();
+            if (!bag || Raid.lookingIn != b)
+                return;
+            bag.Refresh();
+            if (closes && !heard && b.stacks.Count == 0)
+                hud.Big("", "Nothing in " + RaidGame.The(b), 1.5f);
+            heard = true;
+        }
+
+        const float Closes = 0.35f;                     // seconds, so you see the last thing go
+        bool closes, heard;                             // it closes by itself, unless you knew it was empty when you opened it; and the host said what's in it
+        float closeIn;
+
+        /// <summary>Nothing left in there: back to the game. If something is put back meanwhile, it stays open.</summary>
+        void CloseWhenEmpty()
+        {
+            if (!bag || !closes || !heard || !Raid.lookingIn || Raid.lookingIn.stacks.Count > 0 || ItemSlot.Dragging)
+                closeIn = Closes;
+            else if ((closeIn -= Time.unscaledDeltaTime) <= 0f)
+                Raid.CloseMenu();
         }
 
         const float Side = 860f;                        // of the big map, on the screen
@@ -344,7 +363,7 @@ namespace DeadSix
                 "shift" => ("SHIFT OVER", police, "Good work, officer."),
                 "arrested" => ("ARRESTED", police, $"By {by}. The loot is gone, but your guns, armor, backpack and pocket ammo are still yours."),
                 "lockdown" => ("LOCKED DOWN", police, "Time ran out and the police arrested everybody. The loot is gone, but you keep your gear."),
-                "died" => ("KILLED" + (by != "" ? " BY " + by.ToUpperInvariant() : ""), bad, Raid.cop ? "Half of your shift's pay goes home." : "Everything you carried stays in The Trenches."),
+                "died" => ("KILLED" + (by != "" ? " BY " + by.ToUpperInvariant() : ""), bad, "Everything you carried stays in The Trenches."),
                 _ => ("YOU GAVE UP", bad, "Everything you carried stays in The Trenches."),
             };
             result = Ui.Dim(screens, 0.8f);

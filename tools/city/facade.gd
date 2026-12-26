@@ -31,6 +31,7 @@ const SHOPS := ["CORNER DELI", "LAUNDROMAT", "RIVERSIDE BOOKS", "HAIR & NAILS", 
 const PAINTS := [Color(0.10, 0.20, 0.17), Color(0.22, 0.07, 0.07), Color(0.09, 0.12, 0.20), Color(0.10, 0.10, 0.10), Color(0.38, 0.33, 0.24), Color(0.15, 0.22, 0.26), Color(0.32, 0.17, 0.07)]
 
 var kit: RefCounted
+var over: RefCounted               # look_over.gd, if somebody wants to know where the walls are
 var rng: RandomNumberGenerator
 var plan: Array                    # every building in layout.json
 var shop_number := 0
@@ -337,6 +338,7 @@ func build(b: Dictionary, ground := {}, name := "", closed_floors_lit := 0.3) ->
 		var long := side_length(b, s)
 		var bays := maxi(1, roundi((long - 0.8) / l["bay"]))
 		var step: float = (long - 0.8) / bays
+		var doorways := []                     # [from, to, how high] of every opening that starts at the ground
 		for f: int in b["floors"]:
 			var y := floor_at(b, f)
 			var h: float = l["gh"] if f == 0 else l["fh"]
@@ -377,13 +379,15 @@ func build(b: Dictionary, ground := {}, name := "", closed_floors_lit := 0.3) ->
 						continue
 					holes.append([x - w / 2, x + w / 2, y0, y1])
 					after.append(["w" if real else "W", x - w / 2, x + w / 2, y0, y1])
+			if f == 0:
+				doorways = holes.filter(func(q: Array) -> bool: return q[2] < 0.05).map(func(q: Array) -> Array: return [q[0], q[1], q[3]])
 			kit.group(g)
 			pierced(l["wall"], t, 0, long, y, y + h, holes, tint, real)
 			for a: Array in after:
 				_fill(b, l, t, a, real, fcol, paint, name, closed_floors_lit)
 			if real:
 				_inside_face(b, t, long, y, h, holes)
-		_dress(b, l, t, long, s, tint)
+		_dress(b, l, t, long, s, tint, doorways)
 	_roof(b, l, high, tint)
 	if enter < b["floors"]:
 		var y := floor_at(b, enter)
@@ -475,6 +479,8 @@ func _inside_face(b: Dictionary, t: Transform3D, long: float, y: float, h: float
 		hi = minf(hi, top)
 		if e - a > 0.002 and hi - lo > 0.002:
 			kit.quad(m, t * Vector3(e, lo, z), t * Vector3(a, lo, z), t * Vector3(a, hi, z), t * Vector3(e, hi, z), c)
+			if over:
+				over.walls.append([t, a, e, lo, hi, z])
 	var x := 0.0
 	for q: Array in holes:
 		face.call(x, q[0], y, top)
@@ -485,8 +491,19 @@ func _inside_face(b: Dictionary, t: Transform3D, long: float, y: float, h: float
 	kit.room = before
 
 
+## The strip of stone at the foot of a wall. It stops at every doorway, so the way in is level with the ground.
+func _foot(m: String, t: Transform3D, x0: float, x1: float, high: float, out: float, col: Color, doorways: Array) -> void:
+	var gaps := doorways.duplicate()
+	gaps.sort_custom(func(a: Array, c: Array) -> bool: return a[0] < c[0])
+	var x := x0
+	for q: Array in gaps + [[x1, x1, 0.0]]:
+		if minf(q[0], x1) - x > 0.01:
+			kit.box(m, t, Vector3(x, 0, 0), Vector3(minf(q[0], x1), high, out), col, "bd")
+		x = maxf(x, q[1])
+
+
 ## Bands, corners, columns, pipes, fire escapes.
-func _dress(b: Dictionary, l: Dictionary, t: Transform3D, long: float, s: int, tint: Color) -> void:
+func _dress(b: Dictionary, l: Dictionary, t: Transform3D, long: float, s: int, tint: Color, doorways: Array) -> void:
 	var g: String = b["name"]
 	var top := height_of(b)
 	var gh: float = l["gh"]
@@ -495,14 +512,14 @@ func _dress(b: Dictionary, l: Dictionary, t: Transform3D, long: float, s: int, t
 		"limestone", "civic":
 			kit.box("limestone", t, Vector3(-0.09, gh - 0.34, 0), Vector3(long, gh - 0.06, 0.09), tint, "b")
 			kit.box("limestone", t, Vector3(-0.17, gh - 0.06, 0), Vector3(long, gh + 0.06, 0.17), tint, "b")
-			kit.box("limestone", t, Vector3(-0.07, 0, 0), Vector3(long, 0.55, 0.07), tint * 0.86, "bd")
+			_foot("limestone", t, -0.07, long, 0.55, 0.07, tint * 0.86, doorways)
 			if b["floors"] > 4:
 				var y := floor_at(b, b["floors"] - 1)
 				kit.box("limestone", t, Vector3(-0.11, y - 0.12, 0), Vector3(long, y + 0.1, 0.11), tint, "b")
 		"brick", "palebrick":
 			if b["floors"] > 1:
 				kit.box(l["trim"], t, Vector3(-0.05, gh - 0.2, 0), Vector3(long, gh, 0.05), Color(0.82, 0.81, 0.77), "b")
-			kit.box(l["trim"], t, Vector3(-0.04, 0, 0), Vector3(0.0 if b["enter"] > 0 and s == 0 else long, 0.4, 0.04), Color(0.7, 0.69, 0.66), "bd")
+			_foot(l["trim"], t, -0.04, 0.0 if b["enter"] > 0 and s == 0 else long, 0.4, 0.04, Color(0.7, 0.69, 0.66), doorways)
 		"slab":
 			for f in range(1, b["floors"]):
 				var y := floor_at(b, f)
@@ -515,7 +532,11 @@ func _dress(b: Dictionary, l: Dictionary, t: Transform3D, long: float, s: int, t
 			var n := maxi(1, roundi((long - 0.8) / l["bay"]))
 			for i in n + 1:
 				var x: float = clampf(0.4 + (long - 0.8) * i / n, 0.35, long - 0.35)
-				kit.box("brick", t, Vector3(x - 0.33, gh * 0.0, 0), Vector3(x + 0.33, top, 0.1), tint, "bd")
+				var from := 0.0                         # a column over a doorway starts above it
+				for q: Array in doorways:
+					if x + 0.33 > q[0] and x - 0.33 < q[1]:
+						from = maxf(from, q[2] + 0.1)
+				kit.box("brick", t, Vector3(x - 0.33, from, 0), Vector3(x + 0.33, top, 0.1), tint, "bd" if from == 0.0 else "b")
 		"glass":
 			for f in range(1, b["floors"]):
 				var y := floor_at(b, f)
@@ -525,7 +546,7 @@ func _dress(b: Dictionary, l: Dictionary, t: Transform3D, long: float, s: int, t
 				var x: float = 0.4 + (long - 0.8) * i / n
 				kit.box("steel", t, Vector3(x - 0.03, gh, 0), Vector3(x + 0.03, top, 0.13), tint * 1.3, "b")
 		"shed":
-			kit.box("slab", t, Vector3(-0.05, 0, 0), Vector3(0.0 if b["enter"] > 0 and s == 0 else long, 0.9, 0.05), Color(0.8, 0.8, 0.78), "bd")
+			_foot("slab", t, -0.05, 0.0 if b["enter"] > 0 and s == 0 else long, 0.9, 0.05, Color(0.8, 0.8, 0.78), doorways)
 	# pipes and a fire escape
 	var free := covered(b, s, long * 0.5) < 1.0 and covered(b, s, long * 0.9) < 1.0
 	if free and not b["look"] in ["glass", "civic"] and s != 0:

@@ -46,12 +46,18 @@ func _go() -> void:
 	print("ground ", Time.get_ticks_msec() - start)
 	if not quick:
 		rooms = load("res://tools/city/rooms.gd").new()
+		var over: RefCounted = load("res://tools/city/look_over.gd").new()
+		over.kit = kit
+		rooms.over = over
+		facade.over = over
 		rooms.setup(kit, facade, props, ground, plan)
 	for b: Dictionary in plan["buildings"]:
 		kit.enter(facade.frame_of(b))
 		kit.body(b["name"])
 		if (b["enter"] > 0 or b["look"] in ["deck", "frame"]) and not quick:
+			rooms.over.start(b["name"])
 			rooms.build(b)
+			rooms.over.finish()
 		elif not b["look"] in ["deck", "frame"]:
 			b["enter"] = 0
 			facade.build(b, facade.plain_front(b) if not b.has("edge") else {})

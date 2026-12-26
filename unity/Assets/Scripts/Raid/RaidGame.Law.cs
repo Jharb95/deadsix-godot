@@ -12,7 +12,6 @@ namespace DeadSix
         const float QuarrelFor = 25f;               // seconds two squads shoot at each other on sight
         const int PayArrest = 2500, PayKill = 600, PayInnocent = -1000;
         const float PayShare = 0.25f;               // of the loot they were carrying
-        const float PayDead = 0.5f;                 // the part of the shift's pay your family gets
         const float CallStays = 60f;                // seconds an alarm is on a cop's map
 
         // the body cam
@@ -230,6 +229,7 @@ namespace DeadSix
             if (!running || f == null || !f.alive || !GaveUp(f) || !by.Here || !f.Here || Vector3.Distance(by.At, f.At) > 4.5f)
                 return;
             f.jailer = by.id;
+            by.falls = 0;
             Pay(by, PayArrest, "Arrested " + f.name);
             if (f.bot)
                 Took(f, Enumerable.Range(0, f.body is RaidBot b ? b.searched : 0).Sum(i => Items.Total(Loot.Roll("body")) / 2));

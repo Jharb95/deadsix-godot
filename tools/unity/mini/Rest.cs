@@ -222,12 +222,17 @@ namespace UnityEngine
         public Vector3 WorldToScreenPoint(Vector3 p) { var v = WorldToViewportPoint(p); return new Vector3(v.x * Screen.width, v.y * Screen.height, v.z); }
     }
 
-    public static class Screen { public static int width => 1920; public static int height => 1080; }
+    public static class Screen { public static Resolution currentResolution => default; public static int width => 1920; public static int height => 1080; }
     public enum CursorLockMode { None, Locked, Confined }
     public static class Cursor { public static CursorLockMode lockState { get; set; } public static bool visible { get; set; } }
-    public static class QualitySettings { public static int vSyncCount { get; set; } }
+    public static class QualitySettings { public static int vSyncCount { get; set; } public static float lodBias { get; set; } public static int globalTextureMipmapLimit { get; set; } }
+    public struct FrameTiming { public double gpuFrameTime, cpuMainThreadFrameTime, cpuMainThreadPresentWaitTime, cpuRenderThreadFrameTime; }
+    public static class FrameTimingManager { public static void CaptureFrameTimings() { } public static uint GetLatestTimings(uint n, FrameTiming[] t) { t[0].gpuFrameTime = 8; t[0].cpuMainThreadFrameTime = 6; return 1; } }
+    public static class SystemInfo { public static string graphicsDeviceName => "Pretend card"; }
+    public struct RefreshRate { public double value => 60; }
+    public struct Resolution { public RefreshRate refreshRateRatio => default; }
     public static class GUIUtility { public static string systemCopyBuffer { get; set; } = ""; }
-    public class Texture : Object { public int width { get; set; } public int height { get; set; } public TextureWrapMode wrapMode { get; set; } public FilterMode filterMode { get; set; } public int anisoLevel { get; set; } public int mipmapCount => 1; public Experimental.Rendering.GraphicsFormat graphicsFormat => 0; }
+    public class Texture : Object { public static ulong currentTextureMemory => 1ul << 30; public int width { get; set; } public int height { get; set; } public TextureWrapMode wrapMode { get; set; } public FilterMode filterMode { get; set; } public int anisoLevel { get; set; } public int mipmapCount => 1; public Experimental.Rendering.GraphicsFormat graphicsFormat => 0; }
     public enum TextureWrapMode { Repeat, Clamp }
     public enum TextureFormat { RGBA32, RGB24 }
     public class Texture2D : Texture
@@ -620,7 +625,7 @@ namespace UnityEngine.Rendering
     public enum CompareFunction { Disabled, Never, Less, Equal, LessEqual, Greater, NotEqual, GreaterEqual, Always }
     public enum ReflectionProbeMode { Baked, Realtime, Custom }
     public class RenderPipelineAsset : ScriptableObject { public Material defaultMaterial => null; /* as in a finished game: only the editor has one */ }
-    public static class GraphicsSettings { public static RenderPipelineAsset currentRenderPipeline { get; } = new RenderPipelineAsset(); }
+    public static class GraphicsSettings { public static RenderPipelineAsset currentRenderPipeline { get; } = new Universal.UniversalRenderPipelineAsset(); }
 }
 
 namespace UnityEngine.Rendering.Universal
@@ -632,6 +637,23 @@ namespace UnityEngine.Rendering.Universal
         public CameraRenderType renderType { get; set; }
         public List<Camera> cameraStack { get; } = new List<Camera>();
         public void SetRenderer(int i) { }
+    }
+    public class ScriptableRendererFeature : ScriptableObject { public bool isActive { get; private set; } = true; public void SetActive(bool a) => isActive = a; }
+    public class ScreenSpaceAmbientOcclusion : ScriptableRendererFeature { }
+    public class ScriptableRendererData : ScriptableObject
+    {
+        readonly ScreenSpaceAmbientOcclusion dark = new ScreenSpaceAmbientOcclusion();
+        public bool TryGetRendererFeature<T>(out T feature) where T : ScriptableRendererFeature { feature = dark as T; return feature; }
+    }
+    public class UniversalRenderPipelineAsset : RenderPipelineAsset
+    {
+        readonly ScriptableRendererData[] all = { new ScriptableRendererData() };
+        public ReadOnlySpan<ScriptableRendererData> rendererDataList => all;
+        public float renderScale { get; set; } = 1f;
+        public float shadowDistance { get; set; }
+        public int msaaSampleCount { get; set; }
+        public int mainLightShadowmapResolution { get; set; }
+        public int shadowCascadeCount { get; set; }
     }
     public static class CameraExtensions
     {
@@ -925,7 +947,7 @@ namespace UnityEngine.InputSystem
         public Press aKey => this[Key.A]; public Press cKey => this[Key.C]; public Press dKey => this[Key.D]; public Press eKey => this[Key.E]; public Press fKey => this[Key.F];
         public Press gKey => this[Key.G]; public Press qKey => this[Key.Q]; public Press rKey => this[Key.R]; public Press sKey => this[Key.S]; public Press tKey => this[Key.T];
         public Press vKey => this[Key.V]; public Press wKey => this[Key.W]; public Press xKey => this[Key.X]; public Press zKey => this[Key.Z];
-        public Press digit1Key => this[Key.Digit1]; public Press digit2Key => this[Key.Digit2]; public Press digit3Key => this[Key.Digit3];
+        public Press f3Key => this[Key.F3]; public Press digit1Key => this[Key.Digit1]; public Press digit2Key => this[Key.Digit2]; public Press digit3Key => this[Key.Digit3];
     }
 
     public class Mouse
@@ -944,3 +966,5 @@ namespace UnityEngine.InputSystem
         }
     }
 }
+
+namespace UnityEngine.Profiling { public static class Profiler { public static long GetTotalReservedMemoryLong() => 1L << 30; } }

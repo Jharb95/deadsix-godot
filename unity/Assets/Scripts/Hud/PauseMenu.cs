@@ -38,6 +38,13 @@ namespace DeadSix
             Slide("Field of view", 60f, 110f, () => Prefs.fieldOfView, v => Prefs.fieldOfView = Mathf.Round(v), v => v.ToString("0"));
             Slide("Volume", 0f, 1f, () => Prefs.volume, v => AudioListener.volume = Prefs.volume = Mathf.Round(v * 20f) / 20f, v => $"{v * 100f:0}%");
             down += Gap;
+            Pick("Picture quality", () => Prefs.look.ToString(), way =>
+            {
+                Prefs.look = (Smooth.Looks)Mathf.Clamp((int)Prefs.look + way, 0, 2);
+                Smooth.Begin();
+            });
+            Pick($"Keep {Smooth.Goal:0} FPS", () => Prefs.fewerPixels ? "On" : "Off", _ => Set(ref Prefs.fewerPixels));
+            Pick("V-sync", () => Prefs.waitForScreen ? "On" : "Off", _ => Set(ref Prefs.waitForScreen));
             Button(leaveWords, leave, Style.plain);
             if (quit)
                 Button("Quit game", Style.Quit, Style.plain);
@@ -46,6 +53,12 @@ namespace DeadSix
             sheet.anchorMin = sheet.anchorMax = sheet.pivot = new Vector2(0, 0.5f);
             sheet.anchoredPosition = new Vector2(120, 0);
             Update();
+        }
+
+        static void Set(ref bool choice)
+        {
+            choice = !choice;
+            Smooth.Begin();
         }
 
         void Update() => refresh?.Invoke();

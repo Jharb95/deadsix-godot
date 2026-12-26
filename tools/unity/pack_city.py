@@ -42,6 +42,8 @@ def budget(name, tris, many):
                         ("planter_0", 1200), ("barrier_a", 900), ("cone", 400), ("plant_", 1600)):
         if name.startswith(start):
             return min(near, tris), max(60, min(near, tris) // 5)
+    if name.startswith("glasses"):
+        return tris, 200                                # fewer, and a glass is a heap of splinters
     if name.startswith(("bottles", "gondola", "gun_rack", "fridge", "wall_shelf", "clothes_rack", "deposit_boxes", "tool_chest")):
         return min(3200, tris), max(100, min(3200, tris) // 6)      # you stand right in front of these to search them
     near = int(min(tris, max(500, min(1500, tris * 0.22))))
