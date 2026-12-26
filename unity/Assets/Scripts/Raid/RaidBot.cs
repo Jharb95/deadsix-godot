@@ -46,6 +46,11 @@ namespace DeadSix
 
         protected override void Think(float dt)
         {
+            if (raid.frozen)
+            {
+                now.speed = 0f;
+                return;
+            }
             curious -= dt;
             now.crouch = Mathf.MoveTowards(now.crouch, 0f, dt * 4f);
             if (givingUp > 0f && raid.running)

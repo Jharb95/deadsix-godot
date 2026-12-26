@@ -23,6 +23,7 @@ namespace DeadSix
             ("Go in", "Pack at home, then go into The Trenches with your squad of three. Everybody else in there is after the same loot."),
             ("Loot", "A small white dot shows what you can search when you're close to it: press E. Tab opens your bag, and M the map with all the shops."),
             ("Safes", "The small light on a safe shows the key it needs. Green keys lie in drawers, tills and bags, purple keys in green safes, gold keys in purple ones. An orange light needs a drill: the trader sells them, and some lie on workbenches. It takes a minute, and everybody hears it."),
+            ("Tickets", "You find lottery tickets now and then, not in first aid cabinets. Right click one in your bag to scratch it. A winner is worth money once you get it out."),
             ("Get out", "Stand in the ring at a green smoke exit for 8 seconds. Then everything you carry is yours: use it, or sell it."),
             ("Die", "Everything you're carrying is gone, and somebody else can take it from your body."),
             ("The police", "Rob something or shoot somebody and you're wanted. When a cop tells you to stop, press X for hands up. You lose the loot, but keep your guns, armor, backpack and pocket ammo."),
@@ -39,6 +40,7 @@ namespace DeadSix
         Image jobBar, orderBar;
         float orderLeft;
         BagScreen bag;
+        ScratchTicket ticket;
         Transform mapSheet, result;
         MapMarks marks;
         RectTransform sign;                              // says what the mouse is on, on the big map
@@ -47,6 +49,7 @@ namespace DeadSix
 
         public bool Bag => bag;
         public bool MapOpen => mapSheet;
+        public bool Scratching => ticket;
         protected override bool HasTable => false;
 
         public override void Build(Hud hud, PvpGame game)
@@ -172,6 +175,10 @@ namespace DeadSix
         // ================================================================= the bag, the map and the body cam
         public void CloseAll()
         {
+            PutTicketAway();
+            if (ticket)
+                Destroy(ticket.gameObject);
+            ticket = null;
             if (bag)
                 Destroy(bag.gameObject);
             if (mapSheet)
@@ -194,9 +201,26 @@ namespace DeadSix
                     Raid.CloseMenu();
                     Raid.Heal(id);
                 };
+                s.scratch = _ => Raid.Scratch();
             });
             if (b)
                 b.searched = true;
+        }
+
+        public void OpenTicket() => ticket = ScratchTicket.Open(screens, () => Raid.kit.Count("ticket"), () => Raid.kit.Take("ticket", 1) > 0, prize =>
+        {
+            var s = new Stack { id = Tickets.Winner, n = 1, mag = prize };
+            if (Raid.kit.Add(s) == 0)
+                return;
+            Raid.Drop(s);
+            hud.Big("", "Your inventory is full: the winning ticket is on the ground in front of you", 5f, MenuScreen.gold);
+        }, Raid.CloseMenu);
+
+        /// <summary>Before anything happens to what you carry: the ticket you're scratching counts too.</summary>
+        public void PutTicketAway()
+        {
+            if (ticket && ticket.PutAway() is var prize && prize > 0)
+                hud.Big("", $"Your lottery ticket won {Ui.Money(prize)}", 4f, MenuScreen.gold);
         }
 
         public void NoRoom()

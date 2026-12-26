@@ -165,6 +165,8 @@ namespace DeadSix
                 all.RemoveAll(f => !R(f).Is(Raider.Wanted));
             else if (!fighters.Exists(f => f.team == who.team && R(f).Is(Raider.Wanted)))
                 all.RemoveAll(f => f.team == Cops);
+            if (unseen)
+                all.Remove(Me);
             return all;
         }
 
@@ -609,6 +611,7 @@ namespace DeadSix
         {
             base.Play(dt);
             LegsOnly();
+            DebugKeys();
             if (Net.IsHost && running)
             {
                 RememberRoutes(dt);
@@ -664,6 +667,7 @@ namespace DeadSix
         void Open(Action show)
         {
             Board.CloseAll();
+            HideDebug();
             lookingIn = null;
             if (show != null)
                 show();
@@ -671,6 +675,9 @@ namespace DeadSix
         }
 
         public void CloseMenu() => Menu(false);
+
+        /// <summary>A lottery ticket out of your bag. You can walk on meanwhile.</summary>
+        public void Scratch() => Open(Board.OpenTicket);
 
         protected override bool Shut() => Board.StopFootage();
 
@@ -681,14 +688,15 @@ namespace DeadSix
             if (!open)
             {
                 Board.CloseAll();
+                HideDebug();
                 lookingIn = null;
             }
             base.Menu(open);
             LegsOnly();
         }
 
-        /// <summary>The map doesn't stop you: you walk on while you look at it. The mouse points at things on the map meanwhile.</summary>
-        void LegsOnly() => Controls.legsOnly = menu && !paused && Board.MapOpen && CanPlay;
+        /// <summary>The map and a lottery ticket don't stop you: you walk on meanwhile. The mouse is for what's on the screen.</summary>
+        void LegsOnly() => Controls.legsOnly = menu && !paused && (Board.MapOpen || Board.Scratching) && CanPlay;
 
         void Warn()
         {
@@ -830,6 +838,7 @@ namespace DeadSix
             running = false;
             if (how != "" || Me == null || !Me.alive && !Waiting)
                 return;
+            Board.PutTicketAway();
             if (!cop)
                 seized = kit.Confiscate();
             Finish(cop ? "shift" : "lockdown");
@@ -908,6 +917,7 @@ namespace DeadSix
         /// <summary>Tells the host you're dead, and what's in your bag.</summary>
         void LeaveEverything()
         {
+            Board.PutTicketAway();
             UseUp();
             Net.Send(Stack.PutAll(new Msg("i fell").Put(lastHitBy != null ? lastHitBy.id : 0).Put(lastGun).Put(lastHead).Put(lastDir), kit.Everything), Net.Host1);
         }
@@ -979,6 +989,7 @@ namespace DeadSix
         {
             if (how != "")
                 return;
+            Board.PutTicketAway();
             how = ending;
             job = null;
             route = null;
@@ -1012,6 +1023,7 @@ namespace DeadSix
                 Lock(true);
             hud.Big("");
             Board.CloseAll();
+            HideDebug();
             Board.ShowResult(found);
             Menu(true);
             Sfx.Play(how == "left" || how == "shift" || how == "lost" ? "round_end" : "game_over", -6f);

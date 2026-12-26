@@ -11,13 +11,13 @@ namespace DeadSix
     {
         public string id;
         public int n;
-        public int mag;                 // guns: rounds in the magazine
+        public int mag;                 // guns: rounds in the magazine. A winning ticket: what it pays
         public float armor;             // vests: what's left of the plates
 
         public Stack Copy(int count = -1) => new Stack { id = id, n = count < 0 ? n : count, mag = mag, armor = armor };
 
         /// <summary>Guns and vests are never put on top of each other, since every one is different.</summary>
-        public bool Alone => Items.Kind(id) == "gun" || Items.Kind(id) == "vest";
+        public bool Alone => Items.Kind(id) == "gun" || Items.Kind(id) == "vest" || id == Tickets.Winner;
 
         public static Stack Of(string id, int n = 1) => new Stack { id = id, n = n };
         public static Stack Loaded(string gun) => new Stack { id = gun, n = 1, mag = WeaponData.Get(gun).mag };
@@ -57,7 +57,7 @@ namespace DeadSix
             public string id, name;
             /// <summary>
             /// valuable: only worth money. material and food: the same for now, building, crafting, hunger and thirst will use
-            /// them. ammo: for the guns with it in AmmoOf. heal, plate, vest, bag: what they say. key and tool: they open a safe,
+            /// them. ammo: for the guns with it in AmmoOf. ticket: you can scratch it, see ScratchTicket. heal, plate, vest, bag: what they say. key and tool: they open a safe,
             /// see Locks. Guns are in WeaponData.
             /// </summary>
             public string kind;
@@ -94,6 +94,8 @@ namespace DeadSix
             New("wallet", "Wallet", "valuable", 180, 3),
             New("liquor", "Whiskey", "valuable", 160, 3),
             New("medicine", "Prescription pills", "valuable", 220, 3),
+            New("ticket", "Lottery ticket", "ticket", 60, 5),
+            New(Tickets.Winner, "Winning ticket", "valuable", 0, 1),
             New("key_green", "Green key", "key", 300, 3),
             New("key_purple", "Purple key", "key", 1000, 3),
             New("key_gold", "Gold key", "key", 2600, 3),
@@ -148,7 +150,7 @@ namespace DeadSix
         public static int Most(string id) => known[id].most;
         public static int Price(string id) => Mathf.CeilToInt(known[id].value * Markup);
         /// <summary>What a whole stack sells for.</summary>
-        public static int Worth(Stack s) => s == null ? 0 : known[s.id].value * s.n;
+        public static int Worth(Stack s) => s == null ? 0 : s.id == Tickets.Winner ? s.mag : known[s.id].value * s.n;
         public static int Total(IEnumerable<Stack> all) => all.Sum(Worth);
         public static Texture2D Picture(string id) => Resources.Load<Texture2D>("Raid/item_" + id);
         public static bool Quick(string id) => Kind(id) == "ammo" || Kind(id) == "heal" || Kind(id) == "plate";
@@ -163,7 +165,7 @@ namespace DeadSix
             {
                 id = s.id,
                 n = Mathf.Min(s.n, Most(s.id)),
-                mag = kind == "gun" ? Mathf.Clamp(s.mag, 0, WeaponData.Get(s.id).mag) : 0,
+                mag = kind == "gun" ? Mathf.Clamp(s.mag, 0, WeaponData.Get(s.id).mag) : s.id == Tickets.Winner ? Tickets.Real(s.mag) : 0,
                 armor = kind == "vest" && s.armor > 0f ? Mathf.Min(s.armor, Vitals.VestPlates * Vitals.Plate) : 0f,
             };
         }
@@ -180,6 +182,8 @@ namespace DeadSix
                 case "plate": return "Hold G to put it in your armor";
                 case "vest": return $"{s.armor:0} of {Vitals.VestPlates * Vitals.Plate:0} armor left. Holds {Vitals.VestPlates} plates";
                 case "bag": return $"{item.slots} more places to put things";
+                case "ticket": return "Right click it and scratch it. About one in four wins";
+                case "valuable" when s.id == Tickets.Winner: return $"Pays {Ui.Money(s.mag)}. Get it out and sell it to the trader";
                 case "valuable": return "Get it out of the city and sell it";
                 case "key": return $"Opens one {Title(s.id).Split(' ')[0].ToLowerInvariant()} safe";
                 case "tool": return $"Opens one big safe in {Locks.DrillTime:0} seconds. Everybody nearby hears it";
