@@ -295,6 +295,12 @@ add('tread', 1000, 1000, 300, 'metal', (w, h) => { let s = R(0, 0, w, h, '#74777
   for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) { const x = i * 50 + 25, y = j * 50 + 25, a = (i + j) % 2 ? 45 : -45; s += G(`translate(${x} ${y}) rotate(${a})`, E(2.5, 3, 25, 6.500, '#3c3e40') + E(0, 0, 24, 5.500, pick(['#a9adb0', '#b4b8bb', '#9da1a4'])) + E(-1, -1.500, 17, 1.800, '#d6d9db')); }
   for (let i = 0; i < 9; i++) s += L(rnd(w), rnd(h), rnd(w), rnd(h), '#e4e6e8', rnd(0.8, 2)); return s; });
 
+// rooftop units: a coil's fins behind its guard, and the fan on top looking down into it
+add('coil', 1000, 1000, 240, 'metal', (w, h) => { let s = R(0, 0, w, h, '#2a2c2e'); for (let x = 0; x < w; x += 9) s += R(x, 0, 3.500, h, pick(['#6d7175', '#5d6164', '#7b7f82'])); for (let y = 14; y < h; y += 42) s += R(0, y, w, 7, '#16181a', 'opacity="0.55"');
+  for (let i = 0; i < 16; i++) s += R(rnd(w), rnd(h), rnd(20, 90), rnd(14, 60), pick(['#8b8f91', '#1c1d1e', '#8a7a60']), 'opacity="0.22"'); for (let x = 0; x <= w; x += 50) s += L(x, 0, x, h, '#b9bcbd', 2.200); for (let y = 0; y <= h; y += 100) s += L(0, y, w, y, '#b9bcbd', 2.600); return s; });
+add('fan_top', 900, 900, 260, 'metal', (w, h) => { const c = w / 2; let s = grey(w, h) + C(c, c, 405, '#8e9193') + C(c, c, 390, '#101112'); for (let i = 0; i < 4; i++) s += G(`rotate(${i * 90 + 20} ${c} ${c})`, P(`M${c} ${c - 60}Q${c + 150} ${c - 250} ${c + 60} ${c - 375}Q${c - 120} ${c - 380} ${c - 150} ${c - 250}Z`, '#4b4f52') + P(`M${c} ${c - 60}Q${c - 90} ${c - 170} ${c - 150} ${c - 250}L${c - 120} ${c - 300}Q${c - 50} ${c - 180} ${c + 20} ${c - 70}Z`, '#6d7174'));
+  s += C(c, c, 78, '#2c2e30') + C(c - 8, c - 8, 60, '#585c5f'); for (let r = 60; r < 400; r += 26) s += C(c, c, r, 'none', 'stroke="#c3c6c8" stroke-width="4.500"'); for (let i = 0; i < 8; i++) s += G(`rotate(${i * 45} ${c} ${c})`, R(c - 3, c - 392, 6, 340, '#b0b3b5')); return s; });
+
 // ---------------------------------------------------------------- things that shine by themselves
 const bar = (w, c, t) => R(0, 0, w, 18, c) + W(t, 6, 5, 7, '#fff', 'Sans');
 const SCREENS = [
