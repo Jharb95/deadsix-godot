@@ -85,6 +85,35 @@ func _way(d: Array) -> void:
 		_say("a doorway with only %.2f m free because of %s" % [free, ", ".join(names)], Transform3D(Basis(), t * Vector3((a + e) / 2, d[3], 0)))
 
 
+## How deep a door that stands open cuts into the furniture around it.
+func in_the_way(hinge: Transform3D, wide: float, ground: float) -> float:
+	var all := 0.0
+	for q: Array in things:
+		if absf(q[2] - ground) > 0.5 or not kit.sizes.has(q[0]) and not q[0] in HUNG or q[1].origin.distance_to(hinge.origin) > 4.0:
+			continue
+		var b: AABB = kit.bounds(q[0])
+		var up: float = q[1].origin.y - ground
+		if up + b.end.y < 0.03 or up + b.position.y > 2.05:
+			continue
+		var back: Transform3D = q[1].affine_inverse() * hinge
+		var inside := 0
+		for i in 21:
+			var p := back * Vector3(wide * i / 20.0, 0, 0)
+			inside += int(p.x > b.position.x and p.x < b.end.x and p.z > b.position.z - 0.02 and p.z < b.end.z + 0.02)
+		all += wide * inside / 20.0
+	for q: Array in walls:                              # folded back against another wall is fine, through it isn't
+		if q[0].origin.y + q[3] > ground + 2.0 or q[0].origin.y + q[4] < ground + 0.3:
+			continue
+		var back: Transform3D = q[0].affine_inverse() * hinge
+		var e := back * Vector3(wide, 0, 0)
+		var s := back * Vector3(0.12, 0, 0)
+		if (e.z - q[5]) * (s.z - q[5]) < 0.0:
+			var x := lerpf(s.x, e.x, (q[5] - s.z) / (e.z - s.z))
+			if x > q[1] and x < q[2]:
+				all += 1.0
+	return all
+
+
 func _say(what: String, t: Transform3D) -> void:
 	found += 1
 	print("WRONG in %s: %s at %.2f %.2f, %.1f up" % [building, what, t.origin.x, t.origin.z, t.origin.y])

@@ -16,7 +16,7 @@ namespace DeadSix
     /// </summary>
     public class CityFile
     {
-        const int Version = 5;
+        const int Version = 6;
         public const int LootList = 2;              // goes up when loot is moved; gone and fresh say what changed since the first list
         public const float Square = 40f;            // metres
 
@@ -39,7 +39,14 @@ namespace DeadSix
             public Corner[] corners;
             public int[] faces;
             public Bounds around;
+            public List<Goods> goods = new List<Goods>();
             internal int filled, faced;
+        }
+
+        /// <summary>The part of a block's faces that's on one shelf, and gone once somebody took everything.</summary>
+        public struct Goods
+        {
+            public int loot, first, count;
         }
 
         public struct Lamp
@@ -85,6 +92,7 @@ namespace DeadSix
         class Piece
         {
             public int kind, look;
+            public bool goods;                      // can be taken, the shelf itself can't
             public Vector3[] at;
             public sbyte[] normal;
             public byte[] color, pane;
@@ -100,7 +108,7 @@ namespace DeadSix
 
         struct Thing
         {
-            public int shape, room, group;
+            public int shape, room, group, loot;    // loot: whose goods these are; -1: nobody's
             public bool shadow, car;
             public Matrix4x4 place;
             public Color32 color;
@@ -273,13 +281,18 @@ namespace DeadSix
             var found = loot.ToList();
             foreach (var t in items)
             {
+                var mine = t.loot;
                 if (t.loot >= 0 && (t.away || t.copy || t.Moved || t.search >= 0))
-                    Loot(t, found);
+                    mine = Loot(t, found);
                 if (apart || t.away)
                     continue;
                 var by = t.now * t.was.inverse;
                 foreach (var i in t.things)
-                    all.Add(t.Moved || t.copy ? Moved(things[i], by, RoomAt(Middle(t))) : things[i]);
+                {
+                    var thing = t.Moved || t.copy ? Moved(things[i], by, RoomAt(Middle(t))) : things[i];
+                    thing.loot = mine;
+                    all.Add(thing);
+                }
                 hard.AddRange(SolidsOf(t));
             }
             stands = all.ToArray();
@@ -287,7 +300,8 @@ namespace DeadSix
             loot = found.ToArray();
         }
 
-        void Loot(Item t, List<Mark> found)
+        /// <summary>Returns which loot it is now.</summary>
+        int Loot(Item t, List<Mark> found)
         {
             var m = loot[t.loot];
             var by = t.now * t.was.inverse;
@@ -303,9 +317,10 @@ namespace DeadSix
                 m.was = m.at;
                 found.Add(m);
                 added++;
+                return found.Count - 1;
             }
-            else
-                found[t.loot] = m;
+            found[t.loot] = m;
+            return t.loot;
         }
 
         static Vector3 Middle(Item t) => t.now.MultiplyPoint3x4(Vector3.zero) + Vector3.up * 0.3f;
@@ -408,7 +423,7 @@ namespace DeadSix
             Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
             for (var i = 0; i < s.pieces.Length; i++)
             {
-                var p = s.pieces[i] = new Piece { kind = r.ReadByte(), look = r.ReadByte() };
+                var p = s.pieces[i] = new Piece { kind = r.ReadByte(), look = r.ReadByte(), goods = r.ReadByte() != 0 };
                 int n = r.ReadInt32(), k = r.ReadInt32();
                 p.at = Many<Vector3>(n);
                 p.normal = Many<sbyte>(n * 3);
@@ -428,7 +443,7 @@ namespace DeadSix
 
         Thing ReadThing()
         {
-            var t = new Thing { shape = r.ReadInt32(), room = r.ReadByte(), group = r.ReadByte() };
+            var t = new Thing { shape = r.ReadInt32(), room = r.ReadByte(), group = r.ReadByte(), loot = -1 };
             var how = r.ReadByte();
             (t.shadow, t.car) = ((how & 1) != 0, (how & 2) != 0);
             t.place = Place();
@@ -461,6 +476,8 @@ namespace DeadSix
                         blocks.Add(b);
                     }
                     jobs.Add((t, p, b, b.filled, b.faced));
+                    if (p.goods && t.loot >= 0)
+                        b.goods.Add(new Goods { loot = t.loot, first = b.faced, count = p.faces.Length });
                     b.filled += p.at.Length;
                     b.faced += p.faces.Length;
                 }

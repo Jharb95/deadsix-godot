@@ -64,16 +64,27 @@ namespace UnityEngine
         public void RecalculateNormals() { }
         public int subMeshCount { get; set; }
         int size, indices;
+        bool closed;
+        public int[] kept = new int[0];     // the faces
         public void SetVertexBufferParams(int n, params Rendering.VertexAttributeDescriptor[] each) => size = each.Sum(e => e.size);
         public void SetVertexBufferData<T>(T[] from, int a, int b, int n, int stream, Rendering.MeshUpdateFlags f) where T : struct
         {
             if (System.Runtime.CompilerServices.Unsafe.SizeOf<T>() != size)
                 throw new ArgumentException($"a corner is {System.Runtime.CompilerServices.Unsafe.SizeOf<T>()} bytes and not {size}");
         }
-        public void SetIndexBufferParams(int n, Rendering.IndexFormat f) => indices = n;
-        public void SetIndexBufferData<T>(T[] from, int a, int b, int n, Rendering.MeshUpdateFlags f) { }
+        public void SetIndexBufferParams(int n, Rendering.IndexFormat f) 
+        {
+            indices = n;
+            kept = new int[n];
+        }
+        public void SetIndexBufferData<T>(T[] from, int a, int b, int n, Rendering.MeshUpdateFlags f) where T : struct
+        {
+            if (closed)
+                throw new InvalidOperationException("Not allowed to access vertex data on this mesh: it isn't readable");
+            Array.Copy(from, a, kept, b, n);
+        }
         public void SetSubMesh(int i, Rendering.SubMeshDescriptor d, Rendering.MeshUpdateFlags f = 0) { if (d.from + d.count > indices) throw new ArgumentException("too many faces"); }
-        public void UploadMeshData(bool done) { }
+        public void UploadMeshData(bool done) => closed |= done;
         public void RecalculateTangents() { }
         public void RecalculateBounds()
         {

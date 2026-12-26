@@ -29,6 +29,8 @@ namespace DeadSix
                 none = value;
                 if (TakenWhole && model)
                     model.SetActive(!none);     // it's in somebody's pocket now
+                if (bare && CityMap.Now)
+                    CityMap.Now.ShowGoods(kind, transform.position, !none);
             }
         }
         public bool searched;                   // on this computer: you've seen what was in it
