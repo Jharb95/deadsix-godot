@@ -18,7 +18,7 @@ namespace DeadSix
             {
                 case What.Stash: return "Press E to open your stash";
                 case What.Trader: return "Press E to buy and sell";
-                case What.Door: return "Press E to go to the city";
+                case What.Door: return "Press E to go to The Trenches";
                 default: return "Workbench: crafting and building come later";
             }
         }

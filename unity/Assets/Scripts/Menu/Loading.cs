@@ -17,7 +17,7 @@ namespace DeadSix
         const float Wide = 760f, Slow = 20f;                // seconds on the same step before it says how long it has been
         static readonly Dictionary<string, string> places = new Dictionary<string, string>
         {
-            ["City"] = "LOOT CITY", ["Home"] = "HOME BASE", ["Downtown"] = "DOWNTOWN", ["Range"] = "SHOOTING RANGE", ["Menu"] = "MAIN MENU",
+            ["City"] = "THE TRENCHES", ["Home"] = "HOME BASE", ["Downtown"] = "DOWNTOWN", ["Range"] = "SHOOTING RANGE", ["Menu"] = "MAIN MENU",
         };
 
         static Loading me;

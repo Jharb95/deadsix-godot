@@ -50,7 +50,7 @@ namespace DeadSix.Editing
             if (downtown)
                 Try("Downtown", DowntownBuilder.Build);
             if (city)
-                Try("The loot city", CityBuilder.Build);
+                Try("The Trenches", CityBuilder.Build);
             if (home)
                 Try("The home base", HomeBuilder.Build);
             if (menu)

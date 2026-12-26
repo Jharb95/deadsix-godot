@@ -1,4 +1,4 @@
-# The loot city
+# The Trenches (the loot city)
 
 `maps/city.scn` is made by these scripts. Don't change it by hand in the editor: the next build would undo that.
 Change the scripts and build again (about a minute altogether).

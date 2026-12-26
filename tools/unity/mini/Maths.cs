@@ -244,7 +244,7 @@ namespace UnityEngine
     public struct Rect
     {
         public float x, y, width, height;
-        public float xMin => x; public float xMax => x + width; public float yMin => y; public float yMax => y + height;
+        public float xMin => x; public float xMax => x + width; public float yMin => y; public float yMax => y + height; public Vector2 size => new Vector2(width, height);
         public Rect(float x, float y, float width, float height) { this.x = x; this.y = y; this.width = width; this.height = height; }
     }
 

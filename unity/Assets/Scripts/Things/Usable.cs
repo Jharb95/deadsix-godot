@@ -16,6 +16,14 @@ namespace DeadSix
         /// <summary>The spot you have to be close to and looking at.</summary>
         protected virtual Vector3 Spot => transform.position;
 
+        /// <summary>Where its white dot is (see SearchDots), and the place you must be able to see for it, just off its surface.</summary>
+        public virtual Vector3 Dot => Spot;
+        public virtual Vector3 DotSeen => Dot;
+        public virtual bool HasDot => true;
+
+        /// <summary>Everything you could use somewhere.</summary>
+        public static IReadOnlyList<Usable> All => all;
+
         /// <summary>What it says on the screen, or nothing if there's nothing to do.</summary>
         public abstract string Prompt(Player p);
 

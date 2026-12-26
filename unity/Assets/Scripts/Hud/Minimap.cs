@@ -245,6 +245,25 @@ namespace DeadSix
             used.Add(who);
         }
 
+        /// <summary>A shop or another place in the city. A little further away it's held at the edge, smaller. Under all other marks.</summary>
+        public void Place(object who, string path, Vector3 world)
+        {
+            const float Nearby = 60f;               // metres
+            var on = On(world, out var at);
+            var far = new Vector2(world.x - here.x, world.z - here.z).magnitude;
+            if (far > Nearby)
+                return;
+            if (!signs.TryGetValue(who, out var sign))
+            {
+                Keep(who, sign = hud.Icon(path, new Vector2(0.5f, 0.5f), Vector2.zero, 26f * S));
+                sign.transform.SetAsFirstSibling();
+            }
+            sign.rectTransform.anchoredPosition = at;
+            sign.rectTransform.sizeDelta = Vector2.one * ((on ? 26f : 17f) * S);
+            sign.color = new Color(1f, 1f, 1f, on ? 1f : 0.8f * Mathf.InverseLerp(Nearby, Nearby - 15f, far));
+            used.Add(who);
+        }
+
         void Keep(object who, Graphic sign)
         {
             sign.transform.SetParent(back.transform, false);

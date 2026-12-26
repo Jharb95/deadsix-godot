@@ -10,7 +10,7 @@ namespace DeadSix
     public class LootSpot : MonoBehaviour
     {
         /// <summary>What you find in it, see Loot. The first ones bring their own model along when this object has none.</summary>
-        public enum Holds { Crate, Duffel, Toolbox, Medical, Ammo, Register, Safe, Liquor, Medicine, Groceries, Drinks, Jewelry, Clothes, Tools, Electronics, Guns, Drawers, Deposit }
+        public enum Holds { Crate, Duffel, Toolbox, Medical, Ammo, Register, Safe, Liquor, Medicine, Groceries, Drinks, Jewelry, Clothes, Tools, Electronics, Guns, Drawers, Deposit, Drill }
 
         const Holds LastModel = Holds.Safe;
 
@@ -22,8 +22,11 @@ namespace DeadSix
 
         public string Kind => holds.ToString().ToLowerInvariant();
 
+        /// <summary>Does this kind have a model of its own? The others are shelves and so on, which stand in the city.</summary>
+        public static bool HasModel(Holds kind) => kind <= LastModel || kind == Holds.Drill;
+
         /// <summary>Is there something to see here already? Otherwise the game puts its own model there.</summary>
-        public bool Looks => holds > LastModel || GetComponentInChildren<Renderer>();
+        public bool Looks => !HasModel(holds) || GetComponentInChildren<Renderer>();
 
         /// <summary>The middle of it, on the floor.</summary>
         public Vector3 Place

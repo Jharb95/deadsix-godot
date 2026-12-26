@@ -9,7 +9,7 @@ using Object = UnityEngine.Object;
 namespace DeadSix
 {
     /// <summary>
-    /// The loot city: puts what's in Resources/City into the scene while the screen is black, and shows only what's near
+    /// The Trenches: puts what's in Resources/City into the scene while the screen is black, and shows only what's near
     /// enough to see. The scene itself is nearly empty, see Editor/CityBuilder.cs. The city comes from the Godot version;
     /// tools/unity/README.md says how to copy it again after changing it there.
     /// </summary>
@@ -32,7 +32,8 @@ namespace DeadSix
         const int Small = 2, Kinds = 5;
 
         public CityFile.Mark start;
-        public CityFile.Mark[] spawns, cops, exits, loot;
+        public CityFile.Mark[] spawns, cops, exits, loot, gone, places;
+        public int[] fresh;
 
         CityFile file;
         readonly List<(Rect square, Vector2 reach, Renderer look)> shown = new List<(Rect, Vector2, Renderer)>();
@@ -95,6 +96,7 @@ namespace DeadSix
                 yield return null;
             file = read.Result;                             // says what went wrong, if something did
             (start, spawns, cops, exits, loot) = (file.start, file.spawns, file.cops, file.exits, file.loot);
+            (gone, fresh, places) = (file.gone, file.fresh, file.places);
             Loading.Step("Pictures of walls and streets", 0.12f);
             yield return null;
             Pictures();

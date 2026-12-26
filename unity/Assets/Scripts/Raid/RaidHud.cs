@@ -20,9 +20,9 @@ namespace DeadSix
 
         static readonly (string, string)[] how =
         {
-            ("Go in", "Pack at home, then go into the city with your squad of three. Everybody else in there is after the same loot."),
-            ("Loot", "Search containers, shelves and bodies with E. Tab opens your bag, and M the map."),
-            ("Safes", "The small light on a safe shows the key it needs. Green keys lie in drawers, tills and bags, purple keys in green safes, gold keys in purple ones. An orange light needs a drill: the trader sells them. It takes a minute, and everybody hears it."),
+            ("Go in", "Pack at home, then go into The Trenches with your squad of three. Everybody else in there is after the same loot."),
+            ("Loot", "A small white dot shows what you can search when you're close to it: press E. Tab opens your bag, and M the map with all the shops."),
+            ("Safes", "The small light on a safe shows the key it needs. Green keys lie in drawers, tills and bags, purple keys in green safes, gold keys in purple ones. An orange light needs a drill: the trader sells them, and some lie on workbenches. It takes a minute, and everybody hears it."),
             ("Get out", "Stand in the ring at a green smoke exit for 8 seconds. Then everything you carry is yours: use it, or sell it."),
             ("Die", "Everything you're carrying is gone, and somebody else can take it from your body."),
             ("The police", "Rob something or shoot somebody and you're wanted. When a cop tells you to stop, press X for hands up. You lose the loot, but keep your guns, armor, backpack and pocket ammo."),
@@ -120,7 +120,7 @@ namespace DeadSix
                 return;
             if (Raid.leaving > 0f)
             {
-                jobWords.text = $"Leaving the city   {Mathf.CeilToInt(ExitZone.Hold - Raid.leaving)}";
+                jobWords.text = $"Leaving The Trenches   {Mathf.CeilToInt(ExitZone.Hold - Raid.leaving)}";
                 Fill(jobBar, Raid.leaving / ExitZone.Hold);
             }
             else if (Raid.job != null)
@@ -206,7 +206,8 @@ namespace DeadSix
         public void OpenMap()
         {
             mapSheet = Ui.Dim(screens, 0.45f);
-            var sheet = Ui.Sheet(mapSheet, Side + 40, Side + 74);
+            const float List = 270f, Line = 32f, Icon = 32f;
+            var sheet = Ui.Sheet(mapSheet, Side + 40 + List, Side + 74);
             var paper = new GameObject("Map", typeof(RawImage)).GetComponent<RawImage>();
             paper.transform.SetParent(sheet, false);
             paper.texture = Raid.Map.Picture;
@@ -214,8 +215,27 @@ namespace DeadSix
             paper.raycastTarget = false;
             var r = paper.rectTransform;
             r.anchorMin = r.anchorMax = r.pivot = middle;
-            r.anchoredPosition = new Vector2(0, 17);
+            r.anchoredPosition = new Vector2(-List * 0.5f, 17);
             r.sizeDelta = Vector2.one * Side;
+            foreach (var p in CityMap.Now.places)
+                Picture(paper.transform, p).anchoredPosition = new Vector2(p.at.x - Raid.Map.Center.x, p.at.z - Raid.Map.Center.z) * (Side / Raid.Map.Metres);
+            // what they mean, in the order of the places: the big ones first
+            Ui.Words(sheet, "THE TRENCHES", Side + 38, 14, List - 30, 26, MenuScreen.gold, true);
+            var y = 56f;
+            foreach (var p in CityMap.Now.places.GroupBy(p => p.name).Select(g => g.First()))
+            {
+                var i = Picture(sheet, p);
+                i.anchorMin = i.anchorMax = new Vector2(0, 1);
+                i.anchoredPosition = new Vector2(Side + 54, -y - Line * 0.5f);
+                Ui.Words(sheet, p.needs, Side + 80, y + 3, List - 80, 18);
+                y += Line;
+            }
+            RectTransform Picture(Transform on, CityFile.Mark p)
+            {
+                var i = hud.Icon(RaidGame.MapIcon(p), middle, Vector2.zero, Icon);
+                i.transform.SetParent(on, false);
+                return i.rectTransform;
+            }
             var go = new GameObject("Marks", typeof(CanvasRenderer), typeof(MapMarks));
             go.transform.SetParent(paper.transform, false);
             marks = go.GetComponent<MapMarks>();
@@ -244,7 +264,8 @@ namespace DeadSix
                 var name = mapNames[used++];
                 name.text = words;
                 name.color = Color.Lerp(color, Color.white, 0.4f);
-                name.rectTransform.anchoredPosition = At(p) + new Vector2(0, 24);
+                var room = Side * 0.5f - words.Length * 5f - 8f;             // a gate at the edge: its name stays on the map
+                name.rectTransform.anchoredPosition = new Vector2(Mathf.Clamp(At(p).x, -room, room), At(p).y + 24f);
             }
             marks.Clear();
             if (Raid.route != null)
@@ -323,8 +344,8 @@ namespace DeadSix
                 "shift" => ("SHIFT OVER", police, "Good work, officer."),
                 "arrested" => ("ARRESTED", police, $"By {by}. The loot is gone, but your guns, armor, backpack and pocket ammo are still yours."),
                 "lockdown" => ("LOCKED DOWN", police, "Time ran out and the police arrested everybody. The loot is gone, but you keep your gear."),
-                "died" => ("KILLED" + (by != "" ? " BY " + by.ToUpperInvariant() : ""), bad, Raid.cop ? "Half of your shift's pay goes home." : "Everything you carried stays in the city."),
-                _ => ("YOU GAVE UP", bad, "Everything you carried stays in the city."),
+                "died" => ("KILLED" + (by != "" ? " BY " + by.ToUpperInvariant() : ""), bad, Raid.cop ? "Half of your shift's pay goes home." : "Everything you carried stays in The Trenches."),
+                _ => ("YOU GAVE UP", bad, "Everything you carried stays in The Trenches."),
             };
             result = Ui.Dim(screens, 0.8f);
             var gotOut = Raid.how == "left" || Raid.how == "lost";
@@ -350,7 +371,7 @@ namespace DeadSix
                     ItemSlot.Make(sheet, Ui.Edge + i % across * (ItemSlot.Size + ItemSlot.Gap), y + i / across * (ItemSlot.Size + ItemSlot.Gap)).Show(things[i]);
                 y += rows * (ItemSlot.Size + ItemSlot.Gap) + 4;
             }
-            Ui.Words(sheet, $"Kills {Raid.Me?.kills ?? 0}     Time in the city {Mathf.RoundToInt((RaidGame.RaidTime - Raid.timeLeft) / 60f)} min", Ui.Edge, y, 800, 18, MenuScreen.dim);
+            Ui.Words(sheet, $"Kills {Raid.Me?.kills ?? 0}     Time inside {Mathf.RoundToInt((RaidGame.RaidTime - Raid.timeLeft) / 60f)} min", Ui.Edge, y, 800, 18, MenuScreen.dim);
             y += 36;
             if (Raid.OthersInside)
             {

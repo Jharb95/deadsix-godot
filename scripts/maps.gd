@@ -6,7 +6,7 @@ const LIST := {
 		"desc": "Four-lane crossroads between tall brick buildings. Long sightlines, shops to fight in."},
 	"lab": {"name": "Lab Zeta", "scene": "res://maps/lab_zeta.tscn",
 		"desc": "Sealed sci-fi research lab. Tight corridors, a central hub, and vents the dead climb out of."},
-	"city": {"name": "Loot City", "scene": "res://maps/city.scn", "only_raids": true,
+	"city": {"name": "The Trenches", "scene": "res://maps/city.scn", "only_raids": true,
 		"desc": "A whole city at nightfall, half a kilometer across. The best loot is in the police station, the bank and the strip club."},
 }
 

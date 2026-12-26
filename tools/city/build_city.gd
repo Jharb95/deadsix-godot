@@ -76,7 +76,7 @@ func _go() -> void:
 		var spots: RefCounted = load("res://tools/city/markers.gd").new()
 		var police: Dictionary = plan["buildings"].filter(func(q): return q["name"] == "police")[0]
 		spots.navigation(city, geo, facade.frame_of(police) * Vector3(0, 0, police["d"] / 2 + 8.0))
-		spots.place(plan, rooms.loot, rooms.cops)
+		spots.place(plan, rooms.loot, rooms.cops, rooms.places)
 		print("navigation ", Time.get_ticks_msec() - start)
 	city.set_meta("minimap_center", Vector3.ZERO)
 	city.set_meta("minimap_size", 480.0)

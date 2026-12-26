@@ -27,7 +27,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets", "Resources", "City")
-VERSION = 3
+VERSION = 4
 SOLID, WINDOW, CUT, GLASS, WATER = range(5)             # the five materials
 SURFACE, PROP, CAR, GLOW, PAINT, CHAIN = range(6)       # what a look is, in CityLook.hlsl
 BIG, MID, SMALL, NEAR, MIDFAR, BIGFAR = range(6)        # from how far something is drawn, in CityMap.cs
@@ -62,7 +62,7 @@ SHELVES = [
 LOCKS = [((27, 0, -12), "purple"), ((32, 4, -3), "drill"), ((189, 0, -147), "gold"), ((197, 0, -147), "gold"), ((189, 0, -146), "drill"),
          ((188, 0, -154), "drill"), ((42, 7, -159), "purple"), ((-176, 0, 160), "purple"), ((-176, 0, 161), "green"), ((35, 0, 191), "green"),
          ((45, 0, 101), "green"), ((46, 12, 105), "drill"), ((81, 12, 106), "green"), ((131, 4, 26), "green"), ((-88, 0, 65), "drill"),
-         ((8, 0, -109), "green")]
+         ((8, 0, -109), "green"), ((93, 0, 192), "green")]
 RICH = ("bank", "police", "club")                       # the red zones
 
 
@@ -422,6 +422,10 @@ def write(d, raw, order, stacks, shapes):
         o.put("i", len(d["raid"][group]))
         for m in d["raid"][group]:
             mark([-m["at"][0], *m["at"][1:]], 180 - np.degrees(m["yaw"]), m.get("name", ""))      # Godot looks along -z, Unity along z
+    listed = []
+    def found(*m):
+        listed.append(m)
+        mark(*m)
     loot = d["raid"]["Loot"]
     o.put("i", len(loot) + len(shelves))
     left = list(LOCKS)
@@ -431,16 +435,32 @@ def write(d, raw, order, stacks, shapes):
             best = min(left, key=lambda l: np.linalg.norm(np.subtract(l[0], m["at"])))
             left.remove(best)
             lock = best[1]
-        mark([-m["at"][0], *m["at"][1:]], -np.degrees(m["yaw"]), m["kind"], bool(m.get("rich")), lock)
+        found([-m["at"][0], *m["at"][1:]], -np.degrees(m["yaw"]), m["kind"], bool(m.get("rich")), lock)
     count = {}
     for m, house, kind, often in shelves:
         n = count[kind] = count.get(kind, 0) + 1        # evenly spread, and the same every time
-        mark(m[:3, 3], np.degrees(np.arctan2(m[0, 2], m[2, 2])), kind, house in RICH, "", n * often // 10 > (n - 1) * often // 10)
+        found(m[:3, 3], np.degrees(np.arctan2(m[0, 2], m[2, 2])), kind, house in RICH, "", n * often // 10 > (n - 1) * often // 10)
     print("shelves", count)
     o.put("i", len(cars))
     for kind, m, color in cars:
         mark(m[:3, 3], np.degrees(np.arctan2(m[0, 2], m[2, 2])), kind)
         o.put("3f", *color)
+    # City.unity is built once on somebody's computer, with the loot of that day in it. So this says what has gone since then, and
+    # what's new: RaidGame changes those in a scene that's older, and leaves alone what somebody moved there by hand
+    was = json.load(open(os.path.join(HERE, "old_loot.json")))
+    same = lambda a, kind, b: kind == b[4] and np.linalg.norm(np.subtract(a, b[:3])) < 0.05
+    gone = [b for b in was if not any(same(m[0], m[2], b) for m in listed)]
+    new = [i for i, m in enumerate(listed) if not any(same(m[0], m[2], b) for b in was)]
+    o.put("i", len(gone))
+    for b in gone:
+        mark(b[:3], b[3], b[4])
+    o.put("i", len(new))
+    o.many(np.array(new, np.int32))
+    print("loot", len(listed), "gone since the first list", len(gone), "new", len(new))
+    # what the map shows
+    o.put("i", len(d["raid"]["Places"]))
+    for m in d["raid"]["Places"]:
+        mark([-m["at"][0], *m["at"][1:]], 0, m["kind"], False, m["name"])
     data = b"".join(o.parts)
     small = gzip.compress(data, 7, mtime=0)
     open(os.path.join(OUT, "city.bytes"), "wb").write(small)

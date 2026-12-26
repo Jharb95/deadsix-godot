@@ -17,6 +17,7 @@ namespace DeadSix
         Transform screens, open;
         DoorScreen door;
         Text cash;
+        SearchDots dots;
         bool readyToGo;                             // you pressed Go in, so the host's city may take you
 
         protected override string[] Zombies => new string[0];
@@ -33,6 +34,7 @@ namespace DeadSix
             cash = hud.Words("Cash", 34, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(40, -28), new Vector2(500, 46));
             cash.color = MenuScreen.gold;
             screens = Ui.Canvas("Home screens", 5);
+            dots = SearchDots.Make(hud, player);
         }
 
         protected override void WarmedUp() => HoldGun();
@@ -94,6 +96,8 @@ namespace DeadSix
                 return;
             }
             var thing = menu ? null : Usable.InReach(player);
+            if (!menu)
+                dots.Show(thing);
             hud.Prompt(thing ? thing.Prompt(player) : "");
             if (thing && Controls.Use)
                 thing.Use(player);
@@ -158,7 +162,6 @@ namespace DeadSix
                 Lock(true);
                 Help();
             });
-            rows.JoinCode();
         }
 
         protected override void Leaving()
@@ -177,12 +180,14 @@ namespace DeadSix
         }
 
         // ================================================================= going in, and friends
+        // No screen offers playing with others now: Muzz wants free public lobbies here instead of codes. Until those are there you
+        // play with the computer. What's below still works (tools/unity/mini tests it) and is what they can be built on.
         /// <summary>Net asks this when the host's raid starts.</summary>
         bool MayGo(string mode)
         {
             if (mode != "raid" || readyToGo)
                 return true;
-            Say("The host went into the city. Press Go in at the door when you're ready.");
+            Say("The host went into The Trenches. Press Go in at the door when you're ready.");
             return false;
         }
 
@@ -199,7 +204,7 @@ namespace DeadSix
         void ShowGroup()
         {
             if (door)
-                door.ShowFriends();
+                door.ShowOthers();
         }
 
         public void GoIn()

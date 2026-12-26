@@ -5,13 +5,13 @@ using UnityEngine.UI;
 
 namespace DeadSix
 {
-    /// <summary>The door to the city: who you want to be, how good the bots are, and friends.</summary>
+    /// <summary>The door to The Trenches: who you want to be, and how good the bots are.</summary>
     public class DoorScreen : MonoBehaviour
     {
         const float Wide = 1180f, Tall = 620f, Half = 550f, Second = Wide - Ui.Edge - Half;
 
         HomeGame home;
-        Transform sheet, friends;
+        Transform sheet, others;
         Text about, pack, status;
 
         public static DoorScreen Open(Transform canvas, HomeGame home, Action closed)
@@ -26,13 +26,13 @@ namespace DeadSix
         {
             var me = Profile.Me;
             sheet = Ui.Sheet(transform, Wide, Tall);
-            Ui.Words(sheet, "GO TO THE CITY", Ui.Edge, 18, 700, 38, null, true);
+            Ui.Words(sheet, "GO TO THE TRENCHES", Ui.Edge, 18, 700, 38, null, true);
             Ui.Button(sheet, "Back", Wide - Ui.Edge - 130, 22, 130, 46, Style.plain, closed, 20);
 
             Ui.Words(sheet, "You are", Ui.Edge, 100, 300, 22, MenuScreen.gold);
-            Ui.Choose(sheet, new[] { "Robber", "Rival squad", "Cop" }, Ui.Edge, 140, Half, Array.IndexOf(Profile.Roles, me.role), i =>
+            Ui.Choose(sheet, new[] { "Robber", "Cop" }, Ui.Edge, 140, Half, me.role == "cop" ? 1 : 0, i =>
             {
-                me.role = Profile.Roles[i];
+                me.role = i == 1 ? "cop" : "squad";
                 me.Save();
                 Describe();
             });
@@ -51,7 +51,7 @@ namespace DeadSix
             pack = Ui.Note(sheet, "", Ui.Edge, 510, 780, 80, 19);
             Ui.Button(sheet, "GO IN", Wide - Ui.Edge - 300, 510, 300, 80, Style.main, home.GoIn, 34);
             Describe();
-            ShowFriends();
+            ShowOthers();
         }
 
         void Describe()
@@ -63,43 +63,22 @@ namespace DeadSix
                 pack.text = "You're issued a rifle, a pistol, armor and bandages.";
                 return;
             }
-            about.text = me.role == "squad" ? "Go in, rob what you can and get out. Friends who pick this are in your squad of three."
-                : "The same, but in a squad of your own: against your friends, not with them.";
+            about.text = "Go in, rob what you can and get out.";
             var guns = me.kit.worn.Take(2).Where(s => s != null).Select(s => $"{Items.Title(s.id)} with {s.mag + me.kit.Count(Items.AmmoOf[s.id])} rounds").ToArray();
             pack.text = $"You're taking: {(guns.Length > 0 ? string.Join(", ", guns) : "a free pistol")}, worth {Ui.Money(Items.Total(me.kit.Everything))} in all. You lose it if you die.";
         }
 
-        public void ShowFriends()
+        /// <summary>Who's in there with you. Public lobbies will go here; there are no codes to join with (see HomeGame).</summary>
+        public void ShowOthers()
         {
-            if (friends)
-                Destroy(friends.gameObject);
+            if (others)
+                Destroy(others.gameObject);
             var group = Style.Round(MenuScreen.Box(sheet, Second, 90, Half, 400, new Color(1, 1, 1, 0.03f)));
             group.raycastTarget = false;
-            friends = group.transform;
-            Ui.Words(friends, "Friends", 16, 10, 300, 22, MenuScreen.gold);
-            if (!Net.Online)
-            {
-                var name = MenuScreen.Field(friends, Net.MyName, "Your name", 16, 56, 250, 16);
-                name.onEndEdit.AddListener(s => Net.MyName = s);
-                Ui.Button(friends, "Open to friends", 280, 56, 254, 50, Style.blue, home.Host, 20);
-                var code = MenuScreen.Field(friends, "", "4KX9P-2M7QD", 16, 122, 250, 40);
-                code.onSubmit.AddListener(s => home.Join(s));
-                Ui.Button(friends, "Join with this code", 280, 122, 254, 50, Style.blue, () => home.Join(code.text), 20);
-                status = Ui.Note(friends, "Bots take every spot nobody plays, so you can go in by yourself too.", 16, 190, Half - 32, 110, 19);
-                return;
-            }
-            var y = 56f;
-            if (Net.IsHost)
-            {
-                Ui.Words(friends, Net.Code != "" ? Net.Code : "Getting your code...", 16, y, 340, 32, MenuScreen.gold, true);
-                if (Net.Code != "")
-                    Ui.Button(friends, "Copy", 400, y, 134, 46, Style.plain, () => GUIUtility.systemCopyBuffer = Net.Code, 20);
-                y += 64;
-            }
-            Ui.Note(friends, "In your group: " + (Net.People.Count == 0 ? "connecting..." : string.Join(", ", Net.People.Values.Select(p => p.name != "" ? p.name : "Player"))), 16, y, Half - 32, 70, 19);
-            status = Ui.Note(friends, !Net.IsHost || Net.Code == "" ? "" : Net.FromOutside ? "Friends anywhere can join with this code."
-                : $"This code works on your Wi-Fi. For friends elsewhere, forward UDP port {Net.Port} on your router.", 16, y + 80, Half - 32, 110, 19);
-            Ui.Button(friends, "Leave the group", 16, 336, 254, 48, Style.plain, home.LeaveGroup, 20);
+            others = group.transform;
+            Ui.Words(others, "Who's in there", 16, 10, 300, 22, MenuScreen.gold);
+            Ui.Note(others, $"{RaidGame.Squads - 1} other squads of {RaidGame.Squad} and {RaidGame.MostCops} cops. Computer players take every spot for now.", 16, 56, Half - 32, 60, 19);
+            status = Ui.Note(others, "Public lobbies that anybody can walk into are coming later.", 16, 130, Half - 32, 110, 19);
         }
 
         public void Say(string words)
