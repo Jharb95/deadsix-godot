@@ -615,13 +615,179 @@ func _roof(b: Dictionary, l: Dictionary, high: float, tint: Color) -> void:
 	# what stands on roofs
 	kit.group(g + "_roof", 230.0)
 	if w > 4 and d > 4:
-		var hut := Transform3D(Basis(), Vector3(rng.randf_range(-w + 3, w - 3), high, rng.randf_range(-d + 3, 0)))
-		if b["floors"] > 2 and b["look"] != "shed":
-			kit.box(wall if wall != "steel" else "slab", hut, Vector3(-1.5, 0, -2), Vector3(1.5, 2.6, 2), tint * 0.9, "d")
-			kit.box("steel", hut, Vector3(-1.65, 2.6, -2.15), Vector3(1.65, 2.72, 2.15), Color(0.3, 0.3, 0.3))
+		# the dice as they were thrown before roofs were laid out: every building after this one would look different without
+		var stairs: bool = b["floors"] > 2 and b["look"] != "shed"
+		var _x := rng.randf_range(-w + 3, w - 3)
+		_x = rng.randf_range(-d + 3, 0)
 		for i in rng.randi_range(1, 4):
-			kit.put("ac_big" if rng.randf() < 0.45 else "ac_small", Transform3D(Basis(Vector3.UP, PI / 2 * rng.randi_range(0, 3)), Vector3(rng.randf_range(-w + 2, w - 2), high, rng.randf_range(-d + 2, d - 2))))
+			_x = rng.randf()
+			_x = rng.randi_range(0, 3)
+			_x = rng.randf_range(-w + 2, w - 2)
+			_x = rng.randf_range(-d + 2, d - 2)
+		var tank := false
 		if b["look"] in ["brick", "loft", "palebrick"] and b["floors"] >= 4 and rng.randf() < 0.5:
-			kit.put("water_tank", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(rng.randf_range(-w + 3, w - 3), high, rng.randf_range(1, d - 2.5))))
+			tank = true
+			_x = rng.randf()
+			_x = rng.randf_range(-w + 3, w - 3)
+			_x = rng.randf_range(1, d - 2.5)
 		for i in rng.randi_range(1, 3):
-			kit.put("roof_vent", Transform3D(Basis(), Vector3(rng.randf_range(-w + 1, w - 1), high, rng.randf_range(-d + 1, d - 1))))
+			_x = rng.randf_range(-w + 1, w - 1)
+			_x = rng.randf_range(-d + 1, d - 1)
+		_on_roof(b, high + 0.02, stairs, tank, wall if wall != "steel" else "slab", tint)
+	# the parapet stops you
+	if not b.has("edge"):
+		for q: Array in [[-w, -d, w, -d + 0.36], [-w, d - 0.36, w, d], [-w, -d + 0.36, -w + 0.36, d - 0.36], [w - 0.36, -d + 0.36, w, d - 0.36]]:
+			kit.solid(Transform3D(), Vector3(q[0], high, q[1]), Vector3(q[2], high + up + 0.09, q[3]), false)
+
+
+## What stands on a flat roof, laid out like on real ones: everything in line with the building, about 3 m from the edge so nobody
+## has to work next to a drop, big units in rows with room to walk around them, fans in a line over the bathrooms, pipes at the
+## back wall, and a gas pipe on blocks past all the units.
+func _on_roof(b: Dictionary, y: float, stairs: bool, tank: bool, wall: String, tint: Color) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(b["name"]) + 7
+	var turned: bool = b["d"] > b["w"]
+	var t := Transform3D(Basis(Vector3.UP, PI / 2) if turned else Basis(), Vector3(0, y, 0))
+	var hx: float = maxf(b["w"], b["d"]) / 2                   # x runs along the longer side from here on
+	var hz: float = minf(b["w"], b["d"]) / 2
+	var solid: bool = not b.has("edge")
+	var taken: Array[Rect2] = []
+	var free := func(x: float, z: float, sx: float, sz: float, room := 0.7) -> bool:
+		if absf(x) + sx > hx - 0.8 or absf(z) + sz > hz - 0.8:
+			return false
+		var me := Rect2(x - sx - room, z - sz - room, (sx + room) * 2, (sz + room) * 2)
+		return not taken.any(func(o: Rect2) -> bool: return o.intersects(me))
+	var put := func(name: String, x: float, z: float, turn := 0.0) -> bool:
+		var s: Vector3 = kit.sizes.get(name, Vector3(0.15, 0.6, 0.15))
+		var side := absf(fmod(turn, 180.0)) == 90.0
+		var sx := s.z if side else s.x
+		var sz := s.x if side else s.z
+		if not free.call(x, z, sx, sz, 0.9 if name.begins_with("rtu") else 0.3):
+			return false
+		taken.append(Rect2(x - sx, z - sz, sx * 2, sz * 2))
+		var at: Transform3D = t * kit.at(x, 0, z, turn)
+		kit.put(name, at)
+		if solid and kit.sizes.has(name):
+			kit.solid(at, Vector3(-s.x, 0, -s.z), Vector3(s.x, s.y, s.z), false)
+		return true
+	var end := -1.0 if r.randf() < 0.5 else 1.0                # the stairs come up at this end, at the back
+	if stairs:
+		var c := Vector2(end * (hx - 3.2), -hz + 2.6)
+		_stair_house(t * kit.at(c.x, 0, c.y, 0), wall, tint, solid)
+		taken.append(Rect2(c.x - 1.6, c.y - 2.1, 3.2, 4.2))
+		taken.append(Rect2(c.x - 0.8, c.y + 2.0, 1.6, 1.6))      # room to open the door
+	else:
+		put.call("roof_hatch", end * (hx - 2.2), -hz + 2.0)
+	if tank:
+		var c := Vector2(-end * (hx - 3.0), -hz + 3.0)
+		if free.call(c.x, c.y, 1.5, 1.5):
+			taken.append(Rect2(c.x - 1.5, c.y - 1.5, 3, 3))
+			kit.put("water_tank", t * kit.at(c.x, 0, c.y, 45 if r.randf() < 0.5 else 0))
+			if solid:
+				kit.solid(t * kit.at(c.x, 0, c.y), Vector3(-1.05, 0, -1.05), Vector3(1.05, 5.6, 1.05), false)
+	var homes: bool = b["look"] in ["brick", "palebrick"] and b["floors"] > 2 and b["enter"] <= 1 and hx * hz < 130
+	if b["floors"] >= 7 and hx > 6 and hz > 5.5:
+		put.call("cooling_tower", -end * (hx - 4.4), 0.6)
+	# the big ones
+	var area := hx * hz * 4
+	var rows: Array = [0.9] if hz < 8.5 else [hz * 0.42, -hz * 0.30]
+	var many := clampi(roundi(area * (0.45 if homes else 1.0) / 125.0), 1, 10)
+	var each := ceili(float(many) / rows.size())
+	var units: Array[Vector2] = []
+	var kind := "rtu_big" if not homes and area > 210 else "rtu_small"
+	var facing := 0.0 if r.randf() < 0.6 else 180.0
+	for z: float in rows:
+		var reach := hx - 3.0 - 1.6
+		var gap := minf(8.2, reach * 2 / maxf(each - 1, 1))
+		for i in each:
+			var x := (i - (each - 1) / 2.0) * gap - (end * 1.2 if stairs and each < 3 else 0.0)
+			if put.call(kind, x, z, facing):
+				units.append(Vector2(x, z))
+	# one condenser for each apartment, in a row
+	if homes:
+		var n := clampi(b["floors"] + r.randi_range(0, 2), 3, 7)
+		for i in n:
+			put.call("condenser", -end * (hx - 2.6 - i * 1.35 - (3.4 if tank else 0.0)), -hz + 2.4)
+	elif b["look"] in ["loft", "shed"]:                        # daylight for the workshop
+		for i in clampi(int(hx / 4.0), 1, 4):
+			put.call("skylight", (i - (clampi(int(hx / 4.0), 1, 4) - 1) / 2.0) * 4.4, hz - 3.0 if hz < 8.5 else 0.8, 90.0)
+	# fans in a line, pipes along the back
+	var fans := clampi(roundi(area / 90.0), 1, 5)
+	for i in fans:
+		put.call("exhaust_fan", (i - (fans - 1) / 2.0) * 2.7 + end * 0.9, hz - 2.1)
+	for i in clampi(roundi(hx / 3.0), 2, 6):
+		put.call("vent_pipe", -hx + 1.9 + i * (hx * 2 - 3.8) / 5.0 + r.randf_range(-0.5, 0.5), -hz + 1.15)
+	# from big buildings the air goes down in ducts
+	if units.size() >= 2 and (area > 700 or b["floors"] >= 6 and area > 330):
+		for z: float in rows:
+			var line := units.filter(func(u: Vector2) -> bool: return absf(u.y - z) < 0.01)
+			for i in line.size() - 1:
+				if line[i + 1].x - line[i].x < 9.0:
+					_duct(t, line[i].x + 1.5, line[i + 1].x - 1.5, z - 0.15, solid)
+	# the gas pipe, on wooden blocks
+	if units.size() >= 1:
+		var side := -1.0 if facing == 0.0 else 1.0
+		for z: float in rows:
+			var line := units.filter(func(u: Vector2) -> bool: return absf(u.y - z) < 0.01)
+			if line.is_empty():
+				continue
+			var pz := z + side * (1.45 if kind == "rtu_big" else 1.05)
+			var a: float = line[0].x - 0.3
+			var e: float = line[-1].x + 0.3 if line.size() > 1 else a + 3.0
+			kit.rod("steel", t, Vector3(a, 0.17, pz), Vector3(e, 0.17, pz), 0.03, -1, Color(0.62, 0.48, 0.12), 8)
+			kit.rod("steel", t, Vector3(e, 0.17, pz), Vector3(e, -0.02, pz), 0.03, -1, Color(0.62, 0.48, 0.12), 8)
+			for u: Vector2 in line:
+				kit.rod("steel", t, Vector3(u.x - 0.3, 0.17, pz), Vector3(u.x - 0.3, 0.6, pz), 0.022, -1, Color(0.62, 0.48, 0.12), 6)
+				kit.rod("steel", t, Vector3(u.x - 0.3, 0.6, pz), Vector3(u.x - 0.3, 0.6, pz - side * 0.6), 0.022, -1, Color(0.62, 0.48, 0.12), 6)
+			for i in int((e - a) / 1.8) + 1:
+				kit.box("oldwood", t, Vector3(a + 0.1 + i * 1.8, 0, pz - 0.14), Vector3(a + 0.2 + i * 1.8, 0.14, pz + 0.14), Color(0.55, 0.48, 0.40), "d")
+	# pavers to walk on, from the door to the units
+	if stairs and units.size() > 0:
+		var x0 := end * (hx - 3.2)
+		var z0 := -hz + 5.1
+		var z1: float = rows[0] - 1.6 if rows[0] - 1.6 > z0 else z0
+		var pave := func(x: float, z: float) -> void:
+			if not taken.any(func(o: Rect2) -> bool: return o.grow(0.25).has_point(Vector2(x, z)) and absf(z - z0) > 0.8):
+				kit.box("sidewalk", t, Vector3(x - 0.29, 0, z - 0.29), Vector3(x + 0.29, 0.035, z + 0.29), Color(0.72, 0.71, 0.68), "d")
+		for i in int((z1 - z0) / 0.62):
+			pave.call(x0, z0 + i * 0.62)
+		for i in int(absf(x0 - units[0].x) / 0.62):
+			pave.call(x0 - end * i * 0.62, z1)
+
+
+## Where the stairs come out: a small house with a steel door, a lamp over it and a flat lid.
+func _stair_house(t: Transform3D, wall: String, tint: Color, solid: bool) -> void:
+	kit.box(wall, t, Vector3(-1.5, 0, -2), Vector3(1.5, 2.6, 2), tint * 0.9, "d")
+	kit.box("steel", t, Vector3(-1.62, 2.6, -2.12), Vector3(1.62, 2.72, 2.12), Color(0.34, 0.34, 0.33))
+	kit.box("asphalt", t, Vector3(-1.5, 2.72, -2), Vector3(1.5, 2.73, 2), Color(0.7, 0.69, 0.66), "d")
+	kit.box("steel", t, Vector3(-0.54, 0.0, 2.0), Vector3(0.54, 2.16, 2.03), Color(0.20, 0.21, 0.21))
+	kit.soft("steel", t, Vector3(-0.46, 0.06, 2.0), Vector3(0.46, 2.09, 2.05), Color(0.36, 0.38, 0.37), 0.01)
+	kit.box("steel", t, Vector3(-0.42, 0.08, 2.05), Vector3(0.42, 0.32, 2.055), Color(0.52, 0.53, 0.53))
+	kit.rod("steel", t, Vector3(0.36, 1.0, 2.09), Vector3(0.22, 1.0, 2.09), 0.012, -1, Color(0.7, 0.7, 0.7), 6)
+	kit.rod("steel", t, Vector3(0.36, 1.0, 2.05), Vector3(0.36, 1.0, 2.09), 0.016, -1, Color(0.7, 0.7, 0.7), 6)
+	kit.soft("steel", t, Vector3(-0.12, 2.3, 2.0), Vector3(0.12, 2.44, 2.12), Color(0.18, 0.18, 0.18), 0.01)
+	kit.box("glow_warm", t, Vector3(-0.09, 2.295, 2.02), Vector3(0.09, 2.3, 2.1))
+	for i in 6:                                               # a grille that lets the shaft breathe
+		kit.box("steel", t, Vector3(1.5, 1.7 + i * 0.08, -1.2), Vector3(1.52, 1.75 + i * 0.08, -0.4), Color(0.25, 0.25, 0.25))
+	if solid:
+		kit.solid(t, Vector3(-1.5, 0, -2), Vector3(1.5, 2.72, 2), false)
+
+
+## A duct between two units, with a flange at every joint, on legs, and a branch down into the building.
+func _duct(t: Transform3D, x0: float, x1: float, z: float, solid: bool) -> void:
+	var c := Color(0.60, 0.62, 0.63)
+	kit.box("steel", t, Vector3(x0, 0.55, z - 0.36), Vector3(x1, 1.05, z + 0.36), c, "lr")
+	var n := maxi(1, roundi((x1 - x0) / 1.15))
+	for i in n + 1:
+		var x := lerpf(x0 + 0.02, x1 - 0.02, float(i) / n)
+		kit.box("steel", t, Vector3(x - 0.02, 0.51, z - 0.40), Vector3(x + 0.02, 1.09, z + 0.40), c * 0.88)
+		if i % 2 == 1:
+			for s: float in [-0.38, 0.38]:
+				kit.box("steel", t, Vector3(x + 0.05, 0, z + s - 0.02), Vector3(x + 0.09, 0.55, z + s + 0.02), Color(0.3, 0.3, 0.3))
+			kit.box("steel", t, Vector3(x + 0.05, 0.50, z - 0.4), Vector3(x + 0.09, 0.55, z + 0.4), Color(0.3, 0.3, 0.3))
+	var m := (x0 + x1) / 2
+	kit.box("steel", t, Vector3(m - 0.3, 0.1, z + 0.3), Vector3(m + 0.3, 0.95, z + 0.95), c)
+	kit.box("slab", t, Vector3(m - 0.42, 0, z + 0.25), Vector3(m + 0.42, 0.14, z + 1.07), Color(0.62, 0.62, 0.60), "d")
+	if solid:
+		kit.solid(t, Vector3(x0, 0, z - 0.4), Vector3(x1, 1.09, z + 0.4), false)
+

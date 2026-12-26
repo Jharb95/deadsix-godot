@@ -136,31 +136,92 @@ func _files() -> void:
 
 
 # ---------------------------------------------------------------- roofs
+const BEIGE := Color(0.66, 0.62, 0.52)
+
+
+## What stands on flat roofs, after photos of real ones: packaged units on curbs with the roof's skin pulled up around them.
 func _roofs() -> void:
-	_make("ac_small", [], func():
-		_s("steel", Vector3(-0.55, 0.15, -0.4), Vector3(0.55, 1.05, 0.4), CREAM)
-		for i in 9:
-			_b("steel", Vector3(-0.5, 0.25 + i * 0.08, 0.4), Vector3(0.5, 0.28 + i * 0.08, 0.415), DARK, "b")
-		_r("steel", Vector3(0, 1.05, 0), Vector3(0, 1.12, 0), 0.34, -1, DARK, 16)
-		_on("tag", 0.3, 0.17, 0.48, 0.245, 0.4015)
-		_b("concrete", Vector3(-0.6, 0, -0.45), Vector3(0.6, 0.15, 0.45)))
-	_make("ac_big", [], func():
-		_s("steel", Vector3(-1.5, 0.25, -0.95), Vector3(1.5, 1.7, 0.95), Color(0.66, 0.67, 0.66))
-		for x: float in [-0.75, 0.75]:
-			_r("steel", Vector3(x, 1.7, 0), Vector3(x, 1.92, 0), 0.55, -1, GREY, 18)
-			_r("steel", Vector3(x, 1.921, 0), Vector3(x, 1.925, 0), 0.47, -1, BLACK, 18)
-		for i in 14:
-			_b("steel", Vector3(-1.4, 0.4 + i * 0.09, 0.95), Vector3(1.4, 0.43 + i * 0.09, 0.97), DARK, "b")
-		for i in 3:
-			_on("m_panel", -1.45 + i * 0.97, 0.3, -0.51 + i * 0.97, 1.65, 0.9515, Color(0.8, 0.81, 0.8), Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
-		_on("hazard", 0.95, 0.75, 1.25, 0.95, 0.953, Color.WHITE, Rect2(0, 0, 1, 1), Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO))
-		for x: float in [-1.3, 1.15]:
-			_b("steel", Vector3(x, 0, -0.9), Vector3(x + 0.15, 0.25, 0.9), DARK)
-		_b("steel", Vector3(1.5, 0.6, -0.35), Vector3(3.2, 1.2, 0.35), GREY)
-		_b("steel", Vector3(2.6, 0.0, -0.35), Vector3(3.2, 0.6, 0.35), GREY))
-	_make("roof_vent", [], func():
-		_r("steel", Vector3.ZERO, Vector3(0, 0.75, 0), 0.13, -1, GREY, 10)
-		_r("steel", Vector3(0, 0.72, 0), Vector3(0, 0.95, 0), 0.24, 0.06, GREY, 12))
+	_make("rtu_big", [1.6, 1.75, 1.05], func(): _packaged(3.0, 1.9, 1.3, BEIGE, true))
+	_make("rtu_small", [1.1, 1.45, 0.75], func(): _packaged(2.0, 1.3, 1.02, Color(0.62, 0.63, 0.61), false))
+	_make("condenser", [0.42, 1.0, 0.42], func():                 # one per apartment, in a row
+		for x: float in [-0.3, 0.3]:
+			_b("oldwood", Vector3(x - 0.05, 0, -0.45), Vector3(x + 0.05, 0.1, 0.45), Color(0.5, 0.44, 0.38))
+		_s("steel", Vector3(-0.4, 0.1, -0.4), Vector3(0.4, 0.2, 0.4), BEIGE * 0.9)
+		_s("steel", Vector3(-0.4, 0.9, -0.4), Vector3(0.4, 0.99, 0.4), BEIGE)
+		for k in 4:
+			var t := Transform3D(Basis(Vector3.UP, k * PI / 2), Vector3.ZERO)
+			if k == 0:
+				_b("steel", Vector3(-0.39, 0.2, 0.0), Vector3(0.39, 0.9, 0.385), BEIGE)
+				_on("tag", 0.1, 0.62, 0.3, 0.72, 0.386)
+				_s("steel", Vector3(-0.33, 0.3, 0.38), Vector3(-0.02, 0.8, 0.395), BEIGE * 0.96)
+			else:
+				_on("coil", -0.37, 0.2, 0.37, 0.9, 0.38, Color.WHITE, Rect2(0, 0, 0.74, 0.7), t)
+			kit.box("steel", T * t, Vector3(0.36, 0.2, 0.36), Vector3(0.4, 0.9, 0.4), BEIGE)
+		_fan(0, 0.9915, 0.37)
+		_r("steel", Vector3(0.3, 0.28, 0.4), Vector3(0.3, 0.05, 0.56), 0.02, -1, DARK, 6)
+		_r("steel", Vector3(0.3, 0.05, 0.56), Vector3(0.3, 0.05, 0.95), 0.02, -1, DARK, 6)
+		_r("steel", Vector3(0.3, 0.05, 0.93), Vector3(0.3, -0.02, 0.95), 0.05, -1, GREY, 8))
+	_make("exhaust_fan", [0.42, 0.85, 0.42], func():              # the mushrooms over kitchens and bathrooms
+		_curb(0.36, 0.36, 0.3)
+		_b("steel", Vector3(-0.4, 0.3, -0.4), Vector3(0.4, 0.34, 0.4), ZINC)
+		_r("steel", Vector3(0, 0.34, 0), Vector3(0, 0.48, 0), 0.24, 0.27, ZINC * 0.7, 16)
+		_r("steel", Vector3(0, 0.46, 0), Vector3(0, 0.56, 0), 0.47, 0.45, ZINC, 20)
+		_r("steel", Vector3(0, 0.56, 0), Vector3(0, 0.66, 0), 0.45, 0.27, ZINC * 1.08, 20)
+		_r("steel", Vector3(0, 0.66, 0), Vector3(0, 0.84, 0), 0.25, 0.23, ZINC, 16)
+		_r("steel", Vector3(0, 0.84, 0), Vector3(0, 0.88, 0), 0.23, 0.08, ZINC * 1.08, 16))
+	_make("vent_pipe", [], func():
+		_r("asphalt", Vector3(0, -0.01, 0), Vector3(0, 0.14, 0), 0.17, 0.075, Color(0.6, 0.6, 0.58), 12)
+		_r("steel", Vector3(0, 0.1, 0), Vector3(0, 0.62, 0), 0.055, -1, Color(0.62, 0.62, 0.60), 10)
+		_r("steel", Vector3(0, 0.621, 0), Vector3(0, 0.624, 0), 0.042, -1, BLACK, 10))
+	_make("roof_hatch", [0.52, 0.42, 0.6], func():
+		_curb(0.44, 0.52, 0.3)
+		_s("steel", Vector3(-0.5, 0.3, -0.58), Vector3(0.5, 0.41, 0.58), Color(0.50, 0.51, 0.50), 0.02)
+		_b("steel", Vector3(-0.08, 0.33, 0.58), Vector3(0.08, 0.37, 0.61), DARK)
+		for x: float in [-0.35, 0.35]:
+			_r("steel", Vector3(x - 0.07, 0.4, -0.59), Vector3(x + 0.07, 0.4, -0.59), 0.02, -1, DARK, 6))
+	_make("skylight", [0.85, 0.75, 1.45], func():                 # wired glass over a workshop
+		_curb(0.8, 1.4, 0.32)
+		for s: float in [-1.0, 1.0]:
+			for i in 4:
+				var z := -1.4 + i * 0.7
+				var a := Vector3(s * 0.8, 0.34, z + 0.7 if s > 0 else z)
+				var b := Vector3(s * 0.8, 0.34, z if s > 0 else z + 0.7)
+				kit.quad("mirror", a, b, Vector3(0, 0.74, b.z), Vector3(0, 0.74, a.z), Color(0.16, 0.20, 0.22))
+			for i in 5:
+				var z := -1.4 + i * 0.7
+				_r("steel", Vector3(s * 0.81, 0.345, z), Vector3(0, 0.75, z), 0.022, -1, DARK, 5)
+			_b("steel", Vector3(minf(s * 0.78, s * 0.84), 0.30, -1.43), Vector3(maxf(s * 0.78, s * 0.84), 0.36, 1.43), DARK)
+		kit.tri("steel", Vector3(-0.8, 0.34, 1.4), Vector3(0.8, 0.34, 1.4), Vector3(0, 0.74, 1.4), GREY)
+		kit.tri("steel", Vector3(0.8, 0.34, -1.4), Vector3(-0.8, 0.34, -1.4), Vector3(0, 0.74, -1.4), GREY)
+		_r("steel", Vector3(0, 0.755, -1.42), Vector3(0, 0.755, 1.42), 0.035, -1, DARK, 6))
+	_make("cooling_tower", [1.7, 3.7, 1.7], func():               # on the tall ones
+		for x: float in [-1.35, 1.35]:
+			_b("steel", Vector3(x - 0.09, 0.0, -1.7), Vector3(x + 0.09, 0.45, 1.7), DARK)
+		_s("steel", Vector3(-1.6, 0.45, -1.6), Vector3(1.6, 0.95, 1.6), ZINC, 0.02)
+		_s("steel", Vector3(-1.6, 2.35, -1.6), Vector3(1.6, 3.0, 1.6), ZINC, 0.02)
+		_b("steel", Vector3(-1.45, 0.95, -1.45), Vector3(1.45, 2.35, 1.45), BLACK, "ud")
+		for k in 4:
+			var t := T * Transform3D(Basis(Vector3.UP, k * PI / 2), Vector3.ZERO)
+			for x: float in [-1.6, -0.03, 1.52]:
+				kit.box("steel", t, Vector3(x, 0.95, 1.5), Vector3(x + 0.08, 2.35, 1.58), ZINC)
+			for i in 9:                                           # slats that throw the water back in
+				var y := 1.0 + i * 0.155
+				kit.quad("steel", t * Vector3(-1.52, y, 1.57), t * Vector3(1.52, y, 1.57), t * Vector3(1.52, y + 0.13, 1.47), t * Vector3(-1.52, y + 0.13, 1.47), (ZINC * 0.92).srgb_to_linear())
+		for k in 20:                                              # the fan's collar
+			var p := Vector3(sin(TAU * k / 20), 0, cos(TAU * k / 20))
+			var q := Vector3(sin(TAU * (k + 1) / 20), 0, cos(TAU * (k + 1) / 20))
+			var up := Vector3(0, 3.65, 0)
+			var lo := Vector3(0, 3.0, 0)
+			kit.quad("steel", lo + p * 1.3, lo + q * 1.3, up + q * 1.18, up + p * 1.18, ZINC.srgb_to_linear(), Vector2.ONE, Vector2.ZERO, [p, q, q, p])
+			kit.quad("steel", lo + q * 1.25, lo + p * 1.25, up + p * 1.14, up + q * 1.14, (ZINC * 0.5).srgb_to_linear(), Vector2.ONE, Vector2.ZERO, [-q, -p, -p, -q])
+			kit.quad("steel", up + p * 1.18, up + q * 1.18, up + q * 1.14, up + p * 1.14, ZINC.srgb_to_linear())
+		_fan(0, 3.42, 1.22)
+		for z: float in [-0.35, 0.35]:                            # the ladder
+			_r("steel", Vector3(1.72, 0.1, z), Vector3(1.72, 3.9, z), 0.022, -1, YELLOW, 6)
+		for i in 11:
+			_r("steel", Vector3(1.72, 0.35 + i * 0.3, -0.35), Vector3(1.72, 0.35 + i * 0.3, 0.35), 0.014, -1, YELLOW, 5)
+		_r("steel", Vector3(-1.6, 0.7, 0.5), Vector3(-2.1, 0.7, 0.5), 0.11, -1, Color(0.16, 0.30, 0.20), 12)
+		_r("steel", Vector3(-2.1, 0.8, 0.5), Vector3(-2.1, -0.02, 0.5), 0.11, -1, Color(0.16, 0.30, 0.20), 12))
 	_make("water_tank", [], func():
 		for a in 4:
 			var d := Vector3(cos(PI / 4 + a * PI / 2), 0, sin(PI / 4 + a * PI / 2)) * 1.35
@@ -396,6 +457,91 @@ func spares() -> void:
 		kit.put(SPARE[i], t)
 		for h: PackedVector3Array in HULLS[SPARE[i]]:
 			kit.slope(t * h)
+
+
+## The raised frame everything on a roof stands on, with the roof's skin pulled up around it and patched where it meets the roof.
+func _curb(x: float, z: float, high: float) -> void:
+	var skin := Color(0.66, 0.66, 0.64)
+	_b("slab", Vector3(-x, 0, -z), Vector3(x, high, z), skin, "d")
+	for k in 4:
+		var t := T * Transform3D(Basis(Vector3.UP, k * PI / 2), Vector3.ZERO)
+		var w := x if k % 2 == 0 else z
+		var d := z if k % 2 == 0 else x
+		kit.quad("slab", t * Vector3(-w - 0.22, 0.004, d + 0.22), t * Vector3(w + 0.22, 0.004, d + 0.22), t * Vector3(w, high * 0.45, d + 0.002), t * Vector3(-w, high * 0.45, d + 0.002), (skin * 0.95).srgb_to_linear())
+
+
+## The fan under its round guard, seen from above, with a rim around it.
+func _fan(x: float, y: float, r: float) -> void:
+	var edge := func(k: int) -> Vector2: return Vector2(sin(TAU * k / 20.0), cos(TAU * k / 20.0))
+	for k in range(0, 20, 2):
+		var pts := [Vector2.ZERO, edge.call(k), edge.call(k + 1), edge.call(k + 2)]
+		var at := pts.map(func(q: Vector2) -> Vector3: return T * Vector3(x + q.x * r, y, q.y * r))
+		kit.printed("fan_top", at[0], at[1], at[2], at[3], Color(0.85, 0.85, 0.85))
+		kit.pin(pts.map(func(q: Vector2) -> Vector2: return Vector2(0.5, 0.5) + q * 0.447), "fan_top")
+	for k in 20:
+		var a: Vector2 = edge.call(k) * r
+		var b: Vector2 = edge.call(k + 1) * r
+		_r("steel", Vector3(x + a.x, y, a.y), Vector3(x + b.x, y, b.y), 0.014, -1, DARK, 4)
+
+
+## A packaged unit: the coils and their fan at one end, the hood that takes in fresh air at the other, panels between.
+func _packaged(long: float, deep: float, high: float, c: Color, big: bool) -> void:
+	var x := long / 2.0
+	var z := deep / 2.0
+	var y0 := 0.42
+	var y1 := y0 + high
+	var cut := -x + long * 0.44
+	_curb(x - 0.12, z - 0.12, 0.3)
+	_b("steel", Vector3(-x, 0.3, -z), Vector3(x, y0, z), ZINC)                       # the base rail, with holes to lift it by
+	for s: float in [-1.0, 1.0]:
+		for q: float in [-0.18, 0.12]:
+			_b("steel", Vector3(q * long, 0.33, minf(s * z, s * (z + 0.002))), Vector3(q * long + 0.24, 0.39, maxf(s * z, s * (z + 0.002))), Color(0.16, 0.08, 0.04))
+	_b("steel", Vector3(-x + 0.03, y0, -z + 0.03), Vector3(cut, y1 - 0.05, z - 0.03), BLACK, "ud")
+	_s("steel", Vector3(cut, y0, -z + 0.02), Vector3(x - 0.01, y1 - 0.05, z - 0.02), c, 0.01)
+	_s("steel", Vector3(-x - 0.03, y1 - 0.05, -z - 0.03), Vector3(x + 0.03, y1 + 0.02, z + 0.03), c * 1.05, 0.015)
+	var back := Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+	var left := Transform3D(Basis(Vector3.UP, -PI / 2), Vector3.ZERO)
+	var part := Rect2(0, 0, minf(1.0, cut + x), minf(1.0, high))
+	_on("coil", -x + 0.05, y0 + 0.02, cut, y1 - 0.06, z - 0.028, Color.WHITE, part)
+	_on("coil", -cut, y0 + 0.02, x - 0.05, y1 - 0.06, z - 0.028, Color.WHITE, part, back)
+	for k in 2:
+		_on("coil", -z + 0.05 + k * (z - 0.05), y0 + 0.02, k * (z - 0.05), y1 - 0.06, x - 0.028, Color.WHITE, Rect2(0, 0, minf(1.0, z), part.size.y), left)
+	for q: Array in [[-x, -z], [-x, z - 0.07], [cut - 0.04, -z], [cut - 0.04, z - 0.07]]:         # corner posts
+		_b("steel", Vector3(q[0], y0, q[1]), Vector3(q[0] + 0.07, y1 - 0.05, q[1] + 0.07), c)
+	var r := minf(z - 0.06, (cut + x) / 2.0 - 0.04)
+	var fx := (-x + cut) / 2.0
+	_fan(fx, y1 + 0.022, r)
+	# panels, a sticker, the disconnect switch
+	var wide := x - cut
+	for s: float in [1.0, -1.0]:
+		var t := Transform3D() if s > 0 else back
+		var a := cut + 0.08 if s > 0 else -x + 0.08
+		kit.soft("steel", T * t, Vector3(a, y0 + 0.08, z - 0.02), Vector3(a + wide * 0.42, y1 - 0.13, z + 0.002), c * 0.97, 0.008)
+		kit.soft("steel", T * t, Vector3(a + wide * 0.47, y0 + 0.08, z - 0.02), Vector3(a + wide * 0.94 - 0.03, y1 - 0.13, z + 0.002), c * 0.97, 0.008)
+		for i in 4:
+			kit.box("steel", T * t, Vector3(a + 0.03 + (i % 2) * (wide * 0.42 - 0.09), y0 + 0.13 + (i / 2) * (high - 0.36), z + 0.002), Vector3(a + 0.06 + (i % 2) * (wide * 0.42 - 0.09), y0 + 0.16 + (i / 2) * (high - 0.36), z + 0.008), DARK)
+	_on("hazard", cut + 0.16, y0 + high * 0.52, cut + 0.36, y0 + high * 0.52 + 0.133, z + 0.004)
+	_on("tag", cut + 0.16, y0 + 0.16, cut + 0.36, y0 + 0.245, z + 0.004)
+	_s("steel", Vector3(cut + wide * 0.36, y0 + 0.3, -z - 0.09), Vector3(cut + wide * 0.36 + 0.2, y0 + 0.62, -z + 0.01), GREY)
+	_r("steel", Vector3(cut + wide * 0.36 + 0.1, y0 + 0.32, -z - 0.05), Vector3(cut + wide * 0.36 + 0.1, 0, -z - 0.05), 0.018, -1, GREY, 6)
+	# the hood
+	var hx0 := cut + wide * 0.5
+	var hy := y0 + high * 0.56
+	var out := 0.62 if big else 0.42
+	var top := y1 - 0.12
+	var p := [Vector3(hx0, top, z), Vector3(x - 0.05, top, z), Vector3(x - 0.05, hy + 0.13, z + out), Vector3(hx0, hy + 0.13, z + out)]
+	kit.quad("steel", p[3], p[2], p[1], p[0], (c * 1.03).srgb_to_linear())
+	kit.quad("steel", Vector3(hx0, hy + 0.05, z + out), Vector3(x - 0.05, hy + 0.05, z + out), p[2], p[3], c.srgb_to_linear())
+	for e: float in [hx0, x - 0.05]:
+		var q := [Vector3(e, hy, z), Vector3(e, hy + 0.05, z + out), Vector3(e, hy + 0.13, z + out), Vector3(e, top, z)]
+		kit.quad("steel", q[0], q[1], q[2], q[3], (c * 0.95).srgb_to_linear())
+		kit.quad("steel", q[3], q[2], q[1], q[0], (c * 0.95).srgb_to_linear())
+	kit.quad("steel", Vector3(hx0, hy + 0.02, z + 0.02), Vector3(x - 0.05, hy + 0.02, z + 0.02), Vector3(x - 0.05, hy + 0.06, z + out - 0.01), Vector3(hx0, hy + 0.06, z + out - 0.01), Color(0.02, 0.02, 0.02))
+	kit.quad("steel", Vector3(hx0, hy + 0.06, z + out - 0.01), Vector3(x - 0.05, hy + 0.06, z + out - 0.01), Vector3(x - 0.05, hy + 0.02, z + 0.02), Vector3(hx0, hy + 0.02, z + 0.02), Color(0.02, 0.02, 0.02))
+	if big:                                                   # and the slats under it that let old air out
+		for i in 5:
+			var y := y0 + 0.1 + i * 0.12
+			kit.quad("steel", Vector3(hx0 + 0.03, y, z + 0.035), Vector3(x - 0.09, y, z + 0.035), Vector3(x - 0.09, y + 0.115, z + 0.006), Vector3(hx0 + 0.03, y + 0.115, z + 0.006), (ZINC * 1.05).srgb_to_linear())
 
 
 # ---------------------------------------------------------------- streets
