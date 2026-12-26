@@ -161,6 +161,7 @@ namespace DeadSix
                 return;
             walkable.Remove();
             Controls.enabled = true;
+            Controls.legsOnly = false;
             Time.timeScale = 1f;
         }
 
