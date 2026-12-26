@@ -1,4 +1,4 @@
-"""Gives every new script, .asset file and folder in the Unity project its .meta file, with an id made from its path.
+"""Gives every new script, .asset file, material and folder in the Unity project its .meta file, with an id made from its path.
 
     python tools/unity/metas.py
 
@@ -13,7 +13,8 @@ import os
 
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "unity", "Assets")
 
-KEEP = (".cs", ".asset")
+NATIVE = {".asset": 11400000, ".mat": 2100000}        # Unity's own files, and the number of the main thing in them
+KEEP = (".cs", *NATIVE)
 made = removed = 0
 for folder, folders, files in os.walk(ASSETS):
     folders[:] = [f for f in folders if not f.startswith(".") and not f.endswith("~")]
@@ -31,7 +32,7 @@ for folder, folders, files in os.walk(ASSETS):
             f.write("fileFormatVersion: 2\nguid: " + hashlib.md5(("deadsix/" + short).encode()).hexdigest() + "\n")
             if os.path.isdir(path):
                 f.write("folderAsset: yes\nDefaultImporter:\n  externalObjects: {}\n  userData: \n")
-            elif name.endswith(".asset"):
-                f.write("NativeFormatImporter:\n  externalObjects: {}\n  mainObjectFileID: 11400000\n  userData: \n")
+            elif os.path.splitext(name)[1] in NATIVE:
+                f.write(f"NativeFormatImporter:\n  externalObjects: {{}}\n  mainObjectFileID: {NATIVE[os.path.splitext(name)[1]]}\n  userData: \n")
         made += 1
 print(made, "new,", removed, "removed")
