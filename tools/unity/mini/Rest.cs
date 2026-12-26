@@ -368,9 +368,47 @@ namespace UnityEngine
 
     public static class JsonUtility
     {
-        static readonly JsonSerializerOptions how = new JsonSerializerOptions { IncludeFields = true };
+        static readonly JsonSerializerOptions how = new JsonSerializerOptions { IncludeFields = true, IgnoreReadOnlyProperties = true };
         public static T FromJson<T>(string text) => JsonSerializer.Deserialize<T>(text, how);
-        public static string ToJson(object o, bool pretty = false) => JsonSerializer.Serialize(o, how);
+
+        /// <summary>
+        /// Like Unity's: it can't write that something is missing, so it writes an empty one, and leaves that behind in the
+        /// object itself. Muzz's stash was full of nothing because of it.
+        /// </summary>
+        public static string ToJson(object o, bool pretty = false)
+        {
+            Fill(o);
+            return Peek(o);
+        }
+
+        /// <summary>For tests: the same without changing anything.</summary>
+        public static string Peek(object o) => JsonSerializer.Serialize(o, how);
+
+        static void Fill(object o)
+        {
+            foreach (var f in o.GetType().GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            {
+                if (f.IsNotSerialized || f.IsInitOnly)
+                    continue;
+                if (f.FieldType == typeof(string))
+                    f.SetValue(o, f.GetValue(o) ?? "");
+                else if (f.FieldType.IsArray && Ours(f.FieldType.GetElementType()) && f.GetValue(o) is Array all)
+                    for (var i = 0; i < all.Length; i++)
+                    {
+                        if (all.GetValue(i) == null)
+                            all.SetValue(Activator.CreateInstance(f.FieldType.GetElementType()), i);
+                        Fill(all.GetValue(i));
+                    }
+                else if (Ours(f.FieldType))
+                {
+                    if (f.GetValue(o) == null)
+                        f.SetValue(o, Activator.CreateInstance(f.FieldType));
+                    Fill(f.GetValue(o));
+                }
+            }
+        }
+
+        static bool Ours(Type t) => t.IsClass && t != typeof(string) && !t.IsArray && t.IsSerializable;
     }
 
     /// <summary>Reads a glTF the way glTFast does: mirrored left to right.</summary>

@@ -20,7 +20,7 @@ namespace DeadSix
 
         public string where;                    // "primary", "pockets", "pack", "other"... see Kit
         public int index;
-        public Stack stack;
+        [NonSerialized] public Stack stack;     // or the editor would put an empty thing in a free slot
         public bool unseen;                     // not found yet while searching
 
         public Action<ItemSlot, ItemSlot, int> moved;       // from, to, how many

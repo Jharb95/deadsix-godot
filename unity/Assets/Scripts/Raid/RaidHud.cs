@@ -277,6 +277,14 @@ namespace DeadSix
             Line($"Body cam: {Raid.route.list[0].name} came this way.{(mates > 0 ? $" {mates} more in the squad" : "")}");
         }
 
+        /// <summary>False if you weren't watching any.</summary>
+        public bool StopFootage()
+        {
+            var was = cam.Playing;
+            cam.Stop();
+            return was;
+        }
+
         public void ToggleFootage()
         {
             if (cam.Playing)

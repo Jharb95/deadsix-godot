@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
@@ -205,7 +206,7 @@ namespace DeadSix
         {
             if (!ready)
             {
-                if (broken != null && Controls.Pressed(UnityEngine.InputSystem.Key.M))
+                if (broken != null && Controls.Pressed(Key.M))
                 {
                     Net.Leave();
                     SceneManager.LoadScene("Menu");
@@ -216,7 +217,7 @@ namespace DeadSix
             {
                 if (menu)
                     Menu(false);
-                else
+                else if (paused || !Shut())
                     Lock(paused);
             }
             else if (paused && !menu && Controls.Click)
@@ -224,16 +225,38 @@ namespace DeadSix
                 Controls.UseClick();
                 Lock(true);
             }
+            HoldMouse();
             if (!paused || !StopsTime)
                 Play(Time.deltaTime);
             if (!paused)
                 return;
             WhilePaused();
             hud.Settings();
-            if (!Controls.Pressed(UnityEngine.InputSystem.Key.M) || !MayLeave())
+            if (!Controls.Pressed(Key.M) || !MayLeave())
                 return;
             Leaving();
             SceneManager.LoadScene(OtherScene);
+        }
+
+        /// <summary>
+        /// Escape closes whatever is open, and pauses when nothing is. For things on the screen that aren't a Menu: close them
+        /// here and return true.
+        /// </summary>
+        protected virtual bool Shut() => false;
+
+        float holdUntil;
+
+        /// <summary>In the editor, Unity itself lets go of the mouse at every Escape. Take it back after closing a menu, or at a click.</summary>
+        void HoldMouse()
+        {
+            if (paused || menu || Cursor.lockState == CursorLockMode.Locked || !Application.isFocused)
+                return;
+            if (Controls.Click)
+                Controls.UseClick();
+            else if (Time.unscaledTime > holdUntil)
+                return;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
         }
 
         /// <summary>Every frame while the pause screen is up: for keys of your own (and see Hud.morePaused).</summary>
@@ -282,6 +305,7 @@ namespace DeadSix
             menu = open;
             Controls.enabled = !open && CanPlay;
             Controls.UseClick();                    // the click that closed it doesn't fire
+            holdUntil = Time.unscaledTime + 0.5f;
             Cursor.lockState = open ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = open;
         }
@@ -293,6 +317,7 @@ namespace DeadSix
             Controls.enabled = playing && CanPlay;
             Time.timeScale = playing || !StopsTime ? speed : 0f;
             AudioListener.pause = paused && StopsTime;
+            holdUntil = Time.unscaledTime + 0.5f;
             Cursor.lockState = playing ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !playing;
             hud.ShowPaused(paused);

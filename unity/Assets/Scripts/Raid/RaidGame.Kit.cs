@@ -25,7 +25,7 @@ namespace DeadSix
             public bool walk;                       // you can move while you do it
         }
 
-        public Kit kit = new Kit();
+        [NonSerialized] public Kit kit = new Kit();     // or the editor would put empty things in the free slots
         public Job job;
         public LootBox lookingIn;                   // the container that's open on your screen
         public List<Stack> seized = new List<Stack>();      // what the police took

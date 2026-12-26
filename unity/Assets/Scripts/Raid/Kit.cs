@@ -204,6 +204,14 @@ namespace DeadSix
             return k;
         }
 
+        /// <summary>Free slots are null. This makes them so again after Unity filled them with things that don't exist.</summary>
+        public static void ThrowOutNothings(Stack[] list)
+        {
+            for (var i = 0; i < list.Length; i++)
+                if (list[i] != null && string.IsNullOrEmpty(list[i].id))
+                    list[i] = null;
+        }
+
         public static Stack[] CheckAll(Stack[] from, int size)
         {
             var all = Array.ConvertAll(from ?? new Stack[0], Items.Check);
