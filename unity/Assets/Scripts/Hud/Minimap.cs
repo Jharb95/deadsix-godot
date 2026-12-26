@@ -158,6 +158,19 @@ namespace DeadSix
             marks.Arrow(at, turn, size * S, color);
         }
 
+        /// <summary>A dot when it's near. Further away: an arrow at the edge that shows which way it is.</summary>
+        public void Pointer(Vector3 world, Color color)
+        {
+            if (On(world, out var at))
+            {
+                Dot(world, color, 6f);
+                return;
+            }
+            var turn = Mathf.Atan2(at.x, at.y);
+            marks.Arrow(at, turn, 13f * S, new Color(0, 0, 0, 0.7f));
+            marks.Arrow(at, turn, 11f * S, color);
+        }
+
         /// <summary>A line between two places, such as a route. Only the part near you is drawn.</summary>
         public void Line(Vector3 from, Vector3 to, Color color, float wide = 3f)
         {

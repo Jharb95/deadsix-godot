@@ -67,9 +67,7 @@ Shader "DeadSix/Minimap"
                 if (any(uv < 0) || any(uv > 1))
                     color = float3(0.06, 0.06, 0.07);
                 float inside = 1 - smoothstep(0.47, 0.475, far);
-                float ring = smoothstep(0.455, 0.465, far) * (1 - smoothstep(0.49, 0.5, far));
-                color = lerp(color, float3(0.75, 0.2, 0.15), ring);
-                return half4(GammaToLinearSpace(color), max(inside * 0.92, ring) * (1 - smoothstep(0.495, 0.5, far)) * i.alpha);
+                return half4(GammaToLinearSpace(color), inside * 0.92 * i.alpha);
             }
             ENDHLSL
         }

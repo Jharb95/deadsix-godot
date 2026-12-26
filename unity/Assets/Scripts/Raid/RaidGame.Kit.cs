@@ -411,7 +411,7 @@ namespace DeadSix
                 s.n = kit.PutIn(s, where, slot);
                 if (s.n <= 0)
                     return;
-                hud.Big("", "No room for more", 1.5f);
+                Board.NoRoom();
             }
             if (from)
                 Give(from, s);

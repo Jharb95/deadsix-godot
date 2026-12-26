@@ -108,6 +108,7 @@ static partial class Program
         TakeADrill();
         MapOfPlaces();
         Loot1();
+        TakeAll();
         Locked();
         Things();
         Leave();
@@ -130,6 +131,42 @@ static partial class Program
         Press(Key.Escape);
         Press(Key.Escape);
         Expect(Controls.enabled && !Inside<bool>(Only<GameBase>(), "paused"), "and goes on");
+    }
+
+    /// <summary>C keeps you down until you press it again, sprint or jump. With the setting: only as long as you hold it.</summary>
+    static void Crouching()
+    {
+        var move = Only<Player>().move;
+        void After(Key key, bool down, string what)
+        {
+            Press(key);
+            Wait(0.4f);
+            Expect(move.crouch == (down ? 1f : 0f) && move.grounded, $"{what}: {move.crouch}");
+        }
+        After(Key.C, true, "C crouches");
+        After(Key.C, false, "C again stands up");
+        After(Key.C, true, "down");
+        After(Key.LeftShift, false, "sprinting stands up");
+        After(Key.C, true, "down");
+        After(Key.Space, false, "jumping stands up, without a jump");
+        After(Key.C, true, "down");
+        PauseKeys();
+        Wait(0.4f);
+        Expect(move.crouch == 1f, "a pause doesn't change it");
+        Press(Key.Escape);
+        Expect(!Prefs.holdCrouch, "it's a toggle at first");
+        Prefs.holdCrouch = true;
+        Click("Resume");
+        Wait(0.4f);
+        Expect(move.crouch == 0f, "nobody holds it");
+        Keyboard.current[Key.C].Set(true);
+        Wait(0.4f);
+        Expect(move.crouch == 1f, "holding it");
+        Keyboard.current[Key.C].Set(false);
+        Wait(0.4f);
+        Expect(move.crouch == 0f, "letting go");
+        Prefs.holdCrouch = false;
+        Prefs.Save();
     }
 
     static void AtHome()
@@ -195,6 +232,7 @@ static partial class Program
             Expect(!Only<BagScreen>() && !Only<ShopScreen>() && !Only<DoorScreen>() && Controls.enabled && Time.timeScale > 0f, $"ESC closes the {what}, without pausing");
         }
         PauseKeys();
+        Crouching();
         // the file
         var before = JsonUtility.Peek(me);
         me.Save();
@@ -266,10 +304,15 @@ static partial class Program
         me.stash[40] = Stack.Of("drill");
         me.kit.Tell();
         DoubleClick(Square("other", 40));
-        Expect(me.stash[40]?.id == "drill" && UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsInactive.Exclude).Any(t => t.text == "No room. Put something away first"), "it says when there's no room");
+        Expect(me.stash[40]?.id == "drill" && UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsInactive.Exclude).Any(t => t.text == "Your inventory is full"), "it says when there's no room");
         foreach (var id in new[] { "mp5", "ak47", "m870", "jericho" })
             Expect(Owned(id) == 1, $"still one {id}: {Owned(id)}");
         Press(Key.Tab);
+        // the raid that was cut off also stopped F after one thing in the next one
+        GoIntoTheCity("squad", false);
+        foreach (var f in raid.fighters)
+            f.shield = 1e9f;
+        TakeAll();
     }
 
     static void LookAround()
@@ -361,8 +404,47 @@ static partial class Program
         Wait(0.2f);
         var kinds = places.Select(p => p.name).Distinct().Count();
         Expect(Shown() == before + places.Length + kinds, $"all of them on the big map, and what they mean: {Shown()} = {before} + {places.Length} + {kinds}");
+        // what you point at
+        var club = places.First(p => p.name == "club");
+        var paper = UnityEngine.Object.FindObjectsByType<UnityEngine.UI.RawImage>(FindObjectsInactive.Exclude).First(i => i.name == "Map" && i.transform.parent.name == "Sheet").transform;
+        GameObject Sign() => paper.GetComponentsInChildren<Transform>(true).First(t => t.name == "Sign").gameObject;
+        var k = 860f / raid.Map.Metres;
+        Mouse.current.position.v = paper.TransformPoint(new Vector3((club.at.x - raid.Map.Center.x) * k + 5f, (club.at.z - raid.Map.Center.z) * k, 0));
+        Wait(0.1f);
+        Expect(Sign().activeSelf && Sign().GetComponentInChildren<UnityEngine.UI.Text>().text == "Grandma's strip club", "it says what the mouse is on");
+        Mouse.current.position.v = paper.TransformPoint(new Vector3(-429f, 429f, 0));
+        Wait(0.1f);
+        Expect(!Sign().activeSelf, "and nothing where there's nothing");
         Press(Key.Escape);
         Wait(0.1f);
+        // you walk on with the map open, without letting go of the keys
+        var move = Only<Player>().move;
+        move.Teleport(raid.fighters.First(f => f.bot && f.alive && f.team > 0).At + Vector3.up * 0.1f, 0f);
+        Keyboard.current[Key.W].Set(true);
+        Keyboard.current[Key.LeftShift].Set(true);
+        Wait(0.5f);
+        Press(Key.M);
+        for (var turn = 0; turn < 8 && move.Speed < 5f; turn++)         // away from the wall
+        {
+            move.yaw += 45f;
+            Wait(0.5f);
+        }
+        Expect(raid.Map && Only<RaidHud>().MapOpen && move.sprinting && move.Speed > 5f, $"you sprint with the map open: {move.Speed}");
+        var yaw = move.yaw;
+        Mouse.current.delta.v = new Vector2(200, 0);
+        Mouse.current.leftButton.Set(true);
+        var mag = Only<Player>().guns.Current.inMag;
+        Wait(0.3f);
+        Expect(move.yaw == yaw && Only<Player>().guns.Current.inMag == mag, "the mouse doesn't turn you or shoot");
+        Mouse.current.leftButton.Set(false);
+        Press(Key.M);
+        Expect(!Only<RaidHud>().MapOpen && move.Speed > 1f, "and on when you close it");
+        Press(Key.Tab);
+        Wait(0.6f);
+        Expect(move.Speed < 0.5f, "a bag does stop you");
+        Press(Key.Tab);
+        Keyboard.current[Key.W].Set(false);
+        Keyboard.current[Key.LeftShift].Set(false);
     }
 
     static bool oldCity;
@@ -445,6 +527,51 @@ static partial class Program
         Expect(Mine.Is(Raider.Wanted), "you're wanted");
     }
 
+    /// <summary>F takes everything that fits, in order, also what comes after something too big, and says so when it's not all.</summary>
+    static void TakeAll()
+    {
+        var kit = raid.kit;
+        var (pockets, pack, pistol) = (kit.pockets.ToArray(), kit.pack.ToArray(), kit.worn[1]);
+        bool SaysFull() => UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsInactive.Exclude).Any(t => t.text == "Your inventory is full");
+        LootBox Open(params Stack[] inside)
+        {
+            var b = Boxes.Values.First(b => !b.bare && b.open && !b.empty && b.OfCity && b.needs == LockKind.None);
+            b.rolled = true;
+            b.stacks = inside.ToList();
+            GoTo(b);
+            Press(Key.E);
+            Until("it's open", () => raid.lookingIn, 5f);
+            Expect(raid.lookingIn == b, $"the right one: {raid.lookingIn}");
+            Press(Key.F);
+            Wait(0.1f);
+            return b;
+        }
+        for (var i = 0; i < 4; i++)
+            kit.Set("pockets", i, null);
+        for (var i = 0; i < kit.pack.Length; i++)
+            kit.Set("pack", i, null);
+        kit.Tell();
+        Open(Stack.Of("gold", 2), Stack.Loaded("ak47"), Stack.Of("scrap", 20), Stack.Of("ammo_762", 90), Stack.Of("watch"), Stack.Of("laptop"), Stack.Of("bandage", 5));
+        Expect(kit.Loot.Count == 7 && !SaysFull(), $"one F takes all seven: {kit.Loot.Count}");
+        Until("it closes by itself", () => !raid.lookingIn, 2f);
+
+        for (var i = 0; i < 4; i++)
+            kit.Set("pockets", i, Stack.Of("bandage", i == 0 ? 3 : 5));
+        for (var i = 0; i < kit.pack.Length; i++)
+            kit.Set("pack", i, i == 0 ? null : Stack.Of("drill"));
+        kit.Tell();
+        var b = Open(Stack.Of("watch"), Stack.Of("laptop"), Stack.Of("bandage", 5), Stack.Of("gold", 2));
+        Expect(kit.pack[0]?.id == "watch" && kit.Count("bandage") == 20, "the first in the last free slot, and the bandages on top of yours");
+        Expect(string.Join(", ", b.stacks.Select(s => s.n + " " + s.id)) == "1 laptop, 3 bandage, 2 gold", "the rest stays as it was: " + string.Join(", ", b.stacks.Select(s => s.n + " " + s.id)));
+        Expect(SaysFull(), "it says your inventory is full");
+        Wait(4f);
+        Expect(!SaysFull() && raid.lookingIn, "for a moment");
+        Press(Key.Tab);
+
+        (kit.pockets, kit.pack, kit.worn[1]) = (pockets, pack, pistol);
+        kit.Tell();
+    }
+
     static void Locked()
     {
         foreach (var l in new[] { LockKind.Drill, LockKind.Green, LockKind.Purple, LockKind.Gold })
@@ -512,7 +639,7 @@ static partial class Program
         Expect(raid.handsUp, "your hands are up");
         Press(Key.X);
         // you shoot somebody
-        var foe = raid.fighters.First(f => f.bot && f.team is > 0 and < RaidGame.Cops && f.alive);
+        var foe = raid.fighters.First(f => f.bot && f.team is > 0 and < RaidGame.Cops && f.alive && ((Raider)f).trail.Count > 2);
         (foe.shield, foe.health, ((Raider)foe).armor) = (0f, 5f, 0f);
         Mini.Between = () =>
         {
@@ -641,6 +768,14 @@ static partial class Program
         var own = JsonUtility.Peek(me.kit);
         GoIntoTheCity("cop");
         Expect(raid.cop && raid.fighters.Count(f => f.alive) == 25, "you're a cop");
+        int Orange() => Inside<List<UIVertex>>(Inside<MapMarks>(raid.Map, "marks"), "corners").Count(v => ((Color)v.color).r == 1f && Mathf.Abs(((Color)v.color).g - 0.6f) < 0.01f);
+        foreach (var (far, corners) in new[] { (200f, 4), (15f, 21) })
+        {
+            raid.callAt = raid.Me.At + Vector3.forward * far;
+            Mini.Frame(Frame);
+            Expect(Orange() == corners, $"an alarm at {far} m is {(far > 100f ? "an arrow" : "a dot")}: {Orange()}");
+        }
+        raid.callAt = null;
         var thief = (Raider)raid.fighters.First(f => f.bot && f.team == 2);
         thief.shield = 1e9f;
         typeof(RaidGame).GetMethod("MakeWanted", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { thief, "" });
