@@ -93,7 +93,7 @@ def strip(line, w, c):
         nx, nz = dz / q * w / 2, -dx / q * w / 2
         quads.append([c] + [round(v, 3) for v in (a[0] + nx, a[1] + nz, b[0] + nx, b[1] + nz, b[0] - nx, b[1] - nz, a[0] - nx, a[1] - nz)])
 crossings = [Point(p) for p in L["crossings"]]
-stripes_at = []
+zebra = []                                       # where the crosswalks are
 def reach(n, c):                                 # how far the crossing's middle is from where this road's crosswalk goes
     others = [m for m in roads if m != n and roads[m].distance(c) < 1]
     return max(width[m] for m in others) / 2 + 2.6
@@ -117,6 +117,7 @@ for n, l in roads.items():
             a = l.interpolate(q - .2); b = l.interpolate(q + .2)
             dx, dz = b.x - a.x, b.y - a.y; k = math.hypot(dx, dz); dx /= k; dz /= k
             half = width[n] / 2 - .5
+            zebra.append(LineString([(p.x - dz * half, p.y + dx * half), (p.x + dz * half, p.y - dx * half)]).buffer(1.6, cap_style="flat"))
             i = -half
             while i <= half - .4:                # bars along the road, like American crosswalks
                 x, z = p.x - dz * (i + .22), p.y + dx * (i + .22)
@@ -173,6 +174,12 @@ for lot, args in (("supermarket lot", ("supermarket", 8, 28, 1)), ("supermarket 
     parking += spaces(lot, *around(*args))
 
 # street things: spots along the sidewalks
+crosswalks = unary_union(zebra)
+def parks_well(x, z, dx, dz, nx, nz):             # dx, dz = along the road, nx, nz = to the curb. The whole car, not just its middle
+    at = lambda a, c: (x + dx * a + nx * c, z + dz * a + nz * c)
+    car = Polygon([at(-2.5, -1), at(2.5, -1), at(2.5, .97), at(-2.5, .97)])
+    if not road_all.contains(car) or car.intersects(drive) or crosswalks.distance(car) < 2.5: return False
+    return all(not road_all.contains(Point(at(a, 1.9))) for a in (-4.5, -2.5, 0, 2.5, 4.5))      # the curb runs beside all of it: no corner, no side street
 spots = {"lamp": [], "tree": [], "park_car": [], "hydrant": [], "bin": [], "pole": []}
 busy = unary_union([canal.buffer(4), drive.buffer(1.5)] + [c.buffer(9) for c in crossings] + [Point(p).buffer(6) for p in L["exits"].values()])
 def outward(line, s, side, o):
@@ -201,8 +208,16 @@ for n, l in roads.items():
             while s < l.length - 6:
                 x, z, t = outward(l, s, side, width[n] / 2 - 1.15)
                 if abs(x) < W - 6 and abs(z) < H - 6 and not busy.contains(Point(x, z)) and rnd.random() < (.40 if width[n] > 11 else .22):
-                    spots["park_car"].append([round(x, 2), round(z, 2), round(t + 90 * (1 if side > 0 else -1), 1)])
+                    ok = False
+                    for shift in (0, 1, -1, 2, -2, 3, -3):           # a little further along if it doesn't fit here
+                        if not 6 < s + shift < l.length - 6: continue
+                        x, z, t = outward(l, s + shift, side, width[n] / 2 - 1.15)
+                        nx, nz = -math.sin(math.radians(t)), -math.cos(math.radians(t))
+                        if parks_well(x, z, nz, -nx, nx, nz) and all(math.hypot(x - q[0], z - q[1]) > 5.6 for q in spots["park_car"] if q[3]):
+                            ok = True; break
+                    spots["park_car"].append([round(x, 2), round(z, 2), round(t + 90 * (1 if side > 0 else -1), 1), ok])
                 s += 6.2
+print("cars without a good place", sum(not q[3] for q in spots["park_car"]))
 print({k: len(v) for k, v in spots.items()}, len(parking), "parking spaces", len(quads), "paint", {k: len(v) // 6 for k, v in flat.items()}, len(curbs), len(ramps))
 
 # canal edges (without the bridges), the road on the bridge

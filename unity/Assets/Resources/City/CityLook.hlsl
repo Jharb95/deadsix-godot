@@ -224,10 +224,16 @@ Surf Holed(float3 at, float3 n, float4 tint, float2 uv, int look, int room, floa
     }
     float bump = dot(SAMPLE_TEXTURE2D_ARRAY(_CitySurfaces, sampler_CitySurfaces, Down(at.xz / 2.7), 0).rgb, 0.33);
     float worn = Blotch(at.xz / 3.1).r * 0.45 + Blotch(at.xz / 0.7).g * 0.35 + bump * 0.7;
-    s.alpha = step(0.44, worn);
-    s.color = tint.rgb * (0.62 + bump * 0.7);
-    s.rough = 0.55;
-    s.metal = 0.0;
+    // Where the paint is gone the road shows. It's drawn here too, exactly like the road below, so the edge of the paint can be
+    // soft: cutting holes gives edges of big square steps. tint.a = how dry the road is, which also says which road it is.
+    Surf road = Look(at, n, float4(tint.a > 0.55 ? float3(1, 1, 1) : float3(0.9216, 0.9216, 0.9490), tint.a), at.xz / 2.7, (int)(_CityLook[look * 4 + 2].z + 0.5), room, eye);
+    float edge = max(fwidth(worn) * 0.75, 0.015);
+    float paint = smoothstep(0.44 - edge, 0.44 + edge, worn) * 0.94;
+    s.color = lerp(road.color, tint.rgb * (0.62 + bump * 0.7), paint);
+    s.rough = lerp(road.rough, 0.55, paint);
+    s.metal = road.metal * (1.0 - paint);
+    s.normal = normalize(lerp(road.normal, n, paint * 0.6));
+    s.alpha = 1.0;
     return s;
 }
 

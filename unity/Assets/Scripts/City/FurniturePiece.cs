@@ -17,15 +17,15 @@ namespace DeadSix
         [HideInInspector] public int round;                     // which time the editor made them
         [HideInInspector] public int room;                      // the light its shape has now
 
-        // green can be searched, gray can't, the same as LootSpot
-        void OnDrawGizmos()
+        // when you click it: green can be searched, gray can't, the same as LootSpot
+        void OnDrawGizmosSelected()
         {
-            if (holds == "")
+            if (holds == "" || !TryGetComponent<MeshFilter>(out var shape) || !shape.sharedMesh)
                 return;
-            Gizmos.matrix = Matrix4x4.TRS(transform.position, transform.rotation, Vector3.one);
+            var b = shape.sharedMesh.bounds;
+            Gizmos.matrix = Matrix4x4.TRS(transform.position, transform.rotation, transform.lossyScale);
             Gizmos.color = lootable ? new Color(0.3f, 1f, 0.4f) : new Color(0.5f, 0.5f, 0.5f, 0.5f);
-            Gizmos.DrawWireCube(Vector3.up * 0.9f, new Vector3(1f, 1.8f, 0.45f));
-            Gizmos.DrawLine(Vector3.up, Vector3.up + Vector3.forward * 0.8f);
+            Gizmos.DrawWireCube(b.center, b.size + Vector3.one * 0.02f);
         }
     }
 }

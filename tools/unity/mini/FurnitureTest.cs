@@ -52,14 +52,25 @@ static partial class Program
         Console.WriteLine($"{other.Length} pieces would get another light: {string.Join(", ", other.Take(12).Select(t => t.id))}");
 
         // a counter with a till, moved and turned
-        var till = Pieces.First(p => p.holds == "register" && p.transform.parent.GetComponent<FurniturePiece>().id.StartsWith("counter"));
-        var counter = till.transform.parent;
+        var till = Pieces.First(p => p.holds == "register" && Pieces.Any(c => c.id.StartsWith("counter") && FurnitureEditor.On(c.gameObject).Contains(p.gameObject)));
+        var counter = Pieces.First(c => c.id.StartsWith("counter") && FurnitureEditor.On(c.gameObject).Contains(till.gameObject)).transform;
+        Expect(till.GetComponent<MeshFilter>().sharedMesh, "the till can be seen, and clicked");
+        // a first aid kit and the bench under it are two things
+        var bench = Pieces.First(c => c.id.StartsWith("low_bench") && FurnitureEditor.On(c.gameObject).Any(o => o.GetComponent<FurniturePiece>().holds == "medical"));
+        var kit = FurnitureEditor.On(bench.gameObject).Single().transform;
+        var (kitAt, benchAt) = (kit.position, bench.transform.position);
+        bench.transform.position += Vector3.right;
+        Expect(kit.position == kitAt, "the kit stays when the bench moves");
+        kit.position += Vector3.up;
+        Expect(bench.transform.position == benchAt + Vector3.right, "and the bench when the kit moves");
+        (kit.position, bench.transform.position) = (kitAt, benchAt);
+        Expect(Saved.all.Count == 0, "put back by hand is the same as never moved");
         var tillWas = till.transform.position;
         var counterWas = counter.position;
         counter.position += new Vector3(0.6f, 0f, 0.3f);
+        till.transform.position += new Vector3(0.6f, 0f, 0.3f);
         counter.rotation = Quaternion.Euler(0, 90, 0) * counter.rotation;
         var tillAt = till.transform.position;
-        Expect(Vector3.Distance(tillAt, tillWas) > 0.3f, "the till goes along with its counter");
         // a shelf with loot, copied; and one deleted
         var full = Pieces.Where(p => p.holds == "groceries" && p.lootable).ToArray();
         var shelf = city.file.items.First(t => t.id == full[0].id);
@@ -70,7 +81,7 @@ static partial class Program
         UnityEngine.Object.DestroyImmediate(full[1].gameObject);
         full[2].lootable = false;
         // a desk, twice as wide
-        var desk = Pieces.First(p => p.id.StartsWith("desk@") && p.transform.childCount == 0);
+        var desk = Pieces.First(p => p.id.StartsWith("desk@"));
         desk.transform.localScale = new Vector3(2, 1, 1);
         var (tillId, offId) = (till.id, full[2].id);
         var deskId = desk.id;

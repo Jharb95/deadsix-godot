@@ -1,19 +1,20 @@
 // The few things the scene builders use from UnityEditor, so the real scenes can be built here too.
 using System;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
 namespace UnityEditor
 {
-    public class MenuItem : Attribute { public MenuItem(string path, bool check = false) { } }
+    [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)] public class MenuItem : Attribute { public MenuItem(string path, bool check = false) { } }
     public class InitializeOnLoadAttribute : Attribute { }
     public class InitializeOnLoadMethodAttribute : Attribute { }
     public static class EditorApplication { public static bool isPlaying { get; set; } public static event Action update, delayCall, hierarchyChanged; public static event Action<PlayModeStateChange> playModeStateChanged; public static double timeSinceStartup => 0; public static bool isCompiling, isUpdating, isPlayingOrWillChangePlaymode; }
     public static class AssemblyReloadEvents { public static event Action beforeAssemblyReload; }
     public static class Undo { public static event Action undoRedoPerformed; public static void RecordObject(Object o, string what) { } public static void RegisterCreatedObjectUndo(Object o, string what) { } }
     [Flags] public enum SelectionMode { TopLevel = 1, Editable = 8 }
-    public static class Selection { public static GameObject activeGameObject { get; set; } public static Transform activeTransform => activeGameObject ? activeGameObject.transform : null; public static Transform[] GetTransforms(SelectionMode how) => activeGameObject ? new[] { activeGameObject.transform } : new Transform[0]; }
+    public static class Selection { public static Object[] objects { get; set; } = new Object[0]; public static GameObject[] gameObjects => objects.OfType<GameObject>().ToArray(); public static GameObject activeGameObject { get; set; } public static Transform activeTransform => activeGameObject ? activeGameObject.transform : null; public static Transform[] GetTransforms(SelectionMode how) => activeGameObject ? new[] { activeGameObject.transform } : new Transform[0]; }
     public class CustomEditor : Attribute { public CustomEditor(Type t) { } }
     public class CanEditMultipleObjects : Attribute { }
     public class SerializedProperty { }

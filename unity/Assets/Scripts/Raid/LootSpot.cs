@@ -54,8 +54,8 @@ namespace DeadSix
             (lootable, rich, needs) = (m.on, m.rich, Locks.Named(m.needs));
         }
 
-        // what you see of it in the editor: green can be searched, gray can't
-        void OnDrawGizmos()
+        // what you see of it in the editor when you click it: green can be searched, gray can't
+        void OnDrawGizmosSelected()
         {
             if (shown)
                 return;
