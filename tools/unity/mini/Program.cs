@@ -24,6 +24,8 @@ static partial class Program
                 DeadSix.Editing.RangeBuilder.Build();
             else if (name == "Home")
                 DeadSix.Editing.HomeBuilder.Build();
+            else if (name == "City" && oldCity)
+                BuildOldCity();
             else if (name == "City")
                 DeadSix.Editing.CityBuilder.Build();
             else
@@ -48,6 +50,7 @@ static partial class Program
                 case "pvp-host": PvpHost(); break;
                 case "pvp-join": PvpJoin(args[1], args[2]); break;
                 case "raid": RaidAlone(); break;
+                case "raid-old": RaidOld(); break;
                 case "raid-host": RaidHost(); break;
                 case "raid-join": RaidJoin(args[1], args[2]); break;
                 case "raid-picture": RaidPictures(args[1]); break;

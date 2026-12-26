@@ -9,7 +9,7 @@ namespace DeadSix
     /// <summary>What you carry, healing, and going through containers: searching, keys, drills, taking and dropping.</summary>
     public partial class RaidGame
     {
-        const float SearchTime = 0.8f;              // seconds
+        const float SearchTime = 0.8f, TakeTime = 0.3f;     // seconds
         const float Chased = 0.9f;                  // metres you can move before what you're doing stops
         const float Busy = 0.6f, Slow = 0.35f;      // how fast you walk while doing something, and with your hands up
         const float Reach = 5f;                     // metres: further from a box than this and the host doesn't believe it
@@ -165,6 +165,8 @@ namespace DeadSix
         {
             if (cop)
                 return "";                          // police don't loot
+            if (b.TakenWhole)
+                return b.empty ? "" : "Press E to take " + The(b);
             if (b.empty)
                 return b.title + "  (empty)";
             if (b.Drilling)
@@ -196,6 +198,20 @@ namespace DeadSix
                     // somebody else may have been quicker
                     if (b && !b.open && !b.Drilling && kit.Take(with, 1) > 0)
                         Net.Send(new Msg("use lock").Put(b.id), Net.Host1);
+                });
+                return;
+            }
+            if (b.TakenWhole)
+            {
+                if (b.empty)
+                    return;
+                Sfx.Play("rustle", -6f);
+                StartJob("Taking " + The(b), TakeTime, () =>
+                {
+                    if (!b || b.empty)
+                        return;                     // somebody else was quicker
+                    wants.Enqueue((b, null, 0));
+                    Net.Send(new Msg("take whole").Put(b.id), Net.Host1);
                 });
                 return;
             }
@@ -247,6 +263,7 @@ namespace DeadSix
             Net.FromHost("got", (by, m) => Got(m.Bool() ? Stack.Read(m) : null));
             // from here on: what the host is asked
             Net.FromAnyone("look", (by, m) => LookedIn(Find(by), Box(m)));
+            Net.FromAnyone("take whole", (by, m) => TookWhole(by, Box(m)));
             Net.FromAnyone("use lock", (by, m) => UsedLock(Find(by), Box(m)));
             Net.FromAnyone("want", (by, m) =>
             {
@@ -296,6 +313,25 @@ namespace DeadSix
                 MakeWanted(R(f), "You're wanted for robbery");
             b.lookers.Add(f.id);
             TellInside(b);
+        }
+
+        /// <summary>Host: somebody picked up the thing itself. It may be gone already.</summary>
+        void TookWhole(int by, LootBox b)
+        {
+            if (!Net.IsHost)
+                return;
+            var f = Find(by);
+            if (b && b.TakenWhole && !b.empty && At(f, b))
+            {
+                Fill(b);
+                MakeWanted(R(f), "You're wanted for robbery");
+                if (b.stacks.Count > 0)
+                {
+                    HandOver(by, b, 0, b.stacks[0].id, b.stacks[0].n);
+                    return;
+                }
+            }
+            Net.Send(new Msg("got").Put(false), by);
         }
 
         /// <summary>Decides what's in it, the first time somebody looks.</summary>

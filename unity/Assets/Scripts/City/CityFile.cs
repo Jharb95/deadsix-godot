@@ -16,7 +16,8 @@ namespace DeadSix
     /// </summary>
     public class CityFile
     {
-        const int Version = 3;
+        const int Version = 4;
+        public const int LootList = 2;              // goes up when loot is moved; gone and fresh say what changed since the first list
         public const float Square = 40f;            // metres
 
         [StructLayout(LayoutKind.Sequential)]
@@ -100,6 +101,9 @@ namespace DeadSix
         public Vector3[][] hulls, faces;            // the corners of solid shapes that aren't boxes, and loose triangles
         public Mark start;
         public Mark[] spawns, cops, exits, loot, cars;
+        public Mark[] gone;                         // loot from the first list that isn't there any more
+        public int[] fresh;                         // which loot wasn't in the first list
+        public Mark[] places;                       // for the map. name: the picture, needs: what it's called
 
         BinaryReader r;
 
@@ -168,6 +172,9 @@ namespace DeadSix
             exits = Marks();
             loot = Marks();
             cars = Marks(true);
+            gone = Marks();
+            fresh = Many<int>(r.ReadInt32());
+            places = Marks();
             Melt(shapes, things);
         }
 

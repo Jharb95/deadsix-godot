@@ -122,13 +122,13 @@ def play(folder):
 
     def run(tests):
         for t in tests:
-            said = subprocess.run([dotnet, out + "/bin/mini.dll"] + t, cwd=project, capture_output=True, text=True)
+            said = subprocess.run([dotnet, out + "/bin/mini.dll"] + t, cwd=project, capture_output=True, text=True, env={**os.environ, "DEADSIX_TOOLS": HERE})
             print(said.stdout[-6000:] if said.returncode else said.stdout.splitlines()[-1], flush=True)
             if said.returncode:
                 failed.append(t)
 
     # the online ones all use the same port, so they take turns
-    lanes = [[["picture", os.path.abspath(folder)]]] if folder else [[["zombies"], ["zombies-more"], ["zombies-feet"], ["range"]], [["pvp"], ["raid-ends"]], [["raid"]], [["raid-bots"]],
+    lanes = [[["picture", os.path.abspath(folder)]]] if folder else [[["zombies"], ["zombies-more"], ["zombies-feet"], ["range"]], [["pvp"], ["raid-ends"]], [["raid"]], [["raid-bots"], ["raid-old"]],
                                                                           [["pvp-host"], ["zombies-host"], ["raid-host"], ["net"], ["net-router"], ["net-nobody"]]]
     threads = [threading.Thread(target=run, args=(x,)) for x in lanes]
     for t in threads:

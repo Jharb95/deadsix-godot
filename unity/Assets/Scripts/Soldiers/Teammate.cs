@@ -39,6 +39,7 @@ namespace DeadSix
         {
             public Teammate who;
             protected override Vector3 Spot => who.Feet + Vector3.up * 0.8f;
+            public override bool HasDot => false;
             public override string Prompt(Player p) => who && who.Down && p.alive ? $"Hold E to help {who.title} up" : "";
             public override void Use(Player p) => who.game.StartHelping(who);
         }

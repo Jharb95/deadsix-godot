@@ -95,6 +95,7 @@ namespace DeadSix
                 ("m870", 0.9f, 1, 1), ("mp5", 0.7f, 1, 1), ("m4", 0.4f, 1, 1)),
             ["drawers"] = Shelf("Drawers", 1, 2, ("cash", 3f, 1, 4), ("wallet", 2f, 1, 1), ("phone", 1f, 1, 1), ("electronics", 1f, 1, 2), ("key_green", 2.5f, 1, 1), ("key_purple", 0.15f, 1, 1)),
             ["deposit"] = Shelf("Deposit boxes", 1, 2, ("cash", 5f, 3, 12), ("jewelry", 3f, 1, 1), ("watch", 2f, 1, 1), ("gold", 0.4f, 1, 1)),
+            ["drill"] = new Table { name = "Drill", fewest = 1, most = 1, items = new[] { ("drill", 1f, 1, 1) } },       // you take the thing itself
             ["body"] = new Table
             {
                 name = "Body", fewest = 1, most = 3,

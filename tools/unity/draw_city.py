@@ -143,7 +143,7 @@ def load():
         return r.many(np.uint8, r.get("B")).tobytes().decode()
     def marks(colored=False):
         return [(r.many(np.float32, 4), text(), r.get("B"), text(), r.get("B"), r.many(np.float32, 3) if colored else None) for _ in range(r.get("i"))]
-    c["cars"] = [marks(i == 4) for i in range(5)][4]
+    c["loot"], c["cars"] = [marks(i == 4) for i in range(5)][3:]
     return c
 
 
@@ -226,6 +226,61 @@ class Cars:
                         total += n
         gl.blend_func = moderngl.DEFAULT_BLENDING
         return total
+
+
+class Containers(Cars):
+    """The registers, crates and so on, which the game puts in itself too."""
+    def __init__(self, gl, c, light):
+        self.gl, self.loot, self.models = gl, c["loot"], {}
+        self.p = p = gl.program(vertex_shader=CAR_POINTS, fragment_shader=CAR)
+        for name, unit in (("albedo", 25), ("orm", 26), ("bumps", 27), ("panes", 25), ("light", 28)):
+            p[name].value = unit
+        self.light = light
+        folder = os.path.join(CITY, "..", "Raid")
+        for kind in {k[1] for k in self.loot}:
+            if not os.path.exists(os.path.join(folder, kind + ".gltf")):
+                continue                                    # a shelf: part of the city
+            d = json.load(open(os.path.join(folder, kind + ".gltf")))
+            b = open(os.path.join(folder, kind + ".bin"), "rb").read()
+            def read(i, wide={"VEC3": 3, "VEC2": 2, "SCALAR": 1}):
+                a, how = d["accessors"][i], {5126: "<f4", 5123: "<u2", 5125: "<u4"}
+                return np.frombuffer(b, how[a["componentType"]], a["count"] * wide[a["type"]], d["bufferViews"][a["bufferView"]].get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(a["count"], -1)
+            pictures = []
+            for f in ("albedo", "orm", "normal"):
+                im = Image.open(os.path.join(folder, f"{kind}_{f}.jpg")).convert("RGB")
+                t = gl.texture(im.size, 3, im.tobytes(), alignment=1)
+                t.build_mipmaps()
+                t.anisotropy = 8
+                pictures.append(t)
+            pieces = []
+            for q in (q for m in d["meshes"] for q in m["primitives"]):
+                i = read(q["indices"]).reshape(-1, 3)[:, ::-1].ravel()
+                v = np.concatenate([read(q["attributes"][k]) for k in ("POSITION", "NORMAL", "TEXCOORD_0")], 1)[i].astype(np.float32)
+                v[:, [0, 3]] *= -1
+                pieces.append(gl.vertex_array(p, [(gl.buffer(v.tobytes()), "3f 3f 2f", "p", "q", "t")]))
+            self.models[kind] = pictures, pieces
+
+    def draw(self, view, eye, lamps):
+        p = self.p
+        p["view"].write(view)
+        p["eye"].value, p["moon"].value, p["part"].value = tuple(eye), tuple(MOON * [-1, 1, 1]), 1
+        self.light.use(28)
+        self.gl.enable(moderngl.DEPTH_TEST)
+        self.gl.disable(moderngl.CULL_FACE)
+        for (x, y, z, yaw), kind, *_ in self.loot:
+            if kind not in self.models or np.linalg.norm((x, y, z) - eye) > 60:
+                continue
+            s, k = np.sin(np.radians(yaw)), np.cos(np.radians(yaw))
+            p["place"].write(np.array([[k, 0, s, x], [0, 1, 0, y], [-s, 0, k, z], [0, 0, 0, 1]], np.float32).T.tobytes())
+            l = lamps[np.argsort(np.linalg.norm(lamps[:, :3] - (x, y, z), axis=1))][:24]
+            p["lampAt"].write(np.concatenate([l[:, :3], l[:, 10:11]], 1).astype(np.float32).tobytes())
+            p["lampTo"].write(np.concatenate([l[:, 3:6], np.where(l[:, 11:] > 0, np.cos(np.radians(l[:, 11:])), -2)], 1).astype(np.float32).tobytes())
+            p["lampColor"].write(np.concatenate([l[:, 6:9] * l[:, 9:10], l[:, :1]], 1).astype(np.float32).tobytes())
+            pictures, pieces = self.models[kind]
+            for i, t in enumerate(pictures):
+                t.use(25 + i)
+            for v in pieces:
+                v.render()
 
 
 def corners(c, eye):
@@ -311,6 +366,7 @@ def main():
     put("_CityRoom", c["room"])
     c["new cars"] = os.path.exists(os.path.join(CITY, "Cars", "car_sedan.gltf"))
     cars = Cars(gl, c, units["_CityOutside"][1]) if c["new cars"] else None
+    containers = Containers(gl, c, units["_CityOutside"][1])
     frame = gl.framebuffer(gl.texture(size, 4, dtype="f2", samples=0), gl.depth_texture(size))
     args = sys.argv[1:]
     while args:
@@ -351,8 +407,10 @@ def main():
             (gl.disable if sub in (2, 3) else gl.enable)(moderngl.CULL_FACE)
             gl.vertex_array(p, [(gl.buffer(np.ascontiguousarray(v["normal"][:, :3].astype(np.float32) / 127).tobytes()), "3f", "normal"),
                                 (gl.buffer(v.tobytes()), "3f 4x 4f1 2f 4f1", "pos", "color", "uv", "more")]).render()
-            if sub == 2 and cars:
+            if sub == 2:
                 gl.disable(moderngl.BLEND)
+                containers.draw((lens @ view).T.astype(np.float32).tobytes(), eye, c["lamps"])
+            if sub == 2 and cars:
                 total += cars.draw((lens @ view).T.astype(np.float32).tobytes(), eye, c["lamps"])
                 for unit, t in units.values():
                     t.use(unit)

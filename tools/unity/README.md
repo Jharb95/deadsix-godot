@@ -16,10 +16,12 @@ Downtown is built inside Unity from `unity/Assets/Downtown/map.json`. After chan
 `godot --headless --path . res://tools/unity/dump_map.tscn -- downtown unity/Assets/Downtown/map.json`, then use the menu
 **Dead Six > Build Downtown again** in Unity.
 
-The loot city is a packed file. After changing it in Godot:
+The Trenches (the loot city) is a packed file. After changing it in Godot:
 `godot --headless --path . -s res://tools/unity/dump_city.gd -- /tmp/city`, then `python3 tools/unity/pack_city.py /tmp/city`.
 Which shelves can be searched and what each safe needs is at the top of `pack_city.py` (SHELVES, LOCKS). The scene has a
-`LootSpot` for each of them, made by **Dead Six > Build the loot city again**; changes made by hand in the scene are lost then.
+`LootSpot` for each of them, made by **Dead Six > Build The Trenches again**; changes made by hand in the scene are lost then.
+It also writes the places for the map (`CityMap.Now.places`); their icons are made by `map_icons.py`. A scene that somebody built before
+keeps its own `LootSpot`s: `old_loot.json` is the list from before the rooms were furnished, so the game can move or add only what changed.
 Parked cars are `Resources/City/Cars/{car_sedan,car_hatch,car_suv,car_van}.gltf`, made by `tools/vehicles`: with a node Near and a node
 Far, and a material Paint that gets each car's own color.
 

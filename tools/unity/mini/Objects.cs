@@ -418,6 +418,7 @@ namespace UnityEngine
         public Transform parent { get => over; set => SetParent(value, true); }
         public Transform root => over is null ? this : over.root;
         public int childCount => down.Count;
+        public void SetAsFirstSibling() { over?.down.Remove(this); over?.down.Insert(0, this); }
         public Transform GetChild(int i) => down[i];
         public IEnumerator GetEnumerator() => down.ToArray().GetEnumerator();
         public Vector3 localPosition { get => lp; set { Check(value.x + value.y + value.z); lp = value; Stale(); } }

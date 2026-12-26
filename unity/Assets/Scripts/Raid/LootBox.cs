@@ -21,7 +21,16 @@ namespace DeadSix
         public float drilled;                   // Time.time when the drill is through; 0: there is none
         public RaidGame game;
         public List<Stack> stacks = new List<Stack>();
-        public bool empty;
+        public bool empty
+        {
+            get => none;
+            set
+            {
+                none = value;
+                if (TakenWhole && model)
+                    model.SetActive(!none);     // it's in somebody's pocket now
+            }
+        }
         public bool searched;                   // on this computer: you've seen what was in it
 
         // only the host uses these
@@ -29,7 +38,9 @@ namespace DeadSix
         public readonly HashSet<int> lookers = new HashSet<int>();
 
         GameObject model, drill, plate;
-        float tall = 0.35f, lies;
+        float tall = 0.35f, deep, lies;
+        bool none;
+        Vector3? stand, shows;
 
         public static LootBox Make(RaidGame game, int id, string kind, Vector3 at, float yaw, bool rich, bool bare, LockKind needs, string title)
         {
@@ -55,8 +66,9 @@ namespace DeadSix
             model = Model("Raid/" + what, transform).gameObject;
             var box = Looks.Size(model.transform, transform);
             tall = box.size.y;
-            if (kind == "bag" || kind == "body" || kind == "duffel")
-                return;                         // you step over those
+            deep = box.max.z;
+            if (kind == "bag" || kind == "body" || kind == "duffel" || TakenWhole)
+                return;                         // you step over those, and a drill on a table is in nobody's way
             var c = gameObject.AddComponent<BoxCollider>();
             gameObject.layer = Layers.World;
             c.center = box.center;
@@ -109,8 +121,43 @@ namespace DeadSix
         /// <summary>In the city itself, and not left behind by somebody.</summary>
         public bool OfCity => kind != "body" && kind != "bag";
 
-        /// <summary>Where you stand to search it.</summary>
-        public Vector3 Front => transform.position + transform.forward * (OfCity ? 0.95f : 0.6f);
+        /// <summary>Nothing to look through: you pick up the thing itself.</summary>
+        public bool TakenWhole => kind == "drill";
+
+        /// <summary>Where you stand to search it, on the floor: it may be on a counter.</summary>
+        public Vector3 Front
+        {
+            get
+            {
+                if (stand is Vector3 known)
+                    return known;
+                var at = transform.position + transform.forward * (OfCity ? 0.95f : 0.6f);
+                if ((kind == "register" || TakenWhole) && Physics.Raycast(at + Vector3.up * 0.3f, Vector3.down, out var floor, 2.5f, 1 << Layers.World))
+                    at.y = floor.point.y;
+                stand = at;
+                return at;
+            }
+        }
+
+        public override Vector3 Dot
+        {
+            get
+            {
+                if (kind == "body" || lies > 0f)
+                    return transform.position + Vector3.up * 0.3f;
+                if (!bare)                      // tills and drills show it from every side, the others stand against a wall
+                    return transform.position + Vector3.up * (tall * 0.55f) + transform.forward * (kind == "register" || TakenWhole ? 0f : deep);
+                if (shows is Vector3 known)
+                    return known;
+                var from = transform.position + Vector3.up * 1.1f;
+                var out1 = from + transform.forward * 1.2f;
+                shows = known = Physics.Raycast(out1, -transform.forward, out var face, 1.4f, 1 << Layers.World) ? face.point : from + transform.forward * 0.25f;
+                return known;
+            }
+        }
+
+        public override Vector3 DotSeen => bare ? Dot + transform.forward * 0.08f : new Vector3(Dot.x, transform.position.y + tall + 0.05f, Dot.z);
+        public override bool HasDot => !none;
 
         protected override Vector3 Spot => transform.position + Vector3.up * Mathf.Clamp(tall * 0.7f, 0.3f, bare ? 1.1f : 0.9f);
 
@@ -134,7 +181,7 @@ namespace DeadSix
         public void SeenFrom(Vector3 eye)
         {
             if (model)
-                model.SetActive((transform.position - eye).sqrMagnitude < DrawnTo * DrawnTo);
+                model.SetActive(!(TakenWhole && none) && (transform.position - eye).sqrMagnitude < DrawnTo * DrawnTo);
         }
     }
 
@@ -145,6 +192,7 @@ namespace DeadSix
         public Raider who;
 
         protected override Vector3 Spot => transform.position + Vector3.up * 1.2f;
+        public override bool HasDot => false;
         public override string Prompt(Player p) => game.CanCuff(who) ? "Press E to arrest " + who.name : "";
         public override void Use(Player p) => game.StartCuffing(who);
     }

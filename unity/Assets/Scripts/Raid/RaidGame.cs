@@ -29,6 +29,7 @@ namespace DeadSix
         public const float RaidTime = 1200f;        // seconds
         public const float BodyLies = 45f;          // then only their bag is left
         const int OpenExits = 3;
+        const int LooseDrills = 6;                  // lie on tables and workbenches; there are more places for them, so you have to look
         const float HealsAfter = 14f, HealRate = 12f;       // bots patch themselves up
         const float FreshSquad = 30f;               // seconds until a new squad takes the place of one that's gone, and up to 40 more
         const float TooLate = 120f;                 // nobody new comes in this close to the end
@@ -51,6 +52,9 @@ namespace DeadSix
         static readonly string[] badges = { "Officer Grant", "Officer Bell", "Officer Tran", "Officer Shaw" };
         static readonly string[] copGuns = { "m4", "mp5", "m4", "m870" };
 
+        /// <summary>Which list of loot this scene was built with, see MakeWorld. Editor/CityBuilder.cs fills it in.</summary>
+        [HideInInspector] public int lootList;
+
         public bool cop;
         /// <summary>How your raid ended: left, died, arrested, lockdown, shift, lost, quit. "" while you're in it.</summary>
         public string how = "";
@@ -69,6 +73,7 @@ namespace DeadSix
         bool quitting;                              // you pressed the key to give up once
         int brought;
         Raider lastHitBy;
+        SearchDots dots;
         string lastGun = "knife";
         bool lastHead;
         Vector3 lastDir = Vector3.forward;
@@ -165,6 +170,8 @@ namespace DeadSix
         {
             if (Me == null)
                 return;
+            foreach (var p in CityMap.Now.places)
+                m.Place(p, MapIcon(p), p.at);
             foreach (var e in exits)
                 m.Dot(e.transform.position, ExitZone.green, 6f, true);
             if (callAt is Vector3 call)
@@ -181,6 +188,9 @@ namespace DeadSix
                 if (f != Me && f.team == Me.team && f.alive && f.body)
                     m.Arrow(f.At, f.body.now.yaw, new Color(0.45f, 0.8f, 1f));
         }
+
+        /// <summary>The picture for a place on the map, made by tools/unity/map_icons.py.</summary>
+        public static string MapIcon(CityFile.Mark place) => "Raid/map_" + place.name;
 
         // ================================================================= starting
         protected override IEnumerator Load()
@@ -201,6 +211,7 @@ namespace DeadSix
             player.view.cullingMask &= ~(1 << Layers.Ghosts);
             player.vitals.heals = false;
             player.Died += IDied;
+            dots = SearchDots.Make(hud, player);
         }
 
         protected override PvpHud MakeBoard()
@@ -285,13 +296,23 @@ namespace DeadSix
         void MakeWorld()
         {
             var city = CityMap.Now;
-            foreach (var s in FindObjectsByType<LootSpot>(FindObjectsInactive.Exclude))
-                if (s.lootable)
+            // the scene is built once and may be older than the city: then some things in it have moved, such as the tills that
+            // are on counters now, and others are new. What was changed by hand stays as it is
+            var spots = FindObjectsByType<LootSpot>(FindObjectsInactive.Exclude).ToList();
+            var old = spots.Count > 0 && lootList < CityFile.LootList;
+            if (old)
+                spots.RemoveAll(s => city.gone.Any(g => (g.at - s.transform.position).sqrMagnitude < 0.01f && g.name == s.Kind));
+            var add = (spots.Count == 0 ? city.loot : old ? city.fresh.Select(i => city.loot[i]) : Enumerable.Empty<CityFile.Mark>()).Where(m => m.on).ToList();
+            var forDrills = spots.Count(s => s.lootable && s.holds == LootSpot.Holds.Drill) + add.Count(m => m.name == "drill");
+            var skip = Enumerable.Range(0, forDrills).OrderBy(i => Random.value).Skip(LooseDrills).ToHashSet();
+            var drills = 0;
+            bool Here(string kind) => kind != "drill" || !skip.Contains(drills++);
+            foreach (var s in spots)
+                if (s.lootable && Here(s.Kind))
                     NewBox(s.Kind, s.Place, s.transform.eulerAngles.y, s.rich, s.Looks, s.needs, s.title);
-            if (boxes.Count == 0)                   // a scene without them: straight from the city's own list
-                foreach (var m in city.loot)
-                    if (m.on)
-                        NewBox(m.name, m.at, m.yaw, m.rich, !Resources.Load<GameObject>("Raid/" + m.name), Locks.Named(m.needs), "");
+            foreach (var m in add)
+                if (Here(m.name))
+                    NewBox(m.name, m.at, m.yaw, m.rich, !Enum.TryParse<LootSpot.Holds>(m.name, true, out var h) || !LootSpot.HasModel(h), Locks.Named(m.needs), "");
             foreach (var e in city.exits.OrderBy(e => Random.value).Take(OpenExits))
                 exits.Add(ExitZone.Make(transform, e.name, OnGround(e.at)));
             var begins = city.spawns.Select(s => OnGround(s.at)).OrderBy(s => Random.value).ToList();
@@ -415,7 +436,7 @@ namespace DeadSix
             var slot = running && timeLeft > TooLate ? SlotFor(id) : -1;
             if (slot < 0)
             {
-                Net.Send(new Msg("no room").Put(running && timeLeft > TooLate ? "The city is full." : "That raid is almost over. Go in with the next one."), id);
+                Net.Send(new Msg("no room").Put(running && timeLeft > TooLate ? "The Trenches are full." : "That raid is almost over. Go in with the next one."), id);
                 return;
             }
             var team = TeamOf(slot);
@@ -429,7 +450,7 @@ namespace DeadSix
             SendRoster();
             Net.Send(World(), id);
             BringBack(fighters[slot]);
-            Note($"{fighters[slot].name} came into the city");
+            Note($"{fighters[slot].name} came into The Trenches");
         }
 
         /// <summary>By what they want to be: "squad" (with the host), "rival" or "cop".</summary>
@@ -558,7 +579,7 @@ namespace DeadSix
             if (cop)
                 hud.Big("YOU'RE ON DUTY", "Find wanted people. Press X to order them to stop, then arrest them", 6f, new Color(0.55f, 0.75f, 1f));
             else
-                hud.Big("LOOT THE CITY", "Leave at a green smoke exit before the time runs out", 6f, MenuScreen.gold);
+                hud.Big("LOOT THE TRENCHES", "Leave at a green smoke exit before the time runs out", 6f, MenuScreen.gold);
         }
 
         // ================================================================= every frame
@@ -570,7 +591,10 @@ namespace DeadSix
                 RememberRoutes(dt);
                 Drills();
             }
-            var thing = Inside && !paused && !menu && job == null && !handsUp ? Usable.InReach(player) : null;
+            var free = Inside && !paused && !menu && job == null && !handsUp;
+            var thing = free ? Usable.InReach(player) : null;
+            if (free)
+                dots.Show(thing);
             hud.Prompt(thing ? thing.Prompt(player) : "");
             if (thing && Controls.Use)
                 thing.Use(player);
@@ -981,7 +1005,6 @@ namespace DeadSix
 
         protected override void PauseRows(PauseMenu rows)
         {
-            rows.JoinCode();
             rows.Note(() => quitting ? $"If you give up, you lose {(cop ? "this shift's pay" : "everything you're carrying, guns and armor too")}. Press the button again to do it."
                 : RaidHud.Rules, 84);
         }

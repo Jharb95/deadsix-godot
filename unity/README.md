@@ -1,7 +1,7 @@
 # DEAD SIX in Unity
 
 Four things to play so far: zombies mode on the Downtown map (on your own, or with up to three friends online), PvP (IDF against PLO, with bots and with friends
-online), extraction in the loot city (alone or with friends), and a shooting range with all 13 guns.
+online), extraction in The Trenches (with computer players), and a shooting range with all 13 guns.
 
 ## Open it
 
@@ -31,8 +31,11 @@ Hosting asks your router to let friends in. If it can't, forward UDP port 24567 
 ## Extraction
 
 **EXTRACTION** in the menu brings you to your hideout. Pack at the stash, buy and sell at the trader, and go to the city through
-the door. There you can also open your game to friends or join one, and choose to be a robber, a rival squad or a cop.
+the door. There you choose to be a robber or a cop. Computer players fill
+every other spot. Public lobbies that anybody can walk into come later; there are no join codes in this mode.
 
+- A small white dot shows what you can search or use, only when you're close to it and nothing is in between.
+- The minimap and the big map (M) have an icon for every place: a blue badge is the police station, and M lists them all.
 - Search shelves, registers, crates and safes, then stand in green smoke for 8 seconds to keep what you carry. If you die you lose it all.
 - Robbing makes you wanted. If a cop arrests you, you lose the loot but keep your guns and armor.
 - **Orange** safes need a drill (from the trader): 60 seconds, and everybody hears it. **Green** keys lie in shops and houses. Green
@@ -41,13 +44,13 @@ the door. There you can also open your game to friends or join one, and choose t
 
 ### Change what can be looted
 
-Menu **Dead Six**, **Open extraction: the loot city**. The city appears after a moment; **Show the city while editing** turns that on
+Menu **Dead Six**, **Open extraction: The Trenches**. The city appears after a moment; **Show the city while editing** turns that on
 and off. In the Hierarchy, **Loot** has every container and shelf. Click one and change it in the Inspector: untick **Lootable** and
 nobody can search it, **Holds** is what's in it, **Needs** is the drill or key that opens it. In the Scene window what can be
 searched is green, what can't is gray, and locked things have the color of their key.
 
 To make something of your own lootable, put it in the scene, press **Add Component**, pick **Loot Spot**, and turn its blue arrow
-to where people stand. Save the scene. **Build the loot city again** undoes your changes, so only use that to start over.
+to where people stand. Save the scene. **Build The Trenches again** undoes your changes, so only use that to start over.
 The buildings and furniture that are there already are one packed file (`Resources/City/city.bytes`) and can't be moved in Unity.
 
 ## Keys

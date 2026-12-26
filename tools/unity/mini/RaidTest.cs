@@ -100,6 +100,9 @@ static partial class Program
         LookAround();
         foreach (var f in raid.fighters)
             f.shield = 1e9f;                                    // nobody dies while we try things
+        Dots();
+        TakeADrill();
+        MapOfPlaces();
         Loot1();
         Locked();
         Things();
@@ -219,6 +222,122 @@ static partial class Program
         var cant = Boxes.Values.Where(b => !UnityEngine.AI.NavMesh.SamplePosition(b.Front, out var hit, 1f, -1)).ToArray();
         Console.WriteLine($"{cant.Length} can't be stood in front of: " + string.Join(", ", cant.Take(12).Select(b => $"{b.kind} {b.transform.position}")));
         Expect(cant.Length < Boxes.Count / 10, "you can get to nearly all of them");
+    }
+
+    /// <summary>The white dots: on a till, on both sides of its counter, but not from afar or from outside.</summary>
+    static void Dots()
+    {
+        var p = Only<Player>();
+        var dots = Only<SearchDots>();
+        var tills = Boxes.Values.Where(b => b.kind == "register").ToArray();
+        Expect(tills.Length > 30 && tills.Count(b => b.transform.position.y - b.Front.y > 0.6f) == tills.Length, $"every till is on a counter: {tills.Count(b => b.transform.position.y - b.Front.y > 0.6f)} of {tills.Length}");
+        foreach (var t in tills.Take(12))
+        {
+            GoTo(t);
+            Wait(0.5f);
+            Expect(dots.IsOn(t), $"a dot on the till at {t.transform.position}");
+            Expect(Usable.InReach(p) == t, "which you can search");
+        }
+        var one = tills[0];
+        var far = 0;
+        foreach (var away in new[] { 12f, 25f })
+        {
+            p.move.Teleport(one.Front + one.transform.forward * away, 0f);
+            Turn(one.Dot);
+            Wait(0.6f);
+            far += dots.IsOn(one) ? 1 : 0;
+        }
+        Expect(far == 0, "but not from afar");
+        foreach (var kind in Boxes.Values.Where(b => b.bare).GroupBy(b => b.kind))
+        {
+            var seen = 0;
+            foreach (var b in kind.Take(5))
+            {
+                GoTo(b);
+                Wait(0.4f);
+                seen += dots.IsOn(b) ? 1 : 0;
+            }
+            Console.WriteLine($"dots on {seen} of {Mathf.Min(kind.Count(), 5)} {kind.Key}");
+            Expect(seen * 2 >= Mathf.Min(kind.Count(), 5), "dots on " + kind.Key);
+        }
+    }
+
+    static void TakeADrill()
+    {
+        var all = Boxes.Values.Where(b => b.kind == "drill").ToArray();
+        Expect(all.Length == 6 && all.All(b => b.transform.position.y - b.Front.y > 0.6f), $"six drills on tables: {string.Join(", ", all.Select(b => $"{b.transform.position} {b.transform.position.y - b.Front.y:0.0}"))}");
+        var drill = all.First(b => !b.empty);
+        GoTo(drill);
+        var thing = Usable.InReach(Only<Player>());
+        Expect(thing == drill && thing.Prompt(Only<Player>()) == "Press E to take the drill", "you can take one: " + thing?.Prompt(Only<Player>()));
+        var had = raid.kit.Count("drill");
+        Press(Key.E);
+        Until("you have it", () => raid.kit.Count("drill") == had + 1, 3f);
+        Wait(0.3f);
+        Expect(drill.empty && !raid.lookingIn && !drill.GetComponentsInChildren<Renderer>().Any(), "and the table is empty");
+        Expect(Usable.InReach(Only<Player>()) != drill, "so there's nothing to take");
+        raid.kit.Take("drill", 1);
+    }
+
+    static void MapOfPlaces()
+    {
+        var places = CityMap.Now.places;
+        Expect(places.Length == 39 && places.All(p => Resources.Load<Texture2D>(RaidGame.MapIcon(p))), $"{places.Length} places, each with a picture");
+        Expect(places.Any(p => p.name == "police") && places.Any(p => p.name == "club" && p.needs == "Strip club") && places.Any(p => p.name == "bank"), "the police, the strip club and the bank");
+        var police = places.First(p => p.name == "police");
+        Only<Player>().move.Teleport(police.at + new Vector3(0, 0.1f, 0), 0f);
+        Wait(0.2f);
+        int Shown() => UnityEngine.Object.FindObjectsByType<UnityEngine.UI.RawImage>(FindObjectsInactive.Exclude).Count(i => i.enabled && i.name == "Icon");
+        Expect(Shown() >= 1, "a badge on the minimap");
+        var before = Shown();
+        Press(Key.M);
+        Wait(0.2f);
+        var kinds = places.Select(p => p.name).Distinct().Count();
+        Expect(Shown() == before + places.Length + kinds, $"all of them on the big map, and what they mean: {Shown()} = {before} + {places.Length} + {kinds}");
+        Press(Key.Escape);
+        Wait(0.1f);
+    }
+
+    static bool oldCity;
+
+    /// <summary>City.unity as it was made before the tills moved to counters, with two things changed by hand.</summary>
+    static void BuildOldCity()
+    {
+        DeadSix.Editing.CityBuilder.Build();
+        foreach (var s in UnityEngine.Object.FindObjectsByType<LootSpot>(FindObjectsInactive.Include))
+            UnityEngine.Object.DestroyImmediate(s.gameObject);
+        var n = 0;
+        var tills = 0;
+        foreach (var line in System.IO.File.ReadLines(System.IO.Path.Combine(OldLoot, "old_loot.json")).Where(l => l.StartsWith("[") && l.Length > 3))
+        {
+            var m = System.Text.Json.JsonDocument.Parse(line.TrimEnd(',')).RootElement;
+            float F(int i) => m[i].GetSingle();
+            if (++n == 2)
+                continue;                                       // this duffel bag was deleted
+            var spot = new GameObject().AddComponent<LootSpot>();
+            spot.Set(new CityFile.Mark { at = new Vector3(F(0), F(1), F(2)), yaw = F(3), name = m[4].GetString(), rich = F(5) > 0, needs = m[6].GetString(), on = F(7) > 0 });
+            if (spot.holds == LootSpot.Holds.Register && ++tills == 2)
+                spot.transform.position += Vector3.right * 0.7f;        // and this till moved a little
+        }
+        Only<RaidGame>().lootList = 0;
+    }
+
+    static string OldLoot => Environment.GetEnvironmentVariable("DEADSIX_TOOLS") ?? "";
+
+    static void RaidOld()
+    {
+        oldCity = true;
+        FreshHome("old");
+        StartHome();
+        Click("Got it");
+        GoIntoTheCity();
+        var tills = Boxes.Values.Where(b => b.kind == "register").ToArray();
+        var low = tills.Count(b => b.transform.position.y - b.Front.y < 0.5f);
+        Console.WriteLine($"{Boxes.Count} to search, {tills.Length} tills, {low} of them on the floor");
+        Expect(low == 1 && tills.Length > 30, $"only the till moved by hand is still on the floor: {low}");
+        Expect(Boxes.Values.Count(b => b.kind == "drill") == 6, "there are drills");
+        Expect(!Boxes.Values.Any(b => b.kind == "duffel" && Vector3.Distance(b.transform.position, new Vector3(-31.63f, 0.15f, 2.655f)) < 0.2f), "what was deleted stays deleted");
+        Expect(!Boxes.Values.GroupBy(b => (b.kind, Mathf.RoundToInt(b.transform.position.x * 5f), Mathf.RoundToInt(b.transform.position.y * 5f), Mathf.RoundToInt(b.transform.position.z * 5f))).Any(g => g.Count() > 1), "nothing is there twice");
     }
 
     static void Loot1()
@@ -586,6 +705,22 @@ static partial class Program
         Press(Key.Escape);
         Picture.Write(folder + "/pause_city.json");
         Press(Key.Escape);
+        foreach (var name in new[] { "police", "pawnshop", "club" })                 // the dot, the minimap, and what draw_city.py needs for the rest
+        {
+            var place = CityMap.Now.places.First(x => x.name == name);
+            var till = Boxes.Values.Where(b => b.kind == "register").OrderBy(b => Vector3.Distance(b.transform.position, place.at)).First();
+            var you = Only<Player>();
+            you.move.Teleport(new Vector3(till.transform.position.x, till.Front.y + 0.05f, till.transform.position.z) - till.transform.forward * 2.2f + till.transform.right * 0.5f, 0f);
+            Turn(till.Dot);
+            Wait(1f);
+            Picture.Write($"{folder}/dot_{name}.json");
+            var eye = you.view.transform;
+            Console.WriteLine(FormattableString.Invariant($"VIEW {name} {eye.position.x} {eye.position.y} {eye.position.z} {eye.eulerAngles.y} {-Mathf.DeltaAngle(0, eye.eulerAngles.x)}"));
+        }
+        Press(Key.M);
+        Wait(0.3f);
+        Picture.Write(folder + "/map.json");
+        Press(Key.Escape);
         raid.kit.Add(Stack.Of("drill"));
         foreach (var kind in new[] { "liquor", "medicine", "jewelry", "safe" })     // where to point draw_city.py
             foreach (var b in Boxes.Values.Where(b => b.kind == kind).Take(4))
@@ -624,7 +759,7 @@ static partial class Program
         StartHome();
         Click("Got it");
         Home.Use(HomeSpot.What.Door);
-        Click("Open to friends");
+        Home.Host();                                            // no button does this any more; public lobbies will
         Meanwhile("there's a code", () => Net.Code != "");
         Process ann = Another("raid-join", Net.Code, "Ann"), cop = Another("raid-join", Net.Code, "Cop");
         Meanwhile("they're in the group", () => Net.People.Values.Count(p => p.role == "squad" && p.name == "Ann" || p.role == "cop") == 2, 30f);

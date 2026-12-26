@@ -2,7 +2,7 @@ extends RefCounted
 ## Works out where people can walk, and puts down where they start, get out and find loot (see "Raid" in the README).
 ## Every spot is tried out first: it has to stand on something, have room around it, and be reachable on foot.
 
-const MOST_LOOT := 140
+const MOST_LOOT := 180
 
 var city: Node3D
 var level: NavigationRegion3D
@@ -123,7 +123,7 @@ func _holder(under: Node, name: String) -> Node3D:
 	return n
 
 
-func place(plan: Dictionary, loot: Array, cops: Array) -> void:
+func place(plan: Dictionary, loot: Array, cops: Array, places: Array) -> void:
 	var raid := _holder(city, "Raid")
 	var spawns := _holder(raid, "Spawns")
 	for s: Array in plan["spawns"]:
@@ -156,7 +156,7 @@ func place(plan: Dictionary, loot: Array, cops: Array) -> void:
 		var one: Node3D = null
 		var least := INF
 		for a: Node3D in box.get_children():
-			if a.has_meta("rich"):
+			if a.has_meta("rich") or a.get_meta("kind") in ["register", "drill", "safe"]:
 				continue
 			for o: Node3D in box.get_children():
 				if o != a and a.position.distance_to(o.position) < least:
@@ -172,6 +172,11 @@ func place(plan: Dictionary, loot: Array, cops: Array) -> void:
 		else:
 			print("  no room for a cop at ", c.origin)
 	print("starts %d, exits %d, loot %d of %d %s, cops %d" % [spawns.get_child_count(), exits.get_child_count(), box.get_child_count(), loot.size(), kinds, station.get_child_count()])
+	var shops := _holder(raid, "Places")
+	for q: Array in places:
+		var m := _spot(shops, String(q[1]).capitalize() + str(shops.get_child_count()), q[0])
+		m.set_meta("kind", q[1])
+		m.set_meta("name", q[2])
 	# what every map has
 	_spot(city, "PlayerStart", Transform3D(Basis(), _open_ground(home)))
 	_holder(city, "WallBuys")
@@ -202,6 +207,8 @@ func _loot_spot(t: Transform3D, kind: String) -> Transform3D:
 	var size := Vector3(0.9, 0.55, 0.46) if kind != "register" else Vector3(0.42, 0.35, 0.42)
 	if kind == "safe":
 		size = Vector3(0.6, 0.75, 0.55)
+	elif kind == "drill":
+		size = Vector3(0.14, 0.26, 0.24)
 	for out: float in [0.0, 0.1, 0.2, 0.35, 0.5, 0.7]:
 		for side: float in [0.0, -0.3, 0.3, -0.7, 0.7, -1.2, 1.2]:
 			var at := t.translated_local(Vector3(side, 0, out))

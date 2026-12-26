@@ -8,7 +8,7 @@ using static DeadSix.Editing.Pieces;
 namespace DeadSix.Editing
 {
     /// <summary>
-    /// Builds the scene of the loot city, Assets/Scenes/City.unity: the moon, the sky, and one object for every place with loot.
+    /// Builds the scene of The Trenches, Assets/Scenes/City.unity: the moon, the sky, and one object for every place with loot.
     /// The buildings themselves aren't in it: CityMap loads those from Resources/City, also while you're editing (CityPreview
     /// below). Runs by itself the first time the project is opened. Building it again throws away what you changed by hand.
     /// </summary>
@@ -16,10 +16,10 @@ namespace DeadSix.Editing
     {
         public const string ScenePath = "Assets/Scenes/City.unity";
 
-        [MenuItem("Dead Six/Open extraction: the loot city")]
+        [MenuItem("Dead Six/Open extraction: The Trenches")]
         static void Open() => Pieces.Open(ScenePath, Build);
 
-        [MenuItem("Dead Six/Build the loot city again")]
+        [MenuItem("Dead Six/Build The Trenches again")]
         public static void Build()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
@@ -31,6 +31,7 @@ namespace DeadSix.Editing
             var file = CityFile.Read(Resources.Load<TextAsset>("City/city").bytes, false);
 
             var game = new GameObject("Game").AddComponent<RaidGame>();
+            game.lootList = CityFile.LootList;
             game.start = new GameObject("Start").transform;
             game.start.SetParent(game.transform, false);
             game.start.SetPositionAndRotation(file.start.at, Quaternion.Euler(0, file.start.yaw, 0));
@@ -50,7 +51,7 @@ namespace DeadSix.Editing
             cam.SetPositionAndRotation(file.start.at + Vector3.up * 14f, Quaternion.Euler(18, file.start.yaw, 0));
             Save(scene, ScenePath);
             CityPreview.Show();
-            Debug.Log("The loot city is ready. Press Play at the top of the window, or start from the home base.");
+            Debug.Log("The Trenches are ready. Press Play at the top of the window, or start from the home base.");
         }
 
         static Transform Group(Transform parent, string name)
