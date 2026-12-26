@@ -153,6 +153,13 @@ namespace DeadSix
                 Throw(me.dust, at + Vector3.up * 0.05f, Vector3.up, 26, 3.2f, 0.35f, new Color(0.28f, 0.22f, 0.16f, 0.9f), 0.9f);
         }
 
+        /// <summary>A little dust, blown out of a gap.</summary>
+        public static void Dust(Vector3 at, Vector3 way, int count)
+        {
+            if (me)
+                Throw(me.dust, at, way.normalized, count, 0.7f, 0.45f, new Color(0.5f, 0.47f, 0.42f, 0.35f), 2.2f);
+        }
+
         /// <summary>Metal on metal.</summary>
         public static void Sparks(Vector3 at, Vector3 way)
         {

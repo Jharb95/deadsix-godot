@@ -7,7 +7,7 @@ const HUNG := ["poster_0", "poster_1", "poster_2", "poster_3", "poster_4", "art_
 const SEATS := ["chair_dining", "chair_shell_stacking", "chair_arm_modern", "office_chair", "stool_bar_metal"]
 const TABLES := ["desk", "table_work", "table_cafe_round", "reception", "teller_desk", "table_coffee_rect", "counter"]
 
-const STANDS := ["low_bench", "plant_stand"]
+const STANDS := ["low_bench", "safe_table", "plant_stand"]
 
 var kit: RefCounted
 var building := ""

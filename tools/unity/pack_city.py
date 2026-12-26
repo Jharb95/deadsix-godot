@@ -27,7 +27,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets", "Resources", "City")
-VERSION = 6
+VERSION = 7
 SOLID, WINDOW, CUT, GLASS, WATER = range(5)             # the five materials
 SURFACE, PROP, CAR, GLOW, PAINT, CHAIN = range(6)       # what a look is, in CityLook.hlsl
 BIG, MID, SMALL, NEAR, MIDFAR, BIGFAR = range(6)        # from how far something is drawn, in CityMap.cs
@@ -36,7 +36,7 @@ PANE = 12.75                                            # a window's size is kep
 
 def budget(name, tris, many):
     """How many triangles the model keeps up close and further away; no second number: the same everywhere."""
-    if not many or tris <= 420:
+    if not many or tris <= 420 or name.startswith("vault_"):      # there's one vault, and it has to be round
         return tris, None
     for start, near in (("car_", 3400), ("tree_", 2600), ("hydrant", 2600), ("container", 14000), ("tires", 3000),
                         ("planter_0", 2600), ("barrier_a", 2600), ("cone", 1500), ("plant_", 1600)):
@@ -59,7 +59,7 @@ def budget(name, tris, many):
 SHELVES = [
     ("", "jewelry_counter", "jewelry", 7), ("", "jewelry_wall", "jewelry", 8), ("", "jewelry_pedestal", "jewelry", 10),
     ("pharmacy", "gondola", "medicine", 8), ("", "med_cabinet", "medicine", 7), ("hospital", "wall_shelf", "medicine", 8),
-    ("", "bottles", "liquor", 8), ("bank", "deposit_boxes", "deposit", 6), ("", "gun_rack", "guns", 5),
+    ("", "bottles", "liquor", 8), ("bank", "deposit_boxes", "deposit", 6), ("", "cash_pallet", "cash", 10), ("", "gun_rack", "guns", 5),
     ("autoshop", "wall_shelf", "tools", 10), ("", "tool_chest", "tools", 5), ("electronics", "wall_shelf", "electronics", 8),
     ("", "fridge", "drinks", 4), ("", "gondola", "groceries", 5), ("", "wall_shelf", "groceries", 5),
     ("", "clothes_rack", "clothes", 5), ("", "cabinet", "drawers", 3),
@@ -421,7 +421,7 @@ def write(d, raw, order, stacks, shapes):
                 o.many(a)
             o.many(index.astype(np.uint16) if len(at) < 65536 else index)
     # where they stand
-    rows, tris, cars, shelves = [], np.zeros(6), [], []
+    rows, tris, cars, shelves, moving = [], np.zeros(6), [], [], []
     where_near = lambda mesh: [q[2] for q in flat[where[mesh, 0]]] if (mesh, 0) in where else []
     pieces = {}                                         # furniture you can move: (part of the building, model, which one) -> a dict
     has = lambda house, model: any(i["name"].startswith(house + "_") and model in i["name"] for i in d["items"])
@@ -444,6 +444,11 @@ def write(d, raw, order, stacks, shapes):
         car = re.match(r"car_(sedan|hatch|suv|van)", mesh)
         if car:
             cars += [(car[0], m[k], places[k, 12:15]) for k in range(len(places))]
+        if it.get("model", "").startswith("vault_"):        # these move by themselves, see City/VaultDoor.cs
+            s = where[it["mesh"], 0]
+            tris[NEAR] += size(s) * len(places)
+            moving += [(it["model"], s, room_of[it["light"]], m[k, :3], places[k, 12:]) for k in range(len(places))]
+            continue
         found = goods(it["name"], shop)
         mine = [None] * len(places)
         if "model" in it and not FIXED.match(it["model"]) and re.search(r"_stuff\d*_|^things_", it["name"]):
@@ -477,6 +482,12 @@ def write(d, raw, order, stacks, shapes):
         o.put("iBBB", s, room, group, shadow)
         o.many(m)
         o.many(color)
+    o.put("i", len(moving))
+    for name, s, room, m, color in moving:
+        o.words(name)
+        o.put("iBBB", s, room, NEAR, 1)
+        o.many(m.astype(np.float32))
+        o.many(np.round(np.clip(color, 0, 1) * 255).astype(np.uint8))
     # lamps that light the walls too; the others are already in the baked light
     lamps = [l for l in d["lamps"] if not l["ground_only"]]
     o.put("i", len(lamps))

@@ -10,7 +10,7 @@ namespace DeadSix
     public class LootSpot : MonoBehaviour
     {
         /// <summary>What you find in it, see Loot. The first ones bring their own model along when this object has none.</summary>
-        public enum Holds { Crate, Duffel, Toolbox, Medical, Ammo, Register, Safe, Liquor, Medicine, Groceries, Drinks, Jewelry, Clothes, Tools, Electronics, Guns, Drawers, Deposit, Drill }
+        public enum Holds { Crate, Duffel, Toolbox, Medical, Ammo, Register, Safe, Liquor, Medicine, Groceries, Drinks, Jewelry, Clothes, Tools, Electronics, Guns, Drawers, Deposit, Drill, Cash }
 
         const Holds LastModel = Holds.Safe;
 

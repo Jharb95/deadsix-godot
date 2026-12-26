@@ -84,7 +84,7 @@ namespace DeadSix
             debug.Pick(places.Length, i => places[i].needs, () => goTo, i => goTo = i, "Go", () => Go(OnGround(places[goTo].at), null));
             debug.Row(("Next exit", () => Next("exit", exits.Select(e => e.transform.position))), ("Next person", () => Next("person", fighters.Where(f => f != Me && f.alive && f.Here).Select(f => f.At))));
             debug.Row(("Next safe", () => NextBox("safe", b => b.kind == "safe" && !b.empty)), ("Next drill", () => NextBox("drill", b => b.TakenWhole && !b.empty)),
-                ("Next till", () => NextBox("till", b => b.kind == "register" && !b.empty)));
+                ("Next till", () => NextBox("till", b => b.kind == "register" && !b.empty)), ("Bank vault", () => NextBox("vault", b => b.IsVault)));
 
             debug.Section("Containers");
             debug.Row(("Open every lock", () =>

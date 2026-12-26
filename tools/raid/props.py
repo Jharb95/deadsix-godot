@@ -662,6 +662,102 @@ def drill():
     slab(-34.4, -33.6, 14, 50, 80, 150, "ink", .1)
 
 
+def vault_drill():
+    """The big one, for the bank: a rail as long as your arm on two magnets, a heavy geared motor in a cage, a diamond core bit, a
+    feed wheel, a hose for the cooling water and a battery. After the core and magnetic drills used to open vaults."""
+    look("paint", L.painted, (.80, .52, .03), gloss=.45, wear=.55, rust=.05, foot=.0, dirt=.55, size=.5)
+    look("black", L.plastic, (.025, .025, .028), gloss=.35, foot=.0, scuffs=.6, dirt=.45)
+    look("chrome", L.aluminium, (.66, .66, .67), rough=.18, brushed=.3)
+    look("steel", lambda n: _metal(n, (.36, .36, .38), .32))
+    look("bit", lambda n: _metal(n, (.62, .60, .55), .26))
+    look("red", L.plastic, (.50, .02, .015), gloss=.4, foot=.0, scuffs=.3, dirt=.2)
+    look("ink", _paper((.88, .86, .80)))
+    for x in (-74, 74):                                         # two magnets, joined by a plate
+        slab(x - 36, x + 36, -70, 120, 0, 58, "black", 6, 3)
+        slab(x - 39, x + 39, -73, 123, 0, 7, "steel", 1)
+        hexbolt_at = [(x, -40), (x, 90)]
+        for bx, bu in hexbolt_at:
+            K.cyl(58, 66, 9, "chrome", (bx, bu, 0), "v", 1, 6)
+    slab(-112, 112, 40, 112, 58, 74, "paint", 4, 3)
+    slab(-46, 46, 34, 104, 74, 560, "paint", 8, 3)              # the column, with a rack and two rails
+    for x in (-26, 26):
+        slab(x - 7, x + 7, 22, 36, 84, 550, "chrome", 1.5)
+    slab(-8, 8, 24, 36, 84, 550, "steel", .5)
+    for k in range(46):
+        slab(-8, 8, 20, 25, 88 + k * 10, 93 + k * 10, "steel", .4)
+    slab(-50, 50, 30, 108, 556, 574, "black", 5, 3)
+    slab(-58, 58, -10, 26, 236, 400, "black", 6, 3)             # the carriage
+    c = (0, -78, 0)
+    K.lathe([(204, 0), (204, 44), (214, 52), (262, 52), (266, 58), (384, 58), (390, 52), (470, 52), (486, 40), (490, 0)], "paint", c, "v", seg=64)
+    for k in range(7):
+        K.cyl(398 + k * 9, 402 + k * 9, 53, "black", c, "v", 0, 64)
+    for k in range(20):
+        a = k / 20 * 2 * math.pi
+        slab(58 * math.cos(a) - 2.4, 58 * math.cos(a) + 2.4, -78 + 58 * math.sin(a) - 2.4, -78 + 58 * math.sin(a) + 2.4, 276, 374, "black", .8)
+    K.lathe([(150, 0), (150, 24), (160, 34), (196, 36), (206, 32), (206, 0)], "chrome", c, "v", seg=48)
+    # the core bit: a tube with a crown of diamond segments
+    K.lathe([(14, 23), (14, 27), (152, 27), (152, 20), (150, 20)], "bit", c, "v", seg=48)
+    for k in range(9):
+        a = k / 9 * 2 * math.pi
+        with K.group() as g:
+            slab(20.5, 28.5, -6, 6, -2, 15, "steel", .8)
+        for o in g.obs:
+            o.data.transform(Matrix.Rotation(a, 4, "Z"))
+        K.move(g.obs, x=c[0], u=c[1])
+    # the feed wheel on the right
+    K.cyl(56, 96, 19, "chrome", (0, 22, 318), "x", 1, 32)
+    for k in range(4):
+        with K.group() as g:
+            K.cyl(16, 128, 5.6, "chrome", (0, 0, 0), "v", .6, 18)
+            ball((0, 0, 134), 14, "black")
+        for o in g.obs:
+            o.data.transform(Matrix.Rotation(math.radians(25 + k * 90), 4, "X"))
+        K.move(g.obs, x=84, u=22, v=318)
+    # a cage around the motor, which is also the handle you carry it by
+    for s in (-1, 1):
+        K.rod([(s * 58, 14, 250), (s * 84, -60, 250), (s * 84, -150, 268), (s * 84, -150, 440), (s * 84, -60, 520), (s * 40, 60, 566)], 8, "steel", res=5)
+    K.rod([(-84, -150, 356), (84, -150, 356)], 8, "steel", res=2)
+    K.cyl(-46, 46, 13, "black", (0, -150, 356), "x", 3, 24)
+    # battery and switch box on the column, hoses
+    slab(-62, 62, 106, 178, 330, 520, "black", 9, 3)
+    slab(-54, 54, 176, 184, 350, 500, "paint", 3, 3)
+    K.cyl(520, 532, 12, "red", (30, 142, 0), "v", 2, 24)
+    slab(-40, 4, 126, 158, 520, 526, "chrome", 1)
+    K.rod([(-62, 140, 380), (-118, 110, 340), (-122, 10, 300), (-88, -50, 262), (-50, -70, 240)], 7, "black", res=10)
+    K.rod([(-30, 150, 520), (-60, 120, 600), (-20, 10, 580), (0, -60, 486)], 6, "red", res=10)
+    # what it says on it
+    slab(-47.0, -46.2, 46, 92, 200, 420, "ink", .1)
+    slab(46.2, 47.0, 46, 92, 380, 530, "ink", .1)
+
+
+def cash_bundle():
+    """Ten straps of a hundred notes each, the way they lie on the pallets in the vault, held by two rubber bands."""
+    look("bill", _paper((.33, .37, .28)))
+    look("ink", _paper((.075, .115, .075)))
+    look("edge", _paper((.46, .48, .40)))
+    look("band", _paper((.66, .43, .08)))
+    look("rubber", L.plastic, (.45, .20, .06), gloss=.3, foot=.0, scuffs=.1, dirt=.1)
+    rnd = random.Random(4)
+    for i in range(10):
+        with K.group() as g:
+            z = i * 11.4
+            for k in range(5):
+                slab(-78 + rnd.uniform(-.6, .6), 78 + rnd.uniform(-.6, .6), -33, 33, z + k * 2.1, z + k * 2.1 + 1.95, "edge" if i < 9 or k < 4 else "bill", .2)
+            slab(-16, 16, -33.8, 33.8, z - .3, z + 10.9, "band", .5)
+            if i == 9:
+                t = z + 10.4
+                K.plate([(-29, -73), (29, -73), (29, 73), (-29, 73)], .4, "ink", 0, [[(-27, -71), (27, -71), (27, 71), (-27, 71)]], x=t, axis="v")
+                for sx in (-1, 1):
+                    o = K.cyl(t, t + .4, 17, "ink", (0, 0, 0), "v", 0, 40)
+                    o.data.transform(Matrix.Translation(K.P(sx * 40, 0, 0)) @ Matrix.Scale(.72, 4, (1, 0, 0)))
+                    for sy in (-1, 1):
+                        K.cyl(t, t + .4, 6, "ink", (sx * 62, sy * 20, 0), "v", 0, 20)
+        turned(g.obs, rnd.uniform(-1.6, 1.6))
+        K.move(g.obs, x=rnd.uniform(-1.4, 1.4), u=rnd.uniform(-1.2, 1.2))
+    for x in (-50, 50):
+        K.rod([(x, -34.6, 0), (x, -34.8, 57), (x, -34.6, 114), (x, 0, 115.4), (x, 34.6, 114), (x, 34.8, 57), (x, 34.6, 0), (x, 0, -.8)], 1.5, "rubber", res=2, cyclic=True)
+
+
 def liquor():
     """A square whiskey bottle."""
     look("glass", L.flat, (.30, .10, .015), rough=.05, dirt=.0, foot=.0)
@@ -912,8 +1008,8 @@ def handcuffs():
 
 
 CONTAINERS = ["safe", "ammo", "crate", "toolbox", "medical", "register", "duffel"]
-ITEMS = ["cash", "gold", "watch", "jewelry", "phone", "laptop", "wallet", "bandage", "medkit", "painkillers", "ammo_9mm", "ammo_556", "ammo_762", "ammo_12g", "ammo_50",
-         "scrap", "electronics", "cloth", "water", "food", "bag_small", "bag_large", "handcuffs", "key_green", "key_purple", "key_gold", "drill", "liquor", "medicine"]
+ITEMS = ["cash", "cash_bundle", "gold", "watch", "jewelry", "phone", "laptop", "wallet", "bandage", "medkit", "painkillers", "ammo_9mm", "ammo_556", "ammo_762", "ammo_12g", "ammo_50",
+         "scrap", "electronics", "cloth", "water", "food", "bag_small", "bag_large", "handcuffs", "key_green", "key_purple", "key_gold", "drill", "vault_drill", "liquor", "medicine"]
 GUNS = ["jericho", "glock", "mp5", "uzi", "m4", "ak47", "scar", "rpk", "m870", "saiga", "aa12", "svd", "barrett"]
 
 

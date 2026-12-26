@@ -245,7 +245,7 @@ namespace DeadSix
                 Dress(s, t);
                 things.Add(s.gameObject);
             }
-            foreach (var model in new[] { "ammo", "crate", "duffel", "drill", "medical", "register", "safe", "toolbox" })
+            foreach (var model in new[] { "ammo", "crate", "duffel", "drill", "medical", "register", "safe", "toolbox", "vault_drill" })
                 things.Add(Instantiate(Resources.Load<GameObject>("Raid/" + model), at, Quaternion.identity));
             things.Add(ExitZone.Make(transform, "", at).gameObject);
             return things;
@@ -344,6 +344,8 @@ namespace DeadSix
             foreach (var m in add)
                 if (Here(m.name))
                     NewBox(m.name, m.at, m.yaw, m.rich, !Enum.TryParse<LootSpot.Holds>(m.name, true, out var h) || !LootSpot.HasModel(h), Locks.Named(m.needs), "");
+            if (city.vault)
+                NewBox("vault", city.vault.Place, city.vault.Yaw, false, true, LockKind.Vault, "");
             foreach (var e in city.exits.OrderBy(e => Random.value).Take(OpenExits))
                 exits.Add(ExitZone.Make(transform, e.name, OnGround(e.at)));
             var begins = city.spawns.Select(s => OnGround(s.at)).OrderBy(s => Random.value).ToList();
@@ -353,7 +355,8 @@ namespace DeadSix
                 starts[t] = new List<Vector3> { begins[t % begins.Count] };
             starts[Cops] = city.cops.Select(c => OnGround(c.at)).ToList();
             foreach (var b in boxes.Values)
-                beats.Add(b.Front);
+                if (!ShutIn(b))
+                    beats.Add(b.Front);
         }
 
         /// <summary>The nearest place somebody can stand.</summary>
@@ -398,7 +401,7 @@ namespace DeadSix
                 var b = ReadBox(m);
                 b.empty = m.Bool();
                 if (m.Bool() && !b.open)
-                    b.Unlock();
+                    b.Unlock(true);
                 var drilling = m.Float();
                 if (drilling > 0f)
                     b.Drill(drilling);

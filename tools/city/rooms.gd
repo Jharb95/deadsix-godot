@@ -64,6 +64,9 @@ func l(kind: String, x: float, z: float, turn := 0.0, rich := false, up := 0.0) 
 	if up == 0.0 and kind in ["duffel", "toolbox", "ammo", "medical"]:
 		p("low_bench", x, z, turn)
 		up = 0.45
+	if up == 0.0 and kind == "safe":                       # Muzz: "anywhere there's a safe that belongs a table under it"
+		p("safe_table", x, z, turn)
+		up = 0.5
 	loot.append([kit.frame * kit.at(x, y + up, z, turn), kind, rich])
 	over.loot.append([kit.at(x, y + up, z, turn), kind])
 
@@ -690,20 +693,10 @@ func bank() -> void:
 				kit.lamp(Vector3(x, top - 1.6, z), 2.0, false, 9.0)
 	lights(-16, -3, 16, 1.6, "lamp_panel", 5.0, 0.7)
 	# the vault: thick walls and the round door
-	w(-99, -3.4, 99, -3.4, [[4.0, 1.5, "d"], [13.2, 2.0, "raw", 2.35], [24.2, 1.5, "d"], [28.6, 1.6, ""]], 0.5, vault)
+	w(-99, -3.4, 99, -3.4, [[4.0, 1.5, "d"], [13.2, 3.0, "raw", 3.04], [24.2, 1.5, "d"], [28.6, 1.6, ""]], 0.5, vault)
 	w(-6.64, -99, -6.64, -3.4, [], 0.5, vault)
 	w(3.6, -99, 3.6, -3.4, [], 0.5, vault)
-	grp("stuff", 62.0)
-	kit.put("vault_door", kit.at(-2.3, 0.0, -3.0, -62))
-	kit.solid(kit.at(-2.3, 0, -3.0, -62), Vector3(0.0, 0, -0.2), Vector3(2.3, 2.4, 0.33), false)
-	grp("walls", 130.0)
-	for i in 28:                                            # steel ring around the opening
-		var a0 := TAU * i / 28
-		var a1 := TAU * (i + 1) / 28
-		var o := func(a: float, r: float, z: float) -> Vector3: return Vector3(-3.48 + cos(a) * r, 1.2 + sin(a) * r, z)
-		if sin(a0) > -0.94 and sin(a1) > -0.94:
-			kit.quad("steel", o.call(a0, 1.22, -3.12), o.call(a0, 1.6, -3.12), o.call(a1, 1.6, -3.12), o.call(a1, 1.22, -3.12), Color(0.34, 0.35, 0.35))
-			kit.quad("steel", o.call(a1, 1.22, -3.12), o.call(a1, 1.22, -3.68), o.call(a0, 1.22, -3.68), o.call(a0, 1.22, -3.12), Color(0.25, 0.26, 0.26))
+	vault_hole(-3.48, vault)
 	row("deposit_boxes", -5.6, -13.36, 2.5, -13.36, 6, 0)
 	row("deposit_boxes", -6.08, -11.9, -6.08, -8.0, 3, 90)
 	row("deposit_boxes", 3.04, -11.9, 3.04, -8.0, 3, -90)
@@ -770,6 +763,69 @@ func bank() -> void:
 	lights(-16, -13, 6, -3.8, "lamp_panel", 5.0, 0.45)
 	letters("FIRST HARBOR BANK", 0, 4.78 - 0.62, 0.14, 0.55, "steel", Color(0.62, 0.50, 0.25))
 	letters("BANK", 15.2, 9.6, 0.5, 0.8, "glow_white", Color.WHITE, 0, "Oswald-Bold", Color(0.05, 0.10, 0.18))
+
+
+## The round hole for the vault door, in what fills the square opening in the wall: closed all the way around, from both
+## sides, and just as round to walk through.
+func vault_hole(x: float, wall: Array) -> void:
+	var r: float = props.VAULT_R
+	var o := Vector3(x, props.VAULT_AT.y, 0)
+	var front := -3.15
+	var behind := -3.65
+	var frame := Color(0.62, 0.63, 0.64)
+	var at := func(a: float, far: float, z: float) -> Vector3: return o + Vector3(cos(a) * far, sin(a) * far, z)
+	var edge := func(a: float, z: float) -> Vector3:             # where a line from the middle meets the square
+		var c := cos(a)
+		var s := sin(a)
+		return at.call(a, minf(1.5 / maxf(absf(c), 1e-5), (3.04 - o.y if s > 0 else o.y) / maxf(absf(s), 1e-5)), z)
+	var turns := [atan2(3.04 - o.y, 1.5), atan2(3.04 - o.y, -1.5), TAU + atan2(-o.y, -1.5), TAU + atan2(-o.y, 1.5)]
+	for i in 64:
+		turns.append(TAU * i / 64)
+	turns.sort()
+	turns.append(TAU)
+	grp("walls", 0.0)
+	for i in turns.size() - 1:
+		var a: float = turns[i]
+		var e: float = turns[i + 1]
+		if e - a < 0.001:
+			continue
+		kit.quad(wall[0], at.call(a, r, front), edge.call(a, front), edge.call(e, front), at.call(e, r, front), wall[1].srgb_to_linear())
+		kit.quad(wall[0], edge.call(a, behind), at.call(a, r, behind), at.call(e, r, behind), edge.call(e, behind), wall[1].srgb_to_linear())
+		var na := Vector3(-cos(a), -sin(a), 0)
+		var ne := Vector3(-cos(e), -sin(e), 0)
+		kit.quad("steel", at.call(e, r, front), at.call(e, r, behind), at.call(a, r, behind), at.call(a, r, front), Color(0.5, 0.51, 0.52).srgb_to_linear(), Vector2.ONE, Vector2.ZERO, [ne, ne, na, na])
+		var pts := PackedVector3Array()
+		for z: float in [front, behind]:
+			pts.append_array([at.call(a, r, z), edge.call(a, z), edge.call(e, z), at.call(e, r, z)])
+		kit.slope(pts)
+		for q in [[front, 1.0, 1.485], [behind, -1.0, r]]:           # a raised ring around it on both sides
+			var z0: float = q[0]
+			var z1: float = q[0] + q[1] * 0.045
+			var pa: Array = [at.call(a, q[2], z1), at.call(a, 1.7, z1), at.call(e, 1.7, z1), at.call(e, q[2], z1)]
+			var rim: Array = [at.call(a, 1.7, z1), at.call(a, 1.73, z0), at.call(e, 1.73, z0), at.call(e, 1.7, z1)]
+			var lip: Array = [at.call(a, q[2], z0), at.call(a, q[2], z1), at.call(e, q[2], z1), at.call(e, q[2], z0)]
+			for f4: Array in [pa, rim, lip]:
+				if q[1] < 0.0:
+					f4.reverse()
+				kit.quad("steel", f4[0], f4[1], f4[2], f4[3], frame.srgb_to_linear())
+		kit.quad("steel", at.call(a, r, front + 0.004), at.call(a, 1.5, front + 0.004), at.call(e, 1.5, front + 0.004), at.call(e, r, front + 0.004), Color(0.5, 0.51, 0.52).srgb_to_linear())
+	for z: float in [front, behind - 0.014]:                      # the skirting board goes on up to the ring
+		for s: float in [-1.0, 1.0]:
+			kit.box("oak", Transform3D(), Vector3(x + minf(s * 0.98, s * 1.5), 0, z), Vector3(x + maxf(s * 0.98, s * 1.5), 0.1, z + 0.014), Color(0.35, 0.32, 0.3), "d")
+	for i in 28:
+		var a := TAU * (i + 0.5) / 28
+		if o.y + sin(a) * 1.6 > 0.05:
+			kit.rod("steel", Transform3D(), at.call(a, 1.59, front + 0.045), at.call(a, 1.59, front + 0.07), 0.035, 0.028, Color(0.8, 0.8, 0.8), 6)
+			kit.rod("steel", Transform3D(), at.call(a, 1.57, behind - 0.045), at.call(a, 1.57, behind - 0.07), 0.035, 0.028, Color(0.8, 0.8, 0.8), 6)
+	# the hinge's post stands on the wall
+	var hinge: Vector3 = Vector3(x, 0, front) + Vector3(-props.VAULT_AT.x, 0, props.VAULT_WALL)
+	for h: float in [0.3, 2.62]:
+		kit.soft("steel", Transform3D(), hinge + Vector3(-0.09, h - 0.07, -props.VAULT_WALL), hinge + Vector3(0.09, h + 0.07, 0.07), frame, 0.015)
+	kit.rod("steel", Transform3D(), hinge + Vector3(0, 0, 0), hinge + Vector3(0, 0.12, 0), 0.12, 0.08, frame, 20)
+	grp("stuff", 62.0)
+	kit.put("vault_door", Transform3D(Basis(), hinge))
+	for n in ["vault_wheel", "vault_bolts"]:
+		kit.put(n, Transform3D(Basis(), hinge + props.VAULT_AT))
 
 
 # ---------------------------------------------------------------- red zone: the strip club (stage, bar, booths; nobody in it)

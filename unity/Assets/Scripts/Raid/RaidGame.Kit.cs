@@ -178,17 +178,19 @@ namespace DeadSix
                 return b.title + "  (empty)     E to open";
             if (b.Drilling)
                 return $"The drill is through in {Mathf.Max(Mathf.CeilToInt(b.drilled - Time.time), 1)}";
+            if (b.open && b.IsVault)
+                return "";
             if (b.open)
                 return b.kind == "body" ? "Press E to search " + b.title : "Press E to search " + The(b);
             var with = Items.Title(Locks.Item(b.needs)).ToLowerInvariant();
             if (kit.Count(Locks.Item(b.needs)) == 0)
                 return $"{b.title}: you need a {with}";
-            return b.needs == LockKind.Drill ? $"Press E to put your drill on {The(b)}" : $"Press E to use your {with}";
+            return Locks.Drilled(b.needs) ? $"Press E to put your drill on {The(b)}" : $"Press E to use your {with}";
         }
 
         public void Search(LootBox b)
         {
-            if (!Free || cop || b.Drilling)
+            if (!Free || cop || b.Drilling || b.IsVault && b.open)
                 return;
             if (!b.open && !b.empty)
             {
@@ -198,7 +200,7 @@ namespace DeadSix
                     Sfx.Play("deny", -8f);
                     return;
                 }
-                var drill = b.needs == LockKind.Drill;
+                var drill = Locks.Drilled(b.needs);
                 Sfx.Play(drill ? "rustle" : "unlock", -4f);
                 StartJob(drill ? "Putting the drill on" : "Unlocking", drill ? Locks.SetUp : Locks.Turn, () =>
                 {
@@ -294,12 +296,12 @@ namespace DeadSix
             if (!Net.IsHost || !At(f, b) || b.open || b.Drilling)
                 return;
             MakeWanted(R(f), "You're wanted for robbery");
-            if (b.needs != LockKind.Drill)
+            if (!Locks.Drilled(b.needs))
             {
                 Tell(new Msg("open").Put(b.id));
                 return;
             }
-            Tell(new Msg("drilling").Put(b.id).Put(Locks.DrillTime));
+            Tell(new Msg("drilling").Put(b.id).Put(b.IsVault ? Locks.VaultTime : Locks.DrillTime));
             RingAlarm(b.transform.position);
         }
 
@@ -313,7 +315,7 @@ namespace DeadSix
 
         void LookedIn(Fighter f, LootBox b)
         {
-            if (!Net.IsHost || !At(f, b) || !b.open)
+            if (!Net.IsHost || !At(f, b) || !b.open || b.IsVault)
                 return;
             Fill(b);
             if (b.OfCity)
@@ -347,7 +349,7 @@ namespace DeadSix
             if (b.rolled)
                 return;
             b.rolled = true;
-            b.stacks = Loot.Roll(b.Table, b.rich);
+            b.stacks = b.kind == "cash" ? Loot.Cash() : Loot.Roll(b.Table, b.rich);
             if (b.OfCity && (b.kind == "safe" || b.rich))
                 RingAlarm(b.transform.position);
         }
@@ -473,17 +475,20 @@ namespace DeadSix
         {
             var id = m.Int();
             var kind = m.Text();
-            var b = LootBox.Make(this, id, Loot.Tables.ContainsKey(kind) ? kind : "bag", m.Vector(), m.Float(), m.Bool(), m.Bool(), (LockKind)Mathf.Min(m.Byte(), (int)LockKind.Gold), m.Text());
+            var b = LootBox.Make(this, id, Loot.Tables.ContainsKey(kind) ? kind : "bag", m.Vector(), m.Float(), m.Bool(), m.Bool(), (LockKind)Mathf.Min(m.Byte(), (int)LockKind.Vault), m.Text());
             return boxes[id] = b;
         }
 
         // ================================================================= bots
+        /// <summary>Behind the vault door, and that's still shut.</summary>
+        static bool ShutIn(LootBox b) => CityMap.Now && CityMap.Now.vault is VaultDoor v && v && !v.open && v.Inside(b.transform.position);
+
         /// <summary>One of the nearest containers this squad hasn't been to, or null. Bots carry no keys and no drill.</summary>
         public LootBox NextBox(int team, Vector3 from)
         {
             if (!seenBoxes.TryGetValue(team, out var been))
                 seenBoxes[team] = been = new HashSet<int>();
-            var near = boxes.Values.Where(b => b.OfCity && b.open && !b.empty && !been.Contains(b.id)).OrderBy(b => (b.transform.position - from).sqrMagnitude).Take(4).ToList();
+            var near = boxes.Values.Where(b => b.OfCity && b.open && !b.empty && !b.IsVault && !ShutIn(b) && !been.Contains(b.id)).OrderBy(b => (b.transform.position - from).sqrMagnitude).Take(4).ToList();
             if (near.Count == 0)
                 return null;
             var pick = near[Random.Range(0, near.Count)];

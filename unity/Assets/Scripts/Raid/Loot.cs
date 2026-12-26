@@ -40,7 +40,7 @@ namespace DeadSix
             ["toolbox"] = new Table
             {
                 name = "Toolbox", fewest = 1, most = 3,
-                items = new[] { ("scrap", 6f, 3, 10), ("electronics", 4f, 1, 4), ("cloth", 2f, 1, 3), ("ammo_12g", 1f, 4, 12), ("drill", 0.5f, 1, 1), ("ticket", 1.1f, 1, 1) },
+                items = new[] { ("scrap", 6f, 3, 10), ("electronics", 4f, 1, 4), ("cloth", 2f, 1, 3), ("ammo_12g", 1f, 4, 12), ("drill", 0.5f, 1, 1), ("vault_drill", 0.1f, 1, 1), ("ticket", 1.1f, 1, 1) },
             },
             // no lottery tickets in here: Muzz's rule
             ["medical"] = new Table
@@ -71,7 +71,7 @@ namespace DeadSix
             ["safe drill"] = new Table
             {
                 name = "Big safe", fewest = 3, most = 5,
-                items = new[] { ("cash", 7f, 10, 20), ("gold", 3f, 1, 1), ("jewelry", 4f, 1, 2), ("watch", 3f, 1, 1), ("laptop", 1.5f, 1, 1), ("key_purple", 1.5f, 1, 1), ("key_gold", 0.4f, 1, 1) },
+                items = new[] { ("cash", 7f, 10, 20), ("gold", 3f, 1, 1), ("jewelry", 4f, 1, 2), ("watch", 3f, 1, 1), ("laptop", 1.5f, 1, 1), ("key_purple", 1.5f, 1, 1), ("key_gold", 0.4f, 1, 1), ("vault_drill", 0.4f, 1, 1) },
             },
             ["safe purple"] = new Table
             {
@@ -90,13 +90,15 @@ namespace DeadSix
             ["drinks"] = Shelf("Fridge", 1, 2, ("water", 8f, 1, 4), ("food", 1f, 1, 1), ("liquor", 0.7f, 1, 1)),
             ["jewelry"] = Shelf("Jewelry case", 1, 3, ("jewelry", 5f, 1, 2), ("watch", 3f, 1, 1), ("phone", 1f, 1, 1), ("gold", 0.2f, 1, 1)),
             ["clothes"] = Shelf("Clothes", 1, 2, ("cloth", 7f, 2, 6), ("wallet", 1f, 1, 1), ("bag_small", 0.7f, 1, 1), ("ticket", 0.8f, 1, 1)),
-            ["tools"] = Shelf("Tools", 1, 3, ("scrap", 5f, 2, 7), ("electronics", 2f, 1, 3), ("ammo_12g", 1f, 4, 12), ("drill", 0.9f, 1, 1)),
+            ["tools"] = Shelf("Tools", 1, 3, ("scrap", 5f, 2, 7), ("electronics", 2f, 1, 3), ("ammo_12g", 1f, 4, 12), ("drill", 0.9f, 1, 1), ("vault_drill", 0.12f, 1, 1)),
             ["electronics"] = Shelf("Electronics", 1, 3, ("electronics", 5f, 1, 4), ("phone", 3f, 1, 2), ("laptop", 1.5f, 1, 1)),
             ["guns"] = Shelf("Gun rack", 1, 3, ("ammo_556", 4f, 15, 60), ("ammo_9mm", 4f, 20, 60), ("ammo_12g", 3f, 5, 20), ("plate", 1.5f, 1, 1), ("vest", 0.5f, 1, 1),
                 ("m870", 0.9f, 1, 1), ("mp5", 0.7f, 1, 1), ("m4", 0.4f, 1, 1)),
             ["drawers"] = Shelf("Drawers", 1, 2, ("cash", 3f, 1, 4), ("wallet", 2f, 1, 1), ("phone", 1f, 1, 1), ("electronics", 1f, 1, 2), ("key_green", 2.5f, 1, 1), ("key_purple", 0.15f, 1, 1), ("ticket", 1.3f, 1, 2)),
             ["deposit"] = Shelf("Deposit boxes", 1, 2, ("cash", 5f, 3, 12), ("jewelry", 3f, 1, 1), ("watch", 2f, 1, 1), ("gold", 0.4f, 1, 1)),
             ["drill"] = new Table { name = "Drill", fewest = 1, most = 1, items = new[] { ("drill", 1f, 1, 1) } },       // you take the thing itself
+            ["cash"] = new Table { name = "Cash pallet", items = new (string, float, int, int)[0] },                   // see Cash
+            ["vault"] = new Table { name = "Bank vault", items = new (string, float, int, int)[0] },
             ["body"] = new Table
             {
                 name = "Body", fewest = 1, most = 3,
@@ -110,6 +112,18 @@ namespace DeadSix
         };
 
         static Table Shelf(string name, int fewest, int most, params (string, float, int, int)[] items) => new Table { name = name, fewest = fewest, most = most, items = items };
+
+        const int CashFrom = 10, CashTo = 25;       // thousands
+
+        /// <summary>What's on a pallet in the bank's vault: 10,000 to 25,000. Half of them have less than 14,000, and one in sixty all 25,000.</summary>
+        public static List<Stack> Cash()
+        {
+            var left = CashFrom + Mathf.RoundToInt((CashTo - CashFrom) * Mathf.Pow(Random.value, 2f));
+            var all = new List<Stack>();
+            for (; left > 0; left -= all[all.Count - 1].n)
+                all.Add(Stack.Of("cash_bundle", Mathf.Min(left, Items.Most("cash_bundle"))));
+            return all;
+        }
 
         public static List<Stack> Roll(string kind, bool rich = false)
         {
