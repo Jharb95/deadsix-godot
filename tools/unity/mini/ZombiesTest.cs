@@ -128,6 +128,45 @@ static partial class Program
         All("dead");
     }
 
+    /// <summary>Everybody stands on the ground, also where the walkable surface is too low or too high.</summary>
+    static void Feet()
+    {
+        UnityEngine.Animations.AnimationMixerPlayable.Moves = true;         // real animations, from the start
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
+        Until("zombies mode starts", () => Controls.enabled && Only<Player>());
+        var game = Only<ZombiesGame>();
+        var p = Only<Player>();
+        p.vitals.god = game.Rounds.hold = true;
+        Expect(Floors.Fix() == 0, "the tiles are solid already");
+        Expect(Physics.Raycast(new Vector3(-21f, 1f, 19.5f), Vector3.down, out var tile, 2f, 1 << Layers.World) && Mathf.Abs(tile.point.y - 0.168f) < 0.003f, $"you stand on the tiles you see: {tile.point.y}");
+        foreach (var (name, spot) in new[] { ("street", new Vector3(0, 0, 3f)), ("shop", new Vector3(-21f, 0.168f, 19.5f)) })
+            foreach (var kind in new[] { "walker", "runner", "brute", "boss" })
+                foreach (var off in new[] { 0f, -0.15f, 0.12f })
+                {
+                    foreach (var old in Zombie.All.ToArray())
+                        old.Vanish();
+                    p.move.Teleport(spot + new Vector3(0, 0.1f, 1.1f), 180f);
+                    Wait(0.1f);
+                    game.Make(kind, spot + Vector3.up * off);
+                    var z = Zombie.All[^1];
+                    var agent = z.GetComponent<UnityEngine.AI.NavMeshAgent>();
+                    agent.enabled = false;                                  // stays exactly there
+                    Until($"the {kind} is up", () => z.OutOfGround, 8f);
+                    Wait(0.4f);
+                    float low = 9f, high = -9f;
+                    for (var i = 0; i < 90; i++)
+                    {
+                        Wait(1f / 60f);
+                        var y = z.GetComponentsInChildren<MeshCollider>().Where(c => c.transform.parent.name.StartsWith("foot"))
+                            .SelectMany(c => c.sharedMesh.vertices.Select(v => c.transform.TransformPoint(v).y)).Min() - tileOr(spot);
+                        (low, high) = (Mathf.Min(low, y), Mathf.Max(high, y));
+                    }
+                    Console.WriteLine($"{name}, {kind}, {off * 100f:0} cm off: feet {low * 100f:0.0} to {high * 100f:0.0} cm above the ground");
+                    Expect(low > -0.05f && high < 0.06f, $"the {kind} stands on the {name}");
+                }
+        float tileOr(Vector3 at) => Physics.Raycast(at + Vector3.up * 0.8f, Vector3.down, out var hit, 2f, 1 << Layers.World) ? hit.point.y : 0f;
+    }
+
     static void ZombiesMore()
     {
         UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
