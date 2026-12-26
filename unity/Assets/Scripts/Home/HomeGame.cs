@@ -88,6 +88,7 @@ namespace DeadSix
             cash.text = Ui.Money(Mine.cash);
             if (paused)
                 return;
+            DebugKeys();
             if (Controls.Pressed(Key.Tab))
             {
                 if (menu)
@@ -123,6 +124,35 @@ namespace DeadSix
                 open = ShopScreen.Open(screens, () => Menu(false)).transform;
             else
                 open = (door = DoorScreen.Open(screens, this, () => Menu(false))).transform;
+        }
+
+        // ================================================================= the debug menu
+        DebugMenu debug;
+
+        void DebugKeys()
+        {
+            if (DebugMenu.Unlock() is string words)
+                hud.Say(words);
+            if (!DebugMenu.KeyPressed)
+                return;
+            if (!debug)
+            {
+                debug = DebugMenu.Create(() => $"{Mine.stash.Count(s => s == null)} free places in your stash", () => { });
+                RaidDebug.Money(debug);
+                debug.Section("What you choose below goes in your stash");
+                RaidDebug.Items(debug, s =>
+                {
+                    s.n = Mine.Store(s);
+                    if (s.n > 0)
+                        hud.Say("Your stash is full");
+                });
+                debug.Section("");
+                debug.Row(true, ("Close  (F1)", () => Menu(false)));
+            }
+            var show = !debug.Open;
+            Close();
+            Menu(show);
+            debug.Show(show);
         }
 
         ScratchTicket ticket;
@@ -162,6 +192,8 @@ namespace DeadSix
                 Destroy(t.gameObject);
             open = null;
             door = null;
+            if (debug)
+                debug.Show(false);
         }
 
         protected override void Menu(bool on)

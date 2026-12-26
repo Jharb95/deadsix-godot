@@ -332,6 +332,7 @@ static partial class Program
             f.shield = 1e9f;
         TakeAll();
         TicketInTheCity();
+        DebugInTheCity();
     }
 
     static void ItemMenus()
@@ -437,6 +438,79 @@ static partial class Program
         me.stash[45] = null;
         Press(Key.Tab);
         Wait(0.1f);
+    }
+
+    static void DebugInTheCity()
+    {
+        var p = Only<Player>();
+        Press(Key.F1);
+        Wait(0.2f);
+        var menu = Only<DebugMenu>();
+        Expect(menu && menu.Open && !Controls.enabled, "F1 opens the debug menu");
+        UnityEngine.UI.Button B(string words) => menu.GetComponentsInChildren<UnityEngine.UI.Button>().First(b => b.GetComponentInChildren<UnityEngine.UI.Text>().text is string t && (t == words || t.StartsWith(words) && words.Length > 2));
+        void Do(string words) { B(words).onClick.Invoke(); Wait(0.1f); }
+        foreach (var i in Items.Everything)
+            Expect(menu.GetComponentsInChildren<UnityEngine.UI.Text>().Any(t => t.text == i.name), "there's a button for " + i.name);
+        Do("Empty my backpack");
+        Do("Empty my pockets");
+        Do("Lottery ticket");
+        Do("Gold bar");
+        Do("Winning ticket");
+        Expect(raid.kit.Count("ticket") == 1 && raid.kit.Count("gold") == 1 && raid.kit.Count(Tickets.Winner) == 1, "you get what you press");
+        for (var i = 0; i < 30; i++)
+            B("Mini drill").onClick.Invoke();
+        Wait(0.2f);
+        Expect(raid.kit.Everything.Sum(s => s.id == "drill" ? s.n : 0) + Boxes.Values.Where(b => b.kind == "bag").Sum(b => b.stacks.Count(s => s.id == "drill")) == 30, "what doesn't fit lies on the ground");
+        Do("Empty my backpack");
+        Do("Full armor");
+        Expect(p.vitals.vest && p.vitals.armor == Vitals.VestPlates * Vitals.Plate, $"full armor: {p.vitals.armor}");
+        Do("God mode");
+        p.TakeDamage(500f);
+        Expect(p.alive && p.vitals.god, "god mode");
+        Do("God mode");
+        foreach (var where in new[] { "Next exit", "Next person", "Next safe", "Next drill", "Next till", "Go" })
+        {
+            var was = p.transform.position;
+            Do(where);
+            Expect((p.transform.position - was).magnitude > 1f && p.transform.position.y > -5f, $"{where}: {p.transform.position}");
+        }
+        Do("Freeze everybody");
+        Wait(1f);
+        Do("Open every lock");
+        Expect(Boxes.Values.All(b => b.open), "every lock is open");
+        Do("Fill everything again");
+        Expect(Boxes.Values.Where(b => b.OfCity).All(b => !b.empty), "everything is full again");
+        Do("You're wanted");
+        Do("Computer players don't see you");
+        Expect(raid.fighters.Where(f => f.bot).All(f => !raid.EnemiesOf(f).Contains(raid.Me)), "nobody sees you");
+        var at = raid.fighters.Where(f => f.alive && f.Here && f.bot).ToDictionary(f => f, f => f.At);
+        Wait(1.5f);
+        Expect(at.All(a => !a.Key.Here || (a.Key.At - a.Value).magnitude < 0.05f), "nobody moves");
+        Do("Freeze everybody");
+        Do("Ring an alarm here");
+        Press(Key.F1);
+        Wait(0.1f);
+        Expect(!menu.Open && Controls.enabled, "F1 closes it");
+        Press(Key.F1);
+        Press(Key.Escape);
+        Wait(0.1f);
+        Expect(!menu.Open && Controls.enabled, "ESC too");
+        Press(Key.F1);
+        Do("Leave now");
+        Until("you're out", () => raid.how == "left", 2f);
+        Expect(!menu.Open && Profile.Me.kit.Count("ticket") + Profile.Me.kit.Count("gold") == 0 && Profile.Me.kit.worn[2].armor == Vitals.VestPlates * Vitals.Plate, "and keep what you have");
+        StartHome();
+        if (!Controls.enabled)
+            Click("Got it");
+        Press(Key.F1);
+        Wait(0.1f);
+        menu = Only<DebugMenu>();
+        var cash = Profile.Me.cash;
+        Do("+$10,000");
+        Do("Laptop");
+        Expect(Profile.Me.cash == cash + 10000 && Profile.Me.stash.Any(s => s?.id == "laptop"), "at home it goes in your stash");
+        Press(Key.F1);
+        Expect(!menu.Open && Controls.enabled, "and closes");
     }
 
     static void TicketInTheCity()

@@ -165,6 +165,8 @@ namespace DeadSix
                 all.RemoveAll(f => !R(f).Is(Raider.Wanted));
             else if (!fighters.Exists(f => f.team == who.team && R(f).Is(Raider.Wanted)))
                 all.RemoveAll(f => f.team == Cops);
+            if (unseen)
+                all.Remove(Me);
             return all;
         }
 
@@ -609,6 +611,7 @@ namespace DeadSix
         {
             base.Play(dt);
             LegsOnly();
+            DebugKeys();
             if (Net.IsHost && running)
             {
                 RememberRoutes(dt);
@@ -664,6 +667,7 @@ namespace DeadSix
         void Open(Action show)
         {
             Board.CloseAll();
+            HideDebug();
             lookingIn = null;
             if (show != null)
                 show();
@@ -684,6 +688,7 @@ namespace DeadSix
             if (!open)
             {
                 Board.CloseAll();
+                HideDebug();
                 lookingIn = null;
             }
             base.Menu(open);
@@ -1018,6 +1023,7 @@ namespace DeadSix
                 Lock(true);
             hud.Big("");
             Board.CloseAll();
+            HideDebug();
             Board.ShowResult(found);
             Menu(true);
             Sfx.Play(how == "left" || how == "shift" || how == "lost" ? "round_end" : "game_over", -6f);
