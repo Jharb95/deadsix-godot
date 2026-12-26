@@ -10,7 +10,7 @@ online), extraction in the loot city (alone or with friends), and a shooting ran
 3. In Unity Hub: **Add**, **Add project from disk**, and pick this `unity` folder (not the one above it). Open it.
    The first time takes several minutes while Unity prepares the models and builds the menu and both places.
 4. Press the **Play** button at the top and choose what to play. Play always starts in the main menu, whatever is open. To start in
-   the place that is open instead, untick **Play starts in the main menu** in the menu **Dead Six**. While playing: Esc, then M goes
+   the place that is open instead, untick **Play starts in the main menu** in the menu **Dead Six**. While playing: Esc, then **Main menu** goes
    back to the menu.
 
 If red lines say that models did not import properly: menu **Dead Six**, **Repair the models and build everything again**, and wait
@@ -23,7 +23,7 @@ Menu **Dead Six**, **Make the game (an .exe you can double-click)**. The first t
 
 ## Play with friends
 
-**PVP**, **HOST A MATCH** starts a match with bots and shows a join code (Esc, then C copies it). Friends type it under
+**PVP**, **HOST A MATCH** starts a match with bots and shows a join code (Esc, then **Copy**). Friends type it under
 **PVP**, **Join code**, and each takes over a bot, also halfway through a match. Everyone needs the same version of the game.
 **ZOMBIES**, **HOST A GAME** gives you a code first. Press **START** when everybody is on the list: nobody can come in after that.
 Hosting asks your router to let friends in. If it can't, forward UDP port 24567 to your computer in the router's settings.
@@ -65,7 +65,7 @@ The buildings and furniture that are there already are one packed file (`Resourc
 | Tab, M, B, H, X | Bag, map, body cam, heal, hands up or (as a cop) "stop, police" (extraction) |
 | F1, or the key above Tab | Debug menu (zombies mode) |
 | Z, T, X | Send zombies, walking or running, clear them (range) |
-| Esc | Closes the bag, the map, the trader or whatever is open. With nothing open, pause: 1/2 mouse speed, 3/4 view width, 5/6 volume, M menu, click to go on. In PvP also: G next gun, T switch team, C copy the join code |
+| Esc | Closes the bag, the map, the trader or whatever is open. With nothing open: the pause menu, with sliders for mouse speed, field of view and volume. Esc again goes back to the game |
 
 The map in the top right corner shows guns and armor for sale, perk machines, the Mystery Box (blue ?), the Temper Press
 (orange arrows), power-ups, your teammates and the Welder. In PvP it shows your team, and enemies for a moment when they fire.

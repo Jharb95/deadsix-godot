@@ -1,7 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 namespace DeadSix
@@ -25,8 +23,7 @@ namespace DeadSix
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.matchWidthOrHeight = 1f;
-            if (!EventSystem.current)
-                new GameObject("Events", typeof(EventSystem)).AddComponent<InputSystemUIInputModule>();
+            Style.Events();
             return go.transform;
         }
 
@@ -44,7 +41,7 @@ namespace DeadSix
         /// <summary>A panel with its middle this far from the middle of the screen.</summary>
         public static Transform Sheet(Transform on, float wide, float tall, float right = 0f)
         {
-            var r = MenuScreen.Box(on, 0, 0, wide, tall, MenuScreen.panel).rectTransform;
+            var r = Style.Rim(Style.Round(MenuScreen.Box(on, 0, 0, wide, tall, Style.panel), Style.PanelCorner), Style.PanelCorner).rectTransform;
             r.gameObject.name = "Sheet";
             r.anchorMin = r.anchorMax = r.pivot = new Vector2(0.5f, 0.5f);
             r.anchoredPosition = new Vector2(right, 0);
@@ -67,14 +64,12 @@ namespace DeadSix
         {
             var back = MenuScreen.Box(on, x, y, wide, tall, color);
             back.gameObject.name = words;
-            var b = back.gameObject.AddComponent<Button>();
-            b.navigation = new Navigation { mode = Navigation.Mode.None };          // or the space bar would press it again
-            b.onClick.AddListener(() =>
+            Style.Button(back).onClick.AddListener(() =>
             {
                 Sfx.Play("ui_click", -8f);
                 does();
             });
-            MenuScreen.Words(back.transform, words, 0, 0, wide, tall, size, MenuScreen.white, FontStyle.Bold).alignment = TextAnchor.MiddleCenter;
+            MenuScreen.Words(back.transform, words, 0, 0, wide, tall, size, Style.On(color), FontStyle.Bold).alignment = TextAnchor.MiddleCenter;
             return back;
         }
 
@@ -86,12 +81,12 @@ namespace DeadSix
             void Show(int which)
             {
                 for (var i = 0; i < all.Length; i++)
-                    all[i].color = i == which ? MenuScreen.play : MenuScreen.plain;
+                    all[i].color = i == which ? Style.chosen : Style.plain;
             }
             for (var i = 0; i < names.Length; i++)
             {
                 var n = i;
-                all[i] = Button(on, names[i], x + i * (each + 8f), y, each, 48, MenuScreen.plain, () =>
+                all[i] = Button(on, names[i], x + i * (each + 8f), y, each, 48, Style.plain, () =>
                 {
                     Show(n);
                     chosen(n);

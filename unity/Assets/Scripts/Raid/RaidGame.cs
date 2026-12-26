@@ -96,6 +96,7 @@ namespace DeadSix
         public override string TeamName(int team) => team == Cops ? "the police" : "a squad";
         protected override Fighter NewFighter() => new Raider { backIn = float.MaxValue };
         protected override float MapSize => CityMap.Wide;
+        protected override float Edge => 0f;            // the city has its own
         protected override Bounds Walkable => new Bounds(new Vector3(0, 10, 0), new Vector3(CityMap.Wide, 60, 400));
         protected override string OtherScene => "Home";
         protected override bool CanPlay => running && Inside;
@@ -197,7 +198,6 @@ namespace DeadSix
             base.SetUp();
             CityMap.Flat(false);
             hud.Help(RaidKeys);
-            hud.OtherMode("give up and go home");
             player.view.cullingMask &= ~(1 << Layers.Ghosts);
             player.vitals.heals = false;
             player.Died += IDied;
@@ -817,6 +817,14 @@ namespace DeadSix
             player.TakeDamage(damage, from, lastHitBy);
         }
 
+        protected override void FellOut()
+        {
+            if (!Inside)
+                return;
+            lastHitBy = null;
+            player.SetHealth(0f, 0f);
+        }
+
         void IDied()
         {
             if (how != "" || Me == null || !Me.alive)
@@ -936,7 +944,7 @@ namespace DeadSix
         public void GoHome()
         {
             SayGoodbye();
-            SceneManager.LoadScene("Home");
+            Loading.Go("Home");
         }
 
         void SayGoodbye()
@@ -971,14 +979,15 @@ namespace DeadSix
 
         protected override void HostWent(string why) => CityClosed(why.TrimEnd('.'));
 
-        protected override void WhilePaused()
+        protected override void PauseRows(PauseMenu rows)
         {
-            if (Controls.Pressed(Key.C) && Net.Online && Net.IsHost)
-                GUIUtility.systemCopyBuffer = Net.Code;
-            var code = Net.Online && Net.IsHost && Net.Code != "" ? $"\nJoin code   {Net.Code}      C copy it" : "";
-            hud.morePaused = (quitting ? $"GIVE UP?  You lose {(cop ? "this shift's pay" : "everything you're carrying, guns and armor too")}.  Press M again to do it.\n" : "") +
-                RaidHud.Rules + code;
+            rows.JoinCode();
+            rows.Note(() => quitting ? $"If you give up, you lose {(cop ? "this shift's pay" : "everything you're carrying, guns and armor too")}. Press the button again to do it."
+                : RaidHud.Rules, 84);
         }
+
+        protected override string LeaveWords => quitting ? "Yes, give up" : "Give up and go home";
+        protected override bool MayQuit => false;       // or closing the game would be the way to keep your things
 
         /// <summary>Walking out in the middle of a raid is the same as dying there, so it asks first.</summary>
         protected override bool MayLeave()

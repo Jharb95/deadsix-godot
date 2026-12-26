@@ -45,9 +45,9 @@ namespace DeadSix
                 Refresh();
             });
             Ui.Words(sell, "Your stash: click what you want to sell", Ui.Edge, 14, 600, 24, null, true);
-            Ui.Button(sell, "Close", SellWide - Ui.Edge - 130, 14, 130, 46, MenuScreen.plain, closed, 20);
+            Ui.Button(sell, "Close", SellWide - Ui.Edge - 130, 14, 130, 46, Style.plain, closed, 20);
             about = Ui.Note(sell, "", Ui.Edge, Tall - 130, SellWide - 2 * Ui.Edge, 50, 18);
-            allButton = Ui.Button(sell, " ", Ui.Edge, Tall - 72, 420, 50, MenuScreen.play, SellValuables, 20);
+            allButton = Ui.Button(sell, " ", Ui.Edge, Tall - 72, 420, 50, Style.main, SellValuables, 20);
             all = allButton.GetComponentInChildren<Text>();
             Refresh();
         }

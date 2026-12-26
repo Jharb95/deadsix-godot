@@ -59,6 +59,8 @@ namespace DeadSix
 
         public const float DowntownSize = 84f;      // metres across
         protected override float MapSize => DowntownSize;
+        public const float DowntownEdge = 41f;      // where the walls across the streets begin
+        protected override float Edge => DowntownEdge;
 
         WallBuy[] shops;
         PerkMachine[] machines;
@@ -193,7 +195,7 @@ namespace DeadSix
                 if (online != null)
                     Net.StartGame(Net.Map, Net.Mode);
                 else
-                    SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+                    Loading.Go(SceneManager.GetActiveScene().name);
                 return;
             }
             if (DebugMenu.KeyPressed)

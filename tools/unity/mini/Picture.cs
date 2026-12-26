@@ -91,6 +91,8 @@ namespace UnityEngine
                     color = C(g.color),
                     text = (g as Text)?.text, size = (g as Text)?.fontSize, wrap = g is Text { horizontalOverflow: HorizontalWrapMode.Wrap }, bold = (g as Text)?.fontStyle.ToString(), side = (g as Text)?.alignment.ToString(),
                     file = ((g as RawImage)?.texture as Texture2D)?.from,
+                    font = (g as Text)?.font?.name, space = (g as Text)?.lineSpacing,
+                    round = g is Image { type: Image.Type.Sliced } i ? 32f / i.pixelsPerUnitMultiplier : 0f, rim = g.name == "Rim",
                     picture = g is RawImage,
                     marks = (g as MaskableGraphic)?.mesh.drawn,
                     map = g.name == "Map" ? Map() : null,

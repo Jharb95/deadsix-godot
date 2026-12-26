@@ -8,7 +8,8 @@ namespace UnityEditor
 {
     public class MenuItem : Attribute { public MenuItem(string path, bool check = false) { } }
     public class InitializeOnLoadAttribute : Attribute { }
-    public static class EditorApplication { public static event Action update, delayCall; public static event Action<PlayModeStateChange> playModeStateChanged; public static double timeSinceStartup => 0; public static bool isCompiling, isUpdating, isPlayingOrWillChangePlaymode; }
+    public class InitializeOnLoadMethodAttribute : Attribute { }
+    public static class EditorApplication { public static bool isPlaying { get; set; } public static event Action update, delayCall; public static event Action<PlayModeStateChange> playModeStateChanged; public static double timeSinceStartup => 0; public static bool isCompiling, isUpdating, isPlayingOrWillChangePlaymode; }
     public static class SessionState { public static bool GetBool(string k, bool v) => v; public static void SetBool(string k, bool v) { } public static void EraseBool(string k) { } }
     public static class EditorUtility { public static void RequestScriptReload() { } }
     public enum ImportAssetOptions { Default, ForceUpdate }

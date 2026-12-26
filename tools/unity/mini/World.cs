@@ -586,8 +586,8 @@ namespace UnityEngine.AI
     public struct NavMeshHit { public Vector3 position { get; set; } public Vector3 normal { get; set; } public float distance { get; set; } public bool hit { get; set; } public int mask { get; set; } }
     public struct NavMeshBuildSource { }
     public struct NavMeshBuildMarkup { public Transform root; public bool ignoreFromBuild; public bool overrideArea; public int area; }
-    public struct NavMeshBuildSettings { public float agentRadius, agentHeight, agentClimb, agentSlope; }
-    public class NavMeshData : Object { }
+    public struct NavMeshBuildSettings { public float agentRadius, agentHeight, agentClimb, agentSlope; public int agentTypeID; }
+    public class NavMeshData : Object { public NavMeshData() { } public NavMeshData(int agentTypeID) { } }
     public struct NavMeshDataInstance { public bool valid; public void Remove() { } }
     public struct NavMeshTriangulation { public Vector3[] vertices; public int[] indices, areas; }
     public class NavMeshObstacle : Behaviour { public bool carving { get; set; } public Vector3 size { get; set; } public Vector3 center { get; set; } public NavMeshObstacleShape shape { get; set; } public bool carveOnlyStationary { get; set; } }
@@ -595,6 +595,12 @@ namespace UnityEngine.AI
     public static class NavMeshBuilder
     {
         public static void CollectSources(Bounds all, int mask, NavMeshCollectGeometry g, int area, List<NavMeshBuildMarkup> not, List<NavMeshBuildSource> into) { }
+        public static AsyncOperation UpdateNavMeshDataAsync(NavMeshData data, NavMeshBuildSettings s, List<NavMeshBuildSource> from, Bounds all)
+        {
+            NavMesh.Build(s.agentRadius);
+            return new AsyncOperation();
+        }
+
         public static NavMeshData BuildNavMeshData(NavMeshBuildSettings s, List<NavMeshBuildSource> from, Bounds all, Vector3 at, Quaternion turn)
         {
             NavMesh.Build(s.agentRadius);

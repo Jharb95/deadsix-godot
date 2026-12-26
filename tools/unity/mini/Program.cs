@@ -94,6 +94,25 @@ static partial class Program
             UnityEngine.Debug.LogError("Not so: " + what);
     }
 
+    /// <summary>How often two walls have a side in exactly the same place. That flickers.</summary>
+    static int Overlaps()
+    {
+        var all = UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude)
+            .Where(r => r.GetComponent<MeshFilter>().sharedMesh.name == "Box").Select(r => r.bounds).ToArray();
+        var found = 0;
+        for (var i = 0; i < all.Length; i++)
+            for (var j = 0; j < i; j++)
+            {
+                Bounds a = all[i], b = all[j];
+                float Both(int k) => Mathf.Min(a.max[k], b.max[k]) - Mathf.Max(a.min[k], b.min[k]);
+                foreach (var (k, other) in new[] { (0, 2), (2, 0) })
+                    if (Both(1) > 0.05f && Both(other) > 0.05f && Both(k) > 0f)
+                        found += (Mathf.Abs(a.min[k] - b.min[k]) < 0.002f ? 1 : 0) + (Mathf.Abs(a.max[k] - b.max[k]) < 0.002f ? 1 : 0);
+            }
+        Console.WriteLine($"{all.Length} boxes, {found} overlapping sides");
+        return found;
+    }
+
     /// <summary>A minute of zombies mode: does it start, do they come, can you shoot them?</summary>
     static void Zombies()
     {
@@ -102,6 +121,7 @@ static partial class Program
         Until("zombies mode starts", () => Controls.enabled && Only<Player>());
         Console.WriteLine($"started after {clock.Elapsed.TotalSeconds:0.0} s, {Only<Player>().transform.position}");
         var game = Only<ZombiesGame>();
+        Expect(Overlaps() == 0, "no two walls show in the same place");
         Until("a zombie comes", () => Zombie.All.Count > 0);
         var p = Only<Player>();
         Mini.Between = () =>
@@ -120,6 +140,14 @@ static partial class Program
         Wait(60f);
         Console.WriteLine($"round {game.Rounds.Now}, {game.Kills} kills, health {p.vitals.health}, {clock.Elapsed.TotalSeconds:0.0} s");
         Expect(game.Kills > 0, "somebody was shot");
+        Mini.Between = null;
+        if (!p.alive)
+            return;
+        p.vitals.god = false;
+        p.move.Teleport(new Vector3(0, -5, 70), 0f);
+        p.move.grounded = false;
+        Until("falling out of the map is the end", () => !p.alive, 5f);
+        Expect(p.transform.position.y > -3f, "you lie in the map");
     }
 
     /// <summary>The shooting range starts, zombies come when you ask for them, and M goes to the menu.</summary>
@@ -138,7 +166,7 @@ static partial class Program
         Until("a zombie comes", () => Zombie.All.Count > 0);
         Wait(3f);
         Press(Key.Escape);
-        Press(Key.M);
+        Click("Main menu");
         Until("you're in the menu", () => Only<MenuScreen>());
         Wait(1f);
     }

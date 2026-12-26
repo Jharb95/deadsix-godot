@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8">
-<style>body{margin:0;background:#000;overflow:hidden}canvas{position:absolute;left:0;top:0}#w{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;font-family:"Liberation Sans",Arial}#w div{position:absolute;white-space:pre;display:flex}</style>
+<style>@font-face{font-family:"Oswald-Medium";src:url(/font/Oswald-Medium.ttf)}@font-face{font-family:"Oswald-Bold";src:url(/font/Oswald-Bold.ttf)}body{margin:0;background:#000;overflow:hidden}canvas{position:absolute;left:0;top:0}#w{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;font-family:"Liberation Sans",Arial}#w div{position:absolute;white-space:pre;display:flex}</style>
 <div id="w"></div>
 <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
 <script type="module">
@@ -36,6 +36,7 @@ async function look(l, own) {
 }
 
 window.draw = async (file, w, h) => {
+  await Promise.all(['Medium', 'Bold'].map(f => document.fonts.load(`20px Oswald-${f}`)))
   const d = await (await fetch('/file' + file)).json()
   gl.setSize(w, h)
   const scene = new THREE.Scene()
@@ -124,7 +125,7 @@ window.draw = async (file, w, h) => {
     const e = document.createElement('div'), c = t.color, css = `rgba(${c.slice(0, 3).map(v => v * 255)},${c[3]})`
     Object.assign(e.style, { left: t.x + 'px', top: t.y + 'px', width: t.w + 'px', height: t.h + 'px' })
     if (t.text != null) {
-      Object.assign(e.style, { color: css, fontSize: t.size + 'px', fontWeight: /Bold/.test(t.bold) ? 700 : 400, lineHeight: 1.15,
+      Object.assign(e.style, { color: css, fontSize: t.size + 'px', fontWeight: /Bold/.test(t.bold) ? 700 : 400, fontFamily: t.font, lineHeight: /Oswald/.test(t.font) ? 1.48 * t.space : 1.15,
         justifyContent: /Left/.test(t.side) ? 'start' : /Right/.test(t.side) ? 'end' : 'center', alignItems: /Upper/.test(t.side) ? 'start' : /Lower/.test(t.side) ? 'end' : 'center',
         textAlign: /Left/.test(t.side) ? 'left' : /Right/.test(t.side) ? 'right' : 'center' })
       if (t.wrap) e.style.whiteSpace = 'pre-wrap'
@@ -146,7 +147,9 @@ window.draw = async (file, w, h) => {
       e.append(c)
     } else if (t.photo) Object.assign(e.style, { backgroundImage: `url(${t.photo})`, backgroundSize: '100% 100%', borderRadius: '50%', boxSizing: 'border-box', border: '7px solid rgb(191,51,38)', filter: 'saturate(.6) contrast(1.15) brightness(.85)' })
     else if (t.file) Object.assign(e.style, { backgroundImage: `url(/file${t.file})`, backgroundSize: '100% 100%', opacity: c[3] })
+    else if (t.rim) Object.assign(e.style, { boxSizing: 'border-box', border: `1.3px solid ${css}` })
     else if (!t.picture) e.style.background = css
+    if (t.round) e.style.borderRadius = Math.min(t.round, t.h / 2) + 'px'
     box.append(e)
   }
   return { drawn: gl.info.render.triangles }

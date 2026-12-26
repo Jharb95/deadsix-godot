@@ -113,6 +113,14 @@ static partial class Program
     {
         Press(Key.Escape);
         Expect(!Controls.enabled && Inside<bool>(Only<GameBase>(), "paused"), "ESC with nothing open pauses");
+        var sliders = UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Slider>(FindObjectsInactive.Exclude);
+        Expect(sliders.Length == 3, $"three sliders: {sliders.Length}");
+        sliders.First(s => s.name == "Field of view").value = 95f;
+        Expect(Prefs.fieldOfView == 95f, "a slider changes the setting");
+        Click("Resume");
+        Wait(0.1f);
+        Expect(Controls.enabled && !Only<PauseMenu>(), "Resume goes on");
+        Press(Key.Escape);
         Press(Key.Escape);
         Expect(Controls.enabled && !Inside<bool>(Only<GameBase>(), "paused"), "and goes on");
     }
@@ -422,9 +430,10 @@ static partial class Program
         // you give up
         GoIntoTheCity();
         Press(Key.Escape);
-        Press(Key.M);
+        Click("Give up and go home");
         Expect(raid.how == "", "it asks first");
-        Press(Key.M);
+        Wait(0.1f);
+        Click("Give up and go home");
         Until("you're home", () => Home && Controls.enabled, 20f);
         Expect(me.stats.died == 2, "that costs you what you had on you");
 
@@ -521,7 +530,18 @@ static partial class Program
             Picture.Write($"{folder}/{s}.json".ToLowerInvariant());
         }
         Press(Key.Tab);
+        Press(Key.Escape);
+        Picture.Write(folder + "/pause_home.json");
+        Press(Key.Escape);
+        Loading.Begin("City");
+        Loading.Step("Buildings", 0.35f);
+        Wait(1.5f);
+        Picture.Write(folder + "/loading.json");
+        Loading.Done();
         GoIntoTheCity();
+        Press(Key.Escape);
+        Picture.Write(folder + "/pause_city.json");
+        Press(Key.Escape);
         raid.kit.Add(Stack.Of("drill"));
         foreach (var kind in new[] { "liquor", "medicine", "jewelry", "safe" })     // where to point draw_city.py
             foreach (var b in Boxes.Values.Where(b => b.kind == kind).Take(4))

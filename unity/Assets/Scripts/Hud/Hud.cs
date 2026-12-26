@@ -1,22 +1,18 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace DeadSix
 {
     /// <summary>
-    /// What's drawn over the game in every mode: crosshair, hit marker, ammunition, health, armor and the pause screen. A mode
+    /// What's drawn over the game in every mode: crosshair, hit marker, ammunition, health and armor. A mode
     /// adds its own things with Box, Words and Icon (see ZombiesHud).
     /// </summary>
     public class Hud : MonoBehaviour
     {
         public Player player;
-        Font font;
-        Text ammo, gun, count, message, help, paused, fps, prompt, title, under, plates;
-        Image cover, red, health, dot;
+        Text ammo, gun, count, message, help, fps, prompt, title, under, plates;
+        Image red, health, dot;
         readonly Image[] armor = new Image[Vitals.VestPlates], armorBack = new Image[Vitals.VestPlates];
-        string otherMode;
-        public string morePaused;           // more lines for the pause screen, from the game mode
         float titleLeft;
         Color titleColor;
         readonly Image[] cross = new Image[4], marks = new Image[4];
@@ -39,7 +35,6 @@ namespace DeadSix
 
         void Build()
         {
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             red = Box("Hurt", Color.clear, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             var middle = new Vector2(0.5f, 0.5f);
             for (var i = 0; i < 4; i++)
@@ -73,9 +68,6 @@ namespace DeadSix
             prompt = Words("Prompt", 28, TextAnchor.MiddleCenter, middle, new Vector2(0, -190), new Vector2(1400, 40));
             title = Words("Title", 60, TextAnchor.MiddleCenter, middle, new Vector2(0, 300), new Vector2(1700, 80));
             under = Words("Under", 28, TextAnchor.MiddleCenter, middle, new Vector2(0, 250), new Vector2(1700, 40));
-            cover = Box("Cover", new Color(0, 0, 0, 0.6f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            paused = Words("Paused", 34, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1500, 700));
-            ShowPaused(false);
         }
 
         /// <summary>A plain rectangle. from, to: the corners of the screen it hangs on, 0..1.</summary>
@@ -108,21 +100,14 @@ namespace DeadSix
             return i;
         }
 
-        /// <summary>Under the pause screen, even when it's added later.</summary>
-        void Place(GameObject go)
-        {
-            go.transform.SetParent(transform, false);
-            if (cover)
-                go.transform.SetSiblingIndex(cover.transform.GetSiblingIndex());
-        }
+        void Place(GameObject go) => go.transform.SetParent(transform, false);
 
         public Text Words(string name, int size, TextAnchor side, Vector2 corner, Vector2 at, Vector2 room)
         {
             var go = new GameObject(name, typeof(Text), typeof(Shadow));
             Place(go);
             var t = go.GetComponent<Text>();
-            t.font = font;
-            t.fontSize = size;
+            Style.Write(t, size, false);
             t.alignment = side;
             t.color = new Color(0.93f, 0.92f, 0.88f);
             t.raycastTarget = false;
@@ -135,53 +120,8 @@ namespace DeadSix
         /// <summary>Something else takes this much of the top right corner: the frame rate goes below it.</summary>
         public void MakeRoom(float down) => fps.rectTransform.anchoredPosition = new Vector2(-40, -down - 6f);
 
-        /// <summary>A black screen while everything loads.</summary>
-        public void Cover(bool on)
-        {
-            cover.gameObject.SetActive(on);
-            cover.color = on ? Color.black : new Color(0, 0, 0, 0.6f);
-            paused.gameObject.SetActive(on);
-            paused.text = "Loading...";
-        }
-
-        /// <summary>Loading went wrong. Better to read why than to look at a black screen forever.</summary>
-        public void Broken(string why) => paused.text = "Loading stopped because of a mistake in the game.\nPlease send a picture of this screen.\n\n" +
-            $"<size=20>{why}</size>\n\nM   go to the main menu";
-
-        public void ShowPaused(bool on)
-        {
-            cover.gameObject.SetActive(on);
-            paused.gameObject.SetActive(on);
-            if (on)
-                Settings();
-        }
-
-        /// <summary>The settings on the pause screen, changed with keys.</summary>
-        public void Settings()
-        {
-            Change(ref Prefs.mouseSpeed, Key.Digit1, Key.Digit2, 0.01f, 0.02f, 1f);
-            Change(ref Prefs.fieldOfView, Key.Digit3, Key.Digit4, 5f, 60f, 110f);
-            Change(ref Prefs.volume, Key.Digit5, Key.Digit6, 0.1f, 0f, 1f);
-            paused.text = "PAUSED\n\nClick to keep playing\n" + (otherMode != null ? $"M   {otherMode}\n\n" : "\n") +
-                $"Mouse speed   {Prefs.mouseSpeed:0.00}      1 slower   2 faster\n" +
-                $"Field of view   {Prefs.fieldOfView:0}      3 narrower   4 wider\n" +
-                $"Volume   {Prefs.volume * 100:0}%      5 softer   6 louder" + (morePaused != null ? "\n\n" + morePaused : "");
-        }
-
-        static void Change(ref float what, Key less, Key more, float step, float low, float high)
-        {
-            var by = (Controls.Pressed(more) ? step : 0f) - (Controls.Pressed(less) ? step : 0f);
-            if (by == 0f)
-                return;
-            what = Mathf.Clamp(what + by, low, high);
-            Prefs.Save();
-        }
-
         /// <summary>The line of keys at the bottom. Leave it out and there's none.</summary>
         public void Help(string keys) => help.text = keys;
-
-        /// <summary>What the M key does on the pause screen.</summary>
-        public void OtherMode(string words) => otherMode = words;
 
         /// <summary>How many zombies are alive, top left. 0 hides it.</summary>
         public void Count(int zombies) => count.text = zombies > 0 ? $"Zombies: {zombies}" : "";

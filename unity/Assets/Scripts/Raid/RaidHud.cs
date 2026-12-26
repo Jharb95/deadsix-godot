@@ -305,7 +305,7 @@ namespace DeadSix
                 Ui.Words(sheet, how[i].Item1, Ui.Edge, 76 + i * 88, 150, 22, MenuScreen.gold, true);
                 Ui.Note(sheet, how[i].Item2, 180, 80 + i * 88, 750, 84, 19);
             }
-            Ui.Button(sheet, "Got it", 960 - Ui.Edge - 200, 20, 200, 48, MenuScreen.play, () =>
+            Ui.Button(sheet, "Got it", 960 - Ui.Edge - 200, 20, 200, 48, Style.main, () =>
             {
                 Destroy(all.gameObject);
                 closed?.Invoke();
@@ -357,9 +357,9 @@ namespace DeadSix
                 Ui.Note(sheet, "Your friends are still in the city. If you go home now the raid ends for them too, and they keep what they're carrying. You can wait here and watch.", Ui.Edge, y, 830, 60);
                 y += 66;
             }
-            Ui.Button(sheet, "Go home", Ui.Edge, y, 260, 54, MenuScreen.play, Raid.GoHome);
+            Ui.Button(sheet, "Go home", Ui.Edge, y, 260, 54, Style.main, Raid.GoHome);
             if (Net.Online)
-                Ui.Button(sheet, "Watch the others", Ui.Edge + 272, y, 260, 54, MenuScreen.plain, () => Watch(sheet));
+                Ui.Button(sheet, "Watch the others", Ui.Edge + 272, y, 260, 54, Style.plain, () => Watch(sheet));
         }
 
         /// <summary>Out of the way, with a small button to come back.</summary>
@@ -369,7 +369,7 @@ namespace DeadSix
             var dim = result.GetComponent<Image>();
             dim.enabled = false;
             Image home = null;
-            home = Ui.Button(result, "Back", 40, 980, 200, 54, MenuScreen.plain, () =>
+            home = Ui.Button(result, "Back", 40, 980, 200, 54, Style.plain, () =>
             {
                 Destroy(home.gameObject);
                 sheet.gameObject.SetActive(true);

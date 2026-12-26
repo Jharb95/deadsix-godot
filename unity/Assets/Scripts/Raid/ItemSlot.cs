@@ -42,7 +42,7 @@ namespace DeadSix
         /// <param name="hint">what goes in here, shown while it's empty</param>
         public static ItemSlot Make(Transform on, float x, float y, string where = "", int index = 0, float wide = Size, float tall = Size, string hint = "")
         {
-            var back = MenuScreen.Box(on, x, y, wide, tall, Color.clear);
+            var back = Style.Round(MenuScreen.Box(on, x, y, wide, tall, Color.clear), 8f);
             back.name = "Slot";
             var s = back.gameObject.AddComponent<ItemSlot>();
             (s.back, s.where, s.index, s.hint, s.wide, s.tall) = (back, where, index, hint, wide, tall);

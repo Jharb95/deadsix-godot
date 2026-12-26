@@ -455,7 +455,7 @@ namespace DeadSix
 
             var eye = player.view.transform;
             var muzzle = InWorld(g.muzzle.position);
-            Fx.MuzzleLight(muzzle);
+            Fx.MuzzleLight(muzzle, eye.forward);
             Physics.SyncTransforms();           // the zombies' shapes follow their bones
             bool hit = false, head = false, killed = false;
             struck.Clear();

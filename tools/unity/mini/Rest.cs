@@ -136,7 +136,20 @@ namespace UnityEngine
         public Material material { get => sharedMaterial; set => sharedMaterial = value; }
         public Material[] sharedMaterials { get => all.ToArray(); set => all = value; }
         public int sortingOrder { get; set; }
-        public Bounds bounds => new Bounds(transform.position, Vector3.one);
+        public Bounds bounds
+        {
+            get
+            {
+                var filter = GetComponent<MeshFilter>();
+                if (filter == null || filter.sharedMesh == null)
+                    return new Bounds(transform.position, Vector3.one);
+                var m = filter.sharedMesh.bounds;
+                var b = new Bounds(transform.TransformPoint(m.min), Vector3.zero);
+                for (var i = 1; i < 8; i++)
+                    b.Encapsulate(transform.TransformPoint(new Vector3((i & 1) > 0 ? m.max.x : m.min.x, (i & 2) > 0 ? m.max.y : m.min.y, (i & 4) > 0 ? m.max.z : m.min.z)));
+                return b;
+            }
+        }
         public void SetPropertyBlock(MaterialPropertyBlock b) { }
         void ICopied.CopyTo(ICopied to)
         {
@@ -165,8 +178,8 @@ namespace UnityEngine
         readonly Vector3[] p = new Vector3[16];
         public int positionCount { get; set; }
         public bool useWorldSpace { get; set; }
-        public float startWidth { get; set; }
-        public float endWidth { get; set; }
+        public float startWidth { get; set; } = 1f;
+        public float endWidth { get; set; } = 1f;
         public void SetPosition(int i, Vector3 v) => p[i] = v;
         public Vector3 GetPosition(int i) => p[i];
     }
@@ -236,8 +249,13 @@ namespace UnityEngine
     }
     public class CanvasRenderer : Component { }
     public struct UIVertex { public static UIVertex simpleVert; public Vector3 position; public Color color; }
-    public class Sprite : Object { }
-    public class Font : Object { }
+    public enum SpriteMeshType { FullRect, Tight }
+    public class Sprite : Object
+    {
+        internal Vector4 border;
+        public static Sprite Create(Texture2D t, Rect r, Vector2 pivot, float perUnit, uint extrude, SpriteMeshType mesh, Vector4 border) => new Sprite { name = t.name, border = border };
+    }
+    public class Font : Object { internal string from; }
     public class TextAsset : Object { public string text { get; internal set; } public byte[] bytes { get; internal set; } }
 
     public class ReflectionProbe : Behaviour { public Rendering.ReflectionProbeRefreshMode refreshMode { get; set; } public Rendering.ReflectionProbeTimeSlicingMode timeSlicingMode { get; set; } public Vector3 size { get; set; } public int resolution { get; set; } public bool hdr { get; set; } public int cullingMask { get; set; } public int RenderProbe() => 0; public Rendering.ReflectionProbeMode mode { get; set; } }
@@ -338,6 +356,8 @@ namespace UnityEngine
                 o = new TextAsset { text = File.ReadAllText(at + ".json") };
             else if (kind == typeof(TextAsset) && File.Exists(at + ".bytes"))
                 o = new TextAsset { bytes = File.ReadAllBytes(at + ".bytes") };
+            else if (kind == typeof(Font) && File.Exists(at + ".ttf"))
+                o = new Font { from = at + ".ttf" };
             else if (kind == typeof(Material) && File.Exists(at + ".mat"))
                 o = new Material(new Shader());
             else if (kind == typeof(Shader) && File.Exists(at + ".shader"))
@@ -544,7 +564,7 @@ namespace UnityEngine.Playables
         public void Stop() { }
         public bool IsValid() => ok;
         public void Destroy() => ok = false;
-        public void Connect(Animations.AnimationClipPlayable a, int b, Animations.AnimationMixerPlayable c, int d) { }
+        public void Connect(Animations.AnimationClipPlayable a, int b, Animations.AnimationMixerPlayable c, int d) => c.SetInputWeight(d, 1f);        // yes, fully
     }
 }
 
@@ -565,9 +585,22 @@ namespace UnityEngine.Animations
     }
     public class AnimationMixerPlayable
     {
-        public static AnimationMixerPlayable Create(PlayableGraph g, int n) => new AnimationMixerPlayable();
-        public void DisconnectInput(int i) { }
-        public void SetInputWeight(int i, float w) { }
+        public static AnimationMixerPlayable Create(PlayableGraph g, int n) => new AnimationMixerPlayable { weights = new float[n], graph = g };
+        float[] weights;
+        PlayableGraph graph;
+        static readonly List<AnimationMixerPlayable> all = new List<AnimationMixerPlayable>();
+        AnimationMixerPlayable() => all.Add(this);
+        public void DisconnectInput(int i) => weights[i] = 0f;
+        public void SetInputWeight(int i, float w) => weights[i] = w;
+
+        /// <summary>At the end of a frame: more than one whole animation at once makes a body stand too high, less makes it sink.</summary>
+        public static void Check()
+        {
+            all.RemoveAll(m => !m.graph.IsValid());
+            foreach (var m in all)
+                if (m.weights.Sum() is var sum && sum > 0f && Math.Abs(sum - 1f) > 0.01f)
+                    Debug.LogError($"The animations of a body add up to {sum}");
+        }
     }
     public class AnimationPlayableOutput
     {
@@ -634,7 +667,13 @@ namespace UnityEngine.UI
         public void SetVerticesDirty() => OnPopulateMesh(mesh);
         protected virtual void OnPopulateMesh(VertexHelper mesh) { }
     }
-    public class Image : Graphic { public Sprite sprite { get; set; } }
+    public class Image : Graphic
+    {
+        public enum Type { Simple, Sliced, Tiled, Filled }
+        public Sprite sprite { get; set; }
+        public Type type { get; set; }
+        public float pixelsPerUnitMultiplier { get; set; } = 1f;
+    }
     public class RawImage : Graphic { public Texture texture { get; set; } }
     public class Text : Graphic
     {
@@ -653,7 +692,26 @@ namespace UnityEngine.UI
     public struct ColorBlock { public Color normalColor { get; set; } public Color highlightedColor { get; set; } public Color pressedColor { get; set; } public Color selectedColor { get; set; } public Color disabledColor { get; set; } public float colorMultiplier { get; set; } public float fadeDuration { get; set; } }
     public class Selectable : Behaviour { public Navigation navigation { get; set; } public Graphic targetGraphic { get; set; } public enum Transition { None, ColorTint } public Transition transition { get; set; } public bool interactable { get; set; } = true; public ColorBlock colors { get; set; } }
     public class Button : Selectable { public UnityEvent onClick { get; } = new UnityEvent(); }
-    public class Slider : Selectable { public RectTransform handleRect { get; set; } public float minValue { get; set; } public float maxValue { get; set; } public float value { get; set; } public void SetValueWithoutNotify(float v) => value = v; public UnityEvent<float> onValueChanged { get; } = new UnityEvent<float>(); }
+    public class Slider : Selectable
+    {
+        float v;
+        public RectTransform fillRect { get; set; }
+        public RectTransform handleRect { get; set; }
+        public float minValue { get; set; }
+        public float maxValue { get; set; }
+        public UnityEvent<float> onValueChanged { get; } = new UnityEvent<float>();
+        public float value { get => v; set { SetValueWithoutNotify(value); onValueChanged.Invoke(v); } }
+
+        public void SetValueWithoutNotify(float to)
+        {
+            v = Mathf.Clamp(to, minValue, maxValue);
+            var at = Mathf.InverseLerp(minValue, maxValue, v);
+            if (fillRect)
+                (fillRect.anchorMin, fillRect.anchorMax) = (Vector2.zero, new Vector2(at, 1));
+            if (handleRect)
+                (handleRect.anchorMin, handleRect.anchorMax) = (new Vector2(at, 0), new Vector2(at, 1));
+        }
+    }
     public class ScrollRect : Behaviour { public enum MovementType { Unrestricted, Elastic, Clamped } public RectTransform viewport { get; set; } public RectTransform content { get; set; } public bool horizontal { get; set; } public bool vertical { get; set; } public MovementType movementType { get; set; } public float scrollSensitivity { get; set; } }
     public class InputField : Selectable
     {

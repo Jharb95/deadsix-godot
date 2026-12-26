@@ -81,7 +81,7 @@ namespace DeadSix
                 right = Ui.Sheet(transform, Wide, Mathf.Max(750, 66 + rows * Step + Ui.Edge), Wide / 2 + 9);
                 otherTitle = Ui.Words(right, "", Ui.Edge, 14, Wide - 220, 28, null, true);
                 if (side.Drops)
-                    Ui.Button(right, "Take all  [F]", Wide - Ui.Edge - 170, 14, 170, 42, MenuScreen.play, TakeAll, 18);
+                    Ui.Button(right, "Take all  [F]", Wide - Ui.Edge - 170, 14, 170, 42, Style.main, TakeAll, 18);
             }
             kit.Changed += Refresh;
             Point(null);

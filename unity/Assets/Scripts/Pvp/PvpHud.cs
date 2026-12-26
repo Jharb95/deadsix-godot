@@ -194,7 +194,7 @@ namespace DeadSix
             {
                 backIn -= dt;
                 if (game.Me != null && !game.Me.alive && !Shown)
-                    hud.Big("KILLED BY " + killer.ToUpperInvariant(), $"Back in {Mathf.Max(Mathf.CeilToInt(backIn), 1)}", 0.4f);
+                    hud.Big(killer == "" ? "YOU FELL OUT OF THE MAP" : "KILLED BY " + killer.ToUpperInvariant(), $"Back in {Mathf.Max(Mathf.CeilToInt(backIn), 1)}", 0.4f);
             }
             if (!HasTable || Controls.Scores == Shown)
                 return;

@@ -85,9 +85,10 @@ namespace UnityEngine
     }
 
     public struct Vector4
-    {
+    { public static Vector4 one => new Vector4(1, 1, 1, 1);
         public float x, y, z, w;
         public Vector4(float x, float y, float z = 0, float w = 0) { this.x = x; this.y = y; this.z = z; this.w = w; }
+        public static Vector4 operator *(Vector4 v, float f) => new Vector4(v.x * f, v.y * f, v.z * f, v.w * f);
         public static implicit operator Vector3(Vector4 v) => new Vector3(v.x, v.y, v.z);
         public static implicit operator Vector4(Vector3 v) => new Vector4(v.x, v.y, v.z);
         public static Vector4 operator /(Vector4 a, float k) => new Vector4(a.x / k, a.y / k, a.z / k, a.w / k);
