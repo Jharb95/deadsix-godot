@@ -38,10 +38,12 @@ def budget(name, tris, many):
     """How many triangles the model keeps up close and further away; no second number: the same everywhere."""
     if not many or tris <= 420:
         return tris, None
-    for start, near in (("car_", 3400), ("tree_", 2600), ("street_lamp", 900), ("hydrant", 700), ("container", 1000), ("tires", 1400),
-                        ("planter_0", 1200), ("barrier_a", 900), ("cone", 400), ("plant_", 1600)):
+    for start, near in (("car_", 3400), ("tree_", 2600), ("hydrant", 2600), ("container", 14000), ("tires", 3000),
+                        ("planter_0", 2600), ("barrier_a", 2600), ("cone", 1500), ("plant_", 1600)):
         if name.startswith(start):
             return min(near, tris), max(60, min(near, tris) // 5)
+    if name.startswith("jewelry"):
+        return tris, 700                                # rings and chains: thinned out they turn into splinters
     if name.startswith("glasses"):
         return tris, 200                                # fewer, and a glass is a heap of splinters
     if name.startswith(("bottles", "gondola", "gun_rack", "fridge", "wall_shelf", "clothes_rack", "deposit_boxes", "tool_chest")):
@@ -55,7 +57,7 @@ def budget(name, tris, many):
 # What the shelves in the shops hold: part of the building's name, the model, what's on it (Raid/Loot.cs), and how many out of
 # ten can be searched. The first line that fits counts. Shops in ordinary houses are told apart by what else stands in them.
 SHELVES = [
-    ("pawnshop", "counter", "jewelry", 7), ("pawnshop", "wall_shelf", "jewelry", 10), ("pawnshop", "gun_rack", "guns", 10),
+    ("", "jewelry_counter", "jewelry", 7), ("", "jewelry_wall", "jewelry", 8), ("", "jewelry_pedestal", "jewelry", 10),
     ("pharmacy", "gondola", "medicine", 8), ("", "med_cabinet", "medicine", 7), ("hospital", "wall_shelf", "medicine", 8),
     ("", "bottles", "liquor", 8), ("bank", "deposit_boxes", "deposit", 6), ("", "gun_rack", "guns", 5),
     ("autoshop", "wall_shelf", "tools", 10), ("", "tool_chest", "tools", 5), ("electronics", "wall_shelf", "electronics", 8),
@@ -66,7 +68,7 @@ SHELVES = [
 LOCKS = [((27, 0, -12), "purple"), ((32, 4, -3), "drill"), ((189, 0, -147), "gold"), ((197, 0, -147), "gold"), ((189, 0, -146), "drill"),
          ((188, 0, -154), "drill"), ((42, 7, -159), "purple"), ((-176, 0, 160), "purple"), ((-176, 0, 161), "green"), ((35, 0, 191), "green"),
          ((45, 0, 101), "green"), ((46, 12, 105), "drill"), ((81, 12, 106), "green"), ((131, 4, 26), "green"), ((-88, 0, 65), "drill"),
-         ((8, 0, -109), "green"), ((93, 0, 192), "green")]
+         ((8, 0, -109), "green"), ((93, 0, 192), "green"), ((-76, 0, 92), "purple")]
 RICH = ("bank", "police", "club")                       # the red zones
 # what can't be moved in the Unity editor: lamps, whose light is worked out ahead of time, and parts of the building
 FIXED = re.compile(r"lamp_(panel|off|bulb|tube|bay)|glow_bulb|light_pendant|canal_lamp|bars$|vault_door|car_(sedan|hatch|suv|van)|car_lift|mirror_ball|stage_light")
@@ -78,7 +80,7 @@ def goods(name, shop):
     """What's on this shelf and how often it can be searched, or None. name: building_group_model_number."""
     house, _, model = name.partition("_")
     for where, what, kind, often in SHELVES:
-        if where in house and re.search(r"(^|_)" + what + r"(_\d+)*(_(med|tools|tech|cafe|pawn))?(_\d+)*$", model):
+        if where in house and re.search(r"(^|_)" + what + r"(_\d+)*(_(med|tools|tech|cafe|wear))?(_\d+)*$", model):
             if house.startswith("house") and kind == "groceries" and shop.get(house):
                 kind = shop[house]
             return kind, often
@@ -113,8 +115,9 @@ def lay(at, normal, index, look):
     return old, new.reshape(-1), uv
 
 
-def fewer(at, normal, uv, color, index, want, error, loose=0):
-    """loose: 40 also melts corners together whose texture or shading don't quite match, and leaves out the smallest loose bits."""
+def fewer(at, normal, uv, color, index, want, error, loose=0, print_=0.08):
+    """loose: 40 also melts corners together whose texture or shading don't quite match, and leaves out the smallest loose bits.
+    print_: how much a picture counts that would slide over the shape."""
     from meshoptimizer import simplifier
     f, z, p = simplifier.lib.meshopt_simplifyWithAttributes, ctypes.c_size_t, ctypes.c_void_p      # called directly: the package's own call passes wrong sizes
     f.argtypes, f.restype = [p, p, z, p, z, z, p, z, p, z, p, z, ctypes.c_float, ctypes.c_uint, p], z
@@ -123,7 +126,7 @@ def fewer(at, normal, uv, color, index, want, error, loose=0):
     index = np.ascontiguousarray(index, np.uint32)
     at = np.ascontiguousarray(at, np.float32)
     more = np.ascontiguousarray(np.concatenate([normal, uv, color], 1), np.float32)
-    weights = np.array([0.15] * 3 + [0.08] * 2 + [0.25] * 4, np.float32)
+    weights = np.array([0.15] * 3 + [print_] * 2 + [0.25] * 4, np.float32)
     out = np.zeros(len(index), np.uint32)
     size = max(float(np.ptp(at, axis=0).max()), 1e-6)
     n = f(out.ctypes.data, index.ctypes.data, len(index), at.ctypes.data, len(at), 12, more.ctypes.data, more.shape[1] * 4, weights.ctypes.data, len(weights),
@@ -174,8 +177,9 @@ def shape(job):
             i = index
             if kind != "city_window":
                 goal = max(4, want * share) if many else 1
-                i = fewer(at, normal, uv, color, index, goal, 0.012 if not many else 0.03 if which == 0 else 0.30)
-                if many and len(i) // 3 > goal * 1.3:
+                picture = kind != "city_surface" and "albedo_tex" in look and which == 0      # one picture for the whole model: melting its seams tears it
+                i = fewer(at, normal, uv, color, index, goal, 0.012 if not many else 0.03 if which == 0 else 0.30, 0, 1.0 if picture else 0.08)
+                if many and not picture and len(i) // 3 > goal * 1.3:
                     i = fewer(at, normal, uv, color, index, goal, 0.05 if which == 0 else 0.30, 40)
                 if many and len(i) // 3 > goal * 1.3 and kind == "city_surface":        # branches: every side of a twig has its own corners
                     _, first, back = np.unique(np.round(at * 5000).astype(np.int64), axis=0, return_index=True, return_inverse=True)
@@ -235,6 +239,7 @@ def sort_looks(d):
     for name, l in d["looks"].items():
         if l:
             order[name] = len(order)
+    d["looks"]["paint"]["row"][2][2] = order["asphalt"]         # what shows where the paint is gone
     return order, stacks
 
 

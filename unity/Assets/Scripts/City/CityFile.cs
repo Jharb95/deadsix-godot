@@ -68,7 +68,7 @@ namespace DeadSix
         {
             public string id, model, where;         // where: the part of the building it's in
             public Matrix4x4 was, now;
-            public int loot, on;                    // what you find in it, and what it stands on; -1: nothing
+            public int loot;                        // what you find in it; -1: nothing
             public int search = -1;
             public bool copy, away;
             public List<int> things = new List<int>(), solids = new List<int>();
@@ -216,7 +216,8 @@ namespace DeadSix
             {
                 var t = new Item { id = r.ReadString(), model = r.ReadString(), where = r.ReadString() };
                 t.was = t.now = Place();
-                (t.loot, t.on) = (r.ReadInt32(), r.ReadInt32());
+                t.loot = r.ReadInt32();
+                r.ReadInt32();                      // what it stands on
                 items.Add(t);
             }
             for (var i = 0; i < things.Length; i++)
@@ -249,7 +250,7 @@ namespace DeadSix
                 else if (known || byModel.TryGetValue(c.Model, out t))      // a copy, or the city changed and what you moved isn't in it any more
                     items.Add(new Item
                     {
-                        id = t.id, model = t.model, where = t.where, was = t.was, now = c.Place, loot = t.loot, on = -1, search = c.search, copy = true,
+                        id = t.id, model = t.model, where = t.where, was = t.was, now = c.Place, loot = t.loot, search = c.search, copy = true,
                         things = t.things, solids = t.solids,
                     });
             }

@@ -46,7 +46,8 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
 
 1. Menu **Dead Six**, **Open extraction: The Trenches**. Wait until **Furniture** shows up in the Hierarchy on the left.
 2. Click any piece in the Scene window. **W** moves it, **E** turns it, **Ctrl+D** makes a copy, **Delete** removes it, **Ctrl+Z**
-   undoes it. **F** flies the camera to it. What stands on a table goes along with the table.
+   undoes it. **F** flies the camera to it. Every piece is on its own: press **Home** to also select what
+   stands on it, for example to move a desk with its computer.
 3. **End** puts what's selected on the floor, or on the table below it.
 4. For something new: menu **Dead Six**, **Furniture**, **Add furniture...**, look at a spot on the floor, and click a name.
 5. **Ctrl+S** saves. Pressing Play saves it too.
@@ -63,8 +64,8 @@ door and the things on the outside of buildings can't be moved this way.
 
 Menu **Dead Six**, **Open extraction: The Trenches**. The city appears after a moment; **Show the city while editing** turns that on
 and off. Click a shelf or till in the furniture and tick or untick **Lootable** in the Inspector. Or: in the Hierarchy, **Loot** has every container and shelf. Click one and change it in the Inspector: untick **Lootable** and
-nobody can search it, **Holds** is what's in it, **Needs** is the drill or key that opens it. In the Scene window what can be
-searched is green, what can't is gray, and locked things have the color of their key.
+nobody can search it, **Holds** is what's in it, **Needs** is the drill or key that opens it. Click something in the Scene window: a
+green box around it means it can be searched, gray means it can't, and locked spots have the color of their key. The game never shows these boxes.
 
 To make something of your own lootable, put it in the scene, press **Add Component**, pick **Loot Spot**, and turn its blue arrow
 to where people stand. Save the scene. **Build The Trenches again** undoes your changes, so only use that to start over.

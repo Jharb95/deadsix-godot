@@ -13,6 +13,8 @@ var kit: RefCounted
 var building := ""
 var walls: Array = []              # [Transform3D, from, to, bottom, top] of every solid piece of wall, in the building's own space
 var leaves: Array = []             # [hinge, end] of the doors that stand open, on the floor
+var doors: Array = []              # [Transform3D, from, to, floor, how far in front and behind] of every opening you can walk through
+var loot: Array = []               # [Transform3D, kind] of what you can search
 var things: Array = []             # [name, Transform3D, how high its floor is]
 var found := 0
 
@@ -21,6 +23,8 @@ func start(name: String) -> void:
 	building = name
 	walls.clear()
 	leaves.clear()
+	doors.clear()
+	loot.clear()
 	things.clear()
 
 
@@ -32,6 +36,53 @@ func finish() -> void:
 			_seat(q[0], q[1], q[2])
 		elif q[0] in STANDS:
 			_stand(q[0], q[1], q[2])
+
+
+	for d: Array in doors:
+		_way(d)
+
+
+## A way through, with room to stand in front of it and behind it: nothing may stand there that leaves less than 0.9 m.
+func _way(d: Array) -> void:
+	var t: Transform3D = d[0]
+	var a: float = d[1]
+	var e: float = d[2]
+	var room := PackedVector2Array()
+	for q: Vector2 in [Vector2(a, d[4]), Vector2(e, d[4]), Vector2(e, d[5]), Vector2(a, d[5])]:
+		var p := t * Vector3(q.x, 0, q.y)
+		room.append(Vector2(p.x, p.z))
+	var taken := []
+	var names := []
+	var all := things.map(func(q: Array) -> Array: return [q[0], q[1], kit.bounds(q[0])])
+	for q: Array in loot:
+		all.append([q[1], q[0], AABB(Vector3(-0.25, 0, -0.25), Vector3(0.5, 0.5, 0.5))])
+	for q: Array in all:
+		var at: Transform3D = q[1]
+		var b: AABB = q[2]
+		var up: float = at.origin.y - d[3]
+		if up + b.end.y < 0.2 or up + b.position.y > 1.9 or at.origin.distance_to(t * Vector3((a + e) / 2, 0, 0)) > 6.0:
+			continue
+		var foot := PackedVector2Array()
+		for c: Vector2 in [Vector2(b.position.x, b.position.z), Vector2(b.end.x, b.position.z), Vector2(b.end.x, b.end.z), Vector2(b.position.x, b.end.z)]:
+			var p := at * Vector3(c.x, b.position.y, c.y)
+			foot.append(Vector2(p.x, p.z))
+		for poly: PackedVector2Array in Geometry2D.intersect_polygons(foot, room):
+			var lo := INF
+			var hi := -INF
+			for p in poly:
+				var x: float = (t.affine_inverse() * Vector3(p.x, 0, p.y)).x
+				lo = minf(lo, x)
+				hi = maxf(hi, x)
+			taken.append([lo, hi])
+			names.append("%s at %.2f %.2f" % [q[0], at.origin.x, at.origin.z])
+	taken.sort_custom(func(m: Array, n: Array) -> bool: return m[0] < n[0])
+	var free := 0.0
+	var x := a
+	for q: Array in taken + [[e, e]]:
+		free = maxf(free, q[0] - x)
+		x = maxf(x, q[1])
+	if free < minf(0.9, e - a - 0.15):
+		_say("a doorway with only %.2f m free because of %s" % [free, ", ".join(names)], Transform3D(Basis(), t * Vector3((a + e) / 2, d[3], 0)))
 
 
 func _say(what: String, t: Transform3D) -> void:

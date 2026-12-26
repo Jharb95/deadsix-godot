@@ -18,7 +18,7 @@ namespace DeadSix.Editing
     [InitializeOnLoad]
     static class FurnitureEditor
     {
-        const string Top = "Furniture", Look = "Look";
+        const string Top = "Furniture";
         const HideFlags NotInScene = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild;
         const float FrameTime = 0.02f, Drawn = 90f;             // seconds, metres
 
@@ -67,10 +67,6 @@ namespace DeadSix.Editing
                 if (!p)
                     continue;
                 p.gameObject.hideFlags = how;
-                foreach (Transform t in p.transform)
-                    if (t.name == Look)
-                        foreach (var x in t.GetComponentsInChildren<Transform>(true))
-                            x.gameObject.hideFlags = how | HideFlags.HideInHierarchy;
             }
             if (how == HideFlags.None)
                 flagged = new FurniturePiece[0];
@@ -116,10 +112,6 @@ namespace DeadSix.Editing
                 yield return null;
                 clock = EditorApplication.timeSinceStartup;
             }
-            // what stands on a table goes along with it
-            for (var i = 0; i < made.Count; i++)
-                if (made[i] && file.items[i].on is var on && on >= 0 && made[on])
-                    made[i].SetParent(made[on], true);
             foreach (var t in made)
                 if (t)
                     t.hasChanged = false;
@@ -157,17 +149,14 @@ namespace DeadSix.Editing
             go.transform.localScale = at.lossyScale;
             if (t.loot >= 0)
                 p.holds = city.file.loot[t.loot].name;
-            if (t.things.Count == 0)
-            {
-                var from = Resources.Load<GameObject>("Raid/" + p.holds);
-                if (from)
-                    Object.Instantiate(from, go.transform, false).name = Look;
-            }
-            else
-            {
-                go.AddComponent<MeshFilter>();
-                go.AddComponent<MeshRenderer>();
+            var (shape, look) = (go.AddComponent<MeshFilter>(), go.AddComponent<MeshRenderer>());
+            if (t.things.Count > 0)
                 Dress(p, city.file.RoomAt(go.transform.position + Vector3.up * 0.3f));
+            else if (Resources.Load<GameObject>("Raid/" + p.holds) is GameObject from && from.GetComponentInChildren<MeshFilter>() is MeshFilter kit)
+            {
+                // on the piece itself, not under it: then a click always finds it (these models are one mesh at 0, 0, 0)
+                shape.sharedMesh = kit.sharedMesh;
+                look.sharedMaterials = kit.GetComponent<MeshRenderer>().sharedMaterials;
             }
             var back = t.now.inverse;
             foreach (var s in city.file.SolidsOf(t))            // so that things can be put on it, see Drop
@@ -177,18 +166,8 @@ namespace DeadSix.Editing
                 var size = t.now.lossyScale;
                 box.size = new Vector3(s.size.x / size.x, s.size.y / size.y, s.size.z / size.z);
             }
-            foreach (var x in go.GetComponentsInChildren<Transform>(true))
-                if (x != go.transform)
-                    x.gameObject.hideFlags = HideFlags.HideInHierarchy;
-            See(p);
+            seen.Add((p, look));
             return p;
-        }
-
-        static void See(FurniturePiece p)
-        {
-            foreach (var r in p.GetComponentsInChildren<Renderer>(true))
-                if (r.GetComponentInParent<FurniturePiece>(true) == p)
-                    seen.Add((p, r));
         }
 
         /// <summary>Gives a piece its shape, in the light of the building it's in.</summary>
@@ -250,7 +229,7 @@ namespace DeadSix.Editing
         {
             foreach (var p in all)
                 foreach (var t in p.transform.Cast<Transform>().ToArray())
-                    if (!t.GetComponent<FurniturePiece>() && t.name != Look)
+                    if (!t.GetComponent<FurniturePiece>())
                     {
                         t.SetParent(null, true);
                         EditorSceneManager.MarkSceneDirty(t.gameObject.scene);
@@ -287,7 +266,7 @@ namespace DeadSix.Editing
                         continue;
                     if (p.TryGetComponent<MeshFilter>(out var mesh) && !mesh.sharedMesh)
                         Dress(p, p.room);
-                    See(p);
+                    seen.Add((p, p.GetComponent<Renderer>()));
                 }
             }
             foreach (var (p, r) in seen)
@@ -370,6 +349,26 @@ namespace DeadSix.Editing
             }
         }
 
+        /// <summary>Every piece is on its own. This is for moving a whole desk with its computer and phone.</summary>
+        [MenuItem("Dead Six/Furniture/Also select what stands on it _HOME")]
+        static void SelectOn() => Selection.objects = Selection.gameObjects.Concat(Selection.gameObjects.SelectMany(On)).Distinct().ToArray<Object>();
+
+        public static IEnumerable<GameObject> On(GameObject table)
+        {
+            if (!table.TryGetComponent<FurniturePiece>(out var me) || me.id == "" || !table.TryGetComponent<MeshFilter>(out var shape) || !shape.sharedMesh)
+                yield break;
+            var b = shape.sharedMesh.bounds;
+            foreach (var p in All())
+            {
+                if (p == me || p.id == "")
+                    continue;
+                var at = table.transform.InverseTransformPoint(p.transform.position);
+                if (at.x > b.min.x && at.x < b.max.x && at.z > b.min.z && at.z < b.max.z && at.y > b.min.y + 0.06f && at.y < b.max.y + 0.12f)
+                    yield return p.gameObject;
+            }
+        }
+
+        [MenuItem("Dead Six/Furniture/Also select what stands on it _HOME", true)]
         [MenuItem("Dead Six/Furniture/Put what's selected on the floor _END", true)]
         static bool CanDrop() => Selection.activeTransform;
 
@@ -426,7 +425,7 @@ namespace DeadSix.Editing
                 EditorGUILayout.HelpBox("Open this to see the furniture in it. Keep your own things out of here: put them next to it in the list.", MessageType.Info);
                 return;
             }
-            EditorGUILayout.HelpBox("Move it (W), turn it (E), copy it (Ctrl+D) or delete it (Delete). End puts it on the floor. Save with Ctrl+S.", MessageType.Info);
+            EditorGUILayout.HelpBox("Move it (W), turn it (E), copy it (Ctrl+D) or delete it (Delete). End puts it on the floor. Home also selects what stands on it. Save with Ctrl+S.", MessageType.Info);
             if (targets.All(x => ((FurniturePiece)x).holds != ""))
             {
                 serializedObject.Update();

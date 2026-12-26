@@ -26,6 +26,7 @@ func setup(k: RefCounted) -> void:
 	_medical()
 	_police()
 	_bank()
+	_jewelry()
 	_club()
 	_work()
 	_lived_in()
@@ -100,7 +101,7 @@ func _make(name: String, size: Array, how: Callable) -> void:
 
 
 func _files() -> void:
-	for q in [["street_lamp", P + "StreetLights.gltf", false], ["traffic_light", P + "TrafficLight_2.gltf", false], ["hydrant", P + "FireHydrant.gltf", false],
+	for q in [["traffic_light", P + "TrafficLight_2.gltf", false], ["hydrant", P + "FireHydrant.gltf", false],
 			["cone", P + "TrafficCone_1.gltf", false], ["barrier_a", P + "TrafficBarrier_1.gltf", false], ["barrier_b", P + "TrafficBarrier_2.gltf", false],
 			["barrier_plastic", P + "PlasticBarrier.gltf", false], ["container_red", P + "Container_Red.gltf", true], ["container_green", P + "Container_Green.gltf", true],
 			["couch", P + "Couch.gltf", true], ["tires", P + "Wheels_Stack.gltf", false], ["trash_a", P + "TrashBag_1.gltf", false], ["trash_b", P + "TrashBag_2.gltf", false],
@@ -173,10 +174,66 @@ func _roofs() -> void:
 
 
 # ---------------------------------------------------------------- streets
+## A galvanized steel pole like along American streets: a tapered pole bolted to the ground, a curved arm, and a flat
+## "cobra head" lamp. All in one surface laid in meters, so thinning it out can't tear a picture apart.
+func _street_lamp() -> void:
+	var zinc := Color(0.66, 0.68, 0.69)
+	var worn := Color(0.50, 0.51, 0.52)
+	_s("concrete", Vector3(-0.24, -0.02, -0.24), Vector3(0.24, 0.04, 0.24), Color(0.75, 0.74, 0.72), 0.02)
+	_s("steel", Vector3(-0.17, 0.04, -0.17), Vector3(0.17, 0.065, 0.17), worn, 0.006)
+	for x: float in [-0.125, 0.125]:                 # the four bolts it stands on
+		for z: float in [-0.125, 0.125]:
+			_r("steel", Vector3(x, 0.065, z), Vector3(x, 0.10, z), 0.024, -1, worn, 6)
+			_r("steel", Vector3(x, 0.10, z), Vector3(x, 0.135, z), 0.012, -1, worn, 6)
+	_r("steel", Vector3(0, 0.065, 0), Vector3(0, 0.10, 0), 0.115, 0.095, worn, 18)       # the weld
+	_r("steel", Vector3(0, 0.10, 0), Vector3(0, 6.05, 0), 0.090, 0.056, zinc, 18)
+	_r("steel", Vector3(0, 6.05, 0), Vector3(0, 6.09, 0), 0.066, 0.060, worn, 14)
+	_r("steel", Vector3(0, 6.09, 0), Vector3(0, 6.13, 0), 0.060, 0.015, worn, 14)
+	# the little door to its wires, with two screws, and the number plate
+	_s("steel", Vector3(-0.045, 0.46, 0.070), Vector3(0.045, 0.66, 0.094), worn, 0.008)
+	for h: float in [0.485, 0.635]:
+		_r("steel", Vector3(0, h, 0.094), Vector3(0, h, 0.099), 0.009, -1, DARK, 6)
+	_s("steel", Vector3(-0.03, 1.92, 0.068), Vector3(0.03, 2.06, 0.084), LIGHT, 0.004)
+	_on("tag", -0.025, 1.925, 0.025, 2.055, 0.0845)
+	for h: float in [1.86, 2.12]:                    # steel bands around it
+		_r("steel", Vector3(0, h, 0), Vector3(0, h + 0.018, 0), 0.0825, -1, worn, 18)
+	# the arm: a clamp on the pole, then a curve that flattens out
+	_r("steel", Vector3(0, 5.70, 0), Vector3(0, 5.98, 0), 0.072, -1, worn, 14)
+	var arm := [Vector3(0, 5.84, 0.05)]
+	for i in 9:
+		var k := (i + 1) / 9.0
+		arm.append(Vector3(0, 5.84 + 0.68 * sin(k * PI / 2), 0.05 + 1.95 * k))
+	for i in 9:
+		_r("steel", arm[i], arm[i + 1], lerpf(0.036, 0.028, i / 9.0), lerpf(0.036, 0.028, (i + 1) / 9.0), zinc, 10)
+	# the head: a round-backed shell, open below where the glass is (lamp_glow)
+	_r("steel", Vector3(0, 6.52, 1.94), Vector3(0, 6.52, 2.12), 0.040, 0.052, worn, 12)
+	var outline := [[2.06, 0.055, 0.050], [2.16, 0.105, 0.075], [2.32, 0.140, 0.092], [2.50, 0.142, 0.088], [2.64, 0.115, 0.066], [2.72, 0.060, 0.034]]     # z, half width, height
+	var ring := func(o: Array, j: int) -> Vector3:
+		var a := PI * j / 8.0
+		return Vector3(cos(a) * o[1], 6.475 + sin(a) * o[2], o[0])
+	var out := func(j: int) -> Vector3: return Vector3(cos(PI * j / 8.0), sin(PI * j / 8.0), 0).normalized()
+	var paint: Color = Color(0.58, 0.60, 0.61).srgb_to_linear()
+	for i in outline.size() - 1:
+		for j in 8:
+			kit.quad("steel", ring.call(outline[i + 1], j), ring.call(outline[i], j), ring.call(outline[i], j + 1), ring.call(outline[i + 1], j + 1), paint, Vector2.ONE, Vector2.ZERO,
+				[out.call(j), out.call(j), out.call(j + 1), out.call(j + 1)])
+		kit.quad("steel", ring.call(outline[i], 0), ring.call(outline[i + 1], 0), ring.call(outline[i + 1], 8), ring.call(outline[i], 8), paint)
+	for k: Array in [[0, -1.0], [outline.size() - 1, 1.0]]:
+		for j in range(1, 8):
+			var p := [ring.call(outline[k[0]], 0), ring.call(outline[k[0]], j), ring.call(outline[k[0]], j + 1)]
+			if k[1] > 0:
+				kit.tri("steel", p[0], p[1], p[2], paint)
+			else:
+				kit.tri("steel", p[0], p[2], p[1], paint)
+	_r("steel", Vector3(0, 6.56, 2.36), Vector3(0, 6.60, 2.36), 0.030, -1, DARK, 10)     # the eye that switches it on at dusk
+	_r("steel", Vector3(0, 6.60, 2.36), Vector3(0, 6.62, 2.36), 0.030, 0.012, DARK, 10)
+
+
 func _street() -> void:
 	for k in 3:
 		_make("tree_%d" % k, [], func(): _tree(k))
 		SIZE["tree_%d" % k] = Vector3(0.17, 3.0, 0.17)
+	_make("street_lamp", [], _street_lamp)
 	_make("lamp_glow", [], func():                                 # the lit glass under a street lamp's head
 		_s("glow_warm", Vector3(-0.09, 6.43, 2.2), Vector3(0.09, 6.47, 2.6), Color.WHITE, 0.015))
 	_make("canal_lamp", [0.09, 3.4, 0.09], func():
@@ -396,6 +453,24 @@ func _goods(x0: float, x1: float, y: float, z1: float, high: float, r: RandomNum
 		x += r.randf_range(0.004, 0.05)
 
 
+## Stacks of folded shirts, sweaters and jeans.
+func _folded(x0: float, x1: float, y: float, r: RandomNumberGenerator) -> void:
+	const DYES := [Color(0.12, 0.16, 0.28), Color(0.62, 0.60, 0.55), Color(0.08, 0.08, 0.09), Color(0.42, 0.10, 0.09), Color(0.20, 0.28, 0.20), Color(0.55, 0.42, 0.26), Color(0.30, 0.36, 0.46), Color(0.75, 0.73, 0.68)]
+	var x := x0
+	while x + 0.26 < x1:
+		var h := y
+		var thick := r.randf_range(0.024, 0.042)
+		var c: Color = DYES[r.randi() % DYES.size()]
+		for i in r.randi_range(2, 6):
+			if r.randf() < 0.3:
+				c = DYES[r.randi() % DYES.size()]
+			var t := T * Transform3D(Basis(Vector3.UP, r.randf_range(-0.05, 0.05)), Vector3(x + 0.13, h, 0.01 + r.randf_range(-0.01, 0.01)))
+			for k in 2:                                              # folded once: two layers with a round edge at the front
+				kit.soft("carpet", t, Vector3(-0.125, thick * k * 0.5, -0.15), Vector3(0.125, thick * (k + 1) * 0.5 - 0.001, 0.155 - k * 0.006), c * r.randf_range(0.92, 1.05), thick * 0.24)
+			h += thick
+		x += 0.26 + r.randf_range(0.01, 0.06)
+
+
 func _shops() -> void:
 	for q: Array in [[0, "", CEREAL + BAGS + DRY], [1, "", CANS + DRY + CANS + DRINKS], [2, "", CLEAN + BAGS], [0, "_med", MEDS], [1, "_med", MEDS + CLEAN], [2, "_med", CLEAN + MEDS], [0, "_tools", TOOLS], [1, "_tools", TOOLS], [2, "_tools", TOOLS]]:
 		var k: int = q[0]
@@ -424,7 +499,7 @@ func _shops() -> void:
 						for h in 2:
 							_on("prices_%d" % int(k == 1), h - 1.0, y - 0.015, h, y + 0.03, d + 0.0055)
 				T = keep)
-	for q: Array in [[0, "", CEREAL + CANS + DRY + BAGS], [1, "", CANS + DRY + CLEAN + DRINKS], [2, "", CANS + CLEAN + DRY], [1, "_med", MEDS], [1, "_tools", TOOLS], [2, "_tech", TECH], [1, "_cafe", [DRY[2], DRY[3], CANS[3]] + DRINKS], [0, "_pawn", TECH + [TOOLS[0], TOOLS[3]]], [2, "_pawn", TECH + [TOOLS[0], CLEAN[1], DRY[3]]]]:
+	for q: Array in [[0, "", CEREAL + CANS + DRY + BAGS], [1, "", CANS + DRY + CLEAN + DRINKS], [2, "", CANS + CLEAN + DRY], [1, "_med", MEDS], [1, "_tools", TOOLS], [2, "_tech", TECH], [1, "_cafe", [DRY[2], DRY[3], CANS[3]] + DRINKS], [2, "_wear", []]]:
 		var k: int = q[0]
 		_make("wall_shelf_%d%s" % [k, q[1]], [0.75, 2.0, 0.2], func():      # against a wall, 1.5 m
 			var r := RandomNumberGenerator.new()
@@ -435,7 +510,9 @@ func _shops() -> void:
 			for i in 6:
 				var y := 0.06 + i * 0.385
 				_b("oak", Vector3(-0.72, y, -0.18), Vector3(0.72, y + 0.025, 0.2), Color(0.7, 0.6, 0.5))
-				if i < 5:
+				if i < 5 and q[1] == "_wear":
+					_folded(-0.68, 0.7, y + 0.025, r)
+				elif i < 5:
 					_goods(-0.7, 0.7, y + 0.025, 0.18, 0.345, r, [0.95, 0.7, 0.45][k], q[2])
 					if q[1] in ["", "_tech", "_med"]:
 						_on("prices_%d" % (k % 2), -0.72, y - 0.008, 0.72, y + 0.03, 0.2015))
@@ -871,6 +948,245 @@ func _police() -> void:
 			var t := Transform3D(Basis(Vector3.BACK, r.randf_range(-0.08, 0.08)), Vector3(r.randf_range(-0.7, 0.7), r.randf_range(0.2, 0.9), 0.033 + i * 0.0004))
 			_on("paper_%d" % [3, 4, 1, 5, 0, 2, 4, 0][i % 8], -0.1, -0.14, 0.1, 0.14, 0, Color.WHITE * r.randf_range(0.85, 1.0), Rect2(0, 0, 1, 1), t)
 			kit.rod("steel", t, Vector3(0, 0.125, 0), Vector3(0, 0.125, 0.008), 0.006, 0.004, [Color(0.6, 0.06, 0.05), Color(0.06, 0.2, 0.5), Color(0.7, 0.6, 0.05)][i % 3], 7))
+
+
+# ---------------------------------------------------------------- jewelry store
+# after real store fixtures: a glass counter with a wooden foot, a light strip under the front edge, rings in rolls of
+# velvet, necklaces on busts, watches on pillows
+const GOLD := Color(1.0, 0.74, 0.30)
+const SILVER := Color(0.93, 0.94, 0.95)
+const VELVET := [Color(0.05, 0.06, 0.12), Color(0.82, 0.78, 0.70), Color(0.05, 0.05, 0.055)]
+const GEMS := [Color(0.92, 0.97, 1.0), Color(0.75, 0.02, 0.05), Color(0.02, 0.12, 0.62), Color(0.01, 0.42, 0.16), Color(0.92, 0.97, 1.0)]
+
+
+## A cut stone: a flat top, a wide middle, a point below. at = its middle.
+func _gem(t: Transform3D, at: Vector3, r: float, c: Color) -> void:
+	kit.rod("mirror", t, at, at + Vector3(0, r * 0.45, 0), r, r * 0.6, c, 6)
+	kit.rod("mirror", t, at - Vector3(0, r * 0.8, 0), at, 0.0, r, c, 6, false)
+
+
+## A band standing up, in a slot of the velvet, with a stone on top or not.
+func _ring(t: Transform3D, c: Color, gem := -1) -> void:
+	var r := 0.0095
+	for i in 9:
+		var a := deg_to_rad(-45.0 + i * 30.0)
+		var b := deg_to_rad(-45.0 + (i + 1) * 30.0)
+		kit.rod("steel", t, Vector3(cos(a) * r, sin(a) * r, 0), Vector3(cos(b) * r, sin(b) * r, 0), 0.0015, -1, c, 4, false)
+	if gem >= 0:
+		_gem(t, Vector3(0, r + 0.003, 0), 0.0042, GEMS[gem])
+
+
+## Rolls of velvet with rings between them.
+func _ring_tray(t: Transform3D, r: RandomNumberGenerator, cloth: Color) -> void:
+	kit.box("oak", t, Vector3(-0.115, 0, -0.085), Vector3(0.115, 0.012, 0.085), Color(0.35, 0.28, 0.22), "d")
+	for i in 5:
+		kit.rod("velvet", t, Vector3(-0.108, 0.016, -0.066 + i * 0.033), Vector3(0.108, 0.016, -0.066 + i * 0.033), 0.0165, -1, cloth, 8)
+	for i in 4:
+		var c: Color = GOLD if i % 2 == 0 else SILVER
+		var gem := r.randi() % 5
+		for j in 7:
+			if r.randf() < 0.85:
+				_ring(t * Transform3D(Basis(Vector3.RIGHT, -0.25), Vector3(-0.09 + j * 0.03, 0.031, -0.049 + i * 0.033)), c, gem if i < 3 else -1)
+
+
+## A chain along points, as beads of metal.
+func _chain(t: Transform3D, pts: Array, w: float, c: Color) -> void:
+	for i in pts.size() - 1:
+		kit.rod("steel", t, pts[i], pts[i + 1], w, w * 0.7, c, 4, false)
+
+
+## A bust with a necklace. kind 0: a pendant, 1: stones all along, 2: two chains.
+func _bust(t: Transform3D, cloth: Color, metal: Color, kind: int, gem: int) -> void:
+	# chest, shoulders, neck: how high, half as wide, half as deep, how far forward
+	var knots := [[0.0, 0.094, 0.046, 0.0], [0.045, 0.101, 0.055, 0.003], [0.10, 0.108, 0.053, 0.0], [0.138, 0.093, 0.043, -0.005], [0.163, 0.056, 0.036, -0.008], [0.19, 0.036, 0.032, -0.006], [0.225, 0.032, 0.031, 0.0], [0.262, 0.034, 0.034, 0.006]]
+	var rows := []
+	for i in knots.size() - 1:                                       # smooth in between
+		for k in 3:
+			var row := []
+			for v in 4:
+				row.append(cubic_interpolate(knots[i][v], knots[i + 1][v], knots[maxi(i - 1, 0)][v], knots[mini(i + 2, knots.size() - 1)][v], k / 3.0))
+			rows.append(row)
+	rows.append(knots[-1])
+	var n := 20
+	var on := func(y: float, a: float, out: float) -> Vector3:
+		for i in rows.size() - 1:
+			if y <= rows[i + 1][0] or i == rows.size() - 2:
+				var k := clampf((y - rows[i][0]) / (rows[i + 1][0] - rows[i][0]), 0.0, 1.0)
+				return Vector3(sin(a) * (lerpf(rows[i][1], rows[i + 1][1], k) + out), y, cos(a) * (lerpf(rows[i][2], rows[i + 1][2], k) + out) + lerpf(rows[i][3], rows[i + 1][3], k))
+		return Vector3.ZERO
+	var c := cloth.srgb_to_linear()
+	t = t * Transform3D(Basis(), Vector3(0, 0.012, 0))
+	kit.soft("veneer", t, Vector3(-0.1, -0.012, -0.054), Vector3(0.1, 0.0, 0.056), Color(0.34, 0.26, 0.22), 0.004)
+	for i in rows.size() - 1:
+		for j in n:
+			var a := TAU * j / n
+			var e := TAU * (j + 1) / n
+			var p := [on.call(rows[i][0], a, 0.0), on.call(rows[i][0], e, 0.0), on.call(rows[i + 1][0], e, 0.0), on.call(rows[i + 1][0], a, 0.0)]
+			var normals := []
+			for q in 4:
+				var h: float = a if q in [0, 3] else e
+				var k: int = i if q < 2 else i + 1
+				var up: int = mini(k + 1, rows.size() - 1)
+				var lo: int = maxi(k - 1, 0)
+				var lean: float = (rows[up][1] - rows[lo][1]) / (rows[up][0] - rows[lo][0])
+				normals.append((t.basis * Vector3(sin(h) / rows[k][1], -lean / rows[k][1], cos(h) / rows[k][2])).normalized())
+			kit.quad("velvet", t * p[0], t * p[1], t * p[2], t * p[3], c, Vector2.ONE, Vector2.ZERO, normals)
+	kit.rod("velvet", t, Vector3(0, 0.261, 0.006), Vector3(0, 0.266, 0.006), 0.034, 0.026, cloth, n)
+	for q: Array in [[0.075, 0.0016], [0.115, 0.0014]] if kind == 2 else [[0.075 if kind == 0 else 0.10, 0.0014 if kind == 0 else 0.0022]]:
+		var pts := []
+		for i in 19:
+			var k := absf(i - 9) / 9.0
+			pts.append(on.call(lerpf(q[0], 0.186, pow(k, 1.3)), deg_to_rad((i - 9) * 10.0), 0.0022))
+		_chain(t, pts, q[1], metal)
+		if kind == 1:
+			for i in range(3, 16):
+				_gem(t * Transform3D(Basis(Vector3.RIGHT, PI / 2), pts[i] + Vector3(0, 0, 0.002)), Vector3.ZERO, 0.0062 - absf(i - 9) * 0.0005, GEMS[gem])
+		elif kind == 0:
+			var low: Vector3 = pts[9] + Vector3(0, -0.013, 0.003)
+			kit.rod("steel", t, pts[9], low + Vector3(0, 0.006, 0), 0.0016, -1, metal, 4, false)
+			kit.rod("steel", t, low + Vector3(0, 0, -0.002), low + Vector3(0, 0, 0.001), 0.011, -1, metal, 12)
+			_gem(t * Transform3D(Basis(Vector3.RIGHT, PI / 2), low + Vector3(0, 0, 0.001)), Vector3.ZERO, 0.008, GEMS[gem])
+
+
+## A watch around its pillow, lying at a slant.
+func _watch(t: Transform3D, cloth: Color, metal: Color, face: Color) -> void:
+	kit.soft("velvet", t, Vector3(-0.034, 0.004, -0.03), Vector3(0.034, 0.044, 0.03), cloth, 0.014)
+	for q in [[-0.032, -0.018], [0.018, 0.032]]:                    # the band over the pillow, before and behind the case
+		kit.box("steel", t, Vector3(-0.0095, 0.043, q[0]), Vector3(0.0095, 0.0465, q[1]), metal * 0.85, "d")
+	for z: float in [-0.0325, 0.0315]:
+		kit.box("steel", t, Vector3(-0.009, 0.008, z - 0.001), Vector3(0.009, 0.045, z + 0.002), metal * 0.8, "d")
+	kit.rod("steel", t, Vector3(0, 0.043, 0), Vector3(0, 0.051, 0), 0.0205, 0.019, metal, 18)
+	kit.rod("steel", t, Vector3(0, 0.0505, 0), Vector3(0, 0.0514, 0), 0.0165, -1, face, 18)
+	kit.rod("steel", t, Vector3(0.019, 0.047, 0), Vector3(0.0235, 0.047, 0), 0.0025, -1, metal, 6)
+	for i in 12:
+		var a := TAU * i / 12
+		kit.box("steel", t * Transform3D(Basis(Vector3.UP, a), Vector3(0, 0.0515, 0)), Vector3(-0.0005, 0, -0.0150), Vector3(0.0005, 0.0003, -0.0122), Color.WHITE, "d")
+	for q in [[0.9, 0.0085, 0.0009], [-0.95, 0.0125, 0.0007]]:
+		kit.box("steel", t * Transform3D(Basis(Vector3.UP, q[0]), Vector3(0, 0.0519, 0)), Vector3(-q[2], 0, -q[1]), Vector3(q[2], 0.0003, 0.002), Color.WHITE, "d")
+
+
+## Bracelets on a bar on a foot.
+func _bracelets(t: Transform3D, r: RandomNumberGenerator, cloth: Color) -> void:
+	kit.rod("oak", t, Vector3.ZERO, Vector3(0, 0.01, 0), 0.04, 0.036, Color(0.3, 0.24, 0.2), 14)
+	kit.rod("steel", t, Vector3(0, 0.01, 0), Vector3(0, 0.09, 0), 0.006, -1, GOLD * 0.8, 8)
+	kit.rod("velvet", t, Vector3(-0.09, 0.11, 0), Vector3(0.09, 0.11, 0), 0.024, -1, cloth, 12)
+	for i in 6:
+		var x := -0.07 + i * 0.028
+		var c: Color = GOLD if r.randf() < 0.6 else SILVER
+		var w := r.randf_range(0.0015, 0.0035)
+		for j in 12:
+			var a := TAU * j / 12
+			var b := TAU * (j + 1) / 12
+			var o := 0.0275
+			kit.rod("steel", t, Vector3(x, 0.107 + cos(a) * o, sin(a) * o), Vector3(x, 0.107 + cos(b) * o, sin(b) * o), w, -1, c, 4, false)
+			if i % 3 == 1 and j in [0, 1, 2, 3, 11, 10]:
+				_gem(t * Transform3D(Basis(Vector3.RIGHT, a), Vector3(x, 0.107 + cos(a) * (o + 0.002), sin(a) * (o + 0.002))), Vector3.ZERO, 0.0032, GEMS[0])
+
+
+## Pairs of earrings on a small slanted card stand.
+func _earrings(t: Transform3D, r: RandomNumberGenerator, cloth: Color) -> void:
+	var s := t * Transform3D(Basis(Vector3.RIGHT, -0.35), Vector3(0, 0.006, 0))
+	kit.box("velvet", s, Vector3(-0.07, 0, -0.012), Vector3(0.07, 0.15, 0), cloth)
+	kit.box("velvet", t, Vector3(-0.07, 0, -0.07), Vector3(0.07, 0.008, 0.02), cloth, "d")
+	for i in 3:
+		for j in 3:
+			var c: Color = GOLD if (i + j) % 2 else SILVER
+			var g := r.randi() % 5
+			for k: float in [-0.007, 0.007]:
+				var at := Vector3(-0.043 + i * 0.043 + k, 0.127 - j * 0.045, 0.001)
+				kit.rod("steel", s, at, at + Vector3(0, -0.014 - 0.004 * j, 0.001), 0.0012, -1, c, 4)
+				_gem(s * Transform3D(Basis(Vector3.RIGHT, PI / 2), at + Vector3(0, -0.017 - 0.004 * j, 0.002)), Vector3.ZERO, 0.0045, GEMS[g])
+
+
+## Fills a shelf of a case. mix = what stands on it, in turn.
+func _jewels(x0: float, x1: float, y: float, z: float, r: RandomNumberGenerator, cloth: Color, mix: Array) -> void:
+	var wide := {"rings": 0.27, "bust": 0.24, "watch": 0.095, "bracelets": 0.23, "earrings": 0.18}
+	var x := x0
+	var i := 0
+	while x + wide[mix[i % mix.size()]] <= x1:
+		var kind: String = mix[i % mix.size()]
+		var t := T * Transform3D(Basis(Vector3.UP, r.randf_range(-0.06, 0.06)), Vector3(x + wide[kind] / 2, y, z))
+		var metal: Color = GOLD if r.randf() < 0.6 else SILVER
+		match kind:
+			"rings": _ring_tray(t, r, cloth)
+			"bust": _bust(t, cloth, metal, r.randi() % 3, r.randi() % 5)
+			"watch": _watch(t * Transform3D(Basis(Vector3.RIGHT, 0.3), Vector3(0, 0.008, 0)), cloth, metal, [Color(0.02, 0.03, 0.08), Color(0.9, 0.9, 0.88), Color(0.02, 0.02, 0.02), Color(0.02, 0.10, 0.06)][r.randi() % 4])
+			"bracelets": _bracelets(t, r, cloth)
+			"earrings": _earrings(t, r, cloth)
+		x += wide[kind] + 0.012
+		i += 1
+
+
+func _jewelry() -> void:
+	const WOOD := Color(0.42, 0.33, 0.28)
+	for k in 3:
+		_make("jewelry_counter_%d" % k, [0.5, 1.045, 0.3], func():       # 1 m of glass counter. The front is where the customers stand
+			var r := RandomNumberGenerator.new()
+			r.seed = 300 + k
+			var cloth: Color = VELVET[k % 2]
+			_b("steel", Vector3(-0.5, 0, -0.26), Vector3(0.5, 0.08, 0.24), BLACK, "d")
+			_b("veneer", Vector3(-0.5, 0.08, -0.29), Vector3(0.5, 0.58, 0.29), WOOD, "d")
+			for x: float in [-0.46, 0.02]:                               # raised panels, and a lock on the back
+				_s("veneer", Vector3(x, 0.14, 0.285), Vector3(x + 0.44, 0.52, 0.302), WOOD * 1.15, 0.008)
+				_b("veneer", Vector3(x, 0.12, -0.3), Vector3(x + 0.44, 0.55, -0.285), WOOD * 1.1, "f")
+				_r("steel", Vector3(x + 0.22, 0.48, -0.3), Vector3(x + 0.22, 0.48, -0.306), 0.011, -1, GOLD * 0.8, 10)
+			_b("velvet", Vector3(-0.49, 0.58, -0.28), Vector3(0.49, 0.6, 0.28), cloth, "d")
+			_b("veneer", Vector3(-0.49, 0.6, -0.285), Vector3(0.49, 1.03, -0.28), WOOD * 1.2)
+			_b("glass", Vector3(-0.49, 0.6, 0.283), Vector3(0.49, 1.03, 0.287), Color.WHITE, "lrudb")
+			_b("glass", Vector3(-0.5, 1.035, -0.3), Vector3(0.5, 1.045, 0.3), Color.WHITE, "lrd")
+			_b("glass", Vector3(-0.47, 0.81, -0.27), Vector3(0.47, 0.818, 0.02))
+			for z: float in [-0.29, 0.28]:                               # the frame
+				_b("steel", Vector3(-0.5, 1.02, z), Vector3(0.5, 1.04, z + 0.012), GOLD * 0.75)
+				_b("steel", Vector3(-0.5, 0.58, z), Vector3(0.5, 0.595, z + 0.012), GOLD * 0.75)
+				for x: float in [-0.5, 0.494]:
+					_b("steel", Vector3(x, 0.58, z), Vector3(x + 0.006, 1.04, z + 0.012), GOLD * 0.75)
+			_b("glow_warm", Vector3(-0.48, 1.008, 0.262), Vector3(0.48, 1.02, 0.278))
+			_jewels(-0.45, 0.46, 0.6, 0.14, r, VELVET[(k + 1) % 2], [["rings", "watch", "watch"], ["watch", "rings", "earrings"], ["earrings", "bracelets", "rings"]][k])
+			_jewels(-0.45, 0.46, 0.6, -0.12, r, VELVET[(k + 1) % 2], [["bracelets", "earrings"], ["rings", "bracelets"], ["watch", "watch", "watch", "rings"]][k])
+			_jewels(-0.45, 0.46, 0.818, -0.12, r, VELVET[(k + 1) % 2], [["earrings", "watch", "watch"], ["bracelets", "earrings"], ["rings", "earrings"]][k]))
+	for k in 2:
+		_make("jewelry_wall_%d" % k, [0.75, 2.0, 0.2], func():           # a lit case against the wall, 1.5 m
+			var r := RandomNumberGenerator.new()
+			r.seed = 320 + k
+			_b("steel", Vector3(-0.72, 0, -0.19), Vector3(0.72, 0.08, 0.16), BLACK, "d")
+			_b("veneer", Vector3(-0.75, 0.08, -0.2), Vector3(0.75, 0.7, 0.2), WOOD, "d")
+			for i in 3:
+				_s("veneer", Vector3(-0.72 + i * 0.485, 0.13, 0.195), Vector3(-0.25 + i * 0.485, 0.65, 0.212), WOOD * 1.15, 0.008)
+				_r("steel", Vector3(-0.29 + i * 0.485, 0.4, 0.21), Vector3(-0.29 + i * 0.485, 0.4, 0.235), 0.009, 0.013, GOLD * 0.85, 10)
+			_b("velvet", Vector3(-0.73, 0.7, -0.2), Vector3(0.73, 1.93, -0.185), VELVET[k], "b")
+			_b("veneer", Vector3(-0.75, 1.93, -0.2), Vector3(0.75, 2.0, 0.2), WOOD)
+			for x: float in [-0.75, 0.735]:
+				_b("veneer", Vector3(x, 0.7, -0.2), Vector3(x + 0.015, 1.93, 0.2), WOOD)
+			_b("glow_warm", Vector3(-0.7, 1.918, 0.12), Vector3(0.7, 1.93, 0.15))
+			for i in 4:
+				var y := 0.7 + i * 0.307
+				if i > 0:
+					_b("glass", Vector3(-0.73, y - 0.008, -0.18), Vector3(0.73, y, 0.15))
+					_b("steel", Vector3(-0.73, y - 0.009, 0.15), Vector3(0.73, y + 0.001, 0.153), GOLD * 0.8)
+				_jewels(-0.7, 0.71, y, -0.03, r, VELVET[1 - k], [["bust"], ["bust", "bracelets"], ["watch", "watch", "earrings", "watch"], ["bracelets", "rings", "earrings"]][(i + k) % 4])
+			for x: float in [-0.735, 0.002]:                             # two glass doors
+				_b("glass", Vector3(x, 0.71, 0.19), Vector3(x + 0.733, 1.92, 0.195), Color.WHITE, "lrudb")
+				_b("steel", Vector3(x, 0.7, 0.188), Vector3(x + 0.733, 0.715, 0.2), GOLD * 0.75)
+				_b("steel", Vector3(x, 1.915, 0.188), Vector3(x + 0.733, 1.93, 0.2), GOLD * 0.75)
+				for q: float in [x, x + 0.725]:
+					_b("steel", Vector3(q, 0.7, 0.188), Vector3(q + 0.008, 1.93, 0.2), GOLD * 0.75)
+			_r("steel", Vector3(-0.03, 1.28, 0.2), Vector3(-0.03, 1.28, 0.206), 0.009, -1, SILVER, 10))
+	for k in 2:
+		_make("jewelry_bust_%d" % k, [], func():                         # stands on a counter, half as big again
+			_bust(T * Transform3D(Basis.from_scale(Vector3.ONE * 1.5), Vector3.ZERO), VELVET[k], [SILVER, GOLD][k], [1, 2][k], [3, 0][k]))
+	_make("jewelry_pedestal", [0.27, 1.45, 0.27], func():                # one good piece under glass
+		_b("steel", Vector3(-0.22, 0, -0.22), Vector3(0.22, 0.06, 0.22), BLACK, "d")
+		_s("veneer", Vector3(-0.25, 0.06, -0.25), Vector3(0.25, 1.0, 0.25), WOOD, 0.01)
+		_b("steel", Vector3(-0.265, 1.0, -0.265), Vector3(0.265, 1.025, 0.265), GOLD * 0.75)
+		_b("velvet", Vector3(-0.24, 1.025, -0.24), Vector3(0.24, 1.03, 0.24), VELVET[0], "d")
+		_r("velvet", Vector3(0, 1.03, 0), Vector3(0, 1.09, 0), 0.12, 0.11, VELVET[0], 18)
+		_bust(T * Transform3D(Basis(), Vector3(0, 1.09, 0)), VELVET[1], SILVER, 1, 2)
+		for s in 4:
+			var t := T * Transform3D(Basis(Vector3.UP, s * PI / 2), Vector3.ZERO)
+			kit.box("glass", t, Vector3(-0.25, 1.025, 0.246), Vector3(0.25, 1.44, 0.25), Color.WHITE, "lrudb")
+			kit.box("steel", t, Vector3(-0.252, 1.43, 0.24), Vector3(0.252, 1.445, 0.252), GOLD * 0.75)
+			kit.box("steel", t, Vector3(0.242, 1.025, 0.242), Vector3(0.252, 1.44, 0.252), GOLD * 0.75)
+		_b("glass", Vector3(-0.25, 1.438, -0.25), Vector3(0.25, 1.442, 0.25), Color.WHITE, "lrfbd"))
 
 
 # ---------------------------------------------------------------- bank

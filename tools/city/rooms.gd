@@ -64,6 +64,7 @@ func l(kind: String, x: float, z: float, turn := 0.0, rich := false, up := 0.0) 
 		p("low_bench", x, z, turn)
 		up = 0.45
 	loot.append([kit.frame * kit.at(x, y + up, z, turn), kind, rich])
+	over.loot.append([kit.at(x, y + up, z, turn), kind])
 
 
 ## A thing on a wall or on a table, that nobody bumps into.
@@ -128,7 +129,9 @@ func w(x0: float, z0: float, x1: float, z1: float, doors := [], thick := 0.14, m
 		kit.solid(t, Vector3(s, dh, -q), Vector3(e2, h, q))
 		var c := Color(0.42, 0.36, 0.30)
 		for k in [] if o[2] == "raw" else [[s, s + 0.05, 0.0, dh], [e2 - 0.05, e2, 0.0, dh], [s, e2, dh - 0.05, dh]]:
-			kit.box("oak", t, Vector3(k[0], k[2], -q - 0.02), Vector3(k[1], k[3], q + 0.02), c, "d")
+			kit.box("oak", t, Vector3(k[0], k[2], -q - 0.02), Vector3(k[1], k[3], q + 0.02), c, "d" if k[2] == 0.0 else "")
+		if dh > 1.8:
+			over.doors.append([Transform3D(t.basis, Vector3(t.origin.x, 0, t.origin.z)), s, e2, y, -q - 0.8, q + 0.8])
 		if o[2] == "d":
 			grp("stuff", 62.0)
 			var side := 1.0 if rng.randf() < 0.5 else -1.0
@@ -329,6 +332,12 @@ func shell(ground_floor: Dictionary, rects: Array, stairs: Array, wall_m: Array,
 				grp("walls", 130.0)
 				var h := hole(s, y - facade.floor_at(b, i - 1))
 				kit.box("slab", Transform3D(), Vector3(h[0], y - SLAB, s[1] - 0.02), Vector3(h[2], y + 0.013, s[1] + 0.02), Color(0.7, 0.7, 0.68))
+				# and on the other three sides, or you look into the hollow floor between the wall below and the wall above
+				var far: float = clampf(h[3] if s[2] > 0 else h[1], -hd + T, hd - T)
+				for x: float in [h[0] - 0.07, h[2] + 0.07]:
+					x = clampf(x, -hw + T, hw - T)
+					kit.box(wm[0], Transform3D(), Vector3(x - 0.07, y - SLAB, minf(s[1], far)), Vector3(x + 0.07, y + 0.012, maxf(s[1], far)), wm[1])
+				kit.box(wm[0], Transform3D(), Vector3(h[0] - 0.14, y - SLAB, far - 0.07), Vector3(h[2] + 0.14, y + 0.012, far + 0.07), wm[1])
 	# above the highest floor you can enter: something solid for the light, the rest is done by facade.build
 	_storey(0, high)
 
@@ -348,7 +357,8 @@ const NAMES := {"police": "Police station", "bank": "Bank", "hospital": "Hospita
 	"construction": "Building site", "club": "Strip club", "warehouse": "Warehouse", "hotel": "Hotel", "garage": "Parking garage", "autoshop": "Car repair",
 	"minimart": "Gas station", "pharmacy": "Pharmacy", "electronics": "Electronics store", "cafe": "Cafe", "pawnshop": "Pawn shop"}
 const SMALL := [["laundry", "Laundry"], ["grocery", "Grocery store"], ["clothes", "Clothes store"], ["barber", "Barber"], ["books", "Book store"],
-	["hardware", "Hardware store"], ["bar", "Bar"], ["restaurant", "Restaurant"], ["office", "Office"]]
+	["hardware", "Hardware store"], ["bar", "Bar"], ["restaurant", "Restaurant"], ["office", "Office"], ["jewelry", "Jewelry store"]]
+const JEWELER := "house79"          # this one sells jewelry, whatever its turn says
 
 
 func build(what: Dictionary) -> void:
@@ -823,7 +833,7 @@ func club() -> void:
 			kit.put("glow_bulb", kit.at(-7.5 + i * 2.0 + j * 0.24, 2.08, -12.62))
 		if i % 2 == 0:
 			kit.lamp(Vector3(-6.9 + i * 2.0, 1.9, -12.0), 0.9, false, 5.0)
-	row("locker", -7.8, -10.2, -7.8, -7.6, 3, 90)
+	row("locker", -7.8, -10.45, -7.8, -7.85, 3, 90)
 	p("sofa_two_seat", 0.0, -5.0, 180)
 	p("clothes_rack", -4.0, -8.4, 20)
 	l("duffel", -6.4, -4.85, 180, true)
@@ -890,7 +900,7 @@ func hospital() -> void:
 	p("doormat", 0, 11.9)
 	p("trash_bin", 5.5, 12.4)
 	on("extinguisher", 1.2, 0.08, 0, 1.1)
-	p("waiting_seats", 5.4, 11.0, -90)
+	p("waiting_seats", 5.4, 8.2, -90)
 	p("waiting_seats", 3.0, 7.4, 180)
 	plant(-5.2, 12.2)
 	lights(-5.6, 3.4, 5.6, 12.4, "lamp_panel", 4.0, 0.8)
@@ -903,7 +913,7 @@ func hospital() -> void:
 		else: p("bedside", x - 0.78, 12.4, 180)
 	l("medical", -26.2, 6.0, 90)
 	l("medical", -6.4, 11.9, -90)
-	p("med_cabinet", -20.0, 3.5, 0)
+	p("med_cabinet", -21.2, 3.5, 0)
 	p("med_cabinet", -14.4, 3.5, 0)
 	lights(-26.4, 3.4, -6.2, 12.4, "lamp_panel", 4.4, 0.65)
 	row("wall_shelf_1_med", 7.0, 12.4, 13.2, 12.4, 5, 180)
@@ -921,7 +931,7 @@ func hospital() -> void:
 	row("med_cabinet", -19.0, -12.4, -13.0, -12.4, 5, 0)
 	l("medical", -12.5, -4.0, -90)
 	for i in 4:
-		row("shelf_steel_frame", -10.0 + i * 3.4, -11.5, -10.0 + i * 3.4, -5.0, 6, 90)
+		row("shelf_steel_frame", -10.0 + i * 3.4, -11.5 if i > 0 else -10.2, -10.0 + i * 3.4, -5.0, 6 if i > 0 else 5, 90)      # room at the back door
 	l("crate", 5.0, -11.6, -90)
 	l("toolbox", -11.1, -2.0, 90)
 	p("desk", 13.4, -7.0, 0)
@@ -1161,7 +1171,7 @@ func hotel() -> void:
 	p("rug_0", 0, 5.6, 90)
 	p("rug_0", 0, 2.8, 90)
 	p("plant_floor_tall", 5.6, 0.7)
-	p("plant_floor_tall", 12.6, 0.6)
+	p("plant_floor_tall", 13.8, 0.6)
 	art(1, 7.2, 0.09, 0, 2.1, 2.2)
 	art(0, 9.8, 0.09, 0, 2.1, 2.2)
 	art(2, 15.4, 0.09, 0, 2.1, 2.2)
@@ -1245,7 +1255,8 @@ func autoshop() -> void:
 	car_in("car_sedan", -8.4, 0.4, 0, 1.55)
 	car_in("car_van", 1.4, -0.6, 180)
 	w(4.2, -99, 4.2, 99, [[3.4, 1.5, "d"], [9.6, 1.4, "d"]])
-	row("workbench", -9.0, -6.3, -4.0, -6.3, 3, 0)
+	for x: float in [-9.0, -4.0]:                           # the back door is between them
+		p("workbench", x, -6.3)
 	p("tool_chest", -12.3, -2.0, 90)
 	p("tool_chest", -12.3, 2.4, 90)
 	p("tires", -12.2, 5.8)
@@ -1289,7 +1300,8 @@ func minimart() -> void:
 	shell({0: [["S", -3.0, 6.0, 3.0], ["S", 4.0, 6.0, 3.0]], 2: [["D", 6.0, 1.4]], 1: [], 3: []}, [[[-10, -6, 10, 6] + ["floortile", Color(0.8, 0.8, 0.76)]]], [], ["plaster", Color(0.88, 0.88, 0.84)], "GAS N GO")
 	for i in 3:
 		p("gondola_%d" % i, -5.4 + i * 2.7, 0.6, 90)
-	row("fridge", -8.4, -4.75, -2.0, -4.75, 6, 0)
+	p("fridge", -8.4, -4.75)                                # the way to the back door is between them
+	row("fridge", -4.56, -4.75, -2.0, -4.75, 3, 0)
 	row("counter", 6.4, 1.0, 6.4, 3.0, 3, -90)
 	l("register", 6.4, 2.0, 90, false, 1.045)
 	on("card_reader", 6.25, 2.6, -90, 1.045)
@@ -1330,12 +1342,13 @@ func pharmacy() -> void:
 	p("water_cooler", 9.45, 5.6, -90)
 	p("basket_stack", 0.0, 6.0)
 	p("doormat", -4.6, 5.9)
-	p("waiting_seats", 6.4, -3.62)
+	p("waiting_seats", 9.3, 0.8, -90)
 	art(0, 9.66, 4.4, -90)
 	p("doormat", 3.4, 5.9)
 	w(-99, -3.96, 99, -3.96, [[8.0, 1.5, ""], [15.6, 1.4, "d"]])
 	row("med_cabinet", -9.4, -0.4, -9.4, 4.0, 5, 90)
-	row("shelf_steel_frame", -8.6, -6.3, -4.6, -6.3, 7, 0)
+	row("shelf_steel_frame", -8.6, -6.3, -7.2667, -6.3, 3, 0)      # the back door is between them
+	p("shelf_steel_frame", -4.6, -6.3)
 	l("medical", 9.2, -1.0, -90, true)
 	l("medical", -9.2, -5.4, 90, true)
 	l("medical", 9.2, 2.6, -90)
@@ -1369,7 +1382,8 @@ func electronics() -> void:
 	p("tv_table", 8.6, 1.95, 0)
 	row("wall_shelf_2_tech", -11.4, -1.0, -11.4, 5.0, 4, 90)
 	w(-99, -4.56, 7.8, -4.56, [[6.0, 1.5, "d"]])
-	row("shelf_steel_frame", -10.8, -7.2, -4.8, -7.2, 9, 0)
+	row("shelf_steel_frame", -10.8, -7.2, -10.05, -7.2, 2, 0)      # the back door is between them
+	row("shelf_steel_frame", -7.8, -7.2, -4.8, -7.2, 5, 0)
 	p("boxes_1", 1.0, -6.4, 20)
 	l("crate", 6.9, -6.8, -90)
 	l("crate", 11.2, 2.0, -90)
@@ -1433,22 +1447,25 @@ func cafe() -> void:
 
 func pawnshop() -> void:
 	shell({0: [["S", -3.6, 5.4], ["S", 2.8, 5.4], ["P", 7.6, 1.2, 2.7]], 2: [["D", 5.0, 1.4]], 1: [], 3: []}, [[[-9, -7, 9, 7] + ["oldwood", Color(0.6, 0.52, 0.45)]]], [], ["plaster", Color(0.66, 0.62, 0.48)], "GOLD & PAWN", ["plaster", Color(0.7, 0.68, 0.6)])
-	row("counter", -4.0, 0.2, 3.0, 0.2, 8, 0)
+	for i in 8:                                             # glass counters, and a wooden one where you pay
+		p("counter" if i == 5 else "jewelry_counter_%d" % (i % 3), -4.0 + i, 0.2)
 	l("register", 1.0, 0.2, 180, false, 1.045)
-	on("phone", 0.1, 0.2, 180, 1.045)
+	on("phone", 0.65, 0.2, 180, 1.045)
+	for i in 3:
+		p("jewelry_wall_%d" % (i % 2), -8.4, 1.4 + i * 1.6, 90)
 	on("table_lamp", -3.9, 0.2, 0, 1.045)
 	for i in 3:
 		on("guitar", 2.5 + i * 0.75, -2.97, 0, 2.3)
 		on("wall_clock", 8.66, 0.6 + i * 0.55, -90, 1.9 + 0.35 * (i % 2))
 	on("tv", -3.2, -2.97, 0, 1.8)
+	p("jewelry_wall_1", -1.4, -2.76)
+	p("bookcase", 1.4, -2.75, 0)
+	p("jewelry_pedestal", 5.4, 3.0)
+	p("jewelry_pedestal", -5.6, 4.4)
 	p("rug_0", -1.0, 3.4)
 	art(0, -8.66, -0.6, 90)
 	p("floor_lamp", 8.2, 5.2)
 	p("tall_mirror", 8.66, -1.6, -90)
-	row("wall_shelf_0_pawn", -8.4, 1.4, -8.4, 4.6, 3, 90)
-	p("gun_rack", -1.4, -2.72, 0)
-	p("bookcase", 1.4, -2.75, 0)
-	p("clothes_rack", 5.4, 3.0, 90)
 	p("cabinet_wood_modern", 8.2, 3.2, -90)
 	w(-99, -3.05, 99, -3.05, [[3.6, 1.4, ""], [14.2, 1.4, "d"]])
 	row("shelf_steel_frame", -2.4, -5.9, 1.8, -5.9, 7, 0)
@@ -1462,15 +1479,15 @@ func pawnshop() -> void:
 func small_shop() -> void:
 	var hw: float = b["w"] / 2
 	var hd: float = b["d"] / 2
-	var kind := _shop % 9
+	var kind := 9 if b["name"] == JEWELER else _shop % 9
 	places.append([kit.frame, SMALL[kind][0], SMALL[kind][1]])
 	_shop += 1
 	var names := [["WASH & DRY", "COIN LAUNDRY", "LAUNDROMAT"], ["CORNER DELI", "MILL ST. GROCERY", "24H MARKET"], ["THRIFT STORE", "SECOND CHANCE CLOTHES", "TAILOR"], ["BARBER", "HAIR & NAILS", "CLEAN CUTS"],
-		["RIVERSIDE BOOKS", "OLD TOWN BOOKS", "COMICS & BOOKS"], ["KILN LANE HARDWARE", "PAINT & TOOLS", "HARDWARE"], ["THE ANCHOR", "KILN LANE PUB", "O'MALLEYS"], ["NOODLE HOUSE", "PIZZERIA", "GRILL HOUSE"], ["TRAVEL AGENCY", "TAX & NOTARY", "INSURANCE"]]
+		["RIVERSIDE BOOKS", "OLD TOWN BOOKS", "COMICS & BOOKS"], ["KILN LANE HARDWARE", "PAINT & TOOLS", "HARDWARE"], ["THE ANCHOR", "KILN LANE PUB", "O'MALLEYS"], ["NOODLE HOUSE", "PIZZERIA", "GRILL HOUSE"], ["TRAVEL AGENCY", "TAX & NOTARY", "INSURANCE"], ["GOLD & DIAMONDS", "GOLD & DIAMONDS", "GOLD & DIAMONDS"]]
 	var floors := [["floortile", Color(0.74, 0.76, 0.76)], ["floortile", Color(0.72, 0.68, 0.6)], ["oak", Color(0.75, 0.66, 0.58)], ["tiles", Color(0.85, 0.85, 0.85)], ["oldwood", Color(0.7, 0.6, 0.5)], ["garagefloor", Color(0.75, 0.74, 0.7)],
-		["oldwood", Color(0.48, 0.40, 0.34)], ["tiles", Color(0.9, 0.82, 0.74)], ["carpet", Color(0.54, 0.58, 0.61)]]
+		["oldwood", Color(0.48, 0.40, 0.34)], ["tiles", Color(0.9, 0.82, 0.74)], ["carpet", Color(0.54, 0.58, 0.61)], ["tiles", Color(0.80, 0.78, 0.75)]]
 	var walls := [["tiles", Color(0.95, 0.97, 0.97)], ["plaster", Color(0.85, 0.84, 0.76)], ["plaster", Color(0.72, 0.70, 0.78)], ["plaster", Color(0.62, 0.74, 0.74)], ["plaster", Color(0.50, 0.56, 0.48)], ["plaster", Color(0.80, 0.78, 0.7)],
-		["veneer", Color(0.55, 0.48, 0.42)], ["plaster", Color(0.78, 0.52, 0.36)], ["plaster", Color(0.82, 0.82, 0.8)]]
+		["veneer", Color(0.55, 0.48, 0.42)], ["plaster", Color(0.78, 0.52, 0.36)], ["plaster", Color(0.82, 0.82, 0.8)], ["plaster", Color(0.80, 0.78, 0.74)]]
 	var wide := minf(b["w"] - 3.6, 9.5)
 	var front := [["S", 1.0, wide], ["P", -hw + 1.05, 1.15, 2.6]]
 	var back: bool = facade.covered(b, 2, hw) < 1.0
@@ -1480,7 +1497,7 @@ func small_shop() -> void:
 	var iz := hd - T
 	var zb := -hd + 4.2                                      # wall to the back room
 	w(-99, zb, 99, zb, [[ix * 2 - 1.6, 1.4, "d"]])
-	var warm := kind in [2, 4, 6, 7]
+	var warm := kind in [2, 4, 6, 7, 9]
 	lights(-ix, zb, ix, iz, "lamp_bulb" if warm else "lamp_panel", 4.0, 0.75, 1.3)
 	lights(-ix, -iz, ix, zb, "lamp_tube", 7.0, 0.7)
 	# back room
@@ -1489,11 +1506,11 @@ func small_shop() -> void:
 	p("boxes_%d" % (kind % 3), 0.4 + past / 3, -iz + 0.5, 6)
 	p("mop_bucket", ix - 0.5, -iz + 0.5, 200)
 	on("extinguisher", ix - 2.8, zb + 0.08, 0, 1.1)
-	var goods: String = ["duffel", "crate", "duffel", "medical", "crate", "toolbox", "ammo", "crate", "safe"][kind]
+	var goods: String = ["duffel", "crate", "duffel", "medical", "crate", "toolbox", "ammo", "crate", "safe", "safe"][kind]
 	l(goods, -ix + 0.45, zb - 1.3, 90)
 	p("doormat", 1.0, iz - 0.9)
 	# where you pay: x of the counter, and how far it stands from the wall behind it
-	var pay: Array = [[4.4, 2.2], [], [4.3, 2.2], [4.6, 2.2], [3.4, 2.2], [ix + 0.6, 2.2], [], [4.4, 2.4], []][kind]
+	var pay: Array = [[4.4, 2.2], [], [4.3, 2.2], [4.6, 2.2], [3.4, 2.2], [ix + 0.6, 2.2], [], [4.4, 2.4], [], []][kind]
 	if not pay.is_empty():
 		var cx: float = -ix + pay[0]
 		var cz: float = zb + pay[1]
@@ -1531,7 +1548,7 @@ func small_shop() -> void:
 		2:
 			for i in 3:
 				p("clothes_rack", -ix + 2.0 + (i % 2) * 2.4, zb + 2.6 + i * 1.6, 90 * (i % 2))
-			row("wall_shelf_2_pawn", ix - 0.3, zb + 3.0, ix - 0.3, iz - 1.4, 2, -90)
+			row("wall_shelf_2_wear", ix - 0.3, zb + 3.0, ix - 0.3, iz - 1.4, 2, -90)
 			p("tall_mirror", -ix + 0.01, iz - 1.3, 90)
 			p("rug_1", -1.4, iz - 2.6, 90)
 			on("poster_0", -ix + 0.01, zb + 3.6, 90, 1.7)
@@ -1618,7 +1635,31 @@ func small_shop() -> void:
 			p("trash_bin", -ix + 0.4, iz - 1.0)
 			row("cabinet", ix - 0.35, zb + 3.0, ix - 0.35, zb + 4.4, 3, -90)
 			p("plant_floor_tall", ix - 0.6, iz - 1.2)
-
+		9:
+			# glass counters in an L with the staff behind them, lit cases along the walls, the best pieces in the middle
+			var n := int(d - 4.6)
+			for i in n:
+				p("jewelry_counter_%d" % (i % 3), -ix + 2.5, zb + 3.1 + i, 90)
+			for i in 3:
+				p("jewelry_counter_%d" % ((i + 1) % 3) if i != 1 else "counter", -ix + 2.7 + i, zb + 2.3)
+			l("register", -ix + 3.8, zb + 2.3, 180, false, 1.045)
+			on("card_reader", -ix + 3.4, zb + 2.42, 0, 1.045)
+			on("jewelry_bust_0", -ix + 2.7, zb + 2.3, 40, 1.045)
+			on("jewelry_bust_1", -ix + 2.5, zb + 3.1 + n * 0.5, 90, 1.045)
+			for i in int((d - 3.6) / 1.55):
+				p("jewelry_wall_%d" % (i % 2), -ix + 0.21, zb + 2.6 + i * 1.55, 90)
+			for i in 3:
+				p("jewelry_wall_%d" % ((i + 1) % 2), -ix + 1.9 + i * 1.55, zb + 0.29)
+			for i in int((d - 4.6) / 1.55):
+				p("jewelry_wall_%d" % (i % 2), ix - 0.21, zb + 3.9 + i * 1.55, -90)
+			p("rug_0", 1.0, (zb + iz) / 2 + 0.6, 90)
+			p("jewelry_pedestal", -1.6, iz - 2.2)
+			p("jewelry_pedestal", 3.6, iz - 2.2)
+			p("jewelry_pedestal", 3.6, zb + 3.4)
+			art(2, ix - 0.01, zb + 1.9, -90)
+			art(1, ix - 0.01, iz - 1.0, -90)
+			p("chair_arm_modern", -ix + 3.9, (zb + iz) / 2, -90)
+			p("plant_floor_tall", ix - 0.6, iz - 0.8)
 
 	# wider shops have more in them: along the back wall, and in the middle on the right
 	var x := -ix + (8.6 if kind == 7 else 7.4)
@@ -1626,15 +1667,16 @@ func small_shop() -> void:
 		match kind:
 			0: p("washer", x, zb + 0.44, 0)
 			1: p("wall_shelf_%d" % (int(x + 20) % 2), x, zb + 0.3, 0)
-			2, 5: p("wall_shelf_2_pawn" if kind == 2 else "wall_shelf_1_tools", x, zb + 0.3, 0)
+			2, 5: p("wall_shelf_2_wear" if kind == 2 else "wall_shelf_1_tools", x, zb + 0.3, 0)
 			4: p("bookcase", x, zb + 0.26, 0)
 			6, 7:
 				p("booth", x + 0.3, zb + 0.5, 0)
 				p("table_cafe_round", x + 0.3, zb + 1.4)
 				on("table_set", x + 0.3, zb + 1.4, x * 70, 0.747)
 			8: p("bookcase", x, zb + 0.26, 0, Color(0.8, 0.75, 0.7))
+			9: p("jewelry_wall_%d" % (int(x + 20) % 2), x, zb + 0.29, 0)
 			3: art(int(x + 20) % 3, x + 0.6, zb + 0.08, 0)
-		x += [0.72, 1.55, 1.55, 2.0, 1.05, 1.55, 2.3, 2.3, 1.05][kind]
+		x += [0.72, 1.55, 1.55, 2.0, 1.05, 1.55, 2.3, 2.3, 1.05, 1.55][kind]
 	x = 3.6
 	while x < ix - 3.3:
 		var z := (zb + iz) / 2 + 0.4
@@ -1684,7 +1726,7 @@ func _open(levels: int, high: float, stairs: Array, holes: Array, edge: float, s
 			kit.quad(slab_m[0], Vector3(q[0], y + 0.012, q[3]), Vector3(q[2], y + 0.012, q[3]), Vector3(q[2], y + 0.012, q[1]), Vector3(q[0], y + 0.012, q[1]), (slab_m[1] as Color).srgb_to_linear())
 			if i > 0:
 				kit.solid(Transform3D(), Vector3(q[0], y - 0.3, q[1]), Vector3(q[2], y, q[3]))
-				kit.box("slab", Transform3D(), Vector3(q[0], y - 0.3, q[1]), Vector3(q[2], y + 0.01, q[3]), Color(0.8, 0.8, 0.77), "ud")
+				kit.box("slab", Transform3D(), Vector3(q[0], y - 0.3, q[1]), Vector3(q[2], y + 0.012, q[3]), Color(0.8, 0.8, 0.77), "ud")
 		if i < levels - (0 if roof else 1):
 			for q: Array in ce:
 				kit.quad("slab", Vector3(q[0], top, q[1]), Vector3(q[2], top, q[1]), Vector3(q[2], top, q[3]), Vector3(q[0], top, q[3]), Color(0.42, 0.42, 0.40))
@@ -1727,7 +1769,10 @@ func drive(x0: float, x1: float, z0: float, z1: float, y0: float, y1: float) -> 
 		for s: float in [-0.1, 0.1]:
 			var lo := [a + Vector3(s, 0, 0), e + Vector3(s, 0, 0)]
 			if (s < 0) == (z0 > z1): lo.reverse()
-			kit.quad("slab", lo[0], lo[1], lo[1] + Vector3(0, 0.9, 0), lo[0] + Vector3(0, 0.9, 0), Color(0.6, 0.6, 0.56))
+			kit.quad("slab", lo[0] - Vector3(0, 0.3, 0), lo[1] - Vector3(0, 0.3, 0), lo[1] + Vector3(0, 0.9, 0), lo[0] + Vector3(0, 0.9, 0), Color(0.6, 0.6, 0.56))
+		for o: Array in [[a, signf(z0 - z1)], [e, signf(z1 - z0)]]:         # its two ends
+			var r := Vector3(0.1 * o[1], 0, 0)
+			kit.quad("slab", o[0] - r - Vector3(0, 0.3, 0), o[0] + r - Vector3(0, 0.3, 0), o[0] + r + Vector3(0, 0.9, 0), o[0] - r + Vector3(0, 0.9, 0), Color(0.6, 0.6, 0.56))
 		var t := [a + Vector3(0, 0.9, 0), e + Vector3(0, 0.9, 0)]
 		if z0 < z1: t.reverse()
 		kit.quad("slab", t[0] + Vector3(-0.1, 0, 0), t[0] + Vector3(0.1, 0, 0), t[1] + Vector3(0.1, 0, 0), t[1] + Vector3(-0.1, 0, 0), Color(0.6, 0.6, 0.56))

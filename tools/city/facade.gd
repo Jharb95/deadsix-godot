@@ -113,6 +113,8 @@ func pierced(m: String, t: Transform3D, x0: float, x1: float, y0: float, y1: flo
 		kit.quad(m, p.call(h[0], h[3], z), p.call(h[1], h[3], z), p.call(h[1], h[3], 0), p.call(h[0], h[3], 0), k)
 		if h[2] > y0 + 0.01:
 			kit.quad(m, p.call(h[0], h[2], 0), p.call(h[1], h[2], 0), p.call(h[1], h[2], z), p.call(h[0], h[2], z), k)
+		elif real:                       # the threshold: the floor of the room and the sidewalk both stop at the wall
+			kit.quad("slab", p.call(h[0], h[2] + 0.012, 0.03), p.call(h[1], h[2] + 0.012, 0.03), p.call(h[1], h[2] + 0.012, z - 0.02), p.call(h[0], h[2] + 0.012, z - 0.02), Color(0.42, 0.41, 0.39))
 		x = h[1]
 	face.call(x, x1, y0, y1)
 
@@ -215,6 +217,8 @@ func shopfront(b: Dictionary, t: Transform3D, x0: float, x1: float, top: float, 
 		var a := x0 + each * i + 0.03
 		var c := a + each - 0.06
 		if i == door:
+			if walk_in and over:
+				over.doors.append([t, a, c, 0.0, -THICK - 1.0, 0.0])
 			if not walk_in:
 				kit.box("steel", t, Vector3(a, 0.0, z - 0.02), Vector3(a + 0.09, 2.32, z + 0.03), paint)
 				kit.box("steel", t, Vector3(c - 0.09, 0.0, z - 0.02), Vector3(c, 2.32, z + 0.03), paint)
@@ -256,6 +260,7 @@ func shopfront(b: Dictionary, t: Transform3D, x0: float, x1: float, top: float, 
 			kit.quad("carpet", t * Vector3(a, 2.55, 1.25), t * Vector3(c, 2.55, 1.25), t * Vector3(c, 3.1, 0.12), t * Vector3(a, 3.1, 0.12), k)
 			kit.quad("carpet", t * Vector3(c, 2.54, 1.25), t * Vector3(a, 2.54, 1.25), t * Vector3(a, 3.09, 0.12), t * Vector3(c, 3.09, 0.12), k * 0.6)
 			kit.quad("carpet", t * Vector3(a, 2.33, 1.25), t * Vector3(c, 2.33, 1.25), t * Vector3(c, 2.55, 1.25), t * Vector3(a, 2.55, 1.25), k)
+			kit.quad("carpet", t * Vector3(c, 2.33, 1.245), t * Vector3(a, 2.33, 1.245), t * Vector3(a, 2.55, 1.245), t * Vector3(c, 2.55, 1.245), k * 0.6)
 
 
 ## A roller door. up = how far it's open (0 to 1).
@@ -370,7 +375,7 @@ func build(b: Dictionary, ground := {}, name := "", closed_floors_lit := 0.3) ->
 						continue
 					if f == 0 and s != 0 and rng.randf() < 0.35:
 						continue
-					var w: float = l["w"]
+					var w: float = minf(l["w"], step - 0.08)       # narrow bays: windows never run into each other
 					var y0: float = y + l["sill"] + (0.35 if f == 0 and l["sill"] < 2 else 0.0)
 					var y1: float = y0 + l["h"]
 					if f == 0 and s == 0 and i == bays / 2 and not real:
@@ -446,6 +451,8 @@ func _fill(b: Dictionary, l: Dictionary, t: Transform3D, a: Array, real: bool, f
 			kit.box(l["trim"], t, Vector3(x0 - 0.2, y1, 0), Vector3(x1 + 0.2, y1 + 0.18, 0.12), Color(0.8, 0.8, 0.77), "b")
 			kit.box("sidewalk", t, Vector3(x0 - 0.2, 0, 0), Vector3(x1 + 0.2, 0.1, 0.45), Color(0.8, 0.8, 0.8), "bd")
 		"D":
+			if over:
+				over.doors.append([t, x0, x1, 0.0, -THICK - 1.0, 0.0])
 			kit.group(g + "_front", 95.0)
 			open_leaf(t, x0, x1, y1, paint)
 			kit.box("steel", t, Vector3(x0 - 0.07, 0, -0.03), Vector3(x0, y1 + 0.07, 0.03), paint * 0.7, "d")
@@ -457,6 +464,8 @@ func _fill(b: Dictionary, l: Dictionary, t: Transform3D, a: Array, real: bool, f
 				shop_number += 1
 			shopfront(b, t, x0, x1, y1, a[0] == "S", 0.7, name, paint)
 		"R", "r":
+			if a[0] == "R" and over:
+				over.doors.append([t, x0, x1, 0.0, -THICK - 1.0, 0.0])
 			kit.group(g + "_front", 160.0)
 			roller(t, x0, x1, y0, y1, 0.86 if a[0] == "R" else 0.0, [Color(0.62, 0.64, 0.64), Color(0.45, 0.50, 0.52), Color(0.60, 0.56, 0.48)][rng.randi() % 3], real)
 

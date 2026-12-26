@@ -128,7 +128,14 @@ def cafe(p):
         p.line((x, 14), (x + 3, 19), (x, 24), (x + 3, 29), wide=3)
 
 
-def pawnshop(p):                                        # a cut stone
+def pawnshop(p):                                        # the three balls that hang over a pawnbroker's door
+    p.box(-27, 22, 27, 27, r=1)
+    for x, y in ((-17, 0), (17, 0), (0, -17)):
+        p.line((x, 22), (x, y), wide=3)
+        p.disc(x, y, 10)
+
+
+def jewelry(p):                                         # a cut stone
     p.shape((-17, 22), (17, 22), (29, 7), (0, -27), (-29, 7))
     for a, b in (((-29, 7), (29, 7)), ((-17, 22), (-9, 7)), ((17, 22), (9, 7)), ((0, 22), (-9, 7)), ((0, 22), (9, 7)), ((-9, 7), (0, -27)), ((9, 7), (0, -27))):
         p.line(a, b, wide=2.2, c=p.back)
@@ -261,7 +268,7 @@ def office(p):                                          # a briefcase
 
 
 KINDS = {police: (24, 78, 196), bank: MONEY, hospital: HEALTH, club: NIGHT, bar: NIGHT, supermarket: FOOD, grocery: FOOD, cafe: FOOD, restaurant: FOOD, pharmacy: HEALTH,
-         electronics: SHOP, clothes: SHOP, books: SHOP, barber: SHOP, laundry: SHOP, pawnshop: MONEY, autoshop: TRADE, minimart: TRADE, hardware: TRADE,
+         electronics: SHOP, clothes: SHOP, books: SHOP, barber: SHOP, laundry: SHOP, pawnshop: MONEY, jewelry: MONEY, autoshop: TRADE, minimart: TRADE, hardware: TRADE,
          construction: TRADE, warehouse: HOME, garage: HOME, hotel: HOME, apartments: HOME, office: HOME}
 
 

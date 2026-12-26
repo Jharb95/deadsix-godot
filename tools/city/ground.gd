@@ -59,6 +59,9 @@ func _faces(f: PackedVector3Array) -> void:
 
 
 func _land() -> void:
+	# a second ground just below: where many small pieces meet, hairline cracks would show the sky
+	_tiles("asphalt", flat["road"], -0.03, Color(0.92, 0.92, 0.95, 0.45), "below")
+	_tiles("asphalt", flat["land"], UP - 0.03, Color(0.92, 0.92, 0.95, 0.6), "below")
 	_tiles("asphalt", flat["road"], 0.0, Color(0.92, 0.92, 0.95, 0.45))
 	_tiles("asphalt", flat["bridge"], 0.0, Color(0.92, 0.92, 0.95, 0.5))
 	_tiles("asphalt", flat["flat"]["asphalt"], UP, Color(1.05, 1.03, 1.0, 0.6))
@@ -260,11 +263,24 @@ func _paint() -> void:
 		if absf(a.x) > 262 or absf(a.z) > 222:
 			continue
 		var c := Color(0.80, 0.80, 0.77) if q[0] == 0 else Color(0.86, 0.62, 0.12)
-		if _raised(Vector2((q[1] + q[5]) / 2, (q[2] + q[6]) / 2)):
+		var mid := Vector2((q[1] + q[5]) / 2, (q[2] + q[6]) / 2)
+		var dry := 0.45                 # as wet as the road below it, see _land
+		if _raised(mid):
 			y += UP
+			dry = 0.6
+		elif _on_bridge(mid):
+			dry = 0.5
 		a.y = y
 		kit.group("paint_%d_%d" % [floori(a.x / 80.0), floori(a.z / 80.0)], 170.0, false)
-		kit.quad("paint", Vector3(q[7], y, q[8]), Vector3(q[5], y, q[6]), Vector3(q[3], y, q[4]), a, c.srgb_to_linear())
+		kit.quad("paint", Vector3(q[7], y, q[8]), Vector3(q[5], y, q[6]), Vector3(q[3], y, q[4]), a, Color(c.srgb_to_linear(), dry))
+
+
+func _on_bridge(p: Vector2) -> bool:
+	var t: Array = flat["bridge"]
+	for i in range(0, t.size(), 6):
+		if Geometry2D.point_is_inside_triangle(p, Vector2(t[i], t[i + 1]), Vector2(t[i + 2], t[i + 3]), Vector2(t[i + 4], t[i + 5])):
+			return true
+	return false
 
 
 func _raised(p: Vector2) -> bool:
@@ -303,7 +319,7 @@ func _along() -> void:
 	for q: Array in flat["spots"]["bin"]:
 		small(["litter_bin", "litter_bin", "mailbox", "trash_a"][rng.randi() % 4], kit.at(q[0], UP, q[1], q[2]))
 	for q: Array in flat["spots"]["park_car"]:
-		car(kit.at(q[0], 0.0, q[1], q[2] + rng.randf_range(-2, 2)))
+		car(kit.at(q[0], 0.0, q[1], q[2] + rng.randf_range(-2, 2)), "", q[3])
 	for q: Array in flat["parking"]:
 		if rng.randf() < 0.3:
 			car(kit.at(q[0], UP, q[1], q[2] + (180.0 if rng.randf() < 0.5 else 0.0) + rng.randf_range(-3, 3)))
@@ -324,10 +340,14 @@ func small(name: String, t: Transform3D, far := 110.0, col := Color.WHITE) -> vo
 
 const CAR_COLORS := [Color(0.55, 0.56, 0.57), Color(0.72, 0.72, 0.70), Color(0.06, 0.065, 0.07), Color(0.20, 0.21, 0.23), Color(0.09, 0.14, 0.26), Color(0.32, 0.05, 0.05), Color(0.13, 0.20, 0.15), Color(0.40, 0.36, 0.28)]
 
-func car(t: Transform3D, kind := "") -> void:
+## really: false only throws the dice, so everything after it stays where it was.
+func car(t: Transform3D, kind := "", really := true) -> void:
 	if kind == "":
 		kind = ["car_sedan", "car_sedan", "car_hatch", "car_suv", "car_van"][rng.randi() % 5]
 	if not kit.models.has(kind):
+		return
+	if not really:
+		rng.randi()
 		return
 	put_down.append([Vector2(t.origin.x, t.origin.z), 3.2])
 	kit.group("cars_%d_%d" % [floori(t.origin.x / 60.0), floori(t.origin.z / 60.0)], 220.0)

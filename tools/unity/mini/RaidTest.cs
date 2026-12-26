@@ -315,7 +315,7 @@ static partial class Program
             far += dots.IsOn(one) ? 1 : 0;
         }
         Expect(far == 0, "but not from afar");
-        foreach (var kind in Boxes.Values.Where(b => b.bare).GroupBy(b => b.kind))
+        foreach (var kind in Boxes.Values.Where(b => b.bare && !b.empty).GroupBy(b => b.kind))
         {
             var seen = 0;
             foreach (var b in kind.Take(5))
