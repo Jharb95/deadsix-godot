@@ -38,6 +38,20 @@ namespace DeadSix.Editing
             public int cost;
         }
 
+        /// <summary>So the corners don't flicker while you edit the map either. The game does the same when it starts.</summary>
+        [InitializeOnLoadMethod]
+        static void Corner()
+        {
+            EditorSceneManager.sceneOpened += (scene, mode) => Tidy(scene);
+            EditorApplication.delayCall += () => Tidy(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+        }
+
+        static void Tidy(UnityEngine.SceneManagement.Scene scene)
+        {
+            if (scene.path == ScenePath && !EditorApplication.isPlayingOrWillChangePlaymode)
+                Corners.Fix();
+        }
+
         [MenuItem("Dead Six/Open zombies mode (Downtown)")]
         static void Open() => Pieces.Open(ScenePath, Build);
 

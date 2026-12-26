@@ -65,6 +65,7 @@ static partial class Program
                 walked += Mathf.Min(Vector3.Distance(was[i], match.fighters[i].At), 8f);
                 was[i] = match.fighters[i].At;
                 Expect(!match.fighters[i].alive || was[i].y > -3f && was[i].y < 12f, $"{match.fighters[i].name} is on the ground: {was[i]}");
+                Expect(!match.fighters[i].alive || Mathf.Max(Mathf.Abs(was[i].x), Mathf.Abs(was[i].z)) < 41f, $"{match.fighters[i].name} is inside the map: {was[i]}");
             }
         }
         Console.WriteLine($"{Score()}; {walked:0} m walked; {clock.Elapsed.TotalSeconds:0.0} s");
@@ -95,19 +96,32 @@ static partial class Program
             Mouse.current.leftButton.Set(false);
             Keyboard.current[Key.V].Set(false);
         }
+        // nobody walks out of the map, and who gets out anyway dies and comes back
+        for (var k = 0; k < 4 * 82; k++)
+        {
+            var out_ = Quaternion.Euler(0, k / 82 * 90f, 0);
+            Expect(Physics.Raycast(out_ * new Vector3(k % 82 - 40.5f, 1f, 39.5f), out_ * Vector3.forward, 3f, 1 << Layers.World), $"the edge is closed at {out_ * new Vector3(k % 82 - 40.5f, 1f, 41f)}");
+        }
+        Mini.Between = null;
+        Until("you're there", () => match.Me.alive);
+        var (deaths, all) = (match.Me.deaths, match.score.Sum());
+        Only<Player>().move.Teleport(new Vector3(70, -5, 70), 0f);
+        Until("you die from falling", () => !match.Me.alive && !Only<Player>().alive, 5f);
+        Expect(match.Me.deaths == deaths + 1, "it counts as a death");
+        Until("you're back after falling", () => match.Me.alive && Only<Player>().alive && Only<Player>().transform.position.y > -1f, 20f);
         // paused: another gun and the other team
         Mini.Between = null;
         var (team, gun) = (match.Me.team, PvpGame.MyGun);
         Press(Key.Escape);
-        Press(Key.G);
-        Expect(PvpGame.MyGun != gun, "G gives you another gun");
-        Press(Key.T);
-        Expect(match.Me.team != team, "T brings you to the other team");
+        Click(">");
+        Expect(PvpGame.MyGun != gun, "> gives you another gun");
+        Click("Switch team");
+        Expect(match.Me.team != team, "that button brings you to the other team");
         Until("you're back, with that gun", () => match.Me.alive && Only<Player>().guns.Current.stats.id == PvpGame.MyGun);
         Expect(match.fighters.All(f => !f.body || f.body.Foe == (f.team != match.Me.team)), "you can hit the others now, and not your own");
         PvpGame.MyGun = gun;
         Press(Key.Escape);
-        Press(Key.M);
+        Click("Main menu");
         Until("you're in the menu", () => Only<MenuScreen>());
         Wait(1f);
     }
@@ -131,7 +145,7 @@ static partial class Program
         Rest(2f);
         Mini.Between = null;
         Press(Key.Escape);
-        Press(Key.M);                               // the host goes home, and so does everybody
+        Click("Main menu");                               // the host goes home, and so does everybody
         Ends(ann, "Ann");
         Ends(ben, "Ben");
         Ends(dan, "Dan");
@@ -174,7 +188,7 @@ static partial class Program
         Expect(match.score.Sum() == match.fighters.Sum(f => f.kills) || match.score.Sum() > 0, "the score arrives");
         Mini.Between = null;
         Press(Key.Escape);
-        Press(Key.M);
+        Click("Main menu");
         Meanwhile("you're in the menu", () => Only<MenuScreen>());
         Rest(0.5f);
     }
@@ -242,6 +256,9 @@ static partial class Program
         });
         Wait(0.6f);
         Picture.Write(folder + "/yours.json");
+        Press(Key.Escape);
+        Picture.Write(folder + "/pause.json");
+        Press(Key.Escape);
         // somebody just shot, half a second and two seconds later
         var down = match.fighters.First(f => f.body && f.alive);
         var at = down.At;

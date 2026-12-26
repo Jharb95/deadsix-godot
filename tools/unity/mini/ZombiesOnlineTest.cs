@@ -167,7 +167,7 @@ static partial class Program
         Meanwhile("Ann is here again", () => Pal("Ann").Up, 60f);
         Rest(2f);
         Press(Key.Escape);
-        Press(Key.M);
+        Click("Main menu");
         Ends(ann, "Ann");
         Expect(!Net.Online, "you're not hosting any more");
     }
@@ -298,7 +298,7 @@ static partial class Program
             HelpUp("Hanna");
             Now("bye");
             Press(Key.Escape);
-            Press(Key.M);
+            Click("Main menu");
             Meanwhile("you're in the menu", () => Only<MenuScreen>());
             Rest(0.5f);
             return;

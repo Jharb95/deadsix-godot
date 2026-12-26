@@ -1,8 +1,6 @@
 using System;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 namespace DeadSix
@@ -18,7 +16,6 @@ namespace DeadSix
         static readonly Color back = new Color(0.05f, 0.05f, 0.06f, 0.93f), button = new Color(0.20f, 0.20f, 0.23f), on = new Color(0.60f, 0.12f, 0.08f),
             gold = new Color(1f, 0.85f, 0.4f), white = new Color(0.93f, 0.92f, 0.88f);
 
-        Font font;
         RectTransform list;
         Text status;
         float down;                                 // how far the list has come, in the canvas's pixels
@@ -64,14 +61,9 @@ namespace DeadSix
 
         void Frame()
         {
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (!FindFirstObjectByType<EventSystem>())
-            {
-                var events = new GameObject("Events", typeof(EventSystem));
-                events.transform.SetParent(transform, false);
-                events.AddComponent<InputSystemUIInputModule>();        // finds the mouse by itself
-            }
+            Style.Events();
             var panel = Shape("Panel", transform, back);
+            Style.Rim(Style.Round(panel.GetComponent<Image>(), Style.PanelCorner), Style.PanelCorner);
             panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.one;
             panel.anchoredPosition = new Vector2(-20, -20);
             panel.sizeDelta = new Vector2(Wide, Tall);
@@ -133,10 +125,8 @@ namespace DeadSix
 
         Text Write(Text t, string words, int size, Color color, FontStyle style, TextAnchor side)
         {
-            t.font = font;
+            Style.Write(t, size, style == FontStyle.Bold);
             t.text = words;
-            t.fontSize = size;
-            t.fontStyle = style;
             t.color = color;
             t.alignment = side;
             t.raycastTarget = false;
@@ -173,9 +163,7 @@ namespace DeadSix
         Text MakeButton(string words, float x, float wide, Action does)
         {
             var b = Put(Shape("Button", list, button), x, wide);
-            var click = b.gameObject.AddComponent<Button>();
-            click.navigation = new Navigation { mode = Navigation.Mode.None };      // or the space bar would press it again
-            click.onClick.AddListener(() =>
+            Style.Button(b.GetComponent<Image>()).onClick.AddListener(() =>
             {
                 Sfx.Play("points", -12f);
                 does();

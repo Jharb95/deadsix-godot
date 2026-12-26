@@ -52,8 +52,8 @@ namespace DeadSix
             flash.transform.SetParent(transform, false);
             flash.type = LightType.Point;
             flash.color = new Color(1f, 0.78f, 0.45f);
-            flash.intensity = 5f;
-            flash.range = 6f;
+            flash.intensity = 1.1f;
+            flash.range = 7f;
             flash.shadows = LightShadows.None;
             flash.enabled = false;
         }
@@ -119,8 +119,9 @@ namespace DeadSix
             me.nextTracer = (i + 1) % me.tracers.Length;
             me.tracers[i].SetPosition(0, Vector3.Lerp(from, to, 0.08f));
             me.tracers[i].SetPosition(1, to);
-            me.tracers[i].enabled = true;
             me.tracerLeft[i] = TracerTime;
+            me.Thin(i);                         // now, not in the next Update: until then a line is a metre wide
+            me.tracers[i].enabled = true;
         }
 
         /// <summary>A bullet hits the world: sparks, dust and a hole.</summary>
@@ -206,11 +207,15 @@ namespace DeadSix
                 Throw(me.sparks, at, Vector3.up, 34, 5f, 0.06f, new Color(0.4f, 1f, 0.15f), 0.8f);
         }
 
-        public static void MuzzleLight(Vector3 at)
+        /// <summary>
+        /// The light of a shot. It hangs a bit in front of and above the muzzle: Unity's lights get four times as bright at half the
+        /// distance, so right at the muzzle it would turn the gun and your hand white.
+        /// </summary>
+        public static void MuzzleLight(Vector3 at, Vector3 ahead)
         {
             if (!me)
                 return;
-            me.flash.transform.position = at;
+            me.flash.transform.position = at + ahead * 0.35f + Vector3.up * 0.4f;
             me.flash.enabled = true;
             me.flashLeft = 0.05f;
         }
@@ -244,18 +249,24 @@ namespace DeadSix
                 t.SetParent(on, true);
         }
 
-        void Update()
+        /// <summary>A streak gets thinner while it fades.</summary>
+        void Thin(int i)
         {
             var cam = Camera.main ? Camera.main.transform.position : Vector3.zero;
+            var k = Mathf.Lerp(0.3f, 1f, tracerLeft[i] / TracerTime);
+            tracers[i].startWidth = 0.012f * k;
+            // far away it would be thinner than a pixel, so it widens a little
+            tracers[i].endWidth = (0.012f + 0.0006f * Vector3.Distance(cam, tracers[i].GetPosition(1))) * k;
+        }
+
+        void Update()
+        {
             for (var i = 0; i < tracers.Length; i++)
             {
                 if (!tracers[i].enabled)
                     continue;
                 tracerLeft[i] -= Time.deltaTime;
-                var k = Mathf.Lerp(0.3f, 1f, tracerLeft[i] / TracerTime);
-                tracers[i].startWidth = 0.012f * k;
-                // far away it would be thinner than a pixel, so it widens a little
-                tracers[i].endWidth = (0.012f + 0.0006f * Vector3.Distance(cam, tracers[i].GetPosition(1))) * k;
+                Thin(i);
                 tracers[i].enabled = tracerLeft[i] > 0f;
             }
             for (var i = 0; i < stains.Length; i++)

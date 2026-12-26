@@ -129,13 +129,13 @@ namespace DeadSix
             if (MenuScreen.Load(map, mode))
                 return;
             Net.Leave();
-            SceneManager.LoadScene("Menu");
+            Loading.Go("Menu");
         }
 
         static void HostWent(string why)
         {
             MenuScreen.news = why;
-            SceneManager.LoadScene("Menu");
+            Loading.Go("Menu");
         }
 
         void WhoIsHere()

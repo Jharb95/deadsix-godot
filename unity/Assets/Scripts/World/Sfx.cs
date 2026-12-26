@@ -60,7 +60,7 @@ namespace DeadSix
             return all;
         }
 
-        void Start(AudioSource s, AudioClip clip, float decibels, float pitch)
+        void Sound(AudioSource s, AudioClip clip, float decibels, float pitch)
         {
             s.clip = clip;
             s.volume = Mathf.Min(Calc.Loudness(decibels), 1f);
@@ -95,7 +95,7 @@ namespace DeadSix
             var s = me.farGuns[me.nextFar];
             me.nextFar = (me.nextFar + 1) % me.farGuns.Length;
             s.transform.position = at;
-            me.Start(s, clip, -3f, Random.Range(0.97f, 1.03f));
+            me.Sound(s, clip, -3f, Random.Range(0.97f, 1.03f));
         }
 
         public static void Shot(string gun)
@@ -107,13 +107,13 @@ namespace DeadSix
                 return;
             var s = me.guns[me.nextGun];
             me.nextGun = (me.nextGun + 1) % me.guns.Length;             // the oldest one, which has almost faded out
-            me.Start(s, clip, -1f, Random.Range(0.98f, 1.02f));
+            me.Sound(s, clip, -1f, Random.Range(0.98f, 1.02f));
         }
 
         public static void Play(string sound, float decibels = 0f, float pitch = 1f)
         {
             if (Find(sound, out var clip))
-                me.Start(Free(me.flat) ?? me.flat[0], clip, decibels, pitch);
+                me.Sound(Free(me.flat) ?? me.flat[0], clip, decibels, pitch);
         }
 
         public static void PlayAt(string sound, Vector3 at, float decibels = 0f, float pitch = 1f)
@@ -124,7 +124,7 @@ namespace DeadSix
             if (s == null)
                 return;                 // too many sounds at once; skip this one
             s.transform.position = at;
-            me.Start(s, clip, decibels, pitch);
+            me.Sound(s, clip, decibels, pitch);
         }
 
         /// <summary>Stops everything that's sounding, except what Loop started.</summary>
@@ -170,7 +170,7 @@ namespace DeadSix
             var s = me.swipes[me.nextSwipe];
             me.nextSwipe = (me.nextSwipe + 1) % me.swipes.Length;
             s.transform.position = at;
-            me.Start(s, clip, SwipeLoudness - 10f * Mathf.Log10(crowd), pitch);
+            me.Sound(s, clip, SwipeLoudness - 10f * Mathf.Log10(crowd), pitch);
         }
     }
 }

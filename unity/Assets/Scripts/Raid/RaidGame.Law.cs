@@ -222,7 +222,7 @@ namespace DeadSix
             if (!Free || !CanCuff(who))
                 return;
             Sfx.Play("cuffs", -4f);
-            Start("Arresting " + who.name, RaidBot.CuffTime, () => Net.Send(new Msg("cuff").Put(who.id), Net.Host1));
+            StartJob("Arresting " + who.name, RaidBot.CuffTime, () => Net.Send(new Msg("cuff").Put(who.id), Net.Host1));
         }
 
         public void Arrest(Raider by, Raider f)

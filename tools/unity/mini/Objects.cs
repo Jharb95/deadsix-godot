@@ -492,8 +492,8 @@ namespace UnityEngine
 
     public class RectTransform : Transform
     {
-        public Vector2 anchorMin { get; set; }
-        public Vector2 anchorMax { get; set; }
+        public Vector2 anchorMin { get; set; } = new Vector2(0.5f, 0.5f);
+        public Vector2 anchorMax { get; set; } = new Vector2(0.5f, 0.5f);
         public Vector2 pivot { get; set; } = new Vector2(0.5f, 0.5f);
         public Vector2 anchoredPosition { get; set; }
         public Vector2 sizeDelta { get; set; } = new Vector2(100, 100);
@@ -597,9 +597,18 @@ namespace UnityEngine
         {
             if (found.TryGetValue((kind, what), out var m))
                 return m;
+            var takes = what == "OnApplicationFocus" ? 1 : 0;
             for (var t = kind; t != null && t != typeof(MonoBehaviour) && m == null; t = t.BaseType)
-                m = t.GetMethod(what, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly,
-                    null, what == "OnApplicationFocus" ? new[] { typeof(bool) } : Type.EmptyTypes, null);
+            {
+                // Unity only looks at the name: a Start with parameters hides the real one further down, and then neither runs
+                var all = t.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).Where(x => x.Name == what).ToArray();
+                if (all.Any(x => x.GetParameters().Length > takes))
+                {
+                    Debug.LogError($"{t.Name} has a {what} with parameters. Unity takes that for its own {what} and runs neither: call it something else");
+                    break;
+                }
+                m = all.FirstOrDefault();
+            }
             return found[(kind, what)] = m;
         }
 
@@ -686,6 +695,10 @@ namespace UnityEngine
             foreach (var m in live)
                 if (!m.gone && m.started && m.isActiveAndEnabled)
                     m.Call("LateUpdate");
+            Animations.AnimationMixerPlayable.Check();
+            foreach (var l in Everything.Where(g => !g.gone && g.activeInHierarchy).Select(g => g.GetComponent<LineRenderer>()))
+                if (l && l.enabled && l.startWidth > 0.5f)
+                    Debug.LogError("A line as wide as a door: nobody said how thin it should be");
             foreach (var d in Doomed.Where(d => d.when <= Time.time).ToArray())
                 if (d.what)
                     d.what.Kill();

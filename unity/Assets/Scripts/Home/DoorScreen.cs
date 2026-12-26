@@ -27,7 +27,7 @@ namespace DeadSix
             var me = Profile.Me;
             sheet = Ui.Sheet(transform, Wide, Tall);
             Ui.Words(sheet, "GO TO THE CITY", Ui.Edge, 18, 700, 38, null, true);
-            Ui.Button(sheet, "Back", Wide - Ui.Edge - 130, 22, 130, 46, MenuScreen.plain, closed, 20);
+            Ui.Button(sheet, "Back", Wide - Ui.Edge - 130, 22, 130, 46, Style.plain, closed, 20);
 
             Ui.Words(sheet, "You are", Ui.Edge, 100, 300, 22, MenuScreen.gold);
             Ui.Choose(sheet, new[] { "Robber", "Rival squad", "Cop" }, Ui.Edge, 140, Half, Array.IndexOf(Profile.Roles, me.role), i =>
@@ -49,7 +49,7 @@ namespace DeadSix
                 me.Save();
             });
             pack = Ui.Note(sheet, "", Ui.Edge, 510, 780, 80, 19);
-            Ui.Button(sheet, "GO IN", Wide - Ui.Edge - 300, 510, 300, 80, MenuScreen.play, home.GoIn, 34);
+            Ui.Button(sheet, "GO IN", Wide - Ui.Edge - 300, 510, 300, 80, Style.main, home.GoIn, 34);
             Describe();
             ShowFriends();
         }
@@ -73,7 +73,7 @@ namespace DeadSix
         {
             if (friends)
                 Destroy(friends.gameObject);
-            var group = MenuScreen.Box(sheet, Second, 90, Half, 400, new Color(1, 1, 1, 0.03f));
+            var group = Style.Round(MenuScreen.Box(sheet, Second, 90, Half, 400, new Color(1, 1, 1, 0.03f)));
             group.raycastTarget = false;
             friends = group.transform;
             Ui.Words(friends, "Friends", 16, 10, 300, 22, MenuScreen.gold);
@@ -81,10 +81,10 @@ namespace DeadSix
             {
                 var name = MenuScreen.Field(friends, Net.MyName, "Your name", 16, 56, 250, 16);
                 name.onEndEdit.AddListener(s => Net.MyName = s);
-                Ui.Button(friends, "Open to friends", 280, 56, 254, 50, MenuScreen.blue, home.Host, 20);
+                Ui.Button(friends, "Open to friends", 280, 56, 254, 50, Style.blue, home.Host, 20);
                 var code = MenuScreen.Field(friends, "", "4KX9P-2M7QD", 16, 122, 250, 40);
                 code.onSubmit.AddListener(s => home.Join(s));
-                Ui.Button(friends, "Join with this code", 280, 122, 254, 50, MenuScreen.blue, () => home.Join(code.text), 20);
+                Ui.Button(friends, "Join with this code", 280, 122, 254, 50, Style.blue, () => home.Join(code.text), 20);
                 status = Ui.Note(friends, "Bots take every spot nobody plays, so you can go in by yourself too.", 16, 190, Half - 32, 110, 19);
                 return;
             }
@@ -93,13 +93,13 @@ namespace DeadSix
             {
                 Ui.Words(friends, Net.Code != "" ? Net.Code : "Getting your code...", 16, y, 340, 32, MenuScreen.gold, true);
                 if (Net.Code != "")
-                    Ui.Button(friends, "Copy", 400, y, 134, 46, MenuScreen.plain, () => GUIUtility.systemCopyBuffer = Net.Code, 20);
+                    Ui.Button(friends, "Copy", 400, y, 134, 46, Style.plain, () => GUIUtility.systemCopyBuffer = Net.Code, 20);
                 y += 64;
             }
             Ui.Note(friends, "In your group: " + (Net.People.Count == 0 ? "connecting..." : string.Join(", ", Net.People.Values.Select(p => p.name != "" ? p.name : "Player"))), 16, y, Half - 32, 70, 19);
             status = Ui.Note(friends, !Net.IsHost || Net.Code == "" ? "" : Net.FromOutside ? "Friends anywhere can join with this code."
                 : $"This code works on your Wi-Fi. For friends elsewhere, forward UDP port {Net.Port} on your router.", 16, y + 80, Half - 32, 110, 19);
-            Ui.Button(friends, "Leave the group", 16, 336, 254, 48, MenuScreen.plain, home.LeaveGroup, 20);
+            Ui.Button(friends, "Leave the group", 16, 336, 254, 48, Style.plain, home.LeaveGroup, 20);
         }
 
         public void Say(string words)

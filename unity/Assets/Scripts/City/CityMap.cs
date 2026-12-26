@@ -90,26 +90,35 @@ namespace DeadSix
             var packed = Resources.Load<TextAsset>(Folder + "city").bytes;
             var newCars = Resources.Load<GameObject>(CarFolder + "car_sedan");
             var read = Task.Run(() => CityFile.Read(packed, newCars));
+            Loading.Step("Reading the city", 0.06f);
             while (!read.IsCompleted)
                 yield return null;
             file = read.Result;                             // says what went wrong, if something did
             (start, spawns, cops, exits, loot) = (file.start, file.spawns, file.cops, file.exits, file.loot);
+            Loading.Step("Pictures of walls and streets", 0.12f);
+            yield return null;
             Pictures();
             yield return null;
             var clock = Time.realtimeSinceStartup;
             var looks = Materials();
+            var done = 0;
             foreach (var b in file.blocks)
             {
                 Show(b, looks);
+                done++;
                 if (Time.realtimeSinceStartup - clock < FrameTime)
                     continue;
+                Loading.Step("Buildings", Mathf.Lerp(0.2f, 0.45f, (float)done / file.blocks.Count));
                 yield return null;
                 clock = Time.realtimeSinceStartup;
             }
             file.blocks.Clear();
+            Loading.Step("Walls and floors to stand on", 0.46f);
             yield return null;
             Solids();
             Lamps();
+            Loading.Step("Parked cars", 0.55f);
+            yield return null;
             if (newCars)
                 Cars();
             See(start.at);

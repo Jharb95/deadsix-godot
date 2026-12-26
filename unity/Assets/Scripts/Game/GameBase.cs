@@ -32,7 +32,13 @@ namespace DeadSix
         /// <summary>The middle of that picture.</summary>
         protected virtual Vector3 MapCenter => Vector3.zero;
 
-        /// <summary>The scene the M key goes to while paused.</summary>
+        /// <summary>
+        /// For maps with holes in their edge: how far from the middle you can go, in every direction. Walls you can't see stand
+        /// there, and nobody starts or walks behind them. 0 for none.
+        /// </summary>
+        protected virtual float Edge => 0f;
+
+        /// <summary>The scene you go to from the pause menu.</summary>
         protected virtual string OtherScene => "Menu";
 
         /// <summary>
@@ -62,6 +68,7 @@ namespace DeadSix
         IEnumerator Start()
         {
             began = true;
+            Loading.Begin(SceneManager.GetActiveScene().name);          // it's usually there already
             foreach (var cam in FindObjectsByType<Camera>(FindObjectsInactive.Exclude))
                 cam.gameObject.SetActive(false);        // the one that shows the map before you press Play
             // a camera that sees nothing until yours is there: without any, Unity writes "No cameras rendering" over the loading screen
@@ -80,43 +87,62 @@ namespace DeadSix
             new GameObject("Sounds").AddComponent<Sfx>();
             new GameObject("Effects").AddComponent<Fx>();
             hud = Hud.Create();
-            hud.Cover(true);
-            Application.logMessageReceived += Watch;
             yield return null;
 
+            Loading.Step("The map", 0.05f);
             yield return Load();
+            Loading.Step("Light and reflections", 0.6f);
+            yield return null;
+            if (Edge > 0f)
+                Corners.Fix();                          // Downtown's walls
             foreach (var probe in FindObjectsByType<ReflectionProbe>(FindObjectsInactive.Exclude))
                 probe.RenderProbe();
-            walkable = NavMesh.AddNavMeshData(FindWalkable(Walkable));
+            CloseEdge();
+            yield return FindWalkable(Walkable);
+            Loading.Step("You", 0.8f);
+            yield return null;
             player = Player.Create(start.position, start.eulerAngles.y);
             Destroy(blank.gameObject);
             Prey.All.Clear();
             Prey.All.Add(player);
             player.guns.Hit += hud.ShowHit;
             hud.player = player;
-            hud.OtherMode("go to the main menu");
             if (MapSize > 0f)
             {
                 map = Minimap.Create(hud, player, MapCenter, MapSize);
                 hud.MakeRoom(Minimap.Bottom);
+                Loading.Step("The little map", 0.84f);
                 yield return map.TakePicture();
             }
+            Loading.Step("The rules", 0.86f);
             SetUp();
             yield return WarmUp();
 
-            Application.logMessageReceived -= Watch;
-            hud.Cover(false);
+            Loading.Done();
             Prefs.Save();                               // also sets the volume
             Controls.enabled = ready = true;
             Lock(true);
             Begin();
         }
 
+        void CloseEdge()
+        {
+            const float tall = 60f, thick = 1f;
+            for (var i = 0; i < 4 && Edge > 0f; i++)
+            {
+                var wall = new GameObject("Edge") { layer = Layers.World }.AddComponent<BoxCollider>();
+                wall.transform.SetParent(transform, false);
+                wall.transform.SetPositionAndRotation(Quaternion.Euler(0, i * 90f, 0) * Vector3.forward * (Edge + thick / 2f), Quaternion.Euler(0, i * 90f, 0));
+                wall.size = new Vector3(Edge * 2f + thick * 2f, tall, thick);
+            }
+            Physics.SyncTransforms();
+        }
+
         /// <summary>For maps that aren't all in the scene: puts the rest there. Nobody is in it yet, and the screen is black.</summary>
         protected virtual IEnumerator Load() { yield break; }
 
         /// <summary>The part of the world people and zombies can walk in.</summary>
-        protected virtual Bounds Walkable => new Bounds(Vector3.zero, new Vector3(400, 60, 400));
+        protected virtual Bounds Walkable => new Bounds(Vector3.zero, Edge > 0f ? new Vector3(Edge * 2f, 60, Edge * 2f) : new Vector3(400, 60, 400));
 
         /// <summary>You're in the map, but the screen is still black.</summary>
         protected virtual void SetUp() { }
@@ -127,19 +153,8 @@ namespace DeadSix
         /// <summary>Every frame while the game is running and not paused.</summary>
         protected abstract void Play(float dt);
 
-        string broken;                      // the first thing that went wrong while loading
-
-        void Watch(string words, string trace, LogType kind)
-        {
-            if (kind != LogType.Exception || broken != null)
-                return;
-            broken = words + "\n" + trace.Substring(0, Mathf.Min(trace.Length, 700));
-            hud.Broken(broken);
-        }
-
         protected virtual void OnDestroy()
         {
-            Application.logMessageReceived -= Watch;
             if (!began)
                 return;
             walkable.Remove();
@@ -167,7 +182,8 @@ namespace DeadSix
                 Fx.Impact(ahead, Vector3.up, null, false);
                 Fx.Blood(ahead + Vector3.up, Vector3.forward, true);
                 Fx.Tracer(ahead, ahead + Vector3.up * 3f);
-                Fx.MuzzleLight(ahead);
+                Fx.MuzzleLight(ahead, Vector3.forward);
+                Loading.Step("Guns and people", Mathf.Lerp(0.88f, 1f, (i + 1f) / player.guns.Count));
                 yield return null;
             }
             player.guns.left.ShowAll(false);
@@ -187,7 +203,7 @@ namespace DeadSix
         protected abstract void WarmedUp();
 
         /// <summary>Works out where zombies can walk, from the solid things in the scene.</summary>
-        static NavMeshData FindWalkable(Bounds all)
+        IEnumerator FindWalkable(Bounds all)
         {
             var sources = new List<NavMeshBuildSource>();
             // things that move around cut their own hole, wherever they are
@@ -199,20 +215,21 @@ namespace DeadSix
             size.agentRadius = 0.4f;
             size.agentHeight = 1.8f;
             size.agentClimb = 0.35f;
-            return NavMeshBuilder.BuildNavMeshData(size, sources, all, Vector3.zero, Quaternion.identity);
+            // in the background: in the city it takes a while, and the game would stand still
+            var data = new NavMeshData(size.agentTypeID);
+            var work = NavMeshBuilder.UpdateNavMeshDataAsync(data, size, sources, all);
+            while (!work.isDone)
+            {
+                Loading.Step("Where people can walk", Mathf.Lerp(0.62f, 0.8f, work.progress));
+                yield return null;
+            }
+            walkable = NavMesh.AddNavMeshData(data);
         }
 
         void Update()
         {
             if (!ready)
-            {
-                if (broken != null && Controls.Pressed(Key.M))
-                {
-                    Net.Leave();
-                    SceneManager.LoadScene("Menu");
-                }
                 return;
-            }
             if (Controls.Pause)
             {
                 if (menu)
@@ -220,22 +237,43 @@ namespace DeadSix
                 else if (paused || !Shut())
                     Lock(paused);
             }
-            else if (paused && !menu && Controls.Click)
-            {
-                Controls.UseClick();
-                Lock(true);
-            }
             HoldMouse();
+            LookDown();
             if (!paused || !StopsTime)
                 Play(Time.deltaTime);
-            if (!paused)
+        }
+
+        // ================================================================= falling out of the map
+        const float Bottom = -12f;                  // nothing you can stand on is this low
+        Vector3? stood;                             // the last place you stood
+
+        void LookDown()
+        {
+            var move = player.move;
+            if (move.grounded && player.alive)
+                stood = player.transform.position;
+            if (move.flying || player.transform.position.y > Bottom)
                 return;
-            WhilePaused();
-            hud.Settings();
-            if (!Controls.Pressed(Key.M) || !MayLeave())
+            move.Teleport(stood ?? start.position, move.yaw);
+            if (player.alive)
+                FellOut();
+        }
+
+        /// <summary>You fell out of the map, and lie where you last stood.</summary>
+        protected virtual void FellOut()
+        {
+            if (!player.vitals.god)
+                player.SetHealth(0f, 0f);
+        }
+
+        /// <summary>The button at the bottom of the pause menu.</summary>
+        void Leave()
+        {
+            if (!MayLeave())
                 return;
+            Prefs.Save();
             Leaving();
-            SceneManager.LoadScene(OtherScene);
+            Loading.Go(OtherScene);
         }
 
         /// <summary>
@@ -259,10 +297,18 @@ namespace DeadSix
             Cursor.visible = false;
         }
 
-        /// <summary>Every frame while the pause screen is up: for keys of your own (and see Hud.morePaused).</summary>
-        protected virtual void WhilePaused() { }
+        PauseMenu pause;
 
-        /// <summary>The M key was pressed while paused. False if you should think about it first.</summary>
+        /// <summary>Put choices of your own in the pause menu.</summary>
+        protected virtual void PauseRows(PauseMenu menu) { }
+
+        /// <summary>What it says on the button to leave.</summary>
+        protected virtual string LeaveWords => "Main menu";
+
+        /// <summary>Can you close the whole game from the pause menu?</summary>
+        protected virtual bool MayQuit => true;
+
+        /// <summary>You pressed the button to leave. False if you should think about it first.</summary>
         protected virtual bool MayLeave() => true;
 
         /// <summary>You're on your way to the menu.</summary>
@@ -320,7 +366,14 @@ namespace DeadSix
             holdUntil = Time.unscaledTime + 0.5f;
             Cursor.lockState = playing ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !playing;
-            hud.ShowPaused(paused);
+            if (paused && !pause)
+                pause = PauseMenu.Open(() => Lock(true), PauseRows, () => LeaveWords, Leave, MayQuit);
+            else if (!paused && pause)
+            {
+                Destroy(pause.gameObject);
+                pause = null;
+                Prefs.Save();
+            }
         }
     }
 }

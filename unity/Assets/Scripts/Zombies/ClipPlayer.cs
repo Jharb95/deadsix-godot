@@ -92,7 +92,17 @@ namespace DeadSix
             now = to;
             fade = blend;
             if (blend <= 0f)
+            {
+                foreach (var other in slots)
+                    if (other != null)
+                        other.weight = 0f;
                 s.weight = 1f;
+            }
+            // Something that was just connected counts fully until it's told otherwise. Together with the old animation that is
+            // twice a body: for one frame it stood twice as high.
+            for (var i = 0; i < Slots; i++)
+                if (slots[i] != null)
+                    mixer.SetInputWeight(i, slots[i].weight);
         }
 
         public void Update(float dt)

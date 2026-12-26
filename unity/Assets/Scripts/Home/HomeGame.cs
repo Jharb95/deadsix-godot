@@ -20,6 +20,8 @@ namespace DeadSix
         bool readyToGo;                             // you pressed Go in, so the host's city may take you
 
         protected override string[] Zombies => new string[0];
+        protected override void FellOut() => player.StandUp(start.position, start.eulerAngles.y);       // nobody dies at home
+
         protected override Bounds Walkable => new Bounds(Vector3.zero, new Vector3(20, 8, 20));
         protected override bool StopsTime => !Net.Online;
         static Profile Mine => Profile.Me;
@@ -149,13 +151,14 @@ namespace DeadSix
             base.Menu(on);
         }
 
-        protected override void WhilePaused()
+        protected override void PauseRows(PauseMenu rows)
         {
-            hud.morePaused = "H   how it works";
-            if (!Controls.Pressed(Key.H))
-                return;
-            Lock(true);
-            Help();
+            rows.Button("How it works", () =>
+            {
+                Lock(true);
+                Help();
+            });
+            rows.JoinCode();
         }
 
         protected override void Leaving()

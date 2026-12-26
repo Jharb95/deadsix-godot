@@ -29,7 +29,7 @@ namespace DeadSix
         const int BotsInOne = 20;                   // how many bots fit in one message
         const string Sidearm = "jericho";
         const string Keys = "WASD walk     SHIFT sprint     SPACE jump     C crouch     LEFT CLICK shoot     RIGHT CLICK aim     R reload\n" +
-            "V knife     MOUSE WHEEL or Q next gun     TAB scores     ESC pause, change gun or team";
+            "V knife     MOUSE WHEEL or Q next gun     TAB scores     ESC pause, gun, team";
         const float KeysStay = 25f;
         static readonly string[] botNames = { "Hudson", "Reyes", "Novak", "Mercer", "Okafor", "Lindqvist", "Tanaka", "Doyle" };
 
@@ -101,6 +101,7 @@ namespace DeadSix
 
         const float HeardFor = 1.6f;                // seconds somebody who fired shows on the other team's map
         protected override float MapSize => ZombiesGame.DowntownSize;
+        protected override float Edge => ZombiesGame.DowntownEdge;
 
         /// <summary>What's on the map in the corner: your own team, and the others for a moment when they fire.</summary>
         protected virtual void Mark(Minimap m)
@@ -194,7 +195,7 @@ namespace DeadSix
         protected virtual void HostWent(string why)
         {
             MenuScreen.news = why;
-            SceneManager.LoadScene("Menu");
+            Loading.Go("Menu");
         }
 
         protected override void Leaving() => Net.Leave();
@@ -218,6 +219,7 @@ namespace DeadSix
             Net.FromAnyone("shot", (by, m) => ShowShot(Find(by), Known(m.Text()), null));
             Net.FromHost("bot shot", (by, m) => ShowShot(Find(m.Int()), Known(m.Text()), m.Vector()));
             Net.FromAnyone("hit", (by, m) => HearHit(by, m));
+            Net.FromAnyone("fell out", (by, m) => SomebodyFell(by));
             Net.FromAnyone("switch", (by, m) => WantsSwitch(by));
         }
 
@@ -510,23 +512,20 @@ namespace DeadSix
             Sfx.Play("round_end", -4f);
         }
 
-        protected override void WhilePaused()
+        protected override void PauseRows(PauseMenu rows)
         {
-            if (Controls.Pressed(Key.G))
+            rows.Pick("Next gun", () => WeaponData.Get(MyGun).name, by =>
             {
                 var guns = Array.FindAll(WeaponData.All, w => w.id != Sidearm);
-                MyGun = guns[(Array.FindIndex(guns, w => w.id == MyGun) + 1) % guns.Length].id;
+                MyGun = guns[(Array.FindIndex(guns, w => w.id == MyGun) + by + guns.Length) % guns.Length].id;
                 PlayerPrefs.Save();
-            }
-            if (Controls.Pressed(Key.T))
+            });
+            rows.Button("Switch team", () =>
             {
                 Lock(true);
                 Net.Send(new Msg("switch"), Net.Host1);
-            }
-            if (Controls.Pressed(Key.C) && Net.Online && Net.IsHost)
-                GUIUtility.systemCopyBuffer = Net.Code;
-            hud.morePaused = $"Gun when you come back   {WeaponData.Get(MyGun).name}      G next gun\nT   switch team" +
-                (Net.Online && Net.IsHost && Net.Code != "" ? $"\nJoin code   {Net.Code}      C copy it" : "");
+            });
+            rows.JoinCode();
         }
 
         // ================================================================= coming back
@@ -767,6 +766,24 @@ namespace DeadSix
             SendRoster();
         }
 
+        protected override void FellOut()
+        {
+            if (Me != null && Me.alive)
+                Net.Send(new Msg("fell out"), Net.Host1);
+        }
+
+        void SomebodyFell(int id)
+        {
+            var f = Find(id);
+            if (!Net.IsHost || !running || f == null || !f.alive)
+                return;
+            f.backIn = Respawn;
+            f.deaths++;
+            Net.Send(new Msg("killed").Put(id).Put(id).Put("").Put(false).Put(Vector3.down));
+            Killed(id, id, "", false, Vector3.down);
+            SendRoster();
+        }
+
         /// <summary>Host: keeps the score.</summary>
         protected virtual void Died(Fighter by, Fighter to)
         {
@@ -792,19 +809,22 @@ namespace DeadSix
             if (by == null || f == null)
                 return;
             f.alive = false;
-            board.Kill(by, f, gun, head);
+            if (by == f)
+                board.Line($"{f.name} fell out of the map");
+            else
+                board.Kill(by, f, gun, head);
             if (f == Me)
             {
                 if (player.alive)
                     player.SetHealth(0f, 0f);
-                board.WaitToReturn(by.name, Respawn);
+                board.WaitToReturn(by == f ? "" : by.name, Respawn);
             }
             else if (f.body)
             {
                 f.body.Fall(dir, head);
                 f.body = null;
             }
-            if (by == Me)
+            if (by == Me && by != f)
                 hud.ShowHit(head, true);
         }
     }

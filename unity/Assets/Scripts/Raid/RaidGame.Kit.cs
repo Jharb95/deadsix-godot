@@ -103,7 +103,7 @@ namespace DeadSix
         /// <summary>In the city, on your feet and not busy.</summary>
         bool Free => Inside && running && job == null && !handsUp;
 
-        void Start(string words, float time, Action done, bool walk = false) =>
+        void StartJob(string words, float time, Action done, bool walk = false) =>
             job = new Job { words = words, time = time, done = done, walk = walk, at = player.transform.position };
 
         void Work(float dt)
@@ -149,7 +149,7 @@ namespace DeadSix
             }
             var item = Items.Get(id);
             Sfx.Play("rustle", -6f);
-            Start("Using " + item.name.ToLowerInvariant(), item.time, () =>
+            StartJob("Using " + item.name.ToLowerInvariant(), item.time, () =>
             {
                 if (kit.Take(id, 1) == 0)
                     return;
@@ -191,7 +191,7 @@ namespace DeadSix
                 }
                 var drill = b.needs == LockKind.Drill;
                 Sfx.Play(drill ? "rustle" : "unlock", -4f);
-                Start(drill ? "Putting the drill on" : "Unlocking", drill ? Locks.SetUp : Locks.Turn, () =>
+                StartJob(drill ? "Putting the drill on" : "Unlocking", drill ? Locks.SetUp : Locks.Turn, () =>
                 {
                     // somebody else may have been quicker
                     if (b && !b.open && !b.Drilling && kit.Take(with, 1) > 0)
@@ -205,7 +205,7 @@ namespace DeadSix
                 return;
             }
             Sfx.Play("rustle", -6f);
-            Start("Searching", SearchTime, () =>
+            StartJob("Searching", SearchTime, () =>
             {
                 if (b)
                     LookIn(b);
