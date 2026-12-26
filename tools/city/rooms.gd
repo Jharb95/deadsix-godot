@@ -1990,8 +1990,21 @@ func outside() -> void:
 	spot.call(e, "duffel", 9.4, 14.9, 0, true)
 	var c: Transform3D = here.call("club")
 	put.call(c, "dumpster", -12.0, -14.6, 180)
-	for x: float in [-3.2, 7.4]:
+	for x: float in [-9.4, 7.4]:
 		put.call(c, "planter", x, 14.4)
+	# where you line up: along the wall to the left of the door, then in under the canopy; the way out is on the right
+	for x: float in [-7.3, -5.6, -3.9, -2.2]:
+		put.call(c, "velvet_rope", x, 14.75)
+	put.call(c, "velvet_post", -0.5, 14.75)
+	for x: float in [0.2, 4.0]:
+		put.call(c, "velvet_rope", x, 17.9, 90)
+		put.call(c, "velvet_post", x, 16.2)
+	# the parking lot starts right here: no car gets closer than this
+	for i in 12:
+		put.call(c, "bollard_steel", -6.7 + i * 1.6, 19.4)
+	for x: float in [-7.6, 11.8]:
+		for z: float in [18.0, 16.4]:
+			put.call(c, "bollard_steel", x, z)
 	spot.call(c, "duffel", 14.0, 14.0, 0, true)
 	var r: Transform3D = here.call("warehouse")
 	put.call(r, "pallet", 0.6, 13.6, 10)
