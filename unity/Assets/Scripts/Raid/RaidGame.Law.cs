@@ -49,7 +49,7 @@ namespace DeadSix
             Net.FromHost("alarm", (by, m) => StartCoroutine(Alarm(m.Vector())));
             Net.FromHost("stop", (by, m) =>
             {
-                if (!Inside || handsUp)
+                if (!Inside || handsUp || downed)
                     return;
                 Board.ShowOrder(RaidBot.OrderTime);
                 Sfx.Play("whistle", -4f);
@@ -155,7 +155,7 @@ namespace DeadSix
             var eye = player.view.transform;
             foreach (var f in fighters)
             {
-                if (f.team == Cops || !f.alive || !f.body || !R(f).Is(Raider.Wanted))
+                if (f.team == Cops || !f.alive || !f.body || !R(f).Is(Raider.Wanted) || Downed(f))
                     continue;
                 var to = f.Chest - eye.position;
                 var facing = Vector3.Dot(to.normalized, eye.forward);
@@ -175,7 +175,7 @@ namespace DeadSix
         /// <summary>Host: a cop tells somebody to put their hands up.</summary>
         public void Order(Raider by, Raider f)
         {
-            if (f == null || !f.alive || Time.time - f.told < 4f)
+            if (f == null || !f.alive || Downed(f) || Time.time - f.told < 4f)
                 return;
             f.told = Time.time;
             if (!f.bot)
@@ -195,7 +195,7 @@ namespace DeadSix
         static IEnumerator GiveUp(RaidBot b)
         {
             yield return new WaitForSeconds(Random.Range(0.6f, 1.4f));
-            if (b && b.Alive)
+            if (b && b.Alive && !b.Crawls)
                 b.givingUp = RaidBot.GivesUpFor;
         }
 
@@ -214,7 +214,7 @@ namespace DeadSix
         }
 
         // ================================================================= arrests
-        public bool CanCuff(Raider who) => cop && who.alive && who.team != Cops && GaveUp(who);
+        public bool CanCuff(Raider who) => cop && CanBeTaken(who);
 
         public void StartCuffing(Raider who)
         {
@@ -226,7 +226,7 @@ namespace DeadSix
 
         public void Arrest(Raider by, Raider f)
         {
-            if (!running || f == null || !f.alive || !GaveUp(f) || !by.Here || !f.Here || Vector3.Distance(by.At, f.At) > 4.5f)
+            if (!running || f == null || !CanBeTaken(f) || !by.Here || !f.Here || Vector3.Distance(by.At, f.At) > 4.5f)
                 return;
             f.jailer = by.id;
             by.falls = 0;

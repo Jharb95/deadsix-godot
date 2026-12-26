@@ -20,6 +20,8 @@ namespace DeadSix
         const float Avoids = 11f;                   // metres: other computer players and cops
         const float Hunts = 32f;                    // and people
         const float Keep = 3.5f;                    // metres between squadmates on the move
+        const float CrawlSpeed = 0.9f;                 // metres a second on hands and knees
+        const float HelpRange = 1.5f;
         const float ForgetsAfter = 5f;              // seconds, the same as PvpBot
 
         public float givingUp;                      // hands up for this many more seconds
@@ -46,6 +48,11 @@ namespace DeadSix
 
         protected override void Think(float dt)
         {
+            if (RaidGame.Downed(me) && raid.running)
+            {
+                Crawl(dt);
+                return;
+            }
             if (raid.frozen)
             {
                 now.speed = 0f;
@@ -64,6 +71,61 @@ namespace DeadSix
             base.Think(dt);
         }
 
+        // ================================================================= on the ground
+        float downFor, helping;
+
+        public void GoDown()
+        {
+            downFor = givingUp = helping = fleeing = 0f;
+            loading = -1f;
+            box = null;
+            goal = raid.AwayFrom(enemy != null && enemy.Here ? enemy.At : now.at, now.at);
+            NewWay();
+        }
+
+        /// <summary>Towards somebody who can help, or away from whoever did this. Next to a cop it stays where it is.</summary>
+        void Crawl(float dt)
+        {
+            downFor += dt;
+            (now.speed, now.pitch, now.crouch) = (0f, 0f, 1f);
+            now.doing = Doing.Crawl;
+            now.progress = -1f;
+            facing = false;
+            if (downFor < RaidGame.DownFor || raid.frozen || raid.CopNear(now.at, 4f))
+                return;
+            var mate = raid.Mate(me, false);
+            if (mate == null)
+                WalkTo(goal, CrawlSpeed, dt);
+            else if (Flat(mate.At - now.at).magnitude > 1.8f)
+                WalkTo(mate.At, CrawlSpeed, dt);
+        }
+
+        /// <summary>Somebody of the squad is on the ground: go there and help them up.</summary>
+        bool Helps(float dt)
+        {
+            var who = raid.Mate(me, true);
+            if (who == null)
+            {
+                helping = 0f;
+                return false;
+            }
+            var to = Flat(who.At - now.at);
+            if (to.magnitude > HelpRange)
+            {
+                helping = 0f;
+                WalkTo(who.At, Run, dt);
+                return true;
+            }
+            now.yaw = YawTo(to);
+            now.crouch = Mathf.MoveTowards(now.crouch, 1f, dt * 8f);
+            helping += dt;
+            if (helping < RaidGame.HelpTime)
+                return true;
+            helping = 0f;
+            raid.BotHelps(Self, who);
+            return true;
+        }
+
         public override void HurtBy(Fighter who)
         {
             givingUp = 0f;                          // shot anyway
@@ -79,7 +141,7 @@ namespace DeadSix
         /// <summary>Something loud over there.</summary>
         public void Hears(Vector3 at)
         {
-            if (sees || lost < ForgetsAfter || curious > 0f || givingUp > 0f)
+            if (sees || lost < ForgetsAfter || curious > 0f || givingUp > 0f || Crawls)
                 return;
             curious = Random.Range(5f, 12f);
             if (Cop)
@@ -128,7 +190,7 @@ namespace DeadSix
         {
             if (!Cop)
                 return true;
-            if (raid.GaveUp(who))
+            if (raid.CanBeTaken(who))
                 return false;
             if (Time.time - who.lastShot < 1.6f || raid.Quarrels(RaidGame.Cops, who.team))
                 orders[who.id] = -1f;
@@ -152,7 +214,7 @@ namespace DeadSix
                 return;
             }
             var far = Flat(enemy.At - now.at).magnitude;
-            if (raid.GaveUp(enemy))
+            if (raid.CanBeTaken(enemy))
             {
                 if (far > CuffRange)
                 {
@@ -189,6 +251,8 @@ namespace DeadSix
                 Patrol(dt);
                 return;
             }
+            if (Helps(dt))
+                return;
             if (fleeing > 0f)
             {
                 fleeing -= dt;

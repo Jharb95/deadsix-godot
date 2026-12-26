@@ -35,6 +35,39 @@ static partial class Program
     }
 
     /// <summary>For picture.mjs: everything zombies mode shows on the screen at once.</summary>
+    /// <summary>A badly hurt soldier: going down, and crawling, from the side and the front.</summary>
+    static void CrawlPictures(string folder)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
+        Until("the range starts", () => Only<Player>());
+        Wait(0.5f);
+        var at = Only<Player>().transform.position + Vector3.forward * 3f;
+        var s = Soldier.Make<Soldier>(0, "", "", false, at, 90f);
+        s.now.gun = "m4";
+        Wait(1f);
+        void Shoot(string name)
+        {
+            var feet = s.Feet;
+            Picture.Write($"{folder}/{name}_side.json", feet + new Vector3(0, 0.9f, -2.3f), feet + Vector3.up * 0.4f);
+            Picture.Write($"{folder}/{name}_front.json", feet + new Vector3(1.9f, 0.9f, -0.9f), feet + Vector3.up * 0.4f);
+        }
+        s.now.doing = Doing.Crawl;
+        Wait(0.25f);
+        Shoot("0_falling");
+        Wait(1f);
+        Shoot("1_still");
+        for (var i = 2; i < 6; i++)
+        {
+            for (var t = 0f; t < (i == 2 ? 1f : 0.17f); t += 1f / 60f)
+            {
+                s.now.speed = 0.9f;
+                s.now.at += Vector3.right * 0.9f / 60f;
+                Wait(1f / 60f);
+            }
+            Shoot(i + "_crawl");
+        }
+    }
+
     static void HudPictures(string folder)
     {
         UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");

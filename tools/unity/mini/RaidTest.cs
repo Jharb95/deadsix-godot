@@ -468,6 +468,14 @@ static partial class Program
         p.TakeDamage(500f);
         Expect(p.alive && p.vitals.god, "god mode");
         Do("God mode");
+        Do("Put me on the ground");
+        Expect(raid.downed && RaidGame.Downed(raid.Me), "down");
+        Press(Key.F1);
+        Do("Get me up");
+        Expect(!raid.downed, "and up");
+        Do("Full armor");
+        Do("Put the nearest robber down");
+        Expect(raid.fighters.Any(f => f.bot && RaidGame.Downed(f)), "a robber is down");
         foreach (var where in new[] { "Next exit", "Next person", "Next safe", "Next drill", "Next till", "Go" })
         {
             var was = p.transform.position;
@@ -887,6 +895,7 @@ static partial class Program
             Turn(foe.Chest);
             Mouse.current.leftButton.Set(Time.frameCount % 40 < 5);
         };
+        Until("they're down", () => RaidGame.Downed(foe) || !foe.alive, 20f);
         Until("you shot them", () => !foe.alive, 20f);
         Mini.Between = null;
         Mouse.current.leftButton.Set(false);
@@ -939,6 +948,118 @@ static partial class Program
         throw new Exception("there's no room for a cop");
     }
 
+    /// <summary>On your own: you go down, crawl, are helped up by a bot, go down again and wait to be shot.</summary>
+    static void YouGoDown(Fighter foe, Action<Fighter, Fighter, float> hit)
+    {
+        var p = Only<Player>();
+        Press(Key.Tab);
+        hit(foe, raid.Me, 500f);
+        Wait(0.1f);
+        Expect(raid.downed && raid.Inside && RaidGame.Downed(raid.Me) && !Only<BagScreen>() && Controls.enabled, "you're down, not dead");
+        hit(foe, raid.Me, 500f);
+        Expect(p.alive, "nothing hurts you for a moment");
+        var at = p.transform.position;
+        Keyboard.current[Key.W].Set(true);
+        Wait(1f);
+        Expect((p.transform.position - at).magnitude < 0.3f, "you can't move yet");
+        Wait(2.4f);
+        Keyboard.current[Key.W].Set(false);
+        var far = (p.transform.position - at).magnitude;
+        Expect(far is > 0.8f and < 3f && p.move.Speed < 1.2f, $"you crawl: {far:0.0} m");
+        Expect(p.head.localPosition.y < 0.7f, $"close to the ground: {p.head.localPosition.y:0.00}");
+        Press(Key.Tab);
+        Press(Key.Space);
+        Expect(!Only<BagScreen>() && p.guns.stowed, "without your bag and your guns");
+        var mate = raid.fighters.First(f => f.bot && f.team == raid.Me.team);
+        typeof(RaidGame).GetMethod("BringBack", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { mate });
+        mate.shield = 1e9f;
+        mate.body.Place(Beside(4f), 0f);
+        Until("a squadmate helps you up", () => !raid.downed, 20f);
+        Expect(Mathf.Abs(p.vitals.health - 50f) < 1f && !RaidGame.Downed(raid.Me), "with half your health");
+        Wait(2f);
+        Expect(p.head.localPosition.y > 1.4f && !p.guns.stowed, "you're on your feet");
+        // and you help them
+        mate.shield = 0f;
+        hit(foe, mate, 900f);
+        Wait(0.5f);
+        Expect(RaidGame.Downed(mate) && mate.body.Crawls, "your squadmate is down");
+        mate.body.Place(Beside(1.4f), 0f);
+        raid.frozen = true;
+        Wait(1f);
+        Turn(SpotOf(mate.body.GetComponent<CuffPoint>()));
+        Wait(0.1f);
+        Press(Key.E);
+        Expect(raid.job != null, "you help them");
+        Until("they're up", () => !RaidGame.Downed(mate), 8f);
+        raid.frozen = false;
+        Expect(mate.alive && mate.health == 50f, "with half their health");
+        typeof(RaidGame).GetMethod("TakeOut", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { mate });
+        // the next time nobody comes
+        raid.Me.shield = 0f;
+        p.vitals.safe = 0f;
+        hit(foe, raid.Me, 500f);
+        Wait(2f);
+        Expect(raid.downed && raid.bleeds < RaidGame.BleedOut - 1.5f, "you bleed");
+        Keyboard.current[Key.X].Set(true);
+        Wait(0.8f);
+        Keyboard.current[Key.X].Set(false);
+        Wait(0.2f);
+        Expect(raid.how == "" && raid.givingIn == 0f, "a short press doesn't give up");
+        (raid.Me.shield, p.vitals.safe) = (0f, 0f);
+    }
+
+    /// <summary>A free spot this far from you, in sight.</summary>
+    static Vector3 Beside(float far)
+    {
+        for (var turn = 0; turn < 360; turn += 20)
+            if (UnityEngine.AI.NavMesh.SamplePosition(raid.Me.At + Quaternion.Euler(0, turn, 0) * Vector3.forward * far, out var hit, 0.5f, -1) && Bot.Clear(hit.position + Vector3.up * 0.5f, raid.Me.At + Vector3.up * 0.5f))
+                return hit.position;
+        throw new Exception("there's no room next to you");
+    }
+
+    /// <summary>As a cop: shoot somebody who's wanted, walk up and arrest them. And one a computer cop arrests, one who bleeds out.</summary>
+    static void ArrestOnTheGround(Action<Fighter, Fighter, float> hit)
+    {
+        var p = Only<Player>();
+        var some = raid.fighters.Where(f => f.bot && f.alive && f.team != RaidGame.Cops).Cast<Raider>().Take(3).ToArray();
+        var pay = raid.pay;
+        hit(raid.Me, some[0], 0f);
+        foreach (var f in some)
+        {
+            typeof(RaidGame).GetMethod("MakeWanted", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { f, "" });
+            f.shield = 0f;
+            hit(raid.Me, f, 900f);
+            Expect(RaidGame.Downed(f) && !raid.GaveUp(f) && raid.CanCuff(f), "down, and you can arrest them");
+        }
+        Expect(raid.pay == pay, "you aren't paid for that yet");
+        Mini.Between = () =>
+        {
+            if (!some[0].alive)
+                return;
+            p.vitals.health = 100f;
+            raid.Me.shield = 9f;
+            if (raid.job == null)
+                p.move.Teleport(some[0].At + some[0].body.transform.forward * 1.3f + Vector3.up * 0.05f, 0f);
+            Turn(some[0].Chest);
+            Keyboard.current[Key.E].Set(Time.frameCount % 30 < 3);
+        };
+        Until("you arrest them", () => !some[0].alive, 15f);
+        Mini.Between = null;
+        Keyboard.current[Key.E].Set(false);
+        Wait(0.2f);
+        Expect(raid.pay >= pay + 2500 && some[0].Is(Raider.Away) && !Boxes.Values.Any(b => b.kind == "body" && b.title.Contains(some[0].name)), $"for the pay of an arrest: {raid.pay - pay}");
+        var cop = raid.fighters.First(f => f.team == RaidGame.Cops && f.bot && f.alive);
+        cop.shield = 1e9f;
+        UnityEngine.AI.NavMesh.SamplePosition(some[1].At + Vector3.forward * 6f, out var there, 8f, -1);
+        cop.body.Place(there.position, 180f);
+        some[2].bleeds = 1f;
+        Until("one bleeds out", () => !some[2].alive, 3f);
+        Expect(Boxes.Values.Any(b => b.kind == "body" && b.title.Contains(some[2].name)), "and leaves a body");
+        Until("a computer cop arrests the other", () => !some[1].alive, 30f);
+        Expect(some[1].Is(Raider.Away) && !Boxes.Values.Any(b => b.kind == "body" && b.title.Contains(some[1].name)), "alive");
+        cop.body.Place(new Vector3(0, -40f, 0), 0f);
+    }
+
     /// <summary>All the other ways a raid can end, and being a cop.</summary>
     static void RaidEnds()
     {
@@ -956,6 +1077,7 @@ static partial class Program
         void Hit(Fighter by, Fighter to, float n) => deal.Invoke(raid, new object[] { by, to, n, false, false, Vector3.forward });
         Hit(foe, raid.Me, 60f);
         Expect(Only<Player>().vitals.armor < 1f && Only<Player>().vitals.health < 100f && raid.Inside, "your armor takes some of it");
+        YouGoDown(foe, Hit);
         Hit(foe, raid.Me, 500f);
         Wait(0.2f);
         Expect(raid.how == "died" && raid.byWhom == foe.name, "you died: " + raid.how);
@@ -1037,6 +1159,7 @@ static partial class Program
         Keyboard.current[Key.E].Set(false);
         Keyboard.current[Key.X].Set(false);
         Console.WriteLine($"paid {raid.pay}");
+        ArrestOnTheGround(Hit);
         // cops come back: after 10 seconds, 30, 45 and 45
         var robber = raid.fighters.First(f => f.bot && f.alive && f.team != RaidGame.Cops && f != thief);
         void Dies(float wait)
@@ -1051,6 +1174,11 @@ static partial class Program
         }
         foreach (var wait in new[] { 10f, 30f, 45f, 45f })
             Dies(wait);
+        robber.shield = 0f;
+        Hit(raid.Me, robber, 900f);
+        Expect(robber.alive && RaidGame.Downed(robber), "they go down first");
+        Hit(raid.Me, robber, 900f);
+        Expect(robber.alive, "nothing hurts them for a moment");
         robber.shield = 0f;
         Hit(raid.Me, robber, 900f);
         Expect(!robber.alive, "you kill one");
@@ -1253,6 +1381,20 @@ static partial class Program
         var foe = raid.fighters.First(f => f.bot && f.team == 3);
         Ann().shield = 0f;
         typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { foe, Ann(), 900f, false, false, Vector3.forward });
+        Meanwhile("Ann is down", () => RaidGame.Downed(Ann()) && Ann().body.Crawls, 5f);
+        typeof(RaidGame).GetMethod("HelpUp", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { raid.Me, Ann() });
+        Expect(RaidGame.Downed(Ann()), "you're too far away to help");
+        Only<Player>().move.Teleport(Ann().At + Vector3.right * 1.2f + Vector3.up * 0.1f, 0f);
+        Rest(0.2f);
+        Net.Send(new Msg("help").Put(Ann().id), Net.Host1);
+        Meanwhile("Ann is up", () => !RaidGame.Downed(Ann()) && !Ann().body.Crawls, 5f);
+        Rest(2f);
+        foreach (var wait in new[] { 0, 1 })
+        {
+            Ann().shield = 0f;
+            typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { foe, Ann(), 900f, false, false, Vector3.forward });
+            Rest(2f);
+        }
         Meanwhile("Ann is dead", () => Boxes.Values.Any(b => b.kind == "body" && b.title.Contains("Ann")), 5f);
         Expect(Boxes.Values.First(b => b.kind == "body").stacks.Any(s => s.id == "mp5"), "her gun is on her body");
         Meanwhile("Ann is home", () => Ann() == null, 15f);

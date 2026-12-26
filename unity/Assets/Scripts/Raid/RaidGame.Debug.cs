@@ -68,6 +68,17 @@ namespace DeadSix
                 kit.Tell();
             }));
 
+            debug.Row(("Put me on the ground", () =>
+            {
+                if (!v.god)
+                    IWasHit(9999f, Me.At, 0, "m4", false, Vector3.forward);
+            }), ("Get me up", () => Tell(new Msg("up").Put(Me.id))), ("Put the nearest robber down", () =>
+            {
+                var f = fighters.Where(f => f != Me && f.bot && f.alive && f.Here && f.team != Cops && !Downed(f)).OrderBy(f => Vector3.Distance(f.At, Me.At)).FirstOrDefault();
+                if (f != null)
+                    PutDown(Mine, R(f), Known(guns.Current.stats.id), false);
+            }));
+
             debug.Section("Go to");
             var places = CityMap.Now.places;
             debug.Pick(places.Length, i => places[i].needs, () => goTo, i => goTo = i, "Go", () => Go(OnGround(places[goTo].at), null));
