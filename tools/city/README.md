@@ -43,18 +43,13 @@ Good to know:
 - Buildings, cars, street furniture and signs are drawn by these scripts after photos of real ones.
   The names on signs are made up, and the cars aren't copies of a brand.
 
-## The car dealership (not on the map yet)
+## The car dealership
 
-`dealership.gd` holds Harbor City Motors: 48 x 30 m, six podiums, reception, lounge, sales desks, offices, parts and a handover bay.
-The city only gets it once `layout.json` has a building called `dealership`. **Muzz decides when, where and which buildings go.**
+`dealership.gd` holds Harbor City Motors: 48 x 30 m, six podiums, reception, lounge, sales desks, offices, parts and a handover bay. Muzz had it put
+by Grand Avenue on 2026-12-27, where nine houses stood. `place_dealership.py` did that in `layout.json`; `layout.py` would undo it. The `dice` in
+`layout.json` and the end of `ground.py` keep every other shop, street lamp and parked car the way it was, which Muzz's own furniture edits need.
+To take out more houses later, do it the same way: build first, then keep the dice from `city_dice.json` for whatever follows a house that goes.
 
-1. `python3 tools/city/place_dealership.py X Z TURN` lists the buildings that would go there; `--write` changes `layout.json`.
-   (144 72 -90 fits, seen from Grand Avenue, and takes nine houses, two of them open. It was tried out there.)
-2. All the steps at the top from `ground.py` on, then `dump_city.gd` and `pack_city.py` (tools/unity/README.md). `ground.py` keeps lamps, trees and
-   parked cars in the other streets where they are. Furniture in other rooms may shift if an open house goes: look at Muzz's
-   `my_furniture.json` edits afterwards.
-3. `mini.dll raid` counts the places on the map (38 before the dealership): change that number. Give its two safes keys in LOCKS (pack_city.py), else they
-   need the drill. The map icon is there already (`map_dealership.png`).
-
-`PODIUMS` in `dealership.gd`: x, z in the building's own space and which way the car looks; its wheels stand `PODIUM_TOP` above the floor. The flat top is
-5.7 m across. A car gets out over the podium's sloped edge, through the opening behind "NEW CAR DELIVERY" and the roller door in the back (5 m wide, 3.8 high).
+`PODIUMS` in `dealership.gd`: x, z in the building's own space and which way the car looks. `pack_city.py` writes them into `city.bytes`, and
+`CityMap.Showroom` puts the cars for sale on them. The flat top is 5.7 m across. A car gets out over the podium's sloped edge, through the opening
+under "NEW CAR DELIVERY" and the roller door in the back (5 m wide, 3.8 high).

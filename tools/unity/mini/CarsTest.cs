@@ -25,9 +25,39 @@ static partial class Program
 
     static string Says(Player p) => Usable.InReach(p)?.Prompt(p) ?? "";
 
+    /// <summary>In a raid: the dealership has a car on each podium, and what you buy there waits in your garage.</summary>
+    static void Showroom()
+    {
+        var p = Only<Player>();
+        var all = UnityEngine.Object.FindObjectsByType<CarForSale>(FindObjectsInactive.Exclude);
+        Expect(all.Length == 6 && CarKind.All.All(k => all.Count(s => s.car.kind == k) == 2), $"six cars for sale: {all.Length}");
+        var shop = CityMap.Now.places.First(x => x.name == "dealership");
+        foreach (var s in all)
+        {
+            var at = s.transform.position;
+            Expect((at - shop.at).magnitude < 25f && Mathf.Abs(at.y - 0.36f) < 0.02f, $"the {s.car.kind.name} stands on its podium: {at}");
+            Expect(!UnityEngine.AI.NavMesh.SamplePosition(at, out _, 0.3f, UnityEngine.AI.NavMesh.AllAreas), "and nobody walks through it");
+            Expect(Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out var top, 5f) && top.point.y > at.y + 1f, "it's solid");
+        }
+        var sale = all.First(s => s.car.kind.id == "kaze");
+        var had = Profile.Me.cash;
+        AtDoor(sale.car);
+        Expect(Usable.InReach(p) == sale && Says(p).Contains("You have"), "you can't afford it: " + Says(p));
+        Profile.Me.cash = 50000;
+        Mini.Frame(Frame);
+        Press(Key.E);
+        Expect(Says(p).StartsWith("Press E again"), "it asks once more: " + Says(p));
+        Press(Key.E);
+        Wait(0.1f);
+        Expect(Profile.Me.Owns("kaze") && Profile.Me.cash == 5000 && Says(p).Contains("in your garage"), "bought: " + Says(p));
+        Profile.Me.cars = new string[0];
+        Profile.Me.cash = had;
+    }
+
     static void Cars()
     {
         FreshHome("cars");
+        Garage.sells = true;                                    // off in the game: the dealership sells them (Showroom)
         StartHome();
         Click("Got it");
         Wait(0.2f);

@@ -1,7 +1,8 @@
 """
-Puts the car dealership in the plan of the city, and takes out the buildings it needs the room of. NOT run yet: Muzz decides when and where.
+Puts the car dealership in the plan of the city, and takes out the buildings it needs the room of. Run once, on 2026-12-27, with 144 72 -90, after Muzz said yes.
   python3 tools/city/place_dealership.py X Z TURN            shows which buildings would go
-  python3 tools/city/place_dealership.py X Z TURN --write    changes layout.json; then go on with ground.py (README.md)
+  python3 tools/city/place_dealership.py X Z TURN --write city_dice.json    changes layout.json; then go on with ground.py (README.md)
+Build the city first: that writes city_dice.json into Godot's user folder, needed so the rooms and shops that stay don't change.
 layout.py would throw its dice again and move houses all over the city, so this changes only what it has to.
 """
 import json, os, sys
@@ -28,6 +29,10 @@ for n, v in L["lots"].items():
     if over > 1:
         print("overlaps:", n, round(over), "m2")
 if "--write" in sys.argv:
+    dice = json.load(open(sys.argv[5]))
+    names = [b["name"] for b in L["buildings"]] + ["outside"]
+    out = {b["name"] for b in gone}
+    L["dice"] = {n: dice[n] for i, n in enumerate(names) if n not in out and (i == 0 or names[i - 1] in out or n == "outside")}
     L["buildings"] = [b for b in L["buildings"] if b not in gone]
     L["buildings"].append(dict(name="dealership", x=x, z=z, turn=turn, w=W, d=D, enter=1, floors=1, look="showroom"))
     ground = lot.difference(road.buffer(.1)).difference(canal)

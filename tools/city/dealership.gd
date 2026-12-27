@@ -1,6 +1,6 @@
 extends RefCounted
 ## The car dealership: a hall of glass, 48 x 30 m and 6.6 m high, with six podiums. Its own furniture is drawn here too.
-## It only stands in the city once tools/city/layout.json has a building called "dealership" (see place_dealership.py).
+## place_dealership.py put it in the plan. pack_city.py notes where the podiums are, and CityMap.cs puts the cars on them.
 ##
 ##        back:   office | office | staff room | parts | handover bay with a roller door
 ##                 lounge and coffee    reception     sales desks
@@ -45,7 +45,7 @@ func build() -> void:
 	_walls()
 	for i in PODIUMS.size():
 		var q: Array = PODIUMS[i]
-		podium(q[0], q[1])
+		podium(q[0], q[1], q[2])
 		var side := signf(q[0])
 		r.p("show_stand", q[0] - side * 2.45, q[1] + 2.45, -side * 20.0)
 	_hall()
@@ -54,18 +54,21 @@ func build() -> void:
 
 
 ## One podium with the ring of light over it. You can walk and drive up its edge from every side.
-func podium(x: float, z: float) -> void:
+func podium(x: float, z: float, turn := 0.0) -> void:
 	r.grp("podiums", 0.0)
-	kit.put("podium", kit.at(x, r.y, z))
+	kit.put("podium", kit.at(x, r.y, z, turn))
 	var foot := PackedVector3Array()
 	for k in 24:
 		var a := Vector3(cos(TAU * k / 24), 0, sin(TAU * k / 24))
 		foot.append(Vector3(x, r.y, z) + a * 3.12)
 		foot.append(Vector3(x, r.y + PODIUM_TOP, z) + a * PODIUM_R)
 	kit.slope(foot)
+	# where the car stands, so nobody's way leads through it. Smaller than any of the cars, which have solid shapes of their own in Unity
+	kit.solid(kit.at(x, r.y + PODIUM_TOP, z, turn), Vector3(-0.8, 0, -2.1), Vector3(0.8, 0.85, 2.1), false)
 	r.grp("halos", 0.0, false)
 	kit.put("halo", kit.at(x, r.top, z))
 	kit.lamp(Vector3(x, r.top - 1.75, z), 5.0, true, 10.0)
+	r.real_light(Vector3(x, r.top - 1.5, z), Color(0.90, 0.96, 1.0), 1.1, 7.5)      # the cars aren't part of the city: they need a real one
 
 
 ## A wall of glass inside, 2.9 m high, with a closed wall above it. doors = [how far along, width]

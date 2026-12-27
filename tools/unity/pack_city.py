@@ -68,7 +68,8 @@ SHELVES = [
 LOCKS = [((27, 0, -12), "purple"), ((32, 4, -3), "drill"), ((189, 0, -147), "gold"), ((197, 0, -147), "gold"), ((189, 0, -146), "drill"),
          ((188, 0, -154), "drill"), ((42, 7, -159), "purple"), ((-176, 0, 160), "purple"), ((-176, 0, 161), "green"), ((35, 0, 191), "green"),
          ((45, 0, 101), "green"), ((46, 12, 105), "drill"), ((81, 12, 106), "green"), ((131, 4, 26), "green"), ((-88, 0, 65), "drill"),
-         ((8, 0, -109), "green"), ((93, 0, 192), "green"), ((-76, 0, 92), "purple")]
+         ((8, 0, -109), "green"), ((93, 0, 192), "green"), ((-76, 0, 92), "purple"),
+         ((157, 0, 49), "purple"), ((156, 0, 71), "green")]
 RICH = ("bank", "police", "club")                       # the red zones
 # what can't be moved in the Unity editor: lamps, whose light is worked out ahead of time, and parts of the building
 FIXED = re.compile(r"lamp_(panel|off|bulb|tube|bay)|glow_bulb|light_pendant|canal_lamp|light_line|halo|podium|bars$|vault_door|car_(sedan|hatch|suv|van|ambulance)|car_lift|mirror_ball|stage_light")
@@ -456,6 +457,8 @@ def write(d, raw, order, stacks, shapes):
         car = re.match(r"car_(sedan|hatch|suv|van|ambulance)", mesh)
         if car:
             cars += [(car[0], m[k], places[k, 12:15]) for k in range(len(places))]
+        if it.get("model") == "podium":                     # CityMap.cs puts a car you can buy on each, this high above its foot
+            cars += [("podium", m[k] @ np.array([[1, 0, 0, 0], [0, 1, 0, .21], [0, 0, 1, 0], [0, 0, 0, 1]]), (1, 1, 1)) for k in range(len(places))]
         if it.get("model", "").startswith("vault_"):        # these move by themselves, see City/VaultDoor.cs
             s = where[it["mesh"], 0]
             tris[NEAR] += size(s) * len(places)
