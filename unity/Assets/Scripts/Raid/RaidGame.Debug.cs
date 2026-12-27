@@ -71,7 +71,7 @@ namespace DeadSix
             debug.Row(("Put me on the ground", () =>
             {
                 if (!v.god)
-                    IWasHit(9999f, Me.At, 0, "m4", false, Vector3.forward);
+                    IWasHit(9999f, Me.At, 0, "m4", false, Vector3.forward, Limb.None);
             }), ("Get me up", () => Tell(new Msg("up").Put(Me.id))), ("Put the nearest robber down", () =>
             {
                 var f = fighters.Where(f => f != Me && f.bot && f.alive && f.Here && f.team != Cops && !Downed(f)).OrderBy(f => Vector3.Distance(f.At, Me.At)).FirstOrDefault();
@@ -118,7 +118,7 @@ namespace DeadSix
             debug.Row(("Kill everybody within 30 m", () =>
             {
                 foreach (var f in fighters.Where(f => f != Me && f.bot && f.alive && f.Here && f.team != Me.team && Vector3.Distance(f.At, Me.At) < 30f).ToArray())
-                    Kill(Mine, R(f), Known(guns.Current.stats.id), false, Vector3.forward, Loot.OfBot(f.gun, R(f).armor, 1));
+                    Kill(Mine, R(f), Known(guns.Current.stats.id), false, Vector3.forward, Limb.None, Loot.OfBot(f.gun, R(f).armor, 1));
             }));
 
             debug.Section("The raid");

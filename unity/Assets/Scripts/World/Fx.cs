@@ -146,6 +146,20 @@ namespace DeadSix
                 me.Stain(hit.point, hit.normal, Looks.Blood(Random.Range(0, 3)), Random.Range(0.5f, 0.9f) * (big ? 1.6f : 1f), hit.transform);
         }
 
+        /// <summary>Blood that comes out of a wound in spurts.</summary>
+        public static void Gush(Vector3 at, Vector3 way, float speed, int count)
+        {
+            if (me && speed > 0.05f)
+                Throw(me.blood, at, (way.normalized + Vector3.up * 0.35f).normalized, count, speed, 0.055f, new Color(0.42f, 0.015f, 0.015f), 0.75f);
+        }
+
+        /// <summary>Blood on the ground under a wound, if that's close.</summary>
+        public static void Pool(Vector3 at, float size)
+        {
+            if (me && Physics.Raycast(at + Vector3.up * 0.15f, Vector3.down, out var hit, 0.9f, 1 << Layers.World, QueryTriggerInteraction.Ignore))
+                me.Stain(hit.point, hit.normal, Looks.Blood(Random.Range(0, 3)), size, hit.transform);
+        }
+
         /// <summary>Something pushes up out of the ground.</summary>
         public static void Dirt(Vector3 at)
         {

@@ -145,7 +145,7 @@ namespace DeadSix
         {
             f.bleeds -= dt;
             if (f.bleeds <= 0f)
-                Kill(Find(f.downedBy) as Raider, f, f.downedWith, false, Vector3.down, LootOf(f));
+                Kill(Find(f.downedBy) as Raider, f, f.downedWith, false, Vector3.down, Limb.None, LootOf(f));
         }
 
         System.Collections.Generic.List<Stack> LootOf(Raider f) => Loot.OfBot(f.gun, f.armor, f.body is RaidBot b ? b.searched : 0);
