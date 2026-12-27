@@ -36,6 +36,16 @@ namespace DeadSix.Editing
             var city = all || !File.Exists(CityBuilder.ScenePath);
             if (!range && !downtown && !menu && !home && !city)
             {
+                // the range from before gets replaced, and nothing else: the other scenes may have been changed by hand
+                if (RangeBuilder.Old && Models().Where(p => p.Contains("/Range/")).All(Complete))
+                {
+                    var open = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
+                    RangeBuilder.KeepOld();
+                    Try("The shooting range", RangeBuilder.Build);
+                    AllScenes();
+                    EditorSceneManager.OpenScene(File.Exists(open) ? open : MenuBuilder.ScenePath);
+                    return;
+                }
                 AllScenes();
                 OpenMenu();
                 return;

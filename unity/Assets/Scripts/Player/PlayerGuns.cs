@@ -537,7 +537,7 @@ namespace DeadSix
                     been.Add(z);
                     hit = true;
                     head |= part.head;
-                    var fell = z.TakeHit(s.damage * (part.head ? s.head : 1f), part.head, h.point, dir);
+                    var fell = z.TakeHit(s.damage * (part.head ? s.head : 1f), part.head, h.point, dir, false, part.limb);
                     killed |= fell;
                     Struck?.Invoke(z, part.head, fell, !struck.Contains(z));
                     struck.Add(z);
@@ -545,13 +545,7 @@ namespace DeadSix
                         return h.point;
                     continue;
                 }
-                var steel = h.collider.GetComponentInParent<SteelTarget>();
-                Fx.Impact(h.point, h.normal, h.collider.transform, steel);
-                if (steel)
-                {
-                    steel.Struck(s.damage);
-                    hit = true;
-                }
+                Fx.Impact(h.point, h.normal, h.collider.transform, false);
                 return h.point;
             }
             return from + dir * Range;

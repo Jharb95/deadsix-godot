@@ -92,7 +92,7 @@ namespace DeadSix
             var box = hit.AddComponent<BoxCollider>();
             box.center = new Vector3(0, -0.005f, 0.03f);
             box.size = new Vector3(0.24f, 0.34f, 0.24f);
-            AddShape(box, true);
+            AddShape(box, true, Limb.Head);
         }
 
         /// <summary>Something is still glowing behind the dark glass.</summary>
@@ -496,11 +496,11 @@ namespace DeadSix
         /// <summary>A Nuke doesn't kill him, but he feels it.</summary>
         public bool TakeNuke()
         {
-            (lastDir, lastHead) = (Vector3.zero, false);
+            (lastDir, lastHead, lastLimb) = (Vector3.zero, false, Limb.None);
             return Hurt(most * NukeShare);
         }
 
-        public override bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir, bool knife = false)
+        public override bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir, bool knife = false, Limb limb = Limb.None)
         {
             if (!Alive)
                 return false;
@@ -517,7 +517,7 @@ namespace DeadSix
             }
             if (Puppet)
             {
-                struck?.Invoke(this, damage, head, at, dir, knife);
+                struck?.Invoke(this, damage, head, at, dir, knife, limb);
                 return false;
             }
             if (anyHitKills)
@@ -529,7 +529,7 @@ namespace DeadSix
                 mask -= damage;
                 damage *= ThroughMask;
             }
-            (lastDir, lastHead) = (dir, head);
+            (lastDir, lastHead, lastLimb) = (dir, head, limb);
             return Hurt(damage);
         }
 

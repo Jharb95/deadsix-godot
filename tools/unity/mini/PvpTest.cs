@@ -263,7 +263,7 @@ static partial class Program
         var down = match.fighters.First(f => f.body && f.alive);
         var at = down.At;
         typeof(PvpGame).GetMethod("Deal", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
-            .Invoke(match, new object[] { match.fighters.First(f => f.team != down.team && f.alive), down, 999f, false, false, Vector3.forward });
+            .Invoke(match, new object[] { match.fighters.First(f => f.team != down.team && f.alive), down, 999f, false, false, Vector3.forward, Limb.LegL });
         foreach (var when in new[] { 0.4f, 1.6f })
         {
             Wait(when);

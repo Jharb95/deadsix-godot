@@ -216,6 +216,7 @@ namespace DeadSix
             var side = Vector3.Cross(aim, Vector3.up).normalized;
             var damage = 0f;
             var anyHead = false;
+            var limb = Limb.None;
             var end = chest;
             for (var i = 0; i < stats.pellets; i++)
             {
@@ -229,12 +230,15 @@ namespace DeadSix
                     continue;
                 damage += stats.damage * (head ? stats.head : 1f);
                 anyHead |= head;
+                var right = enemy.you ? enemy.you.transform.right : enemy.body ? enemy.body.transform.right : side;
+                var part = Limbs.At(side * o.x + Vector3.up * o.y, tall, right, head);
+                limb = part == Limb.None ? limb : part;
             }
             if (damage <= 0f)
                 end = Behind(from, (end - from).normalized);
             game.BotShot(this, end);
             if (damage > 0f)
-                game.BotHit(this, enemy, damage, anyHead, end, aim);
+                game.BotHit(this, enemy, damage, anyHead, end, aim, limb);
         }
 
         /// <summary>Where a bullet that missed ends up.</summary>

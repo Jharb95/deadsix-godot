@@ -18,7 +18,7 @@ document.body.prepend(gl.domElement)
 const around = new THREE.PMREMGenerator(gl).fromScene(new RoomEnvironment(), 0.04).texture
 const files = {}, pictures = {}
 const model = f => files[f] ??= new GLTFLoader().loadAsync('/file' + f)
-const picture = f => pictures[f] ??= new THREE.TextureLoader().loadAsync('/file' + f).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t })
+const picture = f => pictures[f] ??= new THREE.TextureLoader().loadAsync('/file' + f).then(t => { t.wrapS = t.wrapT = /everest_/.test(f) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t })
 
 async function look(l, own) {
   if (own && (!l || l.own)) {
@@ -39,6 +39,21 @@ async function look(l, own) {
   else m.roughness = 0.75
   return m
 }
+
+// the range's sky and the mountains on it, like the shaders MountainSky and Mountains
+const heaven = way => new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthWrite: false, uniforms: { sun: { value: way } },
+  vertexShader: 'varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .99999; }',
+  fragmentShader: `varying vec3 way; uniform vec3 sun; void main() { vec3 w = normalize(way); float up = clamp(w.y, 0., 1.), s = clamp(dot(w, sun), 0., 1.);
+    gl_FragColor = vec4(mix(vec3(.5, .66, .9), vec3(.12, .26, .6), 1. - pow(1. - up, 3.2)) + vec3(1., .86, .65) * (pow(s, 24.) * .16 + pow(s, 400.) * 8.), 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }` })
+const peaks = async l => new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthWrite: false, transparent: true, uniforms: { map: { value: await picture(l.file) }, edge: { value: await picture(l.edge) } },
+  vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .99998; }',
+  fragmentShader: `varying vec2 at; uniform sampler2D map, edge; void main() { gl_FragColor = vec4(texture2D(map, at).rgb * 2.5, pow(texture2D(edge, at).r, 1. / 2.2));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }` })
 
 window.draw = async (file, w, h) => {
   await Promise.all(['Medium', 'Bold'].map(f => document.fonts.load(`20px Oswald-${f}`)))
@@ -63,6 +78,12 @@ window.draw = async (file, w, h) => {
       o.shadow.bias = -0.0005; o.shadow.normalBias = 0.02
     }
     scene.add(o, o.target)
+  }
+  const far = []                                      // goes along with the camera
+  if (/MountainSky/.test(d.sky)) {
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 48, 32), heaven(V(d.lights.find(l => l.type == 'Directional').way).negate()))
+    sky.renderOrder = -2; sky.userData.layer = 0; far.push(sky); scene.add(sky)
+    scene.fog = new THREE.Fog(color(d.back), 50, 900)
   }
   for (const t of d.things) {
     let parts = []
@@ -97,6 +118,7 @@ window.draw = async (file, w, h) => {
         o = new THREE.Mesh(p.geometry, mat)
         o.matrix.copy(place(t.at))
       }
+      if (t.looks[0]?.edge) { o.material = await peaks(t.looks[0]); o.renderOrder = -1; o.frustumCulled = false; o.userData.layer = t.layer; far.push(o); scene.add(o); continue }
       o.matrixAutoUpdate = false; o.frustumCulled = false
       o.castShadow = o.receiveShadow = !mat.transparent
       o.userData.layer = t.layer
@@ -114,6 +136,7 @@ window.draw = async (file, w, h) => {
     const cam = new THREE.PerspectiveCamera(c.fov, w / h, 0.02, 400)
     cam.position.copy(V(c.at)); cam.up.copy(V(c.up)); cam.lookAt(V(c.at).add(V(c.way)))
     for (const o of scene.children) if (o.userData.layer != null) o.visible = (c.layers >> o.userData.layer & 1) == 1
+    for (const o of far) { o.matrixAutoUpdate = true; o.position.copy(cam.position) }
     if (i) { scene.background = null; gl.clearDepth() }
     gl.render(scene, cam)
   } }

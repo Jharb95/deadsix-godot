@@ -16,6 +16,12 @@ online), extraction in The Trenches (with computer players), and a shooting rang
 If red lines say that models did not import properly: menu **Dead Six**, **Repair the models and build everything again**, and wait
 until the main menu is on the screen.
 
+## The shooting range
+
+The wooden targets have the health a player has (100), heal like one, and count headshots like one. When it's gone they fall over
+and stand up again after two seconds. When an update brings a new range, Unity builds it by itself the next time you open the
+project, and puts a copy of the old one in `unity/Backups`. Nothing else is touched.
+
 ## Play without Unity
 
 Menu **Dead Six**, **Make the game (an .exe you can double-click)**. The first time takes a while. Then the folder opens: start
@@ -43,6 +49,7 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
   safes can hold a **purple** key, purple ones a **gold** key. A drill and a key work once.
 - The **bank vault** needs a **bank vault drill** (from the trader, or rarely in tool boxes, on tool shelves and in drilled safes):
   90 seconds. The cash pallets behind the door hold 10 to 25 thousand.
+- A white bar under a drill at work shows how far it is. Only the squad that put the drill on sees it.
 - Kill somebody and B shows their body cam: where they and their squad walked.
 
 ### Cars

@@ -64,19 +64,21 @@ namespace DeadSix
         }
 
         readonly List<Rigidbody> bodies = new List<Rigidbody>();
+        /// <summary>The part everything else hangs on.</summary>
+        public Rigidbody Main { get; private set; }
         Rigidbody chest, head, hips;
         Vector3 backwards;
         float t;
 
         /// <summary>
         /// shapes, meshes: what bullets hit, for each body part. rest: how every bone is turned (locally) when the body isn't posed. moving: their speed. sideways: a shove to the
-        /// side, from the shot. headShot: the head snaps back first.
+        /// side, from the shot. headShot: the head snaps back first. off: the limb that was shot off, if any.
         /// </summary>
         public static RagDoll Start(Transform model, ZombieFile.Part[] shapes, Mesh[] meshes, Dictionary<string, Transform> bones,
-            Dictionary<Transform, Quaternion> rest, Vector3 moving, Vector3 sideways, bool headShot)
+            Dictionary<Transform, Quaternion> rest, Vector3 moving, Vector3 sideways, bool headShot, Severed off = null)
         {
             var doll = model.gameObject.AddComponent<RagDoll>();
-            doll.Build(model, shapes, meshes, bones, rest);
+            doll.Build(model, shapes, meshes, bones, rest, off, false);
             var facing = model.forward;
             var size = model.lossyScale.y;
             doll.backwards = -facing;
@@ -89,7 +91,7 @@ namespace DeadSix
                 b.linearVelocity = Vector3.Cross(spin, arm) + moving * (low * 0.7f) + sideways * Mathf.Clamp(arm.y, 0f, 1.5f);
                 b.angularVelocity = spin;
             }
-            if (headShot)
+            if (headShot && doll.head)
             {
                 doll.head.linearVelocity += doll.backwards * 2.5f;
                 doll.head.angularVelocity *= 3f;
@@ -97,17 +99,92 @@ namespace DeadSix
             return doll;
         }
 
-        void Build(Transform model, ZombieFile.Part[] shapes, Mesh[] meshes, Dictionary<string, Transform> bones, Dictionary<Transform, Quaternion> rest)
+        /// <summary>The limb itself, thrown away from the body. shot: the way the bullet went. rest: of the body it was on.</summary>
+        public static RagDoll Throw(Severed limb, ZombieFile.Part[] shapes, Mesh[] meshes, Dictionary<Transform, Quaternion> rest, Vector3 moving, Vector3 shot)
+        {
+            var model = limb.transform;
+            var bones = SoldierLooks.Bones(model);
+            var mine = new Dictionary<Transform, Quaternion>();
+            foreach (var r in rest)
+                if (bones.TryGetValue(r.Key.name, out var bone))
+                    mine[bone] = r.Value;
+            var doll = limb.doll = model.gameObject.AddComponent<RagDoll>();
+            doll.Build(model, shapes, meshes, bones, mine, limb, true);
+            var flat = new Vector3(shot.x, 0, shot.z).normalized;
+            var speed = moving * 0.7f + flat * Random.Range(1.2f, 2.4f) + limb.way * Random.Range(0.4f, 1.2f) + Vector3.up * Random.Range(1.4f, 2.6f);
+            var spin = Vector3.Cross(Vector3.up, flat) * Random.Range(1f, 5f) + Random.insideUnitSphere * 5f;
+            foreach (var b in doll.bodies)
+            {
+                b.linearVelocity = speed + Vector3.Cross(spin, b.position - limb.at);
+                b.angularVelocity = spin;
+            }
+            return doll;
+        }
+
+        /// <summary>Whether this part is there, on the body or on the limb that came off it. The one that was shot through is in both.</summary>
+        static bool Has(Part p, Severed off, bool limb)
+        {
+            if (!off)
+                return true;
+            var cut = Limbs.Cut(off.limb).bone;
+            if (p.bone == cut)
+                return limb || off.limb != Limb.Head;
+            for (var on = p; on != null; on = Array.Find(parts, x => x.bone == on.hangsOn))
+                if (on.bone == cut)
+                    return limb;
+            return !limb;
+        }
+
+        /// <summary>The shape of what's left of it: everything past the cut is pushed back to it.</summary>
+        static Mesh Shorter(Mesh whole, Transform on, Severed off, bool limb)
+        {
+            var points = whole.vertices;
+            for (var i = 0; i < points.Length; i++)
+            {
+                var p = on.TransformPoint(points[i]);
+                var far = Vector3.Dot(p - off.at, off.way);
+                if (far > 0f != limb)
+                    points[i] = on.InverseTransformPoint(p - off.way * (far * 0.97f));      // not quite flat, or it's no solid
+            }
+            var m = new Mesh { name = whole.name };
+            m.vertices = points;
+            m.triangles = whole.triangles;
+            m.RecalculateBounds();
+            return m;
+        }
+
+        readonly List<Mesh> made = new List<Mesh>();
+
+        void OnDestroy()
+        {
+            foreach (var m in made)
+                Destroy(m);
+        }
+
+        void Build(Transform model, ZombieFile.Part[] shapes, Mesh[] meshes, Dictionary<string, Transform> bones, Dictionary<Transform, Quaternion> rest, Severed off, bool limb)
         {
             // A joint counts how far it bends from the pose it's made in. So it's made with every bone in the middle of what the
             // joint allows, and then the body gets the pose back that it died in.
+            // The shape of a part that was shot through is worked out first, because the cut is known in the pose they died in.
+            var parts = Array.FindAll(RagDoll.parts, p => Has(p, off, limb));
+            var cut = off && off.limb != Limb.Head ? Limbs.Cut(off.limb).bone : null;
+            var halves = new Dictionary<string, Mesh>();
+            foreach (var p in parts)
+                if (p.bone == cut)
+                    foreach (var name in p.shapes)
+                    {
+                        var half = Shorter(meshes[Array.FindIndex(shapes, x => x.bone == name)], bones[name], off, limb);
+                        made.Add(half);
+                        halves[name] = half;
+                    }
+
             var pose = new Dictionary<Transform, (Vector3 at, Quaternion turn)>();
             foreach (var r in rest)
             {
                 pose[r.Key] = (r.Key.localPosition, r.Key.localRotation);
                 r.Key.localRotation = r.Value;
             }
-            var made = new Dictionary<string, Rigidbody>();
+            var solid = new Dictionary<string, Rigidbody>();
             foreach (var p in parts)
             {
                 var bone = bones[p.bone];
@@ -129,24 +206,28 @@ namespace DeadSix
                 b.interpolation = RigidbodyInterpolation.Interpolate;
                 b.maxAngularVelocity = 20f;
                 b.solverIterations = 12;
-                foreach (var name in p.shapes)
+                // a loose arm lies on its hand; on a body the hand is left out, because it would get stuck in the clothes
+                var hand = limb && p.bone.StartsWith("lowerarm") ? "wrist" + p.bone.Substring(p.bone.Length - 2) : null;
+                foreach (var name in hand == null ? p.shapes : new[] { p.shapes[0], hand })
                 {
                     var i = Array.FindIndex(shapes, x => x.bone == name);
                     var go = new GameObject("Solid") { layer = Layers.Loose };          // only bumps into the world
                     go.transform.SetParent(bones[name], false);
                     var c = go.AddComponent<MeshCollider>();
                     c.convex = true;
-                    c.sharedMesh = meshes[i];
+                    c.sharedMesh = halves.TryGetValue(name, out var half) ? half : meshes[i];
                 }
-                made[p.bone] = b;
+                solid[p.bone] = b;
                 bodies.Add(b);
-                if (p.hangsOn == null)
+                if (!Main)
+                    Main = b;
+                if (p.hangsOn == null || !solid.TryGetValue(p.hangsOn, out var hangsOn))
                     continue;
                 var along = (bones[p.end].position - bone.position).normalized;
                 if (p.Folds)
                 {
                     var j = bone.gameObject.AddComponent<HingeJoint>();
-                    j.connectedBody = made[p.hangsOn];
+                    j.connectedBody = hangsOn;
                     j.anchor = Vector3.zero;
                     j.axis = bone.InverseTransformDirection(Fold(p, bones, along, model));
                     var most = (p.foldTo - p.foldFrom) * 0.5f;
@@ -156,7 +237,7 @@ namespace DeadSix
                 else
                 {
                     var j = bone.gameObject.AddComponent<CharacterJoint>();
-                    j.connectedBody = made[p.hangsOn];
+                    j.connectedBody = hangsOn;
                     j.anchor = Vector3.zero;
                     j.axis = bone.InverseTransformDirection(along);
                     j.swingAxis = bone.InverseTransformDirection(Vector3.Cross(along, Mathf.Abs(along.y) > 0.6f ? model.forward : Vector3.up).normalized);
@@ -172,9 +253,9 @@ namespace DeadSix
                 r.Key.localRotation = r.Value.turn;
             }
             Physics.SyncTransforms();
-            hips = made["root"];
-            chest = made["spine02"];
-            head = made["neck02"];
+            solid.TryGetValue("root", out hips);
+            solid.TryGetValue("spine02", out chest);
+            solid.TryGetValue("neck02", out head);
         }
 
         /// <summary>
@@ -202,13 +283,14 @@ namespace DeadSix
                 b.angularDamping = Mathf.Lerp(Stiff, Loose, t / LetGo);
                 still &= b.IsSleeping();
             }
-            if (t < PushTime)
+            if (t < PushTime && chest && hips)
             {
                 var up = chest.position - hips.position;
                 if (Mathf.Atan2(Vector3.Dot(up, backwards), up.y) * Mathf.Rad2Deg < 40f)
                 {
                     chest.AddForce(backwards * Push, ForceMode.Acceleration);
-                    head.AddForce(backwards * Push, ForceMode.Acceleration);
+                    if (head)
+                        head.AddForce(backwards * Push, ForceMode.Acceleration);
                 }
             }
             if (t > MostTime || still && t > 1f)

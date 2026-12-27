@@ -16,6 +16,9 @@ namespace DeadSix
         public const float DrillTime = 60f, VaultTime = 90f;      // seconds
         public const float SetUp = 3f, Turn = 1.2f;     // seconds to put the drill on, and to use a key
 
+        /// <summary>How many seconds the drill for this lock takes.</summary>
+        public static float TimeFor(LockKind l) => l == LockKind.Vault ? VaultTime : DrillTime;
+
         public static readonly Color[] colors = { Color.white, new Color(0.95f, 0.45f, 0.12f), new Color(0.10f, 0.75f, 0.22f), new Color(0.55f, 0.16f, 0.95f), new Color(1f, 0.70f, 0.10f), new Color(0.95f, 0.45f, 0.12f) };
 
         /// <summary>The thing you need for it.</summary>

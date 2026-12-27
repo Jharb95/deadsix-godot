@@ -39,8 +39,8 @@ namespace DeadSix
         /// <summary>Where a zombie that got stuck can come up again; set by the game.</summary>
         public static Func<Vector3?> newSpot;
 
-        /// <summary>Online, on a friend's computer: you hit one of the host's zombies. Which one, damage, head, where, which way, knife.</summary>
-        public static Action<Zombie, float, bool, Vector3, Vector3, bool> struck;
+        /// <summary>Online, on a friend's computer: you hit one of the host's zombies. Which one, damage, head, where, which way, knife, limb.</summary>
+        public static Action<Zombie, float, bool, Vector3, Vector3, bool, Limb> struck;
 
         public int id;                          // online: its number, the same on every computer
         /// <summary>The host decides everything it does (see Hear); here it only looks like it.</summary>
@@ -73,6 +73,8 @@ namespace DeadSix
         RagDoll doll;
         protected Vector3 lastDir;              // the last hit: the way it went, and was it in the head?
         protected bool lastHead;
+        protected Limb lastLimb;                // and what comes off, if that hit killed it
+        Severed severed;
         ZombieFile.Gait gait;
         bool gaitRuns;
         Vector3 stuckAt;
@@ -142,7 +144,7 @@ namespace DeadSix
                 var c = go.AddComponent<MeshCollider>();
                 c.convex = true;
                 c.sharedMesh = kind.shapes[i];
-                AddShape(c, kind.parts[i].zone == "head");
+                AddShape(c, kind.parts[i].zone == "head", Limbs.Of(kind.parts[i].bone));
                 if (kind.parts[i].bone.StartsWith("foot"))
                     soles.Add((bones[kind.parts[i].bone], kind.shapes[i].vertices));
             }
@@ -174,12 +176,13 @@ namespace DeadSix
             Fx.Dirt(transform.position);
         }
 
-        protected void AddShape(Collider c, bool head)
+        protected void AddShape(Collider c, bool head, Limb limb)
         {
             shapes.Add(c);
             var part = c.gameObject.AddComponent<HitPart>();
             part.owner = this;
             part.head = head;
+            part.limb = limb;
         }
 
         void OnDestroy()
@@ -187,6 +190,8 @@ namespace DeadSix
             All.Remove(this);
             Shootables.All.Remove(this);
             clips?.Destroy();
+            if (severed)
+                Destroy(severed.gameObject);
             Gone?.Invoke(this);
         }
 
@@ -501,16 +506,16 @@ namespace DeadSix
         }
 
         /// <summary>The host says it's dead.</summary>
-        public void Fall(Vector3 dir, bool head)
+        public void Fall(Vector3 dir, bool head, Limb limb)
         {
             if (!Alive)
                 return;
-            (lastDir, lastHead) = (dir, head);
+            (lastDir, lastHead, lastLimb) = (dir, head, limb);
             Die();
         }
 
-        /// <summary>The way the last hit went, and whether it was in the head.</summary>
-        public (Vector3 dir, bool head) Last => (lastDir, lastHead);
+        /// <summary>The way the last hit went, whether it was in the head, and which limb that would take off.</summary>
+        public (Vector3 dir, bool head, Limb limb) Last => (lastDir, lastHead, lastLimb);
 
         void StartSwing()
         {
@@ -584,7 +589,7 @@ namespace DeadSix
         }
 
         /// <summary>Returns true if this hit killed it.</summary>
-        public virtual bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir, bool knife = false)
+        public virtual bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir, bool knife = false, Limb limb = Limb.None)
         {
             if (!Alive)
                 return false;
@@ -592,11 +597,11 @@ namespace DeadSix
             {
                 Fx.Blood(at, dir, head);
                 Sfx.PlayAt("zombie_hit" + Random.Range(1, 4), at, -6f, Random.Range(0.9f, 1.15f));
-                struck?.Invoke(this, damage, head, at, dir, knife);
+                struck?.Invoke(this, damage, head, at, dir, knife, limb);
                 return false;                           // only the host knows whether that killed it
             }
             health -= anyHitKills ? most * 10f : damage;
-            (lastDir, lastHead) = (dir, head);
+            (lastDir, lastHead, lastLimb) = (dir, head, limb);
             Fx.Blood(at, dir, head);
             if (health <= 0f)
             {
@@ -636,7 +641,10 @@ namespace DeadSix
             foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>())
                 skin.updateWhenOffscreen = true;    // or it would vanish while lying down
             var side = transform.right * Vector3.Dot(lastDir, transform.right);
-            doll = RagDoll.Start(model, kind.parts, kind.shapes, bones, rest, moving, side * 0.6f, lastHead);
+            severed = Severed.Off(lastLimb, model, bones, "Zombies/" + kind.name);
+            if (severed)
+                RagDoll.Throw(severed, kind.parts, kind.shapes, rest, moving, lastDir);
+            doll = RagDoll.Start(model, kind.parts, kind.shapes, bones, rest, moving, side * 0.6f, lastHead, severed);
         }
 
         /// <summary>Gone at once, without dying.</summary>
@@ -654,6 +662,8 @@ namespace DeadSix
             if (doll)
                 doll.Freeze();
             model.localPosition += Vector3.down * (deep * 0.46f * dt);
+            if (severed)
+                severed.Sink(deep * 0.46f * dt);
             if (deadFor > 6.6f)
                 Destroy(gameObject);
         }

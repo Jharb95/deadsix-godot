@@ -44,10 +44,13 @@ static partial class Program
                 case "hud-picture": HudPictures(args[1]); break;
                 case "inject-outside": InjectOutside(args[1]); break;
                 case "inject-picture": InjectPictures(args[1], args.Length > 2 ? args[2] : "m4"); break;
+                case "limbs": LimbsOff(); break;
+                case "limbs-picture": LimbsPictures(args[1]); break;
                 case "boss-picture": BossPictures(args[1]); break;
                 case "zombies-host": ZombiesHost(args.Length > 1 ? args[1] : null); break;
                 case "zombies-join": ZombiesJoin(args[1], args[2]); break;
                 case "range": Range(); break;
+                case "range-picture": RangePictures(args[1]); break;
                 case "downtown": Downtown(); break;
                 case "again": Again(); break;
                 case "pvp": Pvp(); break;
@@ -176,6 +179,7 @@ static partial class Program
             var glass = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude).Where(r => r.sharedMaterial == DeadSix.Looks.RedDot(false) || r.sharedMaterial == DeadSix.Looks.RedDot(true));
             Expect(glass.Any(), $"the {id} has the glass its red dot is drawn on");
         }
+        WoodTargets();
         Press(Key.Z);
         Until("a zombie comes", () => Zombie.All.Count > 0);
         Wait(3f);
@@ -183,6 +187,78 @@ static partial class Program
         Click("Main menu");
         Until("you're in the menu", () => Only<MenuScreen>());
         Wait(1f);
+    }
+
+    /// <summary>The wooden targets have the health of a player, fall over without it, and stand up again. Shot with a real gun.</summary>
+    static void WoodTargets()
+    {
+        var all = UnityEngine.Object.FindObjectsByType<WoodTarget>(FindObjectsInactive.Exclude);
+        Expect(all.Length == 16, $"there are 16 targets, not {all.Length}");
+        Expect(all.All(t => Shootables.All.Contains(t)), "the knife finds them");
+        var p = Only<Player>();
+        var target = all.OrderBy(t => Vector3.Distance(t.Feet, p.transform.position)).First();
+        Transform Part(string name) => target.GetComponentsInChildren<HitPart>().First(h => h.name == name).transform;
+        float Tilt() => Vector3.Angle(Part("Body").up, Vector3.up);
+        void Aim(Vector3 at)
+        {
+            var to = at - p.head.position;
+            p.move.yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+            p.move.pitch = Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;
+        }
+        void Shoot(string part, string id)
+        {
+            p.guns.Carry(id);
+            p.move.Teleport(target.Feet - target.transform.forward * 4f, 0f);
+            Mini.Between = () => Aim(Part(part).position);
+            Wait(1.2f);
+            Mouse.current.leftButton.Set(true);
+            Mini.Frame(Frame);
+            Mini.Frame(Frame);
+            Mouse.current.leftButton.Set(false);
+        }
+        Expect(target.life.health == new Vitals().health, "a target starts with the health of a player");
+        Shoot("Body", "jericho");
+        var body = new Vitals().health - target.life.health;
+        Expect(body > 0f && target.life.alive, $"one pistol bullet in the body hurts and doesn't fell it ({body})");
+        Wait(6f);
+        Expect(target.life.health == new Vitals().health && Tilt() < 0.5f, $"it heals like a player and stands still ({target.life.health}, {Tilt()})");
+        Shoot("Head", "jericho");
+        var head = target.life.alive ? new Vitals().health - target.life.health : 999f;
+        Expect(head > body, $"the head counts for more ({head}, body {body})");
+        Wait(6f);
+        Expect(!target.TakeHit(99f, false, Part("Body").position, target.transform.forward) && target.life.alive, "99 is not enough");
+        Expect(target.TakeHit(1f, false, Part("Body").position, target.transform.forward) && !target.life.alive, "100 is");
+        Until("it lies on its back", () => Tilt() > 85f, 2f);
+        Expect(Part("Head").position.z > target.Feet.z + 1f, "it falls away from you");
+        Expect(!target.TakeHit(50f, false, Part("Body").position, target.transform.forward), "you can't fell it twice");
+        Until("it stands again", () => target.life.alive && Tilt() < 0.5f, 6f);
+        Expect(target.life.health == new Vitals().health, "with all its health");
+        Mini.Between = null;
+        p.move.Teleport(Vector3.zero, 0f);
+        Wait(0.5f);
+    }
+
+    static void RangePictures(string folder)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
+        Until("the range starts", () => Controls.enabled && Only<Player>());
+        Only<Player>().guns.Carry("m4");
+        Wait(1.5f);
+        Picture.Write(folder + "/start.json");
+        Picture.Write(folder + "/line.json", new Vector3(9f, 1.9f, -8.5f), new Vector3(-3f, 2.6f, 14f), 60f);
+        Picture.Write(folder + "/field.json", new Vector3(-3f, 1.7f, 7f), new Vector3(1f, 5.5f, 60f), 55f);
+        var targets = UnityEngine.Object.FindObjectsByType<WoodTarget>(FindObjectsInactive.Exclude).OrderBy(t => Vector3.Distance(t.Feet, new Vector3(-9, 0, 0))).ToArray();
+        var dice = new System.Random(5);
+        foreach (var t in targets.Take(2))
+            for (var i = 0; i < 5; i++)
+                t.TakeHit(15f, false, t.Feet + new Vector3((float)dice.NextDouble() * 0.3f - 0.15f, 0.8f + (float)dice.NextDouble() * 0.9f, 0), t.transform.forward);
+        Wait(0.06f);
+        Picture.Write(folder + "/targets.json", new Vector3(-8.6f, 1.55f, 10.2f), new Vector3(-9.7f, 1.15f, 13.7f), 50f);
+        Wait(1.5f);
+        targets[0].TakeHit(100f, false, targets[0].Feet + Vector3.up, targets[0].transform.forward);
+        Wait(0.33f);
+        Picture.Write(folder + "/fall.json", new Vector3(-7.4f, 1.6f, 10.6f), new Vector3(-9.6f, 0.9f, 14.2f), 50f);
+        Picture.Write(folder + "/back.json", new Vector3(-2f, 1.7f, 45f), new Vector3(0f, 3.5f, 0f), 55f);
     }
 
     /// <summary>In the editor you press Play many times, and everything static stays from the time before.</summary>
