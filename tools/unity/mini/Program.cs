@@ -77,6 +77,7 @@ static partial class Program
                 case "raid-join": RaidJoin(args[1], args[2]); break;
                 case "raid-picture": RaidPictures(args[1]); break;
                 case "raid-ends": RaidEnds(); break;
+                case "raid-apart": RaidApart(); break;
                 case "raid-bots": RaidBots(); break;
                 case "net": NetHost(); break;
                 case "net-join": NetJoin(args[1], args[2]); break;
