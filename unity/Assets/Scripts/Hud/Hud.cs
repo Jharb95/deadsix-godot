@@ -12,6 +12,8 @@ namespace DeadSix
         public Player player;
         Text ammo, gun, count, message, help, fps, prompt, title, under, plates, healthLeft;
         Image red, health, dot;
+        RawImage edges;                         // blood at the edges of the screen when you're nearly dead
+        float nearDeath;
         readonly Image[] armor = new Image[Vitals.VestPlates], armorBack = new Image[Vitals.VestPlates];
         float titleLeft;
         Color titleColor;
@@ -36,6 +38,10 @@ namespace DeadSix
 
         void Build()
         {
+            edges = Icon("Hud/blood_edges", Vector2.zero, Vector2.zero, 0f);
+            edges.name = "Blood edges";
+            edges.rectTransform.anchorMax = Vector2.one;
+            edges.enabled = false;
             red = Box("Hurt", Color.clear, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             var middle = new Vector2(0.5f, 0.5f);
             for (var i = 0; i < 4; i++)
@@ -156,6 +162,21 @@ namespace DeadSix
                 Sfx.Play("hitmarker", -10f, Random.Range(0.95f, 1.05f));
         }
 
+        /// <summary>
+        /// The edges of the screen turn red when your health is low, like in the older Call of Duty games: there at once, and gone
+        /// again as your health comes back.
+        /// </summary>
+        void ShowEdges(float dt)
+        {
+            const float low = 0.5f, worst = 0.2f;       // shares of all your health: where it begins, and where it's at its reddest
+            var share = player.vitals.health / player.vitals.Most;
+            // badly hurt on the ground your health counts down from full again, but you're no better off
+            var want = !player.alive ? 0f : player.move.crawling ? 1f : Mathf.InverseLerp(low, worst, share);
+            nearDeath = Mathf.MoveTowards(nearDeath, want, dt / (want > nearDeath ? 0.12f : 0.7f));
+            edges.enabled = nearDeath > 0f;
+            edges.color = new Color(1, 1, 1, Mathf.SmoothStep(0f, 1f, nearDeath));
+        }
+
         void Update()
         {
             frame = Mathf.Lerp(frame, Time.unscaledDeltaTime, 0.05f);
@@ -170,6 +191,7 @@ namespace DeadSix
             health.rectTransform.sizeDelta = new Vector2(260f * player.vitals.health / player.vitals.Most, 14);
             healthLeft.text = $"{Mathf.CeilToInt(player.vitals.health)} / {player.vitals.Most:0}";
             red.color = new Color(0.6f, 0f, 0f, 0.35f * player.hurt);
+            ShowEdges(Time.deltaTime);
 
             var v = player.vitals;
             for (var i = 0; i < armor.Length; i++)

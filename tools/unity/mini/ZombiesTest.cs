@@ -105,6 +105,14 @@ static partial class Program
             Set(round);
             Shoot("hud" + round);
         }
+        p.vitals.heals = false;
+        foreach (var share in new[] { 0.35f, 0.2f })
+        {
+            p.vitals.health = p.vitals.Most * share;
+            Wait(1f);
+            Picture.Write($"{folder}/low{share * 100f:0}.json");
+        }
+        p.vitals.heals = true;
         game.Make("boss", p.transform.position + p.transform.forward * 9f);
         Until("he's up", () => game.Boss.OutOfGround);
         Wait(1.5f);
@@ -211,6 +219,28 @@ static partial class Program
         Expect(map.On(p.transform.position + p.transform.forward * 10f, out var at) && Mathf.Abs(at.x) < 0.01f && at.y > 50f, $"ahead is up on the map: {at}");
         Expect(map.On(p.transform.position + p.transform.right * 10f, out at) && Mathf.Abs(at.y) < 0.01f && at.x > 50f, $"right is right on the map: {at}");
         Expect(!map.On(p.transform.position + p.transform.right * 200f, out at) && Mathf.Abs(at.magnitude - 0.42f * Minimap.Size) < 0.1f, $"far away is at the edge: {at}");
+
+        // the edges of the screen are red while your health is low, and only then
+        var edges = UnityEngine.Object.FindObjectsByType<RawImage>(FindObjectsInactive.Exclude).Single(i => i.name == "Blood edges");
+        float Red() => edges.enabled ? edges.color.a : 0f;
+        Expect(edges.texture && edges.rectTransform.rect.size.x > 1900f, "blood for the whole screen");
+        Expect(Red() == 0f, "no blood when you're fine");
+        (p.vitals.god, game.Rounds.hold) = (false, true);
+        foreach (var z in Zombie.All.ToArray())
+            z.Vanish();
+        p.vitals.health = 100f;
+        p.vitals.armor = 0f;
+        p.TakeDamage(40f);
+        Wait(0.3f);
+        Expect(Red() == 0f, "60 isn't low");
+        p.TakeDamage(40f);
+        Wait(0.3f);
+        Expect(Red() > 0.99f, $"20 is: {Red()}");
+        Until("your health comes back", () => p.vitals.health > 45f, 5f);
+        Expect(Red() is > 0f and < 0.7f, $"it fades with it: {Red()}");
+        Wait(1.5f);
+        Expect(Red() == 0f, "and the screen is clear again");
+        (p.vitals.god, game.Rounds.hold) = (true, false);
 
         // points pop up right of the crosshair: what you really got, the newest at the bottom
         string[] Gains() => UnityEngine.Object.FindObjectsByType<Text>(FindObjectsInactive.Exclude).Where(t => t.name == "Gain" && t.color.a > 0.01f)
