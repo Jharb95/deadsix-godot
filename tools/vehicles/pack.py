@@ -1,23 +1,24 @@
 """Turns the built vehicles into the game's files: a "Near" and a lighter "Far" version in one glTF, sharing one set of pictures.
    python3 tools/vehicles/pack.py <folder with npz> <meshoptimizer folder> <out folder> kind ...
-   near = about 30,000 triangles, far = about 2,400. Needs `npm install meshoptimizer` in the meshoptimizer folder."""
+   near = about 42,000 triangles, far = about 2,700. Needs `npm install meshoptimizer` in the meshoptimizer folder."""
 import json, os, struct, subprocess, sys, tempfile
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # two-sided, so that no thin edge turns into a hole from an odd angle
-MATS = {"paint": {"name": "Paint", "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [.8, .8, .8, 1], "metallicFactor": .25, "roughnessFactor": .28}},
+MATS = {"paint": {"name": "Paint", "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [.8, .8, .8, 1], "baseColorTexture": {"index": 5}, "metallicRoughnessTexture": {"index": 6}}},
         "parts": {"name": "Parts", "doubleSided": True, "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicRoughnessTexture": {"index": 1}}, "normalTexture": {"index": 2}},
-        "glass": {"name": "Glass", "alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorTexture": {"index": 3}, "metallicFactor": 0, "roughnessFactor": .05}}}
-IMAGES = ["vehicle_albedo.jpg", "vehicle_orm.jpg", "vehicle_normal.jpg", "vehicle_glass.png"]
-BUDGET = {"near": 30000, "far": 2400}
+        "glass": {"name": "Glass", "alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorTexture": {"index": 3}, "metallicRoughnessTexture": {"index": 4}}},
+        "plate": {"name": "Plate", "pbrMetallicRoughness": {"baseColorTexture": {"index": 7}, "metallicFactor": 0, "roughnessFactor": .45}}}
+IMAGES = ["vehicle_albedo.jpg", "vehicle_orm.jpg", "vehicle_normal.jpg", "vehicle_glass.png", "vehicle_glass_orm.png", "car_%s_paint.jpg", "car_%s_paint_orm.jpg", "plate_0.jpg"]
+BUDGET = {"near": 42000, "far": 2700}
 
 
 def lighter(tool, d, budget):
     """Fewer triangles where the shape is plain. All materials go in as one mesh, so nothing tears along the borders between them.
     The skin gets as much as the budget leaves; the lining of the cabin is only seen through the glass, so it gets little."""
     work = tempfile.mkdtemp(); names = {k[:-2] for k in d}; info = []; out = {m: [] for m in MATS}; sets = {}; res = {}
-    for g in ("skin", "lining", "wheel", "fixed"):
+    for g in ("shade", "skin", "lining", "wheel", "fixed"):          # the shade first, so that glass is drawn over it
         V, F, o = [], [], 0
         for i, m in enumerate(MATS):
             k = f"{m}@{g}"
@@ -41,10 +42,10 @@ def lighter(tool, d, budget):
     return res
 
 
-def write(path, levels):
+def write(path, kind, levels):
     """x forward, y left, z up becomes the game's glTF: +z forward, +y up."""
     b = bytearray(); g = {"asset": {"version": "2.0", "generator": "tools/vehicles"}, "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "accessors": [], "bufferViews": [], "materials": list(MATS.values()),
-                          "images": [{"uri": i} for i in IMAGES], "textures": [{"source": i, "sampler": 0} for i in range(4)], "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}]}
+                          "images": [{"uri": i % kind if "%" in i else i} for i in IMAGES], "textures": [{"source": i, "sampler": 0} for i in range(len(IMAGES))], "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}]}
     def put(a, kind, target, comp):
         while len(b) % 4: b.append(0)
         g["bufferViews"].append({"buffer": 0, "byteOffset": len(b), "byteLength": a.nbytes, "target": target}); b.extend(a.tobytes()); acc = {"bufferView": len(g["bufferViews"]) - 1, "componentType": comp, "count": a.size if kind == "SCALAR" else len(a), "type": kind}
@@ -65,4 +66,4 @@ if __name__ == "__main__":
     for k in sys.argv[4:]:
         lv = {}
         for name, b in BUDGET.items(): lv[name.capitalize()] = lighter(tool, dict(np.load(f"{src}/{k}" + ("" if name == "near" else "_plain") + ".npz")), b); np.savez(f"{src}/{k}_{name}.npz", **lv[name.capitalize()])
-        write(f"{out}/{k}.gltf", lv); print(k, {n: {m: len(q[m + "_f"]) for m in MATS if m + "_f" in q} for n, q in lv.items()}, os.path.getsize(f"{out}/{k}.bin") // 1024, "KB", flush=True)
+        write(f"{out}/car_{k}.gltf", k, lv); print(k, {n: {m: len(q[m + "_f"]) for m in MATS if m + "_f" in q} for n, q in lv.items()}, os.path.getsize(f"{out}/car_{k}.bin") // 1024, "KB", flush=True)

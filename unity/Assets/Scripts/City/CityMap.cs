@@ -395,13 +395,16 @@ namespace DeadSix
         // ================================================================= cars
         /// <summary>
         /// Every parked car is a copy of a model in Resources/City/Cars, painted in its own color. A model has a Near and a Far
-        /// version, and its body paint is a material called Paint.
+        /// version, its body paint is a material called Paint, and Plate is its number plate: there are eight, handed out in turn.
         /// </summary>
         void Cars()
         {
             var paints = new Dictionary<(Material, Color), Material>();
+            var plates = new Dictionary<(Material, int), Material>();
+            var number = -1;
             foreach (var c in file.cars)
             {
+                number = (number + 1) % 8;
                 var from = Resources.Load<GameObject>(CarFolder + c.name);
                 if (!from)
                     from = Resources.Load<GameObject>(CarFolder + "car_sedan");
@@ -412,6 +415,18 @@ namespace DeadSix
                     var all = r.sharedMaterials;
                     for (var i = 0; i < all.Length; i++)
                     {
+                        if (all[i] && all[i].name.StartsWith("Plate"))
+                        {
+                            if (!plates.TryGetValue((all[i], number), out var plate))
+                            {
+                                plate = plates[(all[i], number)] = new Material(all[i]);
+                                var picture = Resources.Load<Texture2D>(CarFolder + "plate_" + number);
+                                if (picture)
+                                    plate.SetTexture(plate.HasTexture("baseColorTexture") ? "baseColorTexture" : "_BaseMap", picture);
+                                made.Add(plate);
+                            }
+                            all[i] = plate;
+                        }
                         if (!all[i] || !all[i].name.StartsWith("Paint"))
                             continue;
                         if (!paints.TryGetValue((all[i], c.color), out var paint))

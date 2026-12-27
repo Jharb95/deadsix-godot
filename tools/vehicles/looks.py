@@ -5,12 +5,13 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter, zoom
 from parts import TILES
+from livery import plates
 
 S = 2048; T = S // 8
 #            color (as seen), rough, metal, bump
 LOOK = {"black": ((20, 20, 21), .62, 0), "gloss": ((9, 9, 10), .12, 0), "rubber": ((17, 17, 17), .85, 0), "alloy": ((176, 178, 181), .30, .9), "alloy_dark": ((52, 53, 56), .30, .85), "chrome": ((215, 217, 220), .10, 1),
         "steel": ((128, 124, 120), .45, .9), "plastic": ((27, 28, 29), .72, 0), "mesh": ((14, 14, 15), .5, 0), "lens_clear": ((40, 44, 48), .03, 0), "lens_red": ((150, 6, 8), .06, 0), "lens_amber": ((210, 90, 8), .06, 0),
-        "glass": ((22, 30, 28), .04, 0), "glass_dark": ((7, 8, 9), .04, 0), "led": ((240, 243, 248), .25, 0), "bowl": ((205, 215, 225), .04, .35), "red_back": ((170, 12, 12), .22, .25), "red_led": ((255, 70, 60), .25, 0),
+        "glass": ((22, 30, 28), .04, 0), "glass_dark": ((7, 8, 9), .04, 0), "led": ((240, 243, 248), .25, 0), "bowl": ((128, 140, 152), .04, .55), "red_back": ((170, 12, 12), .22, .25), "red_led": ((255, 70, 60), .25, 0),
         "seat": ((38, 38, 41), .85, 0), "dash": ((26, 26, 28), .7, 0), "liner": ((92, 90, 86), .95, 0), "caliper": ((95, 92, 88), .5, .6), "under": ((13, 13, 13), .9, 0), "white": ((225, 226, 226), .35, 0), "plate": ((222, 224, 220), .4, 0),
         "screen": ((6, 7, 9), .1, 0), "frit": ((8, 8, 9), .08, 0), "wood": ((104, 78, 52), .8, 0), "bed": ((24, 24, 25), .9, 0), "amber_back": ((205, 98, 20), .2, .1), "blue": ((16, 40, 190), .15, 0), "alloy_far": ((92, 93, 95), .4, .8)}
 ALPHA = {"glass": 150, "glass_dark": 228, "lens_clear": 26, "lens_red": 95, "lens_amber": 150}
@@ -51,13 +52,6 @@ def font(n):
     return ImageFont.load_default(n)
 
 
-def plate():
-    im = Image.new("RGB", (T * 4, T * 4), (223, 226, 222)); d = ImageDraw.Draw(im); w = T * 4; d.rectangle((0, 0, w, 190), fill=(24, 46, 98)); d.text((w / 2, 95), "HARBOR CITY", (235, 238, 240), font=font(110), anchor="mm")
-    t = Image.new("L", (1500, 420)); ImageDraw.Draw(t).text((750, 210), "7DS 6042", 255, font=font(270), anchor="mm"); t = t.resize((w - 60, 720)); im.paste((22, 34, 74), (30, 210), t)
-    for x in (120, w - 120): d.ellipse((x - 22, 30, x + 22, 74), fill=(120, 120, 118))
-    return np.asarray(im.resize((T, T), Image.LANCZOS), float)
-
-
 def make(out):
     col = np.zeros((S, S, 3)); rough = np.ones((S, S)); metal = np.zeros((S, S)); nor = np.zeros((S, S, 3)); nor[..., 2] = 1; al = np.full((S, S), 255.)
     for i, n in enumerate(TILES):
@@ -70,7 +64,6 @@ def make(out):
         if n == "mesh":                                            # black honeycomb
             a = xx / T * 26; e = yy / T * 26 / .866; a = a + .5 * (np.floor(e) % 2); hole = np.hypot(a % 1 - .5, (e % 1 - .5) * .866) < .40; c = np.where(hole[..., None], 2., 24.); nn = bump(gaussian_filter((~hole).astype(float), 1), 1.5)
         if n in ("red_back", "amber_back"): f = (np.sin(xx / T * math.pi * 60) * np.sin(yy / T * math.pi * 60)); nn = bump(f, .5); c = c * (1 + .25 * f[..., None])
-        if n == "plate": c = plate(); nn = bump(gaussian_filter(-c.mean(-1) / 255, 1.5), 2.)
         if n == "wood": c *= (1 + .25 * np.sin(xx / 6 + 3 * w))[..., None]
         col[b], rough[b], metal[b] = c, rr, mm
         if nn is not None: nor[b] = nn
@@ -79,7 +72,10 @@ def make(out):
     os.makedirs(out, exist_ok=True); u8 = lambda a: np.clip(a, 0, 255).round().astype(np.uint8)
     Image.fromarray(u8(col)).save(f"{out}/vehicle_albedo.jpg", quality=92, subsampling=0); Image.fromarray(u8((nor * .5 + .5) * 255)).save(f"{out}/vehicle_normal.jpg", quality=92, subsampling=0)
     Image.fromarray(u8(np.dstack([np.ones((S, S)), np.clip(rough, .03, 1), np.clip(metal, 0, 1)]) * 255)).save(f"{out}/vehicle_orm.jpg", quality=92, subsampling=0)
-    g = np.dstack([col, al])[::8, ::8]; Image.fromarray(u8(g), "RGBA").save(f"{out}/vehicle_glass.png")     # flat colors, so small is enough
+    g = np.dstack([col, al])[::4, ::4]; n = S // 4; h = n // 4; y, x = np.mgrid[0:h, 0:n]; x = (x + .5) / n * 2 - 1; y = (y + .5) / h * 2 - 1          # flat colors, so small is enough
+    far = np.hypot(np.maximum(np.abs(x) - .82, 0) / .18, np.maximum(np.abs(y) - .60, 0) / .40); g[-h:] = np.dstack([np.zeros((h, n, 3)), 205 * np.clip(1 - far, 0, 1) ** 1.6])          # the shade under a car
+    Image.fromarray(u8(g), "RGBA").save(f"{out}/vehicle_glass.png"); q = np.zeros((n, n, 3)); q[..., 0] = 255; q[..., 1] = 12; q[-h - 2:, :, 1] = 255; Image.fromarray(u8(q)).save(f"{out}/vehicle_glass_orm.png")
+    plates(out)
 
 
 if __name__ == "__main__": make(sys.argv[1])

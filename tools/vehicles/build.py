@@ -4,8 +4,8 @@ import math, os, sys, time
 import numpy as np
 from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
 from shape import Mesh, Outline, curve, step
-from parts import Parts, seat, turn_y, turn_z, unit, wheel
-import kinds
+from parts import SHADE, Parts, seat, turn_y, turn_z, unit, wheel
+import kinds, livery
 
 SIDE = lambda m, n: n[:, 1] > .30
 UP = lambda m, n: n[:, 2] > .55
@@ -134,14 +134,15 @@ def mirror(c, x, z, size=(.115, .20, .135), look="paint"):
     """A door mirror: a rounded shell with the glass facing back, on a short foot."""
     if c.far: return
     p = c.p; b = c.b; y = float(b.cab_side(np.array([x]), np.array([z]))[0]); d, w, h = size; o = np.array([x, y + .022 + w / 2, z + h * .42]); G = []
-    for t in (0, .03, .12, .30, .62, 1):                                # front to back (the opening)
+    for t in (0, .012, .045, .10, .19, .32, .50, .74, 1):                                # front to back (the opening)
         k = (1 - (1 - t) ** 2.6) ** (1 / 2.2) if t < 1 else .985; ring = []
-        for a in np.linspace(0, 2 * math.pi, 17):
+        for a in np.linspace(0, 2 * math.pi, 25):
             ca, sa = math.cos(a), math.sin(a); e = 2 / 3.2; yy = math.copysign(abs(ca) ** e, ca); zz = math.copysign(abs(sa) ** e, sa)
             ring.append(o + np.array([d * (.5 - t) - .035 * (yy + 1) * .5, yy * w / 2 * k, zz * h / 2 * k * (1 - .10 * yy)]))
         G.append(ring)
     p.grid(G, look, mirror=True); back = np.array(G[-1]); mid = back.mean(0); r2 = mid + (back - mid) * .90; r3 = r2 + [.012, 0, 0]
-    p.grid([back, r2], "black", mirror=True); p.grid([r2, r3, np.repeat([mid + [.012, 0, 0]], 17, 0)], "chrome", mirror=True)
+    p.grid([back, r2], "black", mirror=True); p.grid([r2, r3, np.repeat([mid + [.012, 0, 0]], 25, 0)], "chrome", mirror=True)
+    side = np.array(G[5])[[i % 24 for i in range(-5, 6)]]; c.rod(side, unit((side - o) * [1.5, 1, 1]), .012, .003, "amber_back", .0005)          # its turn signal
     p.box((-.045, -.075, -.02), (.03, .055, .014), "black", .012, at=(x - .005, y + .02, z + .004), mirror=True)
 
 
@@ -179,10 +180,9 @@ def lamp(c, flat, outline, name, where, deep, way, back, lens, inside=None):
 
 def plate(c, front, z, y=0.):
     s = 1 if front else -1; q = c.hit([(s * (c.b.L + .5), .10, z - .05), (s * (c.b.L + .5), .10, z + .05)], (-s, 0, 0)); x = q[:, 0] + s * .010; t = math.atan2(x[1] - x[0], .10)
-    from parts import tile
-    o, w = tile("plate"); h = np.array([(.153, -.076), (-.153, -.076), (-.153, .076), (.153, .076)]); v = [(x.mean() + s * .009 + math.tan(t) * b, a * s, z + b) for a, b in h]
-    uv = [o + w * np.array([.02 + .96 * (0 if i in (1, 2) else 1), .02 + .96 * (1 if i < 2 else 0)]) for i in range(4)]
-    c.p.add(v, [(0, 2, 1), (0, 3, 2)] if s > 0 else [(0, 2, 1), (0, 3, 2)], look="plate", uv=uv)
+    h = np.array([(.153, -.076), (-.153, -.076), (-.153, .076), (.153, .076)]); v = [(x.mean() + s * .009 + math.tan(t) * b, a * s, z + b) for a, b in h]
+    uv = [(0 if i in (1, 2) else 1, 1 if i < 2 else 0) for i in range(4)]
+    c.p.add(v, [(0, 2, 1), (0, 3, 2)], look="plate", uv=uv, mat="plate")
     c.p.box((-.006, -.163, -.086), (.004, .163, .086), "black", .004, turn=turn_y(math.atan(math.tan(t))), at=(x.mean(), 0, z))
 
 
@@ -202,7 +202,25 @@ def wipers(c, q0, sides=((.62, -.02), (-.02, -.60))):
         v = np.array(v); n = c.m.normals(v); c.p.tube(v + n * .014, .0075, "rubber", 5); c.p.tube(np.array([v[1] + n[1] * .004 + [.05, 0, -.01], v[1] + n[1] * .022 + [.02, 0, 0], v[3] + n[3] * .024]), [.010, .008, .005], "black", 5)
 
 
-def bumper_corner(c, z, x_from, front): pass
+def badge(c, z, front, r=.042):
+    """A plain ring and disc where a maker's badge would be."""
+    s = 1 if front else -1; q = c.hit([(s * (c.b.L + .5), 0, z)], (-s, 0, 0)); n = c.m.normals(q)[0]
+    c.p.lathe([(r, -.004), (r, .004), (r * .92, .007), (r * .80, .005)], q[0], n, "chrome", 28); c.p.lathe([(r * .80, .004), (r * .4, .0055), (0, .006)], q[0], n, "gloss", 28)
+
+
+def belt(c, pts, look="chrome"):
+    """The bright strip under the side windows."""
+    x, z = np.array(pts).T; t = np.linspace(0, 1, 26); i = np.linspace(0, 1, len(x)); c.strip(c.side, np.stack([np.interp(t, i, x), np.interp(t, i, z)], 1), .017, .006, look, 0, lambda v: v[:, 1] > .4)
+
+
+def marker(c, x, z):
+    c.m.region(c.side, Outline([(x, z), (x + .12, z + .004), (x + .115, z + .028), (x + .004, z + .024)], .008), "marker", lambda q, n: q[:, 1] > .5, over=("paint", "clad", "lip")); c.treat["marker"] = dict(look="amber_back")
+
+
+def shade(c):
+    """The dark under the car, so it stands on the road. A see-through picture just over the ground."""
+    b = c.b; x, y = b.L + .28, b.w + .28; o = np.array(SHADE[:2]); w = np.array(SHADE[2:]); c.p.group = "shade"
+    c.p.add([(-x, -y, .014), (x, -y, .014), (x, y, .014), (-x, y, .014)], [(0, 1, 2), (0, 2, 3)], look="glass", uv=[o + w * q for q in ((.01, .97), (.99, .97), (.99, .03), (.01, .03))]); c.p.group = "fixed"
 
 
 def cowl(c, q0, y=.72, z=None):
@@ -261,7 +279,8 @@ def wheels(c, style):
 def bulbs_front(c, us, z, r=.036, d=.05, strip=None):
     def inside(at):
         for u, zz in zip(us, z):
-            o = at([u], [zz], d)[0]; ax = np.array([1, .05, 0]); c.p.lathe([(r * 1.25, -.02), (r * 1.22, .012), (r * 1.02, .012), (r, 0)], o, ax, "chrome", 14, mirror=True); c.p.lathe([(r * (1 - k * k) ** .5 if k < 1 else 0, .022 * k) for k in np.linspace(0, 1, 4)], o, ax, "bowl", 14, mirror=True)
+            o = at([u], [zz], d)[0]; ax = np.array([1, .05, 0]); c.p.lathe([(r * 1.34, -.02), (r * 1.32, .010), (r * 1.26, .014)], o, ax, "chrome", 24, mirror=True); c.p.lathe([(r * 1.26, .014), (r * 1.04, -.012), (r, -.012)], o, ax, "alloy_dark", 24, mirror=True)
+            c.p.lathe([(r * math.cos(k), .026 * math.sin(k) - .012) for k in np.linspace(0, math.pi / 2, 6)], o, ax, "bowl", 24, mirror=True)
         if strip: u, zz = np.array(strip).T; t = np.linspace(0, 1, 16); i = np.linspace(0, 1, len(u)); uu, vv = np.interp(t, i, u), np.interp(t, i, zz); q = at(uu, vv, .022); c.rod(q, np.tile([.9, .3, .2], (16, 1)) / .97, .013, .008, "led")
     return inside
 
@@ -297,6 +316,7 @@ def sedan(c):
     m.gap(c.front, Outline([(-.2, .765), (.60, .765), (1.45, .905), (1.50, .74), (1.60, .60), (1.60, 0), (-.2, 0)], .01), lambda q, n: (q[:, 0] > 1.5) & (q[:, 2] < .74) & (n[:, 2] < .8))
     m.region(c.side, Outline([(-1.05, .0), (1.10, .0), (1.10, .238), (-1.05, .238)], 0), "sill", lambda q, n: q[:, 1] > .5); c.treat["sill"] = dict(look="plastic")
     for x in (-.03, -1.00): handle(c, x, .875)
+    badge(c, .712, True); badge(c, .935, False); belt(c, [(.76, .985), (.70, .998), (-.2, 1.010), (-1.0, 1.040), (-1.10, 1.062)]); marker(c, 1.93, .585)
     mirror(c, .66, .985); wipers(c, .985); plate(c, False, .765); plate(c, True, .50)
     fin(c, -1.0)
     cabin(c, [(.02, False), (-.88, True)], .30, .72, .42, roof_to=-1.75); c.p.box((-1.95, -.70, .93), (-1.15, .70, .95), "liner"); under(c); wheels(c, "ten")
@@ -328,6 +348,7 @@ def hatch(c):
     m.gap(c.front, Outline([(-.2, .755), (.55, .755), (1.28, .92), (1.34, .74), (1.42, .60), (1.42, 0), (-.2, 0)], .01), lambda q, n: (q[:, 0] > 1.3) & (q[:, 2] < .76) & (n[:, 2] < .8))
     m.region(c.side, Outline([(-1.0, 0), (1.0, 0), (1.0, .235), (-1.0, .235)], 0), "sill", lambda q, n: q[:, 1] > .5); c.treat["sill"] = dict(look="plastic")
     for x in (-.05, -.90): handle(c, x, .915)
+    badge(c, .760, True); badge(c, .925, False); belt(c, [(.72, 1.026), (.66, 1.036), (-.2, 1.047), (-1.04, 1.072), (-1.42, 1.122)], "gloss"); marker(c, 1.70, .575)
     mirror(c, .60, 1.025); wipers(c, .955); plate(c, False, .782); plate(c, True, .525); fin(c, -1.48)
     cabin(c, [(.0, False), (-.88, True)], .30, .68, .43, roof_to=-1.85); c.p.box((-1.75, -.62, .97), (-1.22, .62, .985), "liner"); under(c); wheels(c, "five")
 
@@ -355,6 +376,7 @@ def suv(c):
     m.region(c.front, Outline([(-.1, .29), (.72, .29), (.62, .405), (-.1, .405)], .03), "guard2", face, over=("lip",)); c.treat["guard2"] = dict(look="steel")
     m.region(c.front, Outline([(.92, .640), (1.14, .665), (1.10, .80), (.98, .79)], .03), "fog", face); c.treat["fog"] = dict(look="gloss", deep=.03, way=(-.9, -.4, 0), wall="black"); fog(c, 1.03, .715)
     for x in (-.05, -.93): handle(c, x, 1.065)
+    badge(c, .985, True, .048); badge(c, 1.055, False, .045); belt(c, [(.66, 1.206), (-.2, 1.211), (-1.1, 1.224), (-1.68, 1.274)]); marker(c, 1.97, .80)
     mirror(c, .64, 1.195, (.125, .215, .155), "gloss"); wipers(c, .975); plate(c, False, .905); plate(c, True, .60); fin(c, -1.72); rails(c, -1.80, .02, .585)
     cabin(c, [(.0, False), (-.92, True)], .42, .70, .60, roof_to=-2.15); c.p.box((-2.05, -.68, 1.10), (-1.30, .68, 1.115), "liner"); under(c); wheels(c, "ten")
 
@@ -385,14 +407,41 @@ def van(c):
     grille(c, Outline([(-.56, .70), (.56, .70), (.60, .80), (.52, .925), (-.52, .925), (-.60, .80)], .045), bars=4, look="plastic", frame="plastic", bar_h=.016)
     m.region(c.front, Outline([(-.2, .05), (1.75, .05), (1.75, .56), (1.2, .64), (.80, .63), (-.2, .63)], .03), "lip", lambda q, n: q[:, 0] > 2.12 - 0 * q[:, 1]); c.treat["lip"] = dict(look="plastic")
     m.region(c.end, Outline([(-.55, .36), (.55, .36), (.60, .47), (-.60, .47)], .03), "intake", lambda q, n: n[:, 0] > .1, over=("lip",)); c.treat["intake"] = dict(look="mesh", deep=.04, way=(-1, 0, 0), wall="black"); fog(c, .92, .49)
-    handle(c, .56, 1.095, "black"); handle(c, .24, 1.095, "black"); mirror(c, 1.36, 1.33, (.13, .20, .30), "plastic")
+    handle(c, .56, 1.095, "black"); handle(c, .24, 1.095, "black"); mirror(c, 1.36, 1.33, (.13, .20, .30), "plastic"); marker(c, 2.27, .70)
+    if b.name == "van": badge(c, .975, True, .05)
     wipers(c, 1.79, ((.70, .04), (-.04, -.68))); plate(c, True, .56); plate(c, False, .52)
     cabin(c, [(.72, False)], .42, 1.52, .72, roof_to=.36); p.box((.34, -.84, .40), (.36, .84, 2.00), "liner"); under(c); wheels(c, "steel")
 
 
-def build(name, h=.021, far=False):
-    t = time.time(); b = getattr(kinds, name)(); c = Car(b, h, far); globals()[b.name](c) if name not in globals() else globals()[name](c); c.finish(); out = {}
+def ambulance(c):
+    """The van with lights and a rear step. Its paint is drawn in livery.py."""
+    van(c); p = c.p; p.group = "wheel"                      # stays in the far version
+    top = lambda x, y: c.hit([(x, y, 3)], (0, 0, -1))[0]; side = lambda x, z: c.hit([(x, 2, z)], (0, -1, 0))[0]; back = lambda y, z: c.hit([(-4, y, z)], (1, 0, 0))[0]; k = dict(mirror=True)
+    # the light bar over the cab: black base on two feet, red ends, a clear middle
+    a = top(.55, 0); z = a[2] + .035
+    p.box((-.15, -.70, 0), (.15, .70, .035), "black", .012, at=(.55, 0, z)); p.box((-.05, .40, -.09), (.05, .50, .01), "black", at=(.55, 0, z), **k)
+    p.box((-.135, .20, .035), (.135, .69, .125), "red_back", .03, at=(.55, 0, z), **k); p.box((-.125, -.19, .035), (.125, .19, .115), "white", .025, at=(.55, 0, z))
+    if not c.far:
+        p.box((-.142, .195, .034), (.142, .70, .132), "lens_red", .034, at=(.55, 0, z), **k)
+        for y in (.29, .45, .61): p.box((.137, -.055, .055), (.146, .055, .105), "chrome", .003, at=(.55, y, z), **k)
+    # flashers and work lights high on the sides and the back
+    for x, look in ((.10, "red_back"), (-1.00, "white"), (-2.36, "red_back")):
+        q = side(x, 1.945); p.box((-.115, -.03, -.048), (.115, .018, .048), "chrome", .010, at=q, **k); p.box((-.098, 0, -.034), (.098, .026, .034), look, .008, at=q, **k)
+    q = back(.64, 1.945); p.box((-.018, -.10, -.042), (.03, .10, .042), "chrome", .010, at=q, **k); p.box((-.026, -.084, -.030), (0, .084, .030), "red_back", .008, at=q, **k)
+    # flashers in the grille, a step at the back
+    q = c.hit([(4, .40, .812)], (-1, 0, 0))[0]; p.box((-.03, -.065, -.026), (.008, .065, .026), "chrome", .006, at=q, **k); p.box((0, -.054, -.018), (.014, .054, .018), "red_back", .004, at=q, **k)
+    p.box((-2.79, -.80, .345), (-2.52, .80, .42), "black", .01); p.box((-2.78, -.77, .42), (-2.63, .76, .426), "steel"); p.box((-2.70, .50, .30), (-2.40, .56, .38), "black", **k)
+    p.group = "fixed"
+    if not c.far:
+        for x, y, h in ((-.6, .35, .42), (-1.9, -.3, .16)): a = top(x, y); p.tube([a, a + [0, 0, .03]], .022, "black", 8); p.tube([a + [0, 0, .03], a + [-.05 * h, 0, h]], [.006, .003], "black", 5)
+        a = top(-1.1, 0); p.box((-.22, -.20, -.02), (.22, .20, .07), "white", .025, at=a)          # the vent
+
+
+def build(name, h=.021, far=False, out_dir=None):
+    t = time.time(); b = getattr(kinds, name)(); c = Car(b, h, far); globals()[name](c); shade(c); c.finish(); out = {}
+    if out_dir: livery.make(out_dir, name, b, [o.c for flat, o in c.m.lines if flat is c.side])
     for mat, l in c.p.of.items():
+        if mat.startswith("paint"): l = [livery.place(name, b, *q) for q in l]
         o = 0; V, N, U, F = [], [], [], []
         for v, n, u, f in l: V.append(v); N.append(n); U.append(u); F.append(f + o); o += len(v)
         out.update({mat + "_v": np.concatenate(V), mat + "_n": np.concatenate(N), mat + "_u": np.concatenate(U), mat + "_f": np.concatenate(F)})
@@ -400,4 +449,4 @@ def build(name, h=.021, far=False):
 
 
 if __name__ == "__main__":
-    for k in sys.argv[2:]: os.makedirs(sys.argv[1], exist_ok=True); np.savez(f"{sys.argv[1]}/{k}.npz", **build(k)); np.savez(f"{sys.argv[1]}/{k}_plain.npz", **build(k, .045, True))
+    for k in sys.argv[2:]: os.makedirs(sys.argv[1], exist_ok=True); np.savez(f"{sys.argv[1]}/{k}.npz", **build(k, out_dir=sys.argv[1])); np.savez(f"{sys.argv[1]}/{k}_plain.npz", **build(k, .045, True))

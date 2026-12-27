@@ -25,8 +25,8 @@ What lies on a shelf is drawn between `kit.goods = true` and `false` in `tools/c
 emptied (`CityMap.ShowGoods`). `draw_city.py --looted` shows every shelf that way.
 It also writes the places for the map (`CityMap.Now.places`); their icons are made by `map_icons.py`. A scene that somebody built before
 keeps its own `LootSpot`s: `old_loot.json` is the list from before the rooms were furnished, so the game can move or add only what changed.
-Parked cars are `Resources/City/Cars/{car_sedan,car_hatch,car_suv,car_van}.gltf`, made by `tools/vehicles`: with a node Near and a node
-Far, and a material Paint that gets each car's own color.
+Parked cars are `Resources/City/Cars/{car_sedan,car_hatch,car_suv,car_van,car_ambulance}.gltf`, made by `tools/vehicles`: with a node Near and
+a node Far, a material Paint that gets each car's own color, and a material Plate that gets one of eight number plates.
 
 Furniture that can be moved in the Unity editor: `pack_city.py` lists every piece at the end of `city.bytes` (`furniture()`; FIXED says what
 stays put), with the things, solid boxes and loot that belong to it. A piece is known by its model and where it first stood. What somebody

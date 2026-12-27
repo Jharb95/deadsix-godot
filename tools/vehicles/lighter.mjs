@@ -16,7 +16,7 @@ for (const [name, n, t] of JSON.parse(info)) {          // a point: place, norma
 let left = +budget;
 for (const name of ["lining", "skin"].filter(n => parts[n])) {
 	const p = parts[name], lining = name === "lining", w = lining || far ? .03 : .05;
-	const [got, err] = S.simplifyWithAttributes(p.idx, p.pos, 3, p.look, 3, [w, w, w], null, Math.max(0, Math.floor(lining ? 1100 : left)) * 3, lining ? .03 : far ? .15 : .002, ["ErrorAbsolute"]);
+	const [got, err] = S.simplifyWithAttributes(p.idx, p.pos, 3, p.look, 3, [w, w, w], null, Math.max(0, Math.floor(lining ? 1100 : left)) * 3, lining ? .03 : far ? .15 : .0014, ["ErrorAbsolute"]);
 	left -= got.length / 3;
 	process.stdout.write(`${name} ${got.length / 3}, off by ${(err * 1000).toFixed(1)} mm  `);
 	fs.writeFileSync(`${work}/${name}.out`, Buffer.from(got.buffer, got.byteOffset, got.byteLength));

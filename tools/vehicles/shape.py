@@ -61,7 +61,7 @@ class Mesh:
     """Points, triangles, and one label per triangle. plain = for the far-away version: no gaps and none of the small things."""
     plain = False; small = ("handle", "dent", "trim", "cowl", "sill", "reflector", "fog", "panel0", "panel1", "guard", "guard2", "screen_edge", "back_edge", "rub")
     def __init__(s, field, box, h=.014):
-        s.field = field; ax = [np.arange(a, b + h, h) for a, b in box]
+        s.field = field; s.lines = []; ax = [np.arange(a, b + h, h) for a, b in box]
         g = np.empty([len(a) for a in ax], np.float32); X, Z = np.meshgrid(ax[0], ax[2], indexing="ij")
         for j, y in enumerate(ax[1]): g[:, j, :] = field(X, np.full_like(X, y), Z)
         v, f, _, _ = marching_cubes(g, 0, spacing=(h,) * 3)
@@ -118,7 +118,8 @@ class Mesh:
         s.cut(lambda v: outline(*flat(v))); m = s.mid(); ok = (outline(*flat(m)) < 0) & s.is_(*over)
         if where is not None: ok &= where(m, s.normals(m))
         s.lab[ok] = s.name(label); return ok
-    def gap(s, flat, outline, where=None, w=.0045, over=("paint",), label="gap"):
+    def gap(s, flat, outline, where=None, w=.0065, over=("paint",), label="gap"):
+        s.lines.append((flat, outline))
         if s.plain: return
         for o in (0, w / 2, -w / 2): s.cut(lambda v: outline(*flat(v)) - o)
         m = s.mid(); ok = (np.abs(outline(*flat(m))) < w / 2) & s.is_(*over)

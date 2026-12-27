@@ -23,7 +23,7 @@ The Python parts need numpy, pillow, scipy, shapely, numba (and bpy for `cars.py
 | `props.gd` | Furniture and small things. `SIZE` is how much of it is solid |
 | `markers.gd` | Walkable ground, and the `Raid` node: `Spawns`, `Exits`, `Loot`, `Cops`. Tries every spot out first and says which ones don't fit |
 | `kit.gd` | The drawing toolbox under all of it |
-| `surfaces.py`, `cars.py` | Wall and floor pictures; the four car models |
+| `surfaces.py`, `cars.py` | Wall and floor pictures; the four car models (an ambulance is a white van here) |
 | `shot.tscn` | Takes pictures: `-- <folder> name:x,y,z:tx,ty,tz` |
 
 Good to know:
