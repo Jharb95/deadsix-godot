@@ -33,7 +33,7 @@ static partial class Program
         return t;
     }
 
-    static void Drive()
+    static void Drive(string only = null)
     {
         FreshHome("drive");
         StartHome();
@@ -42,7 +42,7 @@ static partial class Program
         var p = Only<Player>();
         var floor = 500f;                                       // high above the house, so there's nothing in the way
         Block(new Vector3(0, floor - 1f, 0), new Vector3(6000f, 2f, 6000f), Quaternion.identity);
-        foreach (var kind in CarKind.All)
+        foreach (var kind in CarKind.All.Where(k => only == null || k.id == only))
         {
             var c = Car.Make(kind, new Vector3(0, floor, 0), 0f, null, true);
             p.move.Teleport(new Vector3(-3f, floor, 0f), 90f);
@@ -53,6 +53,13 @@ static partial class Program
             UnityEngine.Object.Destroy(c.gameObject);
             Mini.Frame(Frame);
         }
+    }
+
+    /// <summary>What it looks like after a trip over the network.</summary>
+    static CarDrive.Report Sent(CarDrive.Report r)
+    {
+        var bytes = r.Put(new Msg("x")).Bytes;
+        return CarDrive.Report.Read(new Msg(0, bytes, 0, bytes.Length));
     }
 
     static void DriveOne(Player p, Car c, float floor)
@@ -128,7 +135,79 @@ static partial class Program
         float most = 0f;
         HoldUntil(new[] { Key.D, Key.Space }, () => { most = Mathf.Max(most, Vector3.Angle(d.Velocity, c.transform.forward)); return false; }, 1.2f);
         Say($"handbrake: slides {most:0} degrees");
-        Expect(most > 30f, "the handbrake makes the tail come around");
+        Expect(most > 30f && c.transform.up.y > 0.95f, "the handbrake makes the tail come around");
+
+        // ---- how much sharper it turns with the handbrake: until it goes the other way, square to where it went
+        foreach (var kmh in new[] { 50f, 80f })
+        {
+            var times = new float[2];
+            var fars = new float[2];
+            for (var hand = 0; hand < 2; hand++)
+            {
+                Again();
+                HoldUntil(new[] { Key.W }, () => d.Speed * 3.6f > kmh);
+                var began = At();
+                var pulled = 0f;
+                times[hand] = HoldUntil(hand == 1 ? new[] { Key.D, Key.W, Key.Space } : new[] { Key.D, Key.W }, () =>
+                {
+                    pulled += Frame;
+                    Hold(Key.Space, hand == 1 && Vector3.Angle(c.transform.forward, Vector3.forward) < 75f);
+                    return Vector3.Angle(d.Velocity, Vector3.forward) > 88f;
+                }, 12f);
+                Hold(Key.Space, false);
+                fars[hand] = At().z - began.z;
+                if (hand == 1)
+                {
+                    HoldUntil(new[] { Key.W }, () => false, 1f);
+                    Expect(Vector3.Angle(d.Velocity, c.transform.forward) < 25f && c.transform.up.y > 0.95f, $"and drives on: {Vector3.Angle(d.Velocity, c.transform.forward)}");
+                }
+            }
+            Say($"a corner at {kmh} km/h: {fars[0]:0} m and {times[0]:0.0} s, with the handbrake {fars[1]:0} m and {times[1]:0.0} s, {d.Speed * 3.6f:0} km/h after");
+            Expect(fars[1] < fars[0] * 0.8f, "the handbrake makes it sharper");
+        }
+
+        // ---- the steering wheel: full left to full right
+        Again();
+        float fastest = 0f, jump = 0f, was2 = c.WheelAngle, speed2 = 0f, wide = 0f;
+        for (var s = 0f; s < 4f; s += Frame)
+        {
+            Hold(Key.A, s % 1.6f < 0.8f);
+            Hold(Key.D, s % 1.6f >= 0.8f);
+            Mini.Frame(Frame);
+            var v = (c.WheelAngle - was2) / Frame;
+            (fastest, jump, wide) = (Mathf.Max(fastest, Mathf.Abs(v)), Mathf.Max(jump, Mathf.Abs(v - speed2)), Mathf.Max(wide, Mathf.Abs(c.WheelAngle)));
+            (was2, speed2) = (c.WheelAngle, v);
+        }
+        Hold(Key.A, false);
+        Hold(Key.D, false);
+        Say($"steering wheel: {wide:0} degrees at most, {fastest:0} a second");
+        Expect(wide > 90f && wide < 113f && fastest < 430f, "it turns like hands do it");
+        Wait(1f);
+        Expect(Mathf.Abs(c.WheelAngle) < 1f, "and back to the middle");
+
+        // ---- a burnout
+        Again();
+        HoldUntil(new[] { Key.W, Key.S }, () => false, 3f);
+        foreach (var k in new[] { Key.W, Key.S })
+            Hold(k, true);
+        Mini.Frame(Frame);
+        Say($"burnout: moves {At().z:0.00} m in 3 s, rear tires at {d.wheels[2].slides * 3.6f:0} km/h, front {d.wheels[0].slides * 3.6f:0}, revs {d.Revs:0.00}");
+        Expect(d.Burning && Mathf.Abs(At().z) < 1.5f && Mathf.Abs(At().x) < 0.5f, $"it stays where it is: {At()}");
+        Expect(d.wheels[2].slides > 9f && d.wheels[3].slides > 9f && d.wheels[0].slides < 1f, "only the rear wheels spin");
+        Expect(d.Now().burning && Sent(d.Now()).burning, "and friends are told");
+        var from2 = At();
+        var about = 0f;
+        var pointed = c.transform.forward;
+        HoldUntil(new[] { Key.W, Key.S, Key.D }, () => { about += Vector3.SignedAngle(pointed, c.transform.forward, Vector3.up); pointed = c.transform.forward; return about > 360f; }, 9f);
+        Say($"steering swings it {about:0} degrees around, {(At() - from2).magnitude:0.0} m from there, up {c.transform.up.y:0.00}");
+        Expect(about > 350f && (At() - from2).magnitude < 6f && c.transform.up.y > 0.97f, "it turns around its front wheels");
+        Again();
+        HoldUntil(new[] { Key.W, Key.S }, () => false, 2f);
+        t = HoldUntil(new[] { Key.W }, () => d.Speed > 100f / 3.6f);
+        Say($"off the brake: 100 km/h in {t:0.0} s, {At().x:0.0} m aside");
+        Expect(!d.Burning && t < 9f && Mathf.Abs(At().x) < 3f, "let go of the brake and it shoots off");
+        HoldUntil(new[] { Key.W, Key.S }, () => d.Speed < 1f, 8f);
+        Expect(d.Speed < 1.5f, "both at high speed: first it brakes");
 
         // ---- the wheels you see
         Again();
