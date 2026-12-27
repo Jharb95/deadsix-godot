@@ -183,7 +183,8 @@ func box(m: String, t: Transform3D, a: Vector3, b: Vector3, col := Color.WHITE, 
 
 
 ## A box with rounded-off edges, which catch the light like real ones do. r = how much is taken off.
-func soft(m: String, t: Transform3D, a: Vector3, b: Vector3, col := Color.WHITE, r := 0.01) -> void:
+## closed: also fills the tiny corners of the smaller ones, for things you stand right in front of.
+func soft(m: String, t: Transform3D, a: Vector3, b: Vector3, col := Color.WHITE, r := 0.01, closed := false) -> void:
 	r = minf(r, minf(b.x - a.x, minf(b.y - a.y, b.z - a.z)) * 0.45)
 	var c := col.srgb_to_linear()
 	var mid := (a + b) / 2.0
@@ -192,7 +193,7 @@ func soft(m: String, t: Transform3D, a: Vector3, b: Vector3, col := Color.WHITE,
 		var q := Vector3(sx, sy, sz) * (h - Vector3.ONE * r)
 		q[face] = signf([sx, sy, sz][face]) * h[face]
 		return t * (mid + q)
-	if r >= 0.02:                        # the corners: too small to see on the rest, holes on these
+	if r >= 0.02 or closed:                        # the corners: too small to see on the rest, holes on these
 		for k in 8:
 			var s := Vector3(1 if k & 1 else -1, 1 if k & 2 else -1, 1 if k & 4 else -1)
 			var p := [at.call(s.x, s.y, s.z, 0), at.call(s.x, s.y, s.z, 1), at.call(s.x, s.y, s.z, 2)]
