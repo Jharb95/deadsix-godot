@@ -684,7 +684,7 @@ def container(c):
     look("frame", L.painted, tuple(x * .80 for x in c), wear=1.6, faded=.5, **k)
     look("bar", L.galvanized, rust=1.0, foot=.2)
     look("seal", L.rubber, foot=.1)
-    look("mark", L.painted, (.70, .69, .64), gloss=.55, wear=2.2, rust=.4, size=1.2, foot=.2, dirt=.8)
+    look("mark", L.painted, (.70, .69, .64), gloss=.55, wear=.35, rust=.1, size=1.2, foot=.2, dirt=.6)
     look("hole", L.flat, (.004, .004, .004), .95)
     look("ply", L.wood, "x", grey=.4)
     X, U, H = 2855, 1220, 2591
@@ -758,23 +758,31 @@ def container(c):
     for i, a in enumerate(("MAX. GROSS  30,480 KG", "            67,200 LB", "TARE         2,230 KG", "             4,920 LB", "CU. CAP.      33.2 CU.M")):
         on_door(a, 560, 1880 - i * 74, 42, font="DejaVuSansMono-Bold", space=.92)
     for sg in (-1, 1):
-        for w_, x, size in (("DSXU 660606 6", 1750, 125), ("CROWLINE", -500, 520)):
+        for w_, x, size in (("DSXU 660606 6", 1750, 125), ("MUZZLINE", -500, 520)):
             t = text(w_, 0, 0, size, 0, "mark", .6, font="../liberation/LiberationSans-Bold", back=sg > 0)
             drape(t, x * (1 if sg < 0 else 1), 2280 if size < 200 else 1420, sg)
 
 
 def drape(t, x, v, side):
     """Paint letters onto a corrugated side: every point follows the ribs. side: -1 front, 1 back."""
-    subdivide(t, 36)
     X, U = 2855, 1220
     a0, n = -X + 118, round((2 * X - 236) / 278)
     w = (2 * X - 236) / n
+    # cut exactly where the wall bends: then every piece lies flat on its rib and no wall comes through
+    bm = bmesh.new()
+    bm.from_mesh(t.data)
+    for i in range(n):
+        for bend in (0, .259, .504, .759):
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-7, plane_co=((a0 + (i + bend) * w - x) * K.MM, 0, 0), plane_no=(1, 0, 0))
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    bm.to_mesh(t.data)
+    bm.free()
     for q in t.data.vertices:
         q.co.x += x * K.MM
         q.co.z += v * K.MM
         f = ((q.co.x * 1000 - a0) / w) % 1
         k = 0 if f < .259 else (f - .259) / .245 if f < .504 else 1 if f < .759 else 1 - (f - .759) / .241
-        q.co.y = (side * (U - 14 - 34 * k + 1.0) + q.co.y * 1000) * K.MM
+        q.co.y = (side * (U - 14 - 34 * k + 3.0) + q.co.y * 1000) * K.MM
 
 
 def container_red():
@@ -819,11 +827,6 @@ def street_light():
     for i, ch in enumerate("6066"):
         text(ch, 0, 1925 - i * 62, 52, -88.4, "dark", .3)
     K.move(K.parts[-5:], u=2)
-    # paper scraps of old posters and tape
-    look("paper", L.flat, (.40, .37, .30), .9, foot=.0)
-    for v, h in ((1420, 200), (1180, 120)):
-        t = K.tube(v, v + h, 86.5, 85, "paper", axis="v", ch=.3)
-        roughen(t, 9, 60, v)
 
 
 def signal(x, u, v, yaw, lit=-1):

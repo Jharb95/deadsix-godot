@@ -323,11 +323,26 @@ func _along() -> void:
 	for q: Array in flat["parking"]:
 		if rng.randf() < 0.3:
 			car(kit.at(q[0], UP, q[1], q[2] + (180.0 if rng.randf() < 0.5 else 0.0) + rng.randf_range(-3, 3)))
+	_posters()
+
+
+## Wanted posters on about every fourth street lamp. With dice of its own, so nothing else in the city changes.
+func _posters() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 1881
+	var had := true
+	for q: Array in flat["spots"]["lamp"]:
+		var yes := dice.randf() < 0.32
+		var way: float = [0.0, 90.0, -90.0, 180.0][dice.randi() % 4]          # to the road, along the sidewalk, or to the houses
+		var which := dice.randi() % 3
+		if yes and not had:
+			kit.group("things_%d_%d" % [floori(q[0] / 60.0), floori(q[1] / 60.0)], 110.0)
+			kit.put("wanted_%d" % which, kit.at(q[0], UP, q[1], q[2] + way))
+		had = yes and not had
 
 
 ## Something you can bump into, but which doesn't block light.
 var put_down := []                  # [where, how much room it takes] of everything that stands around
-
 
 func small(name: String, t: Transform3D, far := 110.0, col := Color.WHITE) -> void:
 	put_down.append([Vector2(t.origin.x, t.origin.z), 4.2 if name.begins_with("container") else 1.9])

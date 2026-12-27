@@ -600,7 +600,77 @@ func _street_lamp() -> void:
 	_r("steel", Vector3(0, 6.60, 2.36), Vector3(0, 6.62, 2.36), 0.030, 0.012, DARK, 10)
 
 
+## A wanted poster, wrapped a little around a street lamp and held by two strips of silver tape. The pole stands at 0,0, and
+## the poster looks along +z. Its paper is cut where the torn edge is drawn (prints/wanted.json).
+func _wanted(k: int) -> void:
+	var e: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tools/city/prints/wanted.json"))
+	var rows: int = e["left"].size() - 1
+	var cols: int = e["top"].size() - 1
+	const W := 0.30
+	const H := 0.40
+	var tilt: float = deg_to_rad([2.2, -3.0, 0.8][k])
+	var curl: float = [1.0, 0.6, 1.4][k]
+	var mid: float = [1.60, 1.56, 1.63][k]
+	# from a place on the flat paper (from its middle) to the world: tight around the front of the pole, then away from it
+	var on := func(x: float, y: float, up: float) -> Vector3:
+		var a := x * cos(tilt) - y * sin(tilt)
+		var h := mid + x * sin(tilt) + y * cos(tilt)
+		var r := lerpf(0.090, 0.056, (h - 0.1) / 5.95) + 0.0015
+		var tight := 0.042
+		var b := maxf(absf(a) - tight, 0.0)
+		var turn := minf(absf(a), tight) / r
+		var far := 0.24
+		var p := Vector2(sin(turn), cos(turn)) * r + Vector2(cos(turn + b / far / 2.0), -sin(turn + b / far / 2.0)) * b
+		var out := Vector2(sin(turn + b / far), cos(turn + b / far))
+		var loose := pow(clampf(b / 0.1, 0.0, 1.0), 2.0) * maxf(1.0 - pow(y / 0.16, 2.0), 0.0) * 0.012      # the sides stand off between the tapes
+		loose += pow(clampf((absf(y) - 0.178) / 0.022, 0.0, 1.0), 2.0) * clampf(absf(x) / 0.15, 0.1, 1.0) * 0.014      # and the corners curl
+		p += out * (up + loose * curl)
+		return Vector3(p.x * signf(a), h, p.y)
+	var facing := func(x: float, y: float) -> Vector3:
+		var d := 0.004
+		return (on.call(x + d, y, 0.0) - on.call(x - d, y, 0.0)).cross(on.call(x, y + d, 0.0) - on.call(x, y - d, 0.0)).normalized()
+	var spot := func(i: int, j: int) -> Vector2:                    # millimetres on the picture, from its upper left
+		var s := float(i) / cols
+		var t := float(j) / rows
+		return Vector2(lerpf(e["left"][j], 300.0 - e["right"][j], s), lerpf(e["top"][i], 400.0 - e["bottom"][i], t))
+	for j in rows:
+		for i in cols:
+			var q := [spot.call(i, j + 1), spot.call(i + 1, j + 1), spot.call(i + 1, j), spot.call(i, j)]
+			var at := q.map(func(v: Vector2) -> Vector3: return on.call(v.x / 1000.0 - W / 2, H / 2 - v.y / 1000.0, 0.0))
+			var n := q.map(func(v: Vector2) -> Vector3: return facing.call(v.x / 1000.0 - W / 2, H / 2 - v.y / 1000.0))
+			var uv := q.map(func(v: Vector2) -> Vector2: return Vector2(v.x / 300.0, v.y / 400.0))
+			kit.printed("wanted", at[0], at[1], at[2], at[3], Color.WHITE, Rect2(0, 0, 1, 1), n)
+			kit.pin(uv, "wanted")
+			if i < 5 or i >= cols - 5 or j >= rows - 2 or j < 2:            # its blank back, where it stands off
+				kit.printed("wanted", at[1], at[0], at[3], at[2], Color(0.80, 0.76, 0.68), Rect2(0, 0, 1, 1), [-n[1], -n[0], -n[3], -n[2]])
+				kit.pin([Vector2(0.1, 0.5), Vector2(0.12, 0.5), Vector2(0.12, 0.45), Vector2(0.1, 0.45)], "wanted")
+	# the tape: over the paper, then straight to the pole and around its back
+	for y: float in [H / 2 - 0.019, -H / 2 + 0.020]:
+		var path := []
+		for i in 15:
+			path.append(-0.140 + 0.020 * i)
+		var strip := func(h: float) -> Array:
+			var all := path.map(func(x: float) -> Vector3: return on.call(x, h, 0.0012))
+			var last: Vector3 = all[-1]
+			var first: Vector3 = all[0]
+			var r := lerpf(0.090, 0.056, (last.y - 0.1) / 5.95) + 0.002
+			var a0 := atan2(last.x, last.z) + acos(clampf(r / Vector2(last.x, last.z).length(), 0.0, 1.0))
+			var a1 := TAU + atan2(first.x, first.z) - acos(clampf(r / Vector2(first.x, first.z).length(), 0.0, 1.0))
+			for i in 9:
+				var a := lerpf(a0, a1, i / 8.0)
+				all.append(Vector3(sin(a) * r, lerpf(last.y, first.y, (i + 1) / 10.0), cos(a) * r))
+			all.append(first)
+			return all
+		var low: Array = strip.call(y - 0.0125)
+		var high: Array = strip.call(y + 0.0125)
+		var c := Color(0.86, 0.87, 0.88).srgb_to_linear()
+		for i in low.size() - 1:
+			kit.quad("steel", low[i], low[i + 1], high[i + 1], high[i], c)
+
+
 func _street() -> void:
+	for k in 3:
+		_make("wanted_%d" % k, [], func(): _wanted(k))
 	for k in 3:
 		_make("tree_%d" % k, [], func(): _tree(k))
 		SIZE["tree_%d" % k] = Vector3(0.17, 3.0, 0.17)

@@ -38,7 +38,7 @@ def budget(name, tris, many):
     """How many triangles the model keeps up close and further away; no second number: the same everywhere."""
     if not many or tris <= 420 or name.startswith(("vault_", "ramp_")):      # there's one vault, and it has to be round; thin bars and rails
         return tris, None
-    for start, near in (("car_", 3400), ("tree_", 2600), ("hydrant", 2600), ("container", 14000), ("tires", 3000),
+    for start, near in (("car_", 3400), ("tree_", 2600), ("hydrant", 2600), ("container", 20000), ("tires", 3000),
                         ("planter_0", 2600), ("barrier_a", 2600), ("cone", 1500), ("plant_", 1600)):
         if name.startswith(start):
             return min(near, tris), max(60, min(near, tris) // 5)
