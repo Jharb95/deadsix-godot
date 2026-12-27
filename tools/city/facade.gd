@@ -24,6 +24,8 @@ const LOOKS := {
 		"tints": [Color(0.86, 0.80, 0.78), Color(0.72, 0.70, 0.70), Color(1.0, 0.92, 0.84)]},
 	"shed": {"wall": "rolled", "trim": "slab", "fh": 4.0, "gh": 6.4, "bay": 6.0, "w": 2.4, "h": 1.1, "sill": 4.4, "cornice": "flat",
 		"tints": [Color(0.86, 0.88, 0.88), Color(0.78, 0.84, 0.9)]},
+	"showroom": {"wall": "lacquer", "trim": "steel", "fh": 4.0, "gh": 6.6, "bay": 6.0, "w": 2.4, "h": 1.1, "sill": 4.4, "cornice": "flat",
+		"tints": [Color(0.84, 0.85, 0.85)]},
 }
 const SHOPS := ["CORNER DELI", "LAUNDROMAT", "RIVERSIDE BOOKS", "HAIR & NAILS", "MILL ST. HARDWARE", "NOODLE HOUSE", "SHOE REPAIR", "PIZZERIA", "LIQUOR",
 	"DRY CLEANERS", "TAILOR", "BAKERY", "PHONES & REPAIR", "FLOWERS", "THRIFT STORE", "BARBER", "OPTICIAN", "TAX & NOTARY", "PET SUPPLIES", "BICYCLES",
@@ -263,6 +265,52 @@ func shopfront(b: Dictionary, t: Transform3D, x0: float, x1: float, top: float, 
 			kit.quad("carpet", t * Vector3(c, 2.33, 1.245), t * Vector3(a, 2.33, 1.245), t * Vector3(a, 2.55, 1.245), t * Vector3(c, 2.55, 1.245), k * 0.6)
 
 
+## The glass front of a showroom, from the ground up. way_in: with sliding doors in the middle, open, under a canopy.
+func glass_wall(b: Dictionary, t: Transform3D, x0: float, x1: float, top: float, way_in: bool) -> void:
+	var c := Color(0.09, 0.095, 0.10)
+	var z := -DEEP
+	kit.group(b["name"] + "_front", 160.0)
+	var n := maxi(1, roundi((x1 - x0) / 2.1))
+	var bars := range(n + 1).map(func(i: int) -> float: return lerpf(x0 + 0.03, x1 - 0.03, float(i) / n))
+	var rail := 2.75                       # a bar across at the height of the doors
+	var m := (x0 + x1) / 2
+	var half := 1.5
+	if way_in:
+		bars = [x0 + 0.03, m - half - 0.03, m + half + 0.03, x1 - 0.03]
+	for x: float in bars:
+		kit.box("steel", t, Vector3(x - 0.03, 0, z - 0.08), Vector3(x + 0.03, top, z + 0.06), c, "du")
+	for q in [[0.0, 0.1], [rail, rail + 0.06], [top - 0.08, top]]:
+		if q[0] == 0.0 and way_in:
+			for e in [[x0, m - half], [m + half, x1]]:
+				kit.box("steel", t, Vector3(e[0], q[0], z - 0.05), Vector3(e[1], q[1], z + 0.05), c, "d")
+		else:
+			kit.box("steel", t, Vector3(x0, q[0], z - 0.05), Vector3(x1, q[1], z + 0.05), c)
+	var glass := func(a: float, e: float, lo: float, hi: float, deep := 0.0) -> void:
+		kit.quad("glass", t * Vector3(a, lo, z - deep), t * Vector3(e, lo, z - deep), t * Vector3(e, hi, z - deep), t * Vector3(a, hi, z - deep), Color.WHITE)
+	if not way_in:
+		glass.call(x0, x1, 0.1, top - 0.08)
+		kit.solid(t, Vector3(x0, 0, z - 0.05), Vector3(x1, top, z + 0.05), false)
+		return
+	glass.call(x0, x1, rail + 0.06, top - 0.08)
+	kit.solid(t, Vector3(x0, rail, z - 0.05), Vector3(x1, top, z + 0.05), false)
+	for e in [[x0, m - half], [m + half, x1]]:
+		glass.call(e[0], e[1], 0.1, rail)
+		kit.solid(t, Vector3(e[0], 0, z - 0.12), Vector3(e[1], rail, z + 0.05), false)
+		for x: float in [e[0], e[1] - 0.05]:                          # the door itself, slid behind it
+			kit.box("steel", t, Vector3(x, 0.02, z - 0.13), Vector3(x + 0.05, rail - 0.12, z - 0.09), c * 1.6)
+		glass.call(e[0], e[1], 0.02, rail - 0.12, 0.11)
+	kit.soft("steel", t, Vector3(x0, rail - 0.12, z - 0.2), Vector3(x1, rail + 0.08, z - 0.05), c * 1.4, 0.01)      # the motor
+	if over:
+		over.doors.append([t, m - half, m + half, 0.0, -THICK - 1.0, 0.0])
+	# the canopy, lit from below
+	kit.soft("lacquer", t, Vector3(x0 - 0.5, rail + 0.35, -0.1), Vector3(x1 + 0.5, rail + 0.65, 2.2), Color(0.075, 0.08, 0.088), 0.02)
+	kit.box("neon_red", t, Vector3(x0 - 0.505, rail + 0.37, 0.0), Vector3(x1 + 0.505, rail + 0.40, 2.205), Color.WHITE, "udb")
+	kit.solid(t, Vector3(x0 - 0.5, rail + 0.35, 0.0), Vector3(x1 + 0.5, rail + 0.65, 2.2), false)
+	for i in 4:
+		var x := lerpf(x0 + 0.3, x1 - 0.3, i / 3.0)
+		kit.rod("glow_white", t, Vector3(x, rail + 0.345, 1.2), Vector3(x, rail + 0.35, 1.2), 0.07, -1, Color.WHITE, 14)
+
+
 ## A roller door. up = how far it's open (0 to 1).
 func roller(t: Transform3D, x0: float, x1: float, y0: float, y1: float, up := 0.0, col := Color(0.62, 0.64, 0.64), solid := false) -> void:
 	var z := -DEEP
@@ -324,6 +372,7 @@ func plain_front(b: Dictionary) -> Dictionary:
 
 # ---------------------------------------------------------------- a whole building
 ## front: optional list for the ground floor per side, [[code, middle, width], ...] with codes
+##   E sliding doors that stand open, in a high wall of glass, G a high wall of glass
 ##   D open door, P shut door, S walk-in shopfront, C closed shopfront, R open roller door, r shut roller door, W window, w window you can get through
 func build(b: Dictionary, ground := {}, name := "", closed_floors_lit := 0.3) -> void:
 	var l: Dictionary = LOOKS[b["look"]]
@@ -463,6 +512,8 @@ func _fill(b: Dictionary, l: Dictionary, t: Transform3D, a: Array, real: bool, f
 				name = SHOPS[shop_number % SHOPS.size()]
 				shop_number += 1
 			shopfront(b, t, x0, x1, y1, a[0] == "S", 0.7, name, paint)
+		"G", "E":
+			glass_wall(b, t, x0, x1, y1, a[0] == "E")
 		"R", "r":
 			if a[0] == "R" and over:
 				over.doors.append([t, x0, x1, 0.0, -THICK - 1.0, 0.0])
@@ -554,6 +605,18 @@ func _dress(b: Dictionary, l: Dictionary, t: Transform3D, long: float, s: int, t
 			for i in n + 1:
 				var x: float = 0.4 + (long - 0.8) * i / n
 				kit.box("steel", t, Vector3(x - 0.03, gh, 0), Vector3(x + 0.03, top, 0.13), tint * 1.3, "b")
+		"showroom":                                   # aluminium panels with open joints, a dark band above the glass
+			for i in range(1, int(long / 2.4)):
+				var x: float = long * i / int(long / 2.4)
+				if not doorways.any(func(q: Array) -> bool: return x > q[0] - 0.1 and x < q[1] + 0.1):
+					kit.box("steel", t, Vector3(x - 0.008, 0, 0), Vector3(x + 0.008, 5.2, 0.003), Color(0.12, 0.12, 0.12), "bdu")
+			for y: float in [1.75, 3.5]:
+				_foot("steel", t * Transform3D(Basis(), Vector3(0, y, 0)), 0.0, long, 0.016, 0.003, Color(0.12, 0.12, 0.12), doorways)
+			kit.box("lacquer", t, Vector3(-0.12, 5.28, 0), Vector3(long, 7.32, 0.12), Color(0.075, 0.08, 0.088), "b")
+			for i in range(1, int(long / 2.4)):
+				var x: float = long * i / int(long / 2.4)
+				kit.box("steel", t, Vector3(x - 0.008, 5.28, 0.12), Vector3(x + 0.008, 7.32, 0.1215), Color(0.02, 0.02, 0.02), "bdu")
+			kit.box("lacquer", t, Vector3(-0.125, 5.22, 0), Vector3(long, 5.27, 0.125), Color(0.66, 0.05, 0.045), "b")
 		"shed":
 			_foot("slab", t, -0.05, 0.0 if b["enter"] > 0 and s == 0 else long, 0.9, 0.05, Color(0.8, 0.8, 0.78), doorways)
 	# pipes and a fire escape

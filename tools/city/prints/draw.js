@@ -340,6 +340,36 @@ add('wanted', 300, 400, 1100, 'card', (w, h) => {
   return s;
 });
 
+// ---------------------------------------------------------------- the car dealership (dealership.gd), on sheets of its own
+// A coupe seen from the side, 1000 wide and 300 high, wheels on 0. Nobody's model.
+const coupe = (x, y, k, a, b, dark = '#0b0d10') => {
+  const paint = fade([[a, 0], [a, 0.38], [b, 0.62], ['#000', 1.25]]), glass = fade([['#2b3743'], ['#0c1116']]), rim = ball('#f4f6f8', '#6d757c'), glow = fade([['#fff0'], ['#ffffffb0', 0.5], ['#fff0']], 'x1="0" y1="0" x2="1" y2="0"');
+  const wheel = q => { let s = C(q, -66, 70, '#0a0a0b') + C(q, -66, 53, '#1b1d1f') + C(q, -66, 50, rim[0]) + C(q, -66, 43, '#17191b') + C(q, -66, 30, '#3b3f43'); for (let i = 0; i < 10; i++) s += `<path d="M${q - 4.5} -66L${q - 3} -112L${q + 3} -112L${q + 4.5} -66Z" fill="${rim[0]}" transform="rotate(${i * 36} ${q} -66)"/>`; return s + C(q, -66, 11, '#dfe3e6') + C(q, -66, 6, '#30343a'); };
+  return G(`translate(${x} ${y}) scale(${k})`, paint[1] + glass[1] + rim[1] + glow[1] + E(500, 4, 480, 13, '#000a')
+    + P('M22 -92C20 -120 34 -142 60 -150C140 -170 220 -178 292 -184C350 -226 410 -262 500 -268C600 -272 690 -250 762 -206C830 -204 900 -200 950 -190C972 -184 980 -160 978 -130C977 -104 974 -80 962 -62L884 -52A84 84 0 0 0 716 -46L298 -46A84 84 0 0 0 130 -52L48 -56C32 -62 24 -76 22 -92Z', paint[0])
+    + P('M312 -184C366 -222 420 -248 500 -252L520 -252L526 -186Z', glass[0]) + P('M536 -252C612 -252 676 -236 732 -204L716 -190L540 -186Z', glass[0])
+    + P('M60 -148C260 -176 640 -178 968 -168L970 -160C640 -168 260 -166 52 -138Z', glow[0]) + L(530, -186, 540, -62, dark, 1.8) + L(300, -178, 316, -62, dark, 1.8) + P('M150 -58L870 -50L866 -42L156 -46Z', '#0008')
+    + P('M30 -128C40 -142 66 -148 96 -150C92 -136 70 -124 34 -118Z', '#eef6ff') + P('M976 -168L922 -172L926 -150L978 -144Z', '#e01f1a') + R(556, -160, 34, 6, '#0007') + P('M322 -188C318 -204 330 -210 350 -208L356 -188Z', a)
+    + wheel(214) + wheel(800));
+};
+const studio = (w, h, top, floor, spot) => { const g = fade([[top], [floor]]), o = 'g' + ids++; return g[1] + R(0, 0, w, h, g[0]) + `<radialGradient id="${o}" cx="0.5" cy="0.6" r="0.6"><stop offset="0" stop-color="${spot}" stop-opacity="0.75"/><stop offset="1" stop-color="${spot}" stop-opacity="0"/></radialGradient>` + R(0, 0, w, h, `url(#${o})`); };
+const mark = (x, y, r, c) => `<g transform="translate(${x} ${y}) scale(${r / 50})" fill="none" stroke="${c}" stroke-linecap="round" stroke-linejoin="round"><circle r="50" stroke-width="6"/><circle cy="-25" r="6.5" stroke-width="5"/><path d="M0 -18V31M-13 -9H13" stroke-width="6.5"/><path d="M-27 6C-25 23 -13 31 0 32C13 31 25 23 27 6M-33 13L-27 5L-20 12M33 13L27 5L20 12" stroke-width="6"/></g>`;      // an anchor, for the harbor
+[['#12161c', '#2a323c', '#7d93aa', '#d42a22', '#5c0d0b', 'NEW ARRIVALS', 'IN THE SHOWROOM NOW'], ['#8a8f94', '#d8dbdd', '#ffffff', '#2d6fd0', '#0b2a5c', 'ZERO DOWN', 'ASK US HOW YOU CAN DRIVE HOME TODAY'], ['#2b0b0c', '#5e1412', '#ff6a3c', '#c9ccd0', '#4c5157', 'TEST DRIVES', 'EVERY DAY UNTIL 8 PM']].forEach((q, i) => add(`show_poster_${i}`, 1600, 900, 312, 'show', (w, h) => {
+  const ink = i === 1 ? '#15181c' : '#ffffff';
+  return studio(w, h, q[0], q[1], q[2]) + R(0, 700, w, 200, '#0000001f') + `<g opacity="0.22" transform="translate(0 1484) scale(1 -1)">${coupe(250, 742, 1.12, q[3], q[4])}</g>` + coupe(250, 742, 1.12, q[3], q[4])
+    + T(q[5], w / 2, 158, 0, 128, ink, 'Anton', 'letter-spacing="8"') + T(q[6], w / 2, 282, 0, 36, ink, 'Bold', 'letter-spacing="9"') + mark(118, 806, 46, ink) + W('HARBOR CITY MOTORS', 190, 790, 30, ink, 'Bold');
+}));
+// what hangs in a sales room: the sheet next to each car, brochures, the paint chart
+add('show_sheet', 420, 594, 560, 'show', (w, h) => R(0, 0, w, h, '#f7f7f5') + R(0, 0, w, 108, '#14171b') + mark(56, 54, 30, '#fff') + W('VEHICLE', 106, 24, 24, '#fff', 'Bold') + W('INFORMATION', 106, 60, 24, '#fff', 'Bold') + R(0, 108, w, 9, '#c8201c')
+  + ['ENGINE', 'POWER', 'GEARBOX', 'DRIVE', 'TOP SPEED', '0 TO 60'].map((s, i) => W(s, 34, 152 + i * 48, 14, '#33383e', 'Bold') + small(230, 153 + i * 48, 150, 1, 12, '#777d84') + R(34, 180 + i * 48, w - 68, 1.6, '#c9ccd0')).join('')
+  + R(34, 452, w - 68, 80, '#14171b') + T('ASK FOR THE KEYS', w / 2, 492, 0, 24, '#fff', 'Bold') + bars(34, 546, 90, 34) + small(140, 552, 240, 3, 5, '#888'));
+[['#c8201c', '#5c0d0b', '#e9ebee', '#70767d', 'SPORT'], ['#e4e6e8', '#a9aeb3', '#1d4f9c', '#0b2348', 'COUPE'], ['#1a1e23', '#3a424b', '#f0b41c', '#7a4c06', 'STREET']].forEach((q, i) => add(`show_brochure_${i}`, 148, 210, 700, 'show', (w, h) => studio(w, h, q[0], q[1], '#fff') + coupe(8, 140, 0.132, q[2], q[3]) + T(q[4], w / 2, 40, 100, 22, i === 1 ? '#15181c' : '#fff', 'Anton') + mark(w / 2, 184, 11, i === 1 ? '#15181c' : '#fff')));
+add('show_rug', 900, 900, 260, 'show', (w, h) => { let s = R(0, 0, w, h, '#23272c'); for (let i = 0; i < 60; i++) s += R(0, i * 15, w, 6, '#2b3036'); return s + `<rect x="34" y="34" width="${w - 68}" height="${h - 68}" fill="none" stroke="#8d9299" stroke-width="9"/>` + mark(w / 2, h / 2, 190, '#a5abb2'); });
+// screens: the one you build your car on, and the one on the wall
+add('show_config', 960, 540, 500, 'showlit', (w, h) => studio(w, h, '#1b2027', '#39434f', '#a9bdd2') + coupe(170, 380, 0.62, '#d42a22', '#5c0d0b') + W('BUILD YOUR CAR', 40, 34, 30, '#fff', 'Bold') + R(40, 78, 120, 6, '#e0281f')
+  + ['#d42a22', '#e8eaec', '#15181b', '#2d6fd0', '#f0b41c', '#6d757c', '#1f6b45'].map((c, i) => C(318 + i * 54, 446, 19, c, `stroke="${i ? '#0006' : '#fff'}" stroke-width="${i ? 2 : 5}"`)).join('') + ['PAINT', 'WHEELS', 'SEATS', 'PRICE'].map((s, i) => R(782, 118 + i * 62, 150, 46, i ? '#0006' : '#e0281f', 'rx="8"') + T(s, 857, 141 + i * 62, 0, 15, '#fff', 'Bold')).join('') + T('TOUCH TO START', w / 2, 504, 0, 15, '#cfd8e2', 'Bold'));
+add('show_wall', 1600, 900, 312, 'showlit', (w, h) => studio(w, h, '#05070a', '#1a222c', '#5f7d9c') + `<g opacity="0.25" transform="translate(0 1360) scale(1 -1)">${coupe(210, 680, 1.18, '#f0b41c', '#6b3f05')}</g>` + coupe(210, 680, 1.18, '#f0b41c', '#6b3f05') + T('DRIVE SOMETHING YOU LOVE', w / 2, 150, 0, 64, '#fff', 'Bold', 'letter-spacing="6"') + mark(w / 2, 820, 44, '#fff'));
+
 // ---------------------------------------------------------------- packing: tallest first, in rows
 (async () => {
   fs.mkdirSync(out, { recursive: true });
@@ -372,8 +402,8 @@ add('wanted', 300, 400, 1100, 'card', (w, h) => {
     await page.setContent(`<style>${css}body{margin:0;background:#777}svg{display:block}</style><svg width="${SIZE}" height="${SIZE}">${s.svg}</svg>`);
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: path.join(out, s.name + '.png') });
-    const kind = s.name.split('_')[0], rough = { card: 0.75, gloss: 0.38, metal: 0.5, lit: 0.3 }[kind], res = `res://assets/city/prints/${s.name}.png`;
-    fs.writeFileSync(path.join(root, `maps/city/materials/uv_${s.name}.tres`), `[gd_resource type="StandardMaterial3D" format=3]\n\n[ext_resource type="Texture2D" path="${res}" id="1"]\n\n[resource]\nvertex_color_use_as_albedo = true\nalbedo_texture = ExtResource("1")\nroughness = ${rough}\n` + (kind === 'lit' ? 'emission_enabled = true\nemission = Color(1, 1, 1, 1)\nemission_energy_multiplier = 0.9\nemission_operator = 1\nemission_texture = ExtResource("1")\n' : ''));
+    const kind = s.name.split('_')[0], rough = { card: 0.75, gloss: 0.38, metal: 0.5, lit: 0.3, show: 0.42, showlit: 0.3 }[kind], res = `res://assets/city/prints/${s.name}.png`;
+    fs.writeFileSync(path.join(root, `maps/city/materials/uv_${s.name}.tres`), `[gd_resource type="StandardMaterial3D" format=3]\n\n[ext_resource type="Texture2D" path="${res}" id="1"]\n\n[resource]\nvertex_color_use_as_albedo = true\nalbedo_texture = ExtResource("1")\nroughness = ${rough}\n` + (kind.endsWith('lit') ? 'emission_enabled = true\nemission = Color(1, 1, 1, 1)\nemission_energy_multiplier = 0.9\nemission_operator = 1\nemission_texture = ExtResource("1")\n' : ''));
   }
   fs.writeFileSync(path.join(__dirname, 'prints.json'), JSON.stringify(where, null, 0).replace(/\],/g, '],\n') + '\n');
   await browser.close();

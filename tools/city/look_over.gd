@@ -3,9 +3,9 @@ extends RefCounted
 ## back to its desk, small things lying on the floor. build_city.gd prints what it finds.
 
 const HUNG := ["poster_0", "poster_1", "poster_2", "poster_3", "poster_4", "art_frame_landscape", "art_frame_portrait", "wall_clock", "board", "tv", "menu_board",
-	"dartboard", "guitar", "key_board", "extinguisher"]
+	"dartboard", "guitar", "key_board", "extinguisher", "show_poster_0", "show_poster_1", "show_poster_2", "show_tv", "show_paints"]
 const SEATS := ["chair_dining", "chair_shell_stacking", "chair_arm_modern", "office_chair", "stool_bar_metal"]
-const TABLES := ["desk", "table_work", "table_cafe_round", "reception", "teller_desk", "table_coffee_rect", "counter"]
+const TABLES := ["desk", "table_work", "table_cafe_round", "reception", "teller_desk", "table_coffee_rect", "counter", "show_desk", "show_reception", "show_bar"]
 
 const STANDS := ["low_bench", "safe_table", "plant_stand"]
 

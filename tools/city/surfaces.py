@@ -1,6 +1,6 @@
 """
 The walls, floors and sky of the city map.
-  python3 tools/city/surfaces.py <folder with the scans> assets/city/surfaces
+  python3 tools/city/surfaces.py <folder with the scans> assets/city/surfaces [showroom]        showroom: only the car dealership's
 Everything comes from Poly Haven scans (CC0), found in the npm packages fitout-assets and aframe-enviropacks:
 limestone "Marble 01", pale brick "Whitewashed brick", board concrete "Concrete slab wall", plaster "White plaster 02",
 oak "Oak wood planks", old wood "WoodFloor041" (ambientCG), tile "Interior tiles", terrazzo "Terrazzo tiles",
@@ -141,6 +141,30 @@ def painted_steel():
     painted("steel", col, -scr * .8 - chip * 1.5 + .06 * b, 1, 1 - .3 * chip, .40 + .07 * a + .25 * chip + .1 * scr, .0, 1.0, uneven=.12)
 
 
+def showfloor():
+    """The floor of a car showroom: polished porcelain, 1.2 m tiles with joints of 3 mm, hardly any two the same shade."""
+    n = 1024                                     # 2 x 2 tiles, 2.4 m
+    g = np.abs((np.arange(n) + 256) % 512 - 256).astype(np.float32)
+    d = np.minimum(g[None], g[:, None])
+    joint = np.clip(1.4 - d, 0, 1)
+    veins = np.exp(-(cloud(n, 1.7, 31, 1, 90) / .05) ** 2) * np.clip(cloud(n, 1.5, 32, 1, 12), 0, 1)
+    tile = np.array([[0, .018], [.012, -.014]], np.float32)[(np.arange(n) // 512)[:, None], (np.arange(n) // 512)[None]]
+    col = np.array([.66, .66, .65], np.float32) * (1 + tile + .018 * cloud(n, 1.4, 33) + .012 * cloud(n, .6, 34, 40) - .05 * veins)[..., None]
+    col += (np.array([.33, .33, .33], np.float32) - col) * (joint * .85)[..., None]
+    painted("showfloor", col, -joint * 1.2, 1, 1 - .3 * joint, .13 + .015 * cloud(n, 1.2, 35) + .5 * joint, 0, 2.4, uneven=.02)
+
+
+def showroom():
+    """What only the car dealership uses. lacquer: smooth, shiny paint without a scratch, on the pictures of the plaster."""
+    showfloor()
+    material("lacquer", 2.6, file="plaster", uneven=.0, relief=.0, shine=.32)
+
+
+if sys.argv[3:] == ["showroom"]:                 # these need no scans
+    showroom()
+    sys.exit()
+
+
 def big(name, folder, f, meters, keep=1.0, bright=1.0, size=2048, **more):
     p = lambda k: f"{ENV}/{folder}/{f}_{k}.jpg"
     find = lambda *ks: next(p(k) for k in ks if os.path.exists(p(k)))
@@ -167,7 +191,7 @@ big("oldwood", "WoodFloor041_2K-JPG", "WoodFloor041_2K", 2.4, .8, 1.15, uneven=.
 big("grass", "aerial_grass_rock_2k_jpg", "aerial_grass_rock", 5.0, .55, .62, uneven=.35, break_up=True)
 big("bark", "bark_brown_02_2k_jpg", "bark_brown_02", 1.2, .45, .9, 1024, uneven=.1)
 big("planks", "brown_planks_04_2k_jpg", "brown_planks_04", 1.6, .7, 1.0, 1024, uneven=.15)
-ceiling(); rolled(); painted_steel()
+ceiling(); rolled(); painted_steel(); showroom()
 # the surfaces the other maps already have, in the city's light
 for name, kw in {"brick": dict(meters=2.03, uneven=.22, streaks=.4, splash=.6), "concrete": dict(meters=4.0, uneven=.22, streaks=.5, splash=.7),
                  "asphalt": dict(meters=2.7, uneven=.4, break_up=True), "sidewalk": dict(meters=4.0, uneven=.25),

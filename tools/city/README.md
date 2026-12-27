@@ -42,3 +42,14 @@ Good to know:
   `aframe-enviropacks` (named in `surfaces.py`).
 - Buildings, cars, street furniture and signs are drawn by these scripts after photos of real ones.
   The names on signs are made up, and the cars aren't copies of a brand.
+
+## The car dealership
+
+`dealership.gd` holds Harbor City Motors: 48 x 30 m, six podiums, reception, lounge, sales desks, offices, parts and a handover bay. Muzz had it put
+by Grand Avenue on 2026-12-27, where nine houses stood. `place_dealership.py` did that in `layout.json`; `layout.py` would undo it. The `dice` in
+`layout.json` and the end of `ground.py` keep every other shop, street lamp and parked car the way it was, which Muzz's own furniture edits need.
+To take out more houses later, do it the same way: build first, then keep the dice from `city_dice.json` for whatever follows a house that goes.
+
+`PODIUMS` in `dealership.gd`: x, z in the building's own space and which way the car looks. `pack_city.py` writes them into `city.bytes`, and
+`CityMap.Showroom` puts the cars for sale on them. The flat top is 5.7 m across. A car gets out over the podium's sloped edge, through the opening
+under "NEW CAR DELIVERY" and the roller door in the back (5 m wide, 3.8 high).

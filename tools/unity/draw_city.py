@@ -176,7 +176,7 @@ void main() { at = (place * vec4(p, 1)).xyz; n = mat3(place) * q; uv = t; gl_Pos
 class Cars:
     """The parked cars, which the game puts in itself. Their light is simpler than everything else's."""
     def __init__(self, gl, c, light):
-        self.gl, self.cars, self.models = gl, c["cars"], {}
+        self.gl, self.cars, self.models = gl, [k for k in c["cars"] if k[1] != "podium"], {}
         self.p = p = gl.program(vertex_shader=CAR_POINTS, fragment_shader=CAR)
         at = os.path.join(CITY, "Cars")
         def picture(f):
@@ -192,7 +192,7 @@ class Cars:
         self.pictures |= {("plate", i): [picture(f"plate_{i}.jpg")] for i in range(8)}
         light.use(24)
         p["light"].value = 24
-        for kind in {k[1] for k in self.cars}:
+        for kind in {k[1] for k in self.cars} - {"podium"}:
             d = json.load(open(os.path.join(at, kind + ".gltf")))
             b = open(os.path.join(at, kind + ".bin"), "rb").read()
             self.pictures[kind] = [picture(kind + "_paint.jpg"), picture(kind + "_paint_orm.jpg")]
@@ -236,6 +236,80 @@ class Cars:
                         total += n
         gl.blend_func = moderngl.DEFAULT_BLENDING
         return total
+
+
+class Showroom(Cars):
+    """The cars for sale on the podiums (CityMap.Showroom)."""
+    KINDS = {"falke": (.76, .03, .04), "kaze": (.90, .80, .04), "hoshi": (.10, .105, .115)}      # and their paint, as in CarKind.cs
+
+    def __init__(self, gl, c, light):
+        self.gl, self.light, self.models = gl, light, {}
+        self.stands = [(k[0], list(self.KINDS)[(0, 1, 2, 0, 2, 1)[i % 6]]) for i, k in enumerate(k for k in c["cars"] if k[1] == "podium")]
+        self.p = gl.program(vertex_shader=CAR_POINTS, fragment_shader=CAR)
+        for name, unit in (("albedo", 25), ("orm", 26), ("bumps", 27), ("light", 28)):
+            self.p[name].value = unit
+        folder = os.path.join(CITY, "..", "Cars")
+        def plain(*color):
+            return gl.texture((1, 1), 3, bytes(round(255 * k) for k in color), alignment=1)
+        def picture(d, at):
+            im = Image.open(os.path.join(folder, d["images"][d["textures"][at["index"]]["source"]]["uri"]))
+            t = gl.texture(im.size, len(im.getbands()), im.tobytes(), alignment=1)
+            t.build_mipmaps()
+            t.anisotropy = 8
+            return t
+        for kind in {k for _, k in self.stands}:
+            d = json.load(open(os.path.join(folder, kind + ".gltf")))
+            b = open(os.path.join(folder, kind + ".bin"), "rb").read()
+            def read(i, kinds={5126: "<f4", 5123: "<u2", 5125: "<u4"}, wide={"VEC3": 3, "VEC2": 2, "SCALAR": 1}):
+                a = d["accessors"][i]
+                v = d["bufferViews"][a["bufferView"]]
+                return np.frombuffer(b, kinds[a["componentType"]], a["count"] * wide[a["type"]], v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(a["count"], -1)
+            looks = []
+            for m in d["materials"]:
+                r = m["pbrMetallicRoughness"]
+                looks.append((0 if m["name"] == "Paint" else 2 if m["name"] == "Glass" else 1,
+                              picture(d, r["baseColorTexture"]) if "baseColorTexture" in r else plain(*(k ** (1 / 2.2) for k in r["baseColorFactor"][:3])) if m["name"] != "Paint" else plain(1, 1, 1),
+                              picture(d, r["metallicRoughnessTexture"]) if "metallicRoughnessTexture" in r else plain(1, r["roughnessFactor"], r["metallicFactor"]),
+                              picture(d, m["normalTexture"]) if "normalTexture" in m else plain(.5, .5, 1)))
+            pieces = self.models[kind] = []
+            for n in d["nodes"]:
+                if "mesh" not in n or n["name"] == "Far":
+                    continue
+                for q in d["meshes"][n["mesh"]]["primitives"]:
+                    v = np.concatenate([read(q["attributes"][k]) for k in ("POSITION", "NORMAL", "TEXCOORD_0")], 1)[read(q["indices"]).ravel()].astype(np.float32)
+                    v[:, :3] += n.get("translation", (0, 0, 0))
+                    v = v.reshape(-1, 3, 8)[:, ::-1].reshape(-1, 8).copy()
+                    v[:, [0, 3]] *= -1
+                    pieces.append((*looks[q["material"]], gl.vertex_array(self.p, [(gl.buffer(v.tobytes()), "3f 3f 2f", "p", "q", "t")])))
+
+    def draw(self, view, eye, lamps):
+        p, gl = self.p, self.gl
+        p["view"].write(view)
+        p["eye"].value, p["moon"].value = tuple(eye), tuple(MOON * [-1, 1, 1])
+        self.light.use(28)
+        gl.enable(moderngl.DEPTH_TEST)
+        for part in (0, 1, 2):
+            p["part"].value = part
+            (gl.enable if part == 2 else gl.disable)(moderngl.CULL_FACE)
+            if part == 2:
+                gl.enable(moderngl.BLEND)
+                gl.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
+            for (x, y, z, yaw), kind in sorted(self.stands, key=lambda k: -np.linalg.norm(k[0][:3] - eye)):
+                if np.linalg.norm((x, y, z) - eye) > 120:
+                    continue
+                s, k = np.sin(np.radians(yaw)), np.cos(np.radians(yaw))
+                p["place"].write(np.array([[k, 0, s, x], [0, 1, 0, y], [-s, 0, k, z], [0, 0, 0, 1]], np.float32).T.tobytes())
+                p["tint"].value = tuple(np.array(self.KINDS[kind]) ** 2.2)
+                l = lamps[np.argsort(np.linalg.norm(lamps[:, :3] - (x, y, z), axis=1))][:24]
+                p["lampAt"].write(np.concatenate([l[:, :3], l[:, 10:11]], 1).astype(np.float32).tobytes())
+                p["lampTo"].write(np.concatenate([l[:, 3:6], np.where(l[:, 11:] > 0, np.cos(np.radians(l[:, 11:])), -2)], 1).astype(np.float32).tobytes())
+                p["lampColor"].write(np.concatenate([l[:, 6:9] * l[:, 9:10], l[:, :1]], 1).astype(np.float32).tobytes())
+                for which, albedo, orm, bumps, points in self.models[kind]:
+                    if which == part:
+                        albedo.use(25), orm.use(26), bumps.use(27)
+                        points.render()
+        gl.blend_func = moderngl.DEFAULT_BLENDING
+        return 0
 
 
 class Containers(Cars):
@@ -392,6 +466,7 @@ def main():
     put("_CityRoom", c["room"])
     c["new cars"] = os.path.exists(os.path.join(CITY, "Cars", "car_sedan.gltf"))
     cars = Cars(gl, c, units["_CityOutside"][1]) if c["new cars"] else None
+    showroom = Showroom(gl, c, units["_CityOutside"][1])
     containers = Containers(gl, c, units["_CityOutside"][1])
     frame = gl.framebuffer(gl.texture(size, 4, dtype="f2", samples=0), gl.depth_texture(size))
     args = sys.argv[1:]
@@ -436,6 +511,8 @@ def main():
             if sub == 2:
                 gl.disable(moderngl.BLEND)
                 containers.draw((lens @ view).T.astype(np.float32).tobytes(), eye, c["lamps"])
+            if sub == 2:
+                showroom.draw((lens @ view).T.astype(np.float32).tobytes(), eye, c["lamps"])
             if sub == 2 and cars:
                 total += cars.draw((lens @ view).T.astype(np.float32).tobytes(), eye, c["lamps"])
                 for unit, t in units.values():

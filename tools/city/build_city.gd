@@ -51,7 +51,9 @@ func _go() -> void:
 		rooms.over = over
 		facade.over = over
 		rooms.setup(kit, facade, props, ground, plan)
+	var dice := {}
 	for b: Dictionary in plan["buildings"]:
+		_dice(b["name"], plan, dice)
 		kit.enter(facade.frame_of(b))
 		kit.body(b["name"])
 		if (b["enter"] > 0 or b["look"] in ["deck", "frame"]) and not quick:
@@ -64,6 +66,8 @@ func _go() -> void:
 			facade.build(b, facade.plain_front(b) if not b.has("edge") else {})
 	print("buildings ", Time.get_ticks_msec() - start)
 	kit.enter(Transform3D())
+	_dice("outside", plan, dice)
+	FileAccess.open("user://city_dice.json", FileAccess.WRITE).store_string(JSON.stringify(dice))
 	if not quick:
 		rooms.outside()
 		props.spares()
@@ -96,6 +100,15 @@ func _go() -> void:
 		err = ResourceSaver.save(packed, "res://maps/city.scn", ResourceSaver.FLAG_COMPRESS)
 	print("saved maps/city.scn: ", error_string(err), "  ", Time.get_ticks_msec() - start, " ms")
 	quit()
+
+
+## All buildings share the dice, so taking one out would change everything after it. layout.json can say how they lay (place_dealership.py).
+func _dice(at: String, plan: Dictionary, seen: Dictionary) -> void:
+	if plan.has("dice") and plan["dice"].has(at):
+		kit.rng.state = int(plan["dice"][at][0])
+		if rooms:
+			rooms._shop = int(plan["dice"][at][1])
+	seen[at] = [str(kit.rng.state), rooms._shop if rooms else 0]
 
 
 func _child(parent: Node, n: Node, name: String) -> Node:

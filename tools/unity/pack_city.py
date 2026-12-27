@@ -36,7 +36,7 @@ PANE = 12.75                                            # a window's size is kep
 
 def budget(name, tris, many):
     """How many triangles the model keeps up close and further away; no second number: the same everywhere."""
-    if not many or tris <= 420 or name.startswith(("vault_", "ramp_")):      # there's one vault, and it has to be round; thin bars and rails
+    if not many or tris <= 420 or name.startswith(("vault_", "ramp_", "podium", "halo")):      # there's one vault, and it has to be round; thin bars and rails; round podiums
         return tris, None
     for start, near in (("car_", 3400), ("tree_", 2600), ("hydrant", 2600), ("container", 20000), ("tires", 3000),
                         ("planter_0", 2600), ("barrier_a", 2600), ("cone", 1500), ("plant_", 1600)):
@@ -68,12 +68,13 @@ SHELVES = [
 LOCKS = [((27, 0, -12), "purple"), ((32, 4, -3), "drill"), ((189, 0, -147), "gold"), ((197, 0, -147), "gold"), ((189, 0, -146), "drill"),
          ((188, 0, -154), "drill"), ((42, 7, -159), "purple"), ((-176, 0, 160), "purple"), ((-176, 0, 161), "green"), ((35, 0, 191), "green"),
          ((45, 0, 101), "green"), ((46, 12, 105), "drill"), ((81, 12, 106), "green"), ((131, 4, 26), "green"), ((-88, 0, 65), "drill"),
-         ((8, 0, -109), "green"), ((93, 0, 192), "green"), ((-76, 0, 92), "purple")]
+         ((8, 0, -109), "green"), ((93, 0, 192), "green"), ((-76, 0, 92), "purple"),
+         ((157, 0, 49), "purple"), ((156, 0, 71), "green")]
 RICH = ("bank", "police", "club")                       # the red zones
 # what can't be moved in the Unity editor: lamps, whose light is worked out ahead of time, and parts of the building
-FIXED = re.compile(r"lamp_(panel|off|bulb|tube|bay)|glow_bulb|light_pendant|canal_lamp|bars$|vault_door|car_(sedan|hatch|suv|van|ambulance)|car_lift|mirror_ball|stage_light")
+FIXED = re.compile(r"lamp_(panel|off|bulb|tube|bay)|glow_bulb|light_pendant|canal_lamp|light_line|halo|podium|bars$|vault_door|car_(sedan|hatch|suv|van|ambulance)|car_lift|mirror_ball|stage_light")
 # these hang on a wall: they don't go along with what stands below them
-HANGS = re.compile(r"poster_|art_frame|wall_clock|board$|menu_board|dartboard|guitar|extinguisher|curtain|med_cabinet|aisle_sign|barber_pole|tall_mirror|wall_shelf")
+HANGS = re.compile(r"poster_|art_frame|wall_clock|board$|menu_board|dartboard|guitar|extinguisher|curtain|med_cabinet|aisle_sign|barber_pole|tall_mirror|wall_shelf|show_(poster|tv|paints|wheel)")
 
 
 def goods(name, shop):
@@ -456,6 +457,8 @@ def write(d, raw, order, stacks, shapes):
         car = re.match(r"car_(sedan|hatch|suv|van|ambulance)", mesh)
         if car:
             cars += [(car[0], m[k], places[k, 12:15]) for k in range(len(places))]
+        if it.get("model") == "podium":                     # CityMap.cs puts a car you can buy on each, this high above its foot
+            cars += [("podium", m[k] @ np.array([[1, 0, 0, 0], [0, 1, 0, .21], [0, 0, 1, 0], [0, 0, 0, 1]]), (1, 1, 1)) for k in range(len(places))]
         if it.get("model", "").startswith("vault_"):        # these move by themselves, see City/VaultDoor.cs
             s = where[it["mesh"], 0]
             tris[NEAR] += size(s) * len(places)
@@ -545,9 +548,11 @@ def write(d, raw, order, stacks, shapes):
     for m in loot:                                      # these stand with their backs to a wall and their fronts to z, in both
         lock = ""
         if m["kind"] == "safe":
-            best = min(left, key=lambda l: np.linalg.norm(np.subtract(l[0], m["at"])))
-            left.remove(best)
-            lock = best[1]
+            lock = "drill"                              # in a building that's newer than the list
+            if left:
+                best = min(left, key=lambda l: np.linalg.norm(np.subtract(l[0], m["at"])))
+                left.remove(best)
+                lock = best[1]
         found([-m["at"][0], *m["at"][1:]], -np.degrees(m["yaw"]), m["kind"], bool(m.get("rich")), lock)
     count = {}
     for m, house, kind, often in shelves:
