@@ -6,6 +6,7 @@ using DeadSix;
 using DeadSix.Editing;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.AI;
 using Object = UnityEngine.Object;
 
 static partial class Program
@@ -49,6 +50,41 @@ static partial class Program
         return all;
     }
 
+    static readonly string[] small =
+    {
+        "Prop_Bollard", "Prop_Drain", "Prop_ManholeCover", "TrafficCone_1", "TrafficCone_2", "TrashBag_1", "TrashBag_2", "CinderBlock", "Pallet", "Pallet_Broken",
+    };
+
+    static bool IsSmall(Collider c)
+    {
+        var look = c.GetComponentInChildren<MeshFilter>();
+        return look && small.Any(s => AssetDatabase.GetAssetPath(look.sharedMesh).EndsWith($"/{s}.gltf"));
+    }
+
+    /// <summary>Zombies get from everywhere they come from to the middle and to everything you can buy.</summary>
+    static void FindTheWay(DowntownBuilder.City city)
+    {
+        NavMeshBuilder.BuildNavMeshData(new NavMeshBuildSettings { agentRadius = 0.4f }, null, default, default, default);
+        Vector3 At(DowntownBuilder.Thing t) => Axes.Flip(DowntownBuilder.Three(t.at));
+        var start = At(city.spots.First(s => s.name == "PlayerStart"));
+        var ways = 0;
+        foreach (var from in city.spots.Where(s => s.name == "zombie"))
+        {
+            var path = new NavMeshPath();
+            Expect(NavMesh.SamplePosition(At(from), out var a, 1f, NavMesh.AllAreas) && NavMesh.SamplePosition(start, out var b, 1f, NavMesh.AllAreas) &&
+                NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete, $"zombies get in from {At(from)}");
+            ways++;
+        }
+        foreach (var to in city.spots.Where(s => s.name != "zombie" && s.name != "PlayerStart"))
+        {
+            var path = new NavMeshPath();
+            Expect(NavMesh.SamplePosition(start, out var a, 1f, NavMesh.AllAreas) && NavMesh.SamplePosition(new Vector3(At(to).x, 0.15f, At(to).z), out var b, 2f, NavMesh.AllAreas) &&
+                NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete, $"zombies get to the {to.name} {to.what}");
+            ways++;
+        }
+        Console.WriteLine($"{ways} ways through the map");
+    }
+
     static void Downtown()
     {
         // nobody changed anything: it feels exactly the same
@@ -57,12 +93,35 @@ static partial class Program
         var loose = Object.FindObjectsByType<Collider>(FindObjectsInactive.Include).Length;
         Expect(OwnShapes.Give(city), "there was something to do");
         var after = Feel();
-        var other = before.Zip(after, (a, b) => Mathf.Abs(a - b) > 0.06f ? 1 : 0).Sum();
-        Console.WriteLine($"{loose} loose shapes, {before.Count} rays, {other} hit something else now");
-        Expect(other == 0, "you bump into the same things as before");
+        // the small things weren't solid then, so a ray may stop sooner, but only at one of those
+        var longer = before.Zip(after, (a, b) => b < 0f && a >= 0f || a >= 0f && b > a + 0.06f ? 1 : 0).Sum();
+        var sooner = before.Zip(after, (a, b) => b >= 0f && (a < 0f || b < a - 0.06f) ? 1 : 0).Sum();
+        Console.WriteLine($"{loose} loose shapes, {before.Count} rays, {longer} go further now, {sooner} stop sooner");
+        Expect(longer == 0, "everything is still solid");
+        foreach (var c in Object.FindObjectsByType<Collider>(FindObjectsInactive.Include).Where(IsSmall))
+            c.enabled = false;
+        Expect(before.Zip(Feel(), (a, b) => Mathf.Abs(a - b) > 0.06f ? 1 : 0).Sum() == 0, "only the small things are new");
+        foreach (var c in Object.FindObjectsByType<Collider>(FindObjectsInactive.Include).Where(IsSmall))
+            c.enabled = true;
+        FindTheWay(city);
         var left = Top(OwnShapes.After).GetComponentsInChildren<Collider>(true);
         Expect(left.Length == 9, $"only the ground, four blocks and four edges are left, not {left.Length}");
         Expect(!OwnShapes.Give(city), "once is enough");
+
+        // a map the first version already did: the small things get theirs, copies too, and nothing else changes
+        Object.DestroyImmediate(Named("Couch", 1).GetComponent<BoxCollider>());
+        foreach (var c in Object.FindObjectsByType<Collider>(FindObjectsInactive.Include).Where(IsSmall).ToArray())
+            Object.DestroyImmediate(c);
+        var cone = PrefabUtility.Duplicate(Named("TrafficCone_1", 0));
+        cone.transform.position = new Vector3(-3f, 0, 3f);
+        var count = Object.FindObjectsByType<Collider>(FindObjectsInactive.Include).Length;
+        Top(OwnShapes.After).gameObject.name = OwnShapes.First;
+        Expect(OwnShapes.Give(city), "the small things still had to be done");
+        var added = Object.FindObjectsByType<Collider>(FindObjectsInactive.Include).Length - count;
+        Expect(added == city.models.Count(m => small.Contains(m.name)) + 1, $"every small thing got one shape: {added}");
+        Expect(Solid(cone.transform.position + Vector3.up * 0.3f), "a copied cone too");
+        Expect(!Named("Couch", 1).GetComponent<BoxCollider>(), "a shape you took away stays away");
+        Expect(Top(OwnShapes.After).GetComponentsInChildren<Collider>(true).Length == 9, "the ground and the edge are still there");
 
         // copying and deleting afterwards
         var away = new Vector3(0, 0.15f, 3f);
