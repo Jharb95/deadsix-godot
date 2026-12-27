@@ -27,6 +27,7 @@ namespace DeadSix
         public Stack[] stash = new Stack[StashSize];
         public Kit kit = new Kit();
         public Stats stats = new Stats();
+        public string[] cars = new string[0];       // the ones you own, see CarKind
         public string role = "squad";               // what you want to be in the city, see RaidGame.SlotFor
         public bool mates = true;                   // two bots in your squad
         public int skill = 1;                       // of the bots, see PvpBot.Skills
@@ -65,6 +66,7 @@ namespace DeadSix
                 p.stash = Kit.CheckAll(p.stash, StashSize);
                 p.kit = (p.kit ?? new Kit()).Checked();
                 p.stats ??= new Stats();
+                p.cars = (p.cars ?? new string[0]).Where(id => CarKind.Get(id) != null).Distinct().ToArray();
                 p.skill = Mathf.Clamp(p.skill, 0, PvpBot.Skills.Length - 1);
                 if (!Roles.Contains(p.role))
                     p.role = Roles[0];
@@ -151,6 +153,22 @@ namespace DeadSix
             }
             cash -= cost;
             Save();
+            return null;
+        }
+
+        public bool Owns(string car) => cars.Contains(car);
+
+        /// <summary>Buys a car, for your garage. Returns why not, or null.</summary>
+        public string BuyCar(string id)
+        {
+            var kind = CarKind.Get(id);
+            if (kind == null || Owns(id))
+                return "You already have that one";
+            if (cash < kind.price)
+                return "You can't afford that";
+            cash -= kind.price;
+            cars = cars.Append(id).ToArray();
+            Save(inRaid);
             return null;
         }
 

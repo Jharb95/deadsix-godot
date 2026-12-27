@@ -25,6 +25,7 @@ What lies on a shelf is drawn between `kit.goods = true` and `false` in `tools/c
 emptied (`CityMap.ShowGoods`). `draw_city.py --looted` shows every shelf that way.
 It also writes the places for the map (`CityMap.Now.places`); their icons are made by `map_icons.py`. A scene that somebody built before
 keeps its own `LootSpot`s: `old_loot.json` is the list from before the rooms were furnished, so the game can move or add only what changed.
+The cars you can own are `Resources/Cars/*.gltf`, made by `tools/cars` (its README says how).
 Parked cars are `Resources/City/Cars/{car_sedan,car_hatch,car_suv,car_van,car_ambulance}.gltf`, made by `tools/vehicles`: with a node Near and
 a node Far, a material Paint that gets each car's own color, and a material Plate that gets one of eight number plates.
 
