@@ -40,6 +40,7 @@ static partial class Program
                 case "zombies-more": ZombiesMore(); break;
                 case "zombies-picture": ZombiesPictures(args[1]); break;
                 case "zombies-feet": Feet(); break;
+                case "scene": Scene(args[1], args[2]); break;
                 case "crawl-picture": CrawlPictures(args[1]); break;
                 case "hud-picture": HudPictures(args[1]); break;
                 case "inject-outside": InjectOutside(args[1]); break;
@@ -82,6 +83,15 @@ static partial class Program
         }
         Console.WriteLine(UnityEngine.Debug.Errors == 0 ? $"{string.Join(" ", args)}: fine" : $"{string.Join(" ", args)}: {UnityEngine.Debug.Errors} ERRORS");
         return UnityEngine.Debug.Errors == 0 ? 0 : 1;
+    }
+
+    /// <summary>Writes down everything in a scene, for tools/unity/flicker.py.</summary>
+    static void Scene(string scene, string file)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene(scene);
+        Until(scene + " starts", () => Controls.enabled && Only<Player>());
+        Wait(0.5f);
+        Picture.Write(file, Vector3.up, Vector3.zero);
     }
 
     /// <summary>Runs the game until this is true, as fast as it goes. Complains if it takes longer than this many seconds of the game.</summary>
