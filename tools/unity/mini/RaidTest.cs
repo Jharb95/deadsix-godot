@@ -986,8 +986,7 @@ static partial class Program
             if (l == LockKind.Drill)
             {
                 Until("it's drilling", () => b.Drilling, 6f);
-                Wait(5f);
-                Console.WriteLine($"{raid.PromptFor(b)}");
+                BarUnder(b);
                 Until("it's through", () => b.open, 70f);
             }
             else
@@ -1004,6 +1003,28 @@ static partial class Program
         Press(Key.E);
         Wait(4f);
         Expect(!shut.open && !raid.lookingIn, "without a key it stays shut");
+    }
+
+    /// <summary>A drill at work: a bar without words, that fills up, and only for the squad that put it there.</summary>
+    static void BarUnder(LootBox b)
+    {
+        var bar = b.GetComponentInChildren<DrillBar>(true);
+        var fill = bar.GetComponentsInChildren<UnityEngine.UI.Image>(true).Last().rectTransform;
+        Wait(1f);
+        var (full, wide) = (bar.Full, fill.sizeDelta.x);
+        Expect(raid.PromptFor(b) == "" && bar.Shown && full < 0.1f && !bar.GetComponentsInChildren<UnityEngine.UI.Text>(true).Any(), $"a bar and no words: {full}");
+        Wait(10f);
+        Expect(Mathf.Abs(bar.Full - full - 10f / Locks.TimeFor(b.needs)) < 0.01f && fill.sizeDelta.x > wide + 30f, $"it fills up: {full} to {bar.Full}");
+        b.drilledBy = raid.Me.team + 1;
+        Wait(0.1f);
+        Expect(!bar.Shown && raid.PromptFor(b) == "", "another squad doesn't see it");
+        b.drilledBy = raid.Me.team;
+        Wait(0.1f);
+        Expect(bar.Shown, "yours does");
+        Until("it's nearly through", () => bar.Full > 0.97f, 100f);
+        Until("it's through", () => b.open, 5f);
+        Wait(0.1f);
+        Expect(!bar, "and the bar is gone");
     }
 
     /// <summary>The bank: the vault is shut, the big drill opens it, you can walk in, and the cash pallets hold 10 to 25 thousand.</summary>
@@ -1040,6 +1061,7 @@ static partial class Program
         Press(Key.E);
         Until("it's drilling", () => b.Drilling, 6f);
         Expect(kit.Count("vault_drill") == 0, "that used it up");
+        BarUnder(b);
         Until("it's through", () => b.open, 100f);
         p.move.Teleport(At(0.7f), 0f);                  // right in the way
         Wait(5f);
@@ -1564,17 +1586,40 @@ static partial class Program
                 Console.WriteLine(FormattableString.Invariant($"{kind} {b.needs}: {(b.Front + b.transform.forward * 1.1f).x:0.0} {b.Front.y + 1.6f:0.0} {(b.Front + b.transform.forward * 1.1f).z:0.0} {b.transform.eulerAngles.y + 180f:0} -8"));
         foreach (var f in raid.fighters)
             f.shield = 1e9f;
+        VaultBar(folder);
         var safe = Boxes.Values.First(b => b.needs == LockKind.Drill);
         GoTo(safe);
         Press(Key.E);
         Until("it's drilling", () => safe.Drilling, 6f);
         Wait(4f);
         Picture.Write(folder + "/drill.json", safe.transform.position + Quaternion.Euler(0, 35, 0) * safe.transform.forward * 1.7f + Vector3.up * 1.4f, safe.transform.position + Vector3.up * 0.5f);
+        BarPictures(folder, safe, "safe", 1.3f);
         Until("it's through", () => safe.open, 70f);
         Press(Key.E);
         Until("you see what's in it", () => raid.lookingIn, 5f);
         Wait(3f);
         Picture.Write(folder + "/loot.json");
+    }
+
+    /// <summary>What you see of a drill at work from this far away, and from the side.</summary>
+    static void BarPictures(string folder, LootBox b, string name, float away)
+    {
+        var p = Only<Player>();
+        var bar = b.GetComponentInChildren<DrillBar>(true).transform;
+        foreach (var (side, how) in new[] { (0f, "front"), (0.8f, "side") })
+        {
+            p.move.Teleport(new Vector3(b.transform.position.x, b.Front.y + 0.05f, b.transform.position.z) + b.transform.forward * away + b.transform.right * side * away, 0f);
+            Turn(bar.position + Vector3.up * 0.1f);
+            Wait(0.5f);
+            Picture.Write($"{folder}/bar_{name}_{how}.json");
+        }
+    }
+
+    static void VaultBar(string folder)
+    {
+        var b = Boxes.Values.Single(b => b.IsVault);
+        b.Drill(Locks.VaultTime * 0.4f, raid.Me.team);
+        BarPictures(folder, b, "vault", 2f);
     }
 
     // ================================================================= several people
@@ -1606,6 +1651,9 @@ static partial class Program
             f.shield = 1e9f;
         Meanwhile("they're in the city too", () => Person("Ann") is Raider a && a.alive && Person("Cop") is Raider c && c.alive, 60f);
         Raider Ann() => Person("Ann");
+        // your drill on the vault: Ann sees the bar, the cop doesn't
+        var vault = Boxes.Values.Single(b => b.IsVault);
+        typeof(RaidGame).GetMethod("Tell", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { new Msg("drilling").Put(vault.id).Put(900f).Put(raid.Me.team) });
         Expect(Ann().team == 0 && Person("Cop").team == RaidGame.Cops && raid.fighters.Count == 25, "Ann is in your squad, Cop is with the police");
         Meanwhile("Ann has robbed something", () => Ann().Is(Raider.Wanted) && Boxes.Values.Any(b => b.empty && b.lookers.Contains(Ann().id)), 40f);
         Rest(2f);
@@ -1671,6 +1719,10 @@ static partial class Program
         InTheCity();
         Expect(raid.fighters.Count == 25 && raid.exits.Count == 3 && Boxes.Count > 200, $"you know everybody and everything: {raid.fighters.Count}, {raid.exits.Count}, {Boxes.Count}");
         var p = Only<Player>();
+        var vault = Boxes.Values.Single(b => b.IsVault);
+        Meanwhile("Hanna's drill is on the vault", () => vault.Drilling, 20f);
+        Rest(0.2f);
+        Expect(vault.GetComponentInChildren<DrillBar>(true).Shown == (name != "Cop"), "only her squad sees the bar");
         if (name == "Cop")
         {
             Meanwhile("Hanna is wanted", () => Person("Hanna") is Raider h && h.Is(Raider.Wanted), 120f);
@@ -1715,6 +1767,8 @@ static partial class Program
         IntoTheCityTogether("squad");
         InTheCity();
         Expect(Boxes.Values.Any(b => b.kind == "body"), "your old body is still there");
+        Rest(0.2f);
+        Expect(Boxes.Values.Single(b => b.IsVault) is var still && still.Drilling && still.GetComponentInChildren<DrillBar>(true).Shown, "and so is the bar under the drill");
         Expect(Spawned.Length == 1 && raid.fighters.Skip(25).Any(f => f.team == RaidGame.Cops + 1), "and so are the car and the robbers from the debug menu");
         Meanwhile("you see Hanna", () => Vector3.Distance(raid.Me.At, Person("Hanna").At) < 20f, 3f);
         Meanwhile("Hanna is arrested", () => !Person("Hanna").alive, 60f);

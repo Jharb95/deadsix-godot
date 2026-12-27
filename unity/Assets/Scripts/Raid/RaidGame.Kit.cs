@@ -177,7 +177,7 @@ namespace DeadSix
             if (b.empty)
                 return b.title + "  (empty)     E to open";
             if (b.Drilling)
-                return $"The drill is through in {Mathf.Max(Mathf.CeilToInt(b.drilled - Time.time), 1)}";
+                return "";                          // the bar under the drill says it all, see DrillBar
             if (b.open && b.IsVault)
                 return "";
             if (b.open)
@@ -260,7 +260,7 @@ namespace DeadSix
             Net.FromHost("drilling", (by, m) =>
             {
                 if (Box(m) is LootBox b)
-                    b.Drill(m.Float());
+                    b.Drill(m.Float(), m.Int());
             });
             Net.FromHost("open", (by, m) =>
             {
@@ -301,7 +301,7 @@ namespace DeadSix
                 Tell(new Msg("open").Put(b.id));
                 return;
             }
-            Tell(new Msg("drilling").Put(b.id).Put(b.IsVault ? Locks.VaultTime : Locks.DrillTime));
+            Tell(new Msg("drilling").Put(b.id).Put(Locks.TimeFor(b.needs)).Put(f.team));
             RingAlarm(b.transform.position);
         }
 
