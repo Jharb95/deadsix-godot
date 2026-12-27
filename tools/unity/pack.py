@@ -15,6 +15,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 
 import numpy as np
@@ -353,6 +354,8 @@ def city():
     for f in ["Street_4WayIntersection", "Street_4Lane", "Sidewalk_NoCurb_3m", "Sidewalk_Planter", "Building_Medium_2_001", "Building_Small_1",
               "Building_Large_2", "Prop_Bollard", "Prop_Planter_Single", "Prop_ManholeCover", "Prop_Drain"]:
         pack(*read(os.path.join(src, f + ".gltf")), src, os.path.join(OUT, "Downtown", "Models"), f, "map")
+        if f.startswith(("Building", "Prop_Drain")):             # window arches, door steps and grates that share a place with a wall
+            subprocess.run([sys.executable, os.path.join(HERE, "flicker.py"), "--fix", os.path.join(OUT, "Downtown", "Models", f + ".gltf")], check=True)
 
 
 def surfaces():

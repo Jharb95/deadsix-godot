@@ -40,6 +40,13 @@ Packaging, labels, book spines, screens, posters and other printed things in the
 `node tools/city/prints/draw.js THAT_FOLDER`, `godot --headless --path . --import`, build the city, then the two commands above with `pictures city` after
 `/tmp/city`. In `props.gd`, `_on`, `_flat`, `_pack` and `_wrap` put a print on something.
 
+## Surfaces that flicker
+
+Two surfaces in exactly the same place flicker as you move. After changing Downtown, the home base or the range:
+`mini.dll scene Downtown /tmp/downtown.json` (or `Home`, `Range`), then `python3 tools/unity/flicker.py /tmp/downtown.json` lists every place
+where that can be seen. `flicker.py --fix MODEL.gltf` moves parts inside one model apart by 3 mm; `pack.py map` does it for the buildings.
+The four walls at the ends of the streets are always listed: they lie outside the map.
+
 ## Checking without Unity
 
 `python3 tools/unity/check.py --fetch` once, then `python3 tools/unity/check.py` compiles all scripts, and

@@ -243,6 +243,66 @@ static partial class Program
                     Console.WriteLine($"{name}, {kind}, {off * 100f:0} cm off: feet {low * 100f:0.0} to {high * 100f:0.0} cm above the ground");
                     Expect(low > -0.05f && high < 0.06f, $"the {kind} stands on the {name}");
                 }
+        // walking, the body stays level: only the legs keep the feet out of the ground
+        foreach (var kind in new[] { "walker", "runner", "brute", "boss" })
+            foreach (var runs in new[] { false, true })
+            {
+                foreach (var old in Zombie.All.ToArray())
+                    old.Vanish();
+                p.move.Teleport(new Vector3(0, 0.1f, 9f), 180f);
+                Wait(0.1f);
+                var z = Zombie.Spawn(kind, new Vector3(0, 0, -14f), p, runs);
+                Until($"the {kind} is up", () => z.OutOfGround, 8f);
+                Wait(1.2f);
+                var model = z.transform.GetChild(0);
+                float low = 9f, high = -9f, sole = 9f;
+                for (var i = 0; i < 100; i++)
+                {
+                    Wait(1f / 60f);
+                    (low, high) = (Mathf.Min(low, model.position.y), Mathf.Max(high, model.position.y));
+                    sole = Mathf.Min(sole, z.GetComponentsInChildren<MeshCollider>().Where(c => c.transform.parent.name.StartsWith("foot"))
+                        .SelectMany(c => c.sharedMesh.vertices.Select(v => c.transform.TransformPoint(v).y)).Min());
+                }
+                Expect(high - low < 0.01f, $"the {kind} doesn't bob up and down: {(high - low) * 100f:0.0} cm");
+                Expect(sole > -0.02f, $"the {kind}'s feet stay out of the street: {sole * 100f:0.0} cm");
+            }
+
+        // up a curb: the body goes up smoothly, never in one jump, and so do your own eyes
+        {
+            foreach (var old in Zombie.All.ToArray())
+                old.Vanish();
+            Expect(Mathf.Abs(tileOr(new Vector3(8f, 0, 3f)) - tileOr(new Vector3(8f, 0, 10f))) > 0.1f, "there's a curb between the street and the sidewalk");
+            p.move.Teleport(new Vector3(8f, 0.2f, 13f), 180f);
+            Wait(0.2f);
+            var z = Zombie.Spawn("walker", new Vector3(8f, 0, 3f), p, true);
+            Until("it's up", () => z.OutOfGround, 8f);
+            var model = z.transform.GetChild(0);
+            var was = model.position.y;
+            var most = 0f;
+            for (var i = 0; i < 150; i++)
+            {
+                Wait(1f / 60f);
+                most = Mathf.Max(most, Mathf.Abs(model.position.y - was));
+                was = model.position.y;
+            }
+            Expect(was > 0.1f, $"it's on the sidewalk: {was}");
+            Expect(most < 0.035f, $"no jump at the curb: {most * 100f:0.0} cm in a frame");
+            z.Vanish();
+            p.move.Teleport(new Vector3(8f, 0.05f, 3f), 0f);
+            Wait(0.5f);
+            var (from, eyes, feet) = (p.transform.position.y, p.view.transform.position.y, p.transform.position.y);
+            (most, var jump) = (0f, 0f);
+            Keyboard.current[Key.W].Set(true);
+            for (var i = 0; i < 90; i++)
+            {
+                Mini.Frame(Frame);
+                (most, jump) = (Mathf.Max(most, Mathf.Abs(p.view.transform.position.y - eyes)), Mathf.Max(jump, Mathf.Abs(p.transform.position.y - feet)));
+                (eyes, feet) = (p.view.transform.position.y, p.transform.position.y);
+            }
+            Keyboard.current[Key.W].Set(false);
+            Expect(p.transform.position.y - from > 0.1f, $"you walked up the curb: {p.transform.position}");
+            Expect(most < 0.05f, $"your eyes follow smoothly: {most * 100f:0.0} cm in a frame, your feet {jump * 100f:0.0}");
+        }
         float tileOr(Vector3 at) => Physics.Raycast(at + Vector3.up * 0.8f, Vector3.down, out var hit, 2f, 1 << Layers.World) ? hit.point.y : 0f;
     }
 
