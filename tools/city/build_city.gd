@@ -68,6 +68,7 @@ func _go() -> void:
 	kit.enter(Transform3D())
 	_dice("outside", plan, dice)
 	FileAccess.open("user://city_dice.json", FileAccess.WRITE).store_string(JSON.stringify(dice))
+	FileAccess.open("user://city_doors.json", FileAccess.WRITE).store_string(JSON.stringify(kit.doors))
 	if not quick:
 		rooms.outside()
 		props.spares()

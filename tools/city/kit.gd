@@ -37,6 +37,7 @@ var now: Group
 var models := {}                   # name -> [[Mesh, Transform3D], ...]
 var frame := Transform3D()         # the space things are drawn in right now: a building's own, or the city's
 var room := -1
+var doors: Array = []              # every doorway of the city, see door()
 var rooms: Array = []              # blocks of indoor light: {"frame", "from", "cells"}
 var solids: Array = []             # for the light: everything that blocks it, as [transform of the middle, size]
 var lamps: Array = []              # for the light: [position, strength, is it white, reach, room]
@@ -325,6 +326,12 @@ func model(name: String, how: Callable) -> void:
 	mesh.resource_name = name
 	models[name] = [[mesh, Transform3D()]]
 	now = before
+
+
+## Remembers an opening from `a` to `e` along x of `t`, `high` metres high, for flicker.py. thick = how deep the wall is behind it, 0 = shut.
+func door(t: Transform3D, a: float, e: float, high: float, thick: float) -> void:
+	var q := frame * t
+	doors.append([q.origin.x, q.origin.y, q.origin.z, q.basis.x.x, q.basis.x.z, a, e, high, thick])
 
 
 ## A model from a file, with its materials changed to the city's kind.

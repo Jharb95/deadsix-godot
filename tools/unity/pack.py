@@ -11,6 +11,7 @@ Needs numpy, scipy, pillow and meshoptimizer.
 import argparse
 import base64
 import json
+import math
 import os
 import shutil
 import struct
@@ -346,6 +347,24 @@ def city():
     for f in ["Street_4WayIntersection", "Street_4Lane", "Sidewalk_NoCurb_3m", "Sidewalk_Planter", "Building_Medium_2_001", "Building_Small_1",
               "Building_Large_2", "Prop_Bollard", "Prop_Planter_Single", "Prop_ManholeCover", "Prop_Drain"]:
         pack(*read(os.path.join(src, f + ".gltf")), src, os.path.join(OUT, "Downtown", "Models"), f, "map")
+    steps()
+
+
+def steps():
+    """The sides of the front steps of Building_Small_1 lie in exactly the same place as the frame of its door, and flickered: the steps
+    get 2 mm wider on each side. Doing it again changes nothing."""
+    path = os.path.join(OUT, "Downtown", "Models", "Building_Small_1")
+    d, b = read(path + ".gltf")
+    stone = next(i for i, m in enumerate(d["materials"]) if m["name"] == "MI_Concrete")
+    for p in (p for m in d["meshes"] for p in m["primitives"] if p.get("material") == stone):
+        a = d["accessors"][p["attributes"]["POSITION"]]
+        v = d["bufferViews"][a["bufferView"]]
+        at, step = v.get("byteOffset", 0) + a.get("byteOffset", 0), v.get("byteStride", 12)
+        for k in range(a["count"]):
+            x, y, z = struct.unpack_from("<3f", b, at + k * step)
+            if abs(abs(x) - 1) < 0.001 and y < 1.1 and -0.01 < z < 2.1:
+                struct.pack_into("<f", b, at + k * step, math.copysign(1.002, x))
+    open(path + ".bin", "wb").write(b)
 
 
 def surfaces():
