@@ -46,6 +46,7 @@ static partial class Program
                 case "zombies-host": ZombiesHost(args.Length > 1 ? args[1] : null); break;
                 case "zombies-join": ZombiesJoin(args[1], args[2]); break;
                 case "range": Range(); break;
+                case "again": Again(); break;
                 case "pvp": Pvp(); break;
                 case "picture": Pictures(args[1]); break;
                 case "pvp-host": PvpHost(); break;
@@ -178,6 +179,52 @@ static partial class Program
         Click("Main menu");
         Until("you're in the menu", () => Only<MenuScreen>());
         Wait(1f);
+    }
+
+    /// <summary>In the editor you press Play many times, and everything static stays from the time before.</summary>
+    static void Again()
+    {
+        FreshHome("again");
+        for (var time = 1; time <= 3; time++)
+        {
+            foreach (var place in new[] { "Downtown", "Range", "Home" })
+            {
+                var what = $"{place}, time {time}";
+                Console.WriteLine(what);
+                if (place == "Home")
+                {
+                    StartHome();
+                    if (time == 1)
+                        Click("Got it");
+                    Old(what);
+                    GoIntoTheCity();
+                }
+                else
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(place);
+                    Until(what, () => Controls.enabled && Only<Player>());
+                }
+                if (place == "Downtown")
+                {
+                    Only<Player>().vitals.god = true;
+                    foreach (var kind in new[] { "walker", "runner", "brute", "boss" })
+                        Only<ZombiesGame>().Make(kind, new Vector3(0, 0, 3f));
+                    var z = Zombie.All[0];
+                    Until("a zombie is up", () => z.OutOfGround);
+                    Expect(z.GetComponentsInChildren<MeshCollider>().Length > 5, "bullets hit it");
+                    Expect(Inside<float>(z, "nextVoice") < UnityEngine.Time.time + 5f, "zombies groan");
+                }
+                Wait(20f);
+                Old(what);
+                Mini.PlayAgain(typeof(Program).Assembly);
+            }
+        }
+
+        static void Old(string what)
+        {
+            var old = Mini.Stale().ToArray();
+            Expect(old.Length == 0, $"{what}: everything is new: {old.Length}, {string.Join(", ", old.Distinct().Take(8))}");
+        }
     }
 
     static void Press(Key key)

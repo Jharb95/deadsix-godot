@@ -27,7 +27,7 @@ static partial class Program
     static T Inside<T>(object of, string field)
     {
         for (var t = of.GetType(); t != null; t = t.BaseType)
-            if (t.GetField(field, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) is FieldInfo f)
+            if (t.GetField(field, BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public) is FieldInfo f)
                 return (T)f.GetValue(of);
         throw new Exception("no " + field);
     }

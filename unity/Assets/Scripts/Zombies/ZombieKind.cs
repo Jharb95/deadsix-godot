@@ -53,6 +53,12 @@ namespace DeadSix
 
         static Dictionary<string, ZombieKind> all;
 
+        /// <summary>
+        /// In the editor everything static stays from the last time you pressed Play, but the shapes made then are gone.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Forget() => all = null;
+
         public static ZombieKind Get(string name)
         {
             if (all == null)
