@@ -180,6 +180,9 @@ def parks_well(x, z, dx, dz, nx, nz):             # dx, dz = along the road, nx,
     car = Polygon([at(-2.5, -1), at(2.5, -1), at(2.5, .97), at(-2.5, .97)])
     if not road_all.contains(car) or car.intersects(drive) or crosswalks.distance(car) < 2.5: return False
     return all(not road_all.contains(Point(at(a, 1.9))) for a in (-4.5, -2.5, 0, 2.5, 4.5))      # the curb runs beside all of it: no corner, no side street
+# the dice for lamps, trees and parked cars fall as if the dealership weren't there, so the other streets stay as they are
+late = Polygon(L["lots"]["dealership lot"]["shape"]).buffer(.6) if "dealership lot" in L["lots"] else None
+if late: drive = unary_union([Polygon(v["shape"]).buffer(0) for n, v in L["lots"].items() if v["kind"] == "asphalt" and n != "dealership lot"]).buffer(.05).buffer(-.05).buffer(.6)
 spots = {"lamp": [], "tree": [], "park_car": [], "hydrant": [], "bin": [], "pole": []}
 busy = unary_union([canal.buffer(4), drive.buffer(1.5)] + [c.buffer(9) for c in crossings] + [Point(p).buffer(6) for p in L["exits"].values()])
 def outward(line, s, side, o):
@@ -217,6 +220,10 @@ for n, l in roads.items():
                             ok = True; break
                     spots["park_car"].append([round(x, 2), round(z, 2), round(t + 90 * (1 if side > 0 else -1), 1), ok])
                 s += 6.2
+if late:
+    for k, far in (("lamp", 0), ("tree", 1.5), ("hydrant", .5), ("bin", .5), ("pole", .5), ("park_car", 3)):
+        # build_city.gd throws its own dice for each car, so cars stay in the list as "no good place"
+        spots[k] = [q[:3] + [False] if k == "park_car" and late.distance(Point(q[:2])) < far else q for q in spots[k] if k == "park_car" or late.distance(Point(q[:2])) > far]
 print("cars without a good place", sum(not q[3] for q in spots["park_car"]))
 print({k: len(v) for k, v in spots.items()}, len(parking), "parking spaces", len(quads), "paint", {k: len(v) // 6 for k, v in flat.items()}, len(curbs), len(ramps))
 

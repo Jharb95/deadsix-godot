@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -136,6 +137,8 @@ namespace DeadSix
             yield return null;
             if (newCars)
                 Cars();
+            if (Application.isPlaying)
+                Showroom();
             See(start.at);
         }
 
@@ -404,6 +407,8 @@ namespace DeadSix
             var number = -1;
             foreach (var c in file.cars)
             {
+                if (c.name == "podium")
+                    continue;
                 number = (number + 1) % 8;
                 var from = Resources.Load<GameObject>(CarFolder + c.name);
                 if (!from)
@@ -449,6 +454,21 @@ namespace DeadSix
                 {
                     new LOD(CarsNear, near.GetComponentsInChildren<Renderer>()), new LOD(CarsFar, far.GetComponentsInChildren<Renderer>()),
                 });
+            }
+        }
+
+        // the front row from left to right, then the two behind it: never the same car next to each other
+        static readonly int[] onPodiums = { 0, 1, 2, 0, 2, 1 };
+
+        /// <summary>The dealership: a car you can buy on every podium. They stay there when you do; yours waits in the garage.</summary>
+        void Showroom()
+        {
+            var n = 0;
+            foreach (var c in file.cars.Where(c => c.name == "podium"))
+            {
+                var stand = New("Podium").transform;
+                stand.SetPositionAndRotation(c.at, Quaternion.Euler(0, c.yaw, 0));
+                CarForSale.Put(stand, CarKind.All[onPodiums[n++ % onPodiums.Length] % CarKind.All.Length]);
             }
         }
 

@@ -4,13 +4,13 @@ using UnityEngine;
 namespace DeadSix
 {
     /// <summary>
-    /// The garage next to the hideout, where your cars stand. Until there is a dealership in the city, the ones you don't have yet are
-    /// for sale here. It isn't in the scene but made when you come home, so a hideout that somebody built or changed before gets it too.
+    /// The garage next to the hideout, where your cars stand. You buy them at the dealership in
+    /// The Trenches. It isn't in the scene but made when you come home, so a hideout that somebody built or changed before gets it too.
     /// </summary>
     public class Garage : MonoBehaviour
     {
-        /// <summary>For when the dealership is open: then only your own cars stand here.</summary>
-        public static bool sells = true;
+        /// <summary>Cars are sold at the dealership in The Trenches. With this on, the ones you don't have yet are for sale here too.</summary>
+        public static bool sells = false;
 
         const float Bay = 3.7f, Z = 4.1f, Tall = 3.3f, Thick = 0.3f;
         static readonly Vector3 place = new Vector3(60f, 0f, 0f);          // far enough from the hideout to never meet it
@@ -158,6 +158,8 @@ namespace DeadSix
             p.move.Teleport(transform.TransformPoint(-X + 1.1f, 0.05f, Z - 1.1f), 125f);
             Physics.SyncTransforms();
             mirror.RenderProbe();
+            if (cars.Count == 0)
+                home.Tell("No cars yet. Harbor City Motors in The Trenches sells them.");
         }
 
         public void Exit(Player p)

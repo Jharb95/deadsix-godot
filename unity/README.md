@@ -47,8 +47,8 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
 
 ### Cars
 
-At the hideout, the door in the wall across from the way out leads to your garage. The cars you don't have yet are for sale there: walk up to
-one, press E, and E again to pay. Then press E at the driver's door to get in, look around, turn the wheel with A and D, and E to get out.
+At the hideout, the door in the wall across from the way out leads to your garage. Cars are for sale at Harbor City Motors in The Trenches:
+walk up to one, press E, and E again to pay with your money at home. The one you bought then stands in your garage. Press E at the driver's door to get in, look around, turn the wheel with A and D, and E to get out.
 They don't drive yet. In code, `CarForSale.Put(stand, CarKind.Get("falke"))` puts one on anything, such as a stand in a showroom.
 
 ### Move, add and delete furniture in The Trenches
