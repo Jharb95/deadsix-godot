@@ -199,8 +199,13 @@ namespace DeadSix
                 airTime += dt;
                 velocity.y -= Gravity * dt;
             }
-            var height = player.transform.position.y;
+            velocity = Bot.Blocks(player.transform.position, velocity, dt);
+            var before = player.transform.position;
+            var height = before.y;
             var touched = body.Move(velocity * dt);
+            var moved = player.transform.position - before;
+            if (Bot.Into(before, player.transform.position))
+                body.Move(new Vector3(-moved.x, 0, -moved.z));
             var was = grounded;
             grounded = body.isGrounded;
             // the body is up a curb or a stair in one frame; the eyes stay where they were and follow smoothly, see PlaceHead

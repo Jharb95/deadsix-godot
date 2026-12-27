@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using Random = UnityEngine.Random;
@@ -72,6 +73,8 @@ namespace DeadSix
 
         // ================================================================= people in the way
         const float Room = 0.95f;                       // metres it stays away from people: closer, and you'd look inside its head
+        const float Solid = 0.6f;                       // metres: that near, you can't walk on into one with its back to a wall
+        const float Slip = 9f;                          // metres a second, to get out from between you and a wall
         const float Patience = 4f, Squeezes = 1.5f;     // seconds: somebody in a doorway for that long, and it goes through them after all
         float contact = 99f, stuck, squeezing;          // since somebody was in the way, how long they have been, and until it stops squeezing
         float side = 1f;
@@ -116,26 +119,108 @@ namespace DeadSix
                 side = way.x * off.z - way.z * off.x > 0f ? -1f : 1f;
             contact = 0f;
             off = off.magnitude > 0.01f ? off.normalized : transform.right;
+            var round = off;
             if (walks)
             {
                 stuck += dt;
                 if (Vector3.Dot(way, off) < 0f)
-                    off = Quaternion.Euler(0, side * now.speed * dt / Room * Mathf.Rad2Deg, 0) * off;
+                    round = Turned(off, side * now.speed * dt / Room * Mathf.Rad2Deg);
             }
-            var to = new Vector3(who.x, now.at.y, who.z) + off * Room;
+            if (Fits(who, round))
+                StepTo(who, round, Room, dt);
+            else
+                SlipPast(who, walks, dt);
+        }
+
+        /// <summary>A wall is behind it: along the wall, to the nearest side where there's room. Stays where it is in a corner without one.</summary>
+        void SlipPast(Vector3 who, bool walks, float dt)
+        {
+            if (walks)
+                now.at = wasAt;
+            var off = Flat(now.at - who);
+            var far = Mathf.Clamp(off.magnitude, 0.3f, Room);
+            off = off.magnitude > 0.01f ? off.normalized : transform.right;
+            var most = Slip * dt / far * Mathf.Rad2Deg;
+            var (one, other) = (true, true);                // is that way round still free?
+            for (var turn = 0f; turn <= 150f && (one || other); turn += 15f)
+                for (var k = 0; k < 2; k++)
+                {
+                    var way = k == 0 ? side : -side;
+                    if (!(k == 0 ? one : other))
+                        continue;
+                    var there = Turned(off, way * turn);
+                    if (turn > 0f && !Clear(Beside(who, Turned(off, way * (turn - 15f)), far) + Vector3.up * 0.5f, Beside(who, there, far * 1.05f) + Vector3.up * 0.5f))
+                    {
+                        if (k == 0) one = false;
+                        else other = false;
+                        continue;
+                    }
+                    if (!Fits(who, there))
+                        continue;
+                    if (turn > 0f)
+                        side = way;                         // and on that way, or it would go back and forth
+                    if (turn <= most)
+                        StepTo(who, there, Room, dt);
+                    else
+                        StepTo(who, Turned(off, way * most), far, dt);
+                    return;
+                }
+        }
+
+        static Vector3 Turned(Vector3 way, float angle) => Quaternion.Euler(0, angle, 0) * way;
+
+        Vector3 Beside(Vector3 who, Vector3 off, float far) => new Vector3(who.x, now.at.y, who.z) + off * far;
+
+        /// <summary>Is there room for it on that side of them, without a wall in between?</summary>
+        bool Fits(Vector3 who, Vector3 off)
+        {
             var up = Vector3.up * 0.5f;
-            if (!Clear(now.at + up, to + off * 0.25f + up))
-            {
-                side = -side;                           // a wall there: wait, and try the other side
-                if (walks)
-                    now.at = wasAt;
-                return;
-            }
+            var to = Beside(who, off, Room);
+            return Clear(now.at + up, to + up) && Clear(to + up, to + off * 0.25f + up);
+        }
+
+        void StepTo(Vector3 who, Vector3 off, float far, float dt)
+        {
+            var to = Beside(who, off, far);
             to.y = Ground(to.y);
             if (now.speed <= 0f)
                 now.speed = Mathf.Min(Walk, Flat(to - now.at).magnitude / dt);      // so its feet move
             now.at = to;
         }
+
+        /// <summary>Your speed, without the part that would take you into a bot that can't get out of your way.</summary>
+        public static Vector3 Blocks(Vector3 you, Vector3 velocity, float dt)
+        {
+            foreach (var b in bots)
+            {
+                if (!b.InTheWay(you, you + velocity * dt))
+                    continue;
+                var to = Flat(b.Feet - you).normalized;
+                velocity -= to * Mathf.Max(0f, Vector3.Dot(velocity, to));
+            }
+            return velocity;
+        }
+
+        /// <summary>Did that step take you into one after all? A wall can push you to the side.</summary>
+        public static bool Into(Vector3 from, Vector3 to)
+        {
+            foreach (var b in bots)
+                if (b.InTheWay(from, to))
+                    return true;
+            return false;
+        }
+
+        bool InTheWay(Vector3 from, Vector3 to)
+        {
+            if (!Alive || Crawls || Sits || squeezing > 0f || Mathf.Abs(Feet.y - from.y) > 1.6f)
+                return false;
+            var far = Flat(Feet - to).magnitude;
+            return far < Solid && far < Flat(Feet - from).magnitude - 0.0001f;
+        }
+
+        static readonly HashSet<Bot> bots = new HashSet<Bot>();
+        void OnEnable() => bots.Add(this);
+        void OnDisable() => bots.Remove(this);
 
         float Ground(float likely)
         {

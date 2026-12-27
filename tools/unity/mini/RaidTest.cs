@@ -1812,6 +1812,90 @@ static partial class Program
         }
     }
 
+    /// <summary>Nobody walks through you, wherever a raid can start: one runs from one side of you to the other, and you walk into it
+    /// when it stands still, also with a wall behind it. In a dead end it can't get away, and you can't go on.</summary>
+    static void RaidApart()
+    {
+        FreshHome("apart");
+        StartHome();
+        Click("Got it");
+        GoIntoTheCity();
+        raid.Me.shield = 1e9f;
+        raid.timeLeft = 1e6f;
+        var you = Only<Player>();
+        foreach (var f in raid.fighters)
+            if (f.bot && f.body)
+                f.body.gameObject.SetActive(false);         // only the runner
+        float Gap(Soldier who) => new Vector2(who.Feet.x - you.transform.position.x, who.Feet.z - you.transform.position.z).magnitude;
+        var (tried, nearest, nearestPushed) = (0, 9f, 9f);
+        foreach (var start in Only<CityMap>().spawns)
+            for (var round = 0; round < 6; round++)
+            {
+                UnityEngine.AI.NavMesh.SamplePosition(start.at, out var ground, 8f, -1);
+                you.move.Teleport(ground.position, 0f);
+                Wait(0.1f);
+                var side = Quaternion.Euler(0, round * 60f, 0) * Vector3.forward * 5f;
+                var middle = you.transform.position;
+                bool Reach(Vector3 p) => UnityEngine.AI.NavMesh.SamplePosition(p, out var on, 4f, -1) && new Vector2(on.position.x - p.x, on.position.z - p.z).magnitude < 0.5f;
+                if (!Bot.Clear(middle + Vector3.up * 0.5f - side, middle + Vector3.up * 0.5f + side) || !Reach(middle + side) || !Reach(middle - side))
+                    continue;
+                tried++;
+                var runner = Soldier.Make<Runner>(-99, "Runner", "", false, middle + side, 0f);
+                runner.goal = middle - side;
+                var (took, gap) = (0f, 9f);
+                for (; took < 8f && (runner.Feet - runner.goal).magnitude > 1f; took += Frame)
+                {
+                    Mini.Frame(Frame);
+                    gap = Mathf.Min(gap, Gap(runner));
+                }
+                Expect(took is > 1f and < 3f, $"it gets past you in good time at {start.at}, {round}: {took:0.0} s, it's at {runner.Feet}, goal {runner.goal}");
+                nearest = Mathf.Min(nearest, gap);
+                Expect(gap > 0.7f, $"it runs around you at {start.at}, {round}: {gap:0.00} m");
+                gap = 9f;
+                for (var t = 0f; t < 2f; t += Frame)
+                {
+                    var way = runner.Feet - you.transform.position;         // past everything that would stop you: it has to get away by itself
+                    you.move.Teleport(you.transform.position + new Vector3(way.x, 0, way.z).normalized * (4f * Frame), 0f);
+                    Mini.Frame(Frame);
+                    gap = Mathf.Min(gap, Gap(runner));
+                }
+                nearestPushed = Mathf.Min(nearestPushed, gap);
+                Expect(gap > 0.55f, $"it gets out of your way at {start.at}, {round}: {gap:0.00} m");
+                UnityEngine.Object.Destroy(runner.gameObject);
+            }
+        Console.WriteLine($"{tried} runs past you: as near as {nearest:0.00} m, and {nearestPushed:0.00} m when you walk into it");
+        Expect(tried > 60, $"enough places to try: {tried}");
+
+        // a dead end, too narrow to pass each other
+        UnityEngine.AI.NavMesh.SamplePosition(Only<CityMap>().spawns[0].at, out var here, 8f, -1);
+        var walls = new[]
+        {
+            Block(here.position + new Vector3(-0.5f, 1f, 1f), new Vector3(0.2f, 2f, 4f), Quaternion.identity),
+            Block(here.position + new Vector3(0.5f, 1f, 1f), new Vector3(0.2f, 2f, 4f), Quaternion.identity),
+            Block(here.position + new Vector3(0f, 1f, 3f), new Vector3(1.4f, 2f, 0.2f), Quaternion.identity),
+        };
+        var caught = Soldier.Make<Runner>(-99, "Caught", "", false, here.position + Vector3.forward * 2.5f, 180f);
+        caught.goal = here.position + Vector3.forward * 2.5f;
+        you.move.Teleport(here.position, 0f);
+        Wait(0.1f);
+        var least = 9f;
+        Hold(Key.W, true);
+        for (var t = 0f; t < 3f; t += Frame)
+        {
+            Mini.Frame(Frame);
+            least = Mathf.Min(least, Gap(caught));
+        }
+        Hold(Key.W, false);
+        Console.WriteLine($"in a dead end: {least:0.00} m");
+        Expect(least is > 0.55f and < 0.8f, $"you walk up to it, and no further: {least:0.00} m");
+        Hold(Key.S, true);
+        Wait(1f);
+        Hold(Key.S, false);
+        Expect(Gap(caught) > 1.5f, "and you can walk away again");
+        foreach (var w in walls)
+            UnityEngine.Object.Destroy(w);
+    }
+
     static void RaidBots()
     {
         FreshHome("bots");
@@ -1820,37 +1904,6 @@ static partial class Program
         GoIntoTheCity();
         raid.Me.shield = 1e9f;
 
-        // nobody walks through you: one runs from one side of you to the other, and you walk into it when it stands still
-        var you = Only<Player>();
-        var nearest = 9f;
-        void Watch(Soldier who)
-        {
-            Mini.Frame(Frame);
-            nearest = Mathf.Min(nearest, new Vector2(who.Feet.x - you.transform.position.x, who.Feet.z - you.transform.position.z).magnitude);
-        }
-        for (var round = 0; round < 6; round++)
-        {
-            var side = Quaternion.Euler(0, round * 60f, 0) * Vector3.forward * 5f;
-            var middle = you.transform.position;
-            if (!Bot.Clear(middle + Vector3.up * 0.5f - side, middle + Vector3.up * 0.5f + side))
-                continue;
-            var runner = Soldier.Make<Runner>(-99, "Runner", "", false, middle + side, 0f);
-            runner.goal = middle - side;
-            var took = 0f;
-            for (; took < 8f && (runner.Feet - runner.goal).magnitude > 1f; took += Frame)
-                Watch(runner);
-            Expect(took is > 1f and < 3f, $"it gets past you in good time: {took:0.0} s");
-            for (var t = 0f; t < 2f; t += Frame)
-            {
-                var way = runner.Feet - you.transform.position;
-                you.move.Teleport(you.transform.position + new Vector3(way.x, 0, way.z).normalized * (4f * Frame), 0f);
-                Watch(runner);
-            }
-            UnityEngine.Object.Destroy(runner.gameObject);
-            Wait(0.1f);
-        }
-        Console.WriteLine($"the runner came as near as {nearest:0.00} m");
-        Expect(nearest > 0.55f, "nobody walks through you");
         var clock = Stopwatch.StartNew();
         var was = raid.fighters.Select(f => f.At).ToArray();
         var still = new int[was.Length];
