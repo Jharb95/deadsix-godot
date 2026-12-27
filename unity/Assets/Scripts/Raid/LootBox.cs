@@ -19,6 +19,7 @@ namespace DeadSix
         public LockKind needs;                      // what it was locked with, also after it's open
         public bool open = true;
         public float drilled;                   // Time.time when the drill is through; 0: there is none
+        public int drilledBy = -1;              // the team that put it on
         public RaidGame game;
         public List<Stack> stacks = new List<Stack>();
         public bool empty
@@ -40,6 +41,7 @@ namespace DeadSix
         public readonly HashSet<int> lookers = new HashSet<int>();
 
         GameObject model, drill, plate;
+        DrillBar bar;
         float tall = 0.35f, deep, lies;
         bool none;
         Vector3? stand, shows;
@@ -96,9 +98,10 @@ namespace DeadSix
             }
         }
 
-        /// <summary>The drill is on it for this many more seconds.</summary>
-        public void Drill(float seconds)
+        /// <summary>The drill is on it for this many more seconds, put on by this team.</summary>
+        public void Drill(float seconds, int team)
         {
+            drilledBy = team;
             drilled = Time.time + seconds;
             if (drill)
                 return;
@@ -110,6 +113,7 @@ namespace DeadSix
             drill.transform.localPosition = home;
             drill.transform.localRotation = Quaternion.Euler(90, 0, 0);
             Model(IsVault ? "Raid/vault_drill" : "Raid/drill", drill.transform);
+            bar = DrillBar.Make(this, drill.transform, IsVault ? 0.56f : 0.34f);
             var sound = Sfx.Loop(drill, "drill", IsVault ? 0f : -3f, 3f, 70f);
             if (IsVault && sound)
                 sound.pitch = 0.72f;            // a bigger motor
@@ -123,6 +127,8 @@ namespace DeadSix
             open = true;
             drilled = 0f;
             Destroy(drill);
+            if (bar)
+                Destroy(bar.gameObject);
             Destroy(plate);
         }
 

@@ -43,6 +43,7 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
   safes can hold a **purple** key, purple ones a **gold** key. A drill and a key work once.
 - The **bank vault** needs a **bank vault drill** (from the trader, or rarely in tool boxes, on tool shelves and in drilled safes):
   90 seconds. The cash pallets behind the door hold 10 to 25 thousand.
+- A white bar under a drill at work shows how far it is. Only the squad that put the drill on sees it.
 - Kill somebody and B shows their body cam: where they and their squad walked.
 
 ### Cars

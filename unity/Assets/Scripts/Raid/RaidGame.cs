@@ -58,6 +58,7 @@ namespace DeadSix
         [HideInInspector] public int lootList;
 
         public bool cop;
+        public Camera View => player ? player.view : null;          // what you look through
         /// <summary>How your raid ended: left, died, arrested, lockdown, shift, lost, quit. "" while you're in it.</summary>
         public string how = "";
         public string byWhom = "";
@@ -385,7 +386,7 @@ namespace DeadSix
             foreach (var b in boxes.Values)
             {
                 PutBox(m, b);
-                m.Put(b.empty).Put(b.open).Put(b.Drilling ? b.drilled - Time.time : 0f);
+                m.Put(b.empty).Put(b.open).Put(b.Drilling ? b.drilled - Time.time : 0f).Put(b.drilledBy);
             }
             m.Put((byte)exits.Count);
             foreach (var e in exits)
@@ -405,9 +406,9 @@ namespace DeadSix
                 b.empty = m.Bool();
                 if (m.Bool() && !b.open)
                     b.Unlock(true);
-                var drilling = m.Float();
+                var (drilling, team) = (m.Float(), m.Int());
                 if (drilling > 0f)
-                    b.Drill(drilling);
+                    b.Drill(drilling, team);
             }
             foreach (var e in exits)
                 Destroy(e.gameObject);
