@@ -15,6 +15,7 @@ namespace DeadSix
         public const float OrderTime = 4.5f;        // seconds you get to put your hands up
         public const float CuffTime = 3f;
         public const float GivesUpFor = 16f;
+        const float SurrenderRange = 30f;           // metres: somebody who gives up calls out to the cops around them
         const float OrderRange = 22f, CuffRange = 1.6f;     // metres
         const float Late = 150f;                    // this many seconds before the end they go for an exit
         const float Avoids = 11f;                   // metres: other computer players and cops
@@ -182,6 +183,9 @@ namespace DeadSix
             else
                 raid.Quarrel(me.team, RaidGame.Cops);
         }
+
+        /// <summary>Cops: a robber who gave up or lies on the ground doesn't have to be in front of them.</summary>
+        protected override bool Notices(Fighter e, float far) => base.Notices(e, far) || Cop && far < SurrenderRange && raid.CanBeTaken(e);
 
         float TimeLeft(Fighter who) => orders.TryGetValue(who.id, out var left) ? left : OrderTime;
 

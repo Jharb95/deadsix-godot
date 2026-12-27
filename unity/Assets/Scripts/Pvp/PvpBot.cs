@@ -134,7 +134,8 @@ namespace DeadSix
                 enemy = best;
         }
 
-        bool Notices(Fighter e, float far) =>
+        /// <summary>Whether it would look their way. If something is in between, it still doesn't see them.</summary>
+        protected virtual bool Notices(Fighter e, float far) =>
             far < Feels || e == enemy || Vector3.Dot(Flat(e.At - now.at).normalized, transform.forward) > SideSight;
 
         /// <summary>Somebody shot it: turn around and look for them.</summary>
