@@ -50,7 +50,8 @@ without the editor: zombies mode (also the map, AI teammates and helping each ot
 
 To see where everything is: `python3 tools/unity/check.py --play /tmp/pics` writes down a few moments of a match, and
 `node tools/unity/picture.mjs /tmp/pics FOLDER/node_modules/three` draws them (`npm install three` in FOLDER, and Playwright).
-The same for the home base and its screens: `mini.dll raid-picture /tmp/pics`. The city: `python3 tools/unity/draw_city.py`. Big Weld with his animations and his fire: `mini.dll boss-picture /tmp/pics`. Everything on the screen in zombies mode: `mini.dll hud-picture /tmp/pics`.
+The same for the home base and its screens: `mini.dll raid-picture /tmp/pics`. The city: `python3 tools/unity/draw_city.py`. Big Weld with his animations and his fire: `mini.dll boss-picture /tmp/pics`. Everything on the screen in zombies mode: `mini.dll hud-picture /tmp/pics`. Jabbing a perk, all the way through: `mini.dll inject-picture /tmp/pics m4` (any gun), another soldier
+doing it: `mini.dll inject-outside /tmp/pics`. How the hand holds the injector comes from `tools/soldier/fit_stim.py`.
 The round number's bloody digits are painted by `tools/unity/blood_digits.py`, the red screen edges by `tools/unity/blood_edges.py`.
 `python3 tools/unity/check_shaders.py` finds mistakes in shaders (`--fetch` the first time).
 Light and colors are not Unity's: say so when you show these to anyone.

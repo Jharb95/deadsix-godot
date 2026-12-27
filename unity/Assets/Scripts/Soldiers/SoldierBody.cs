@@ -134,6 +134,7 @@ namespace DeadSix
         readonly Quaternion[] straight = new Quaternion[Grips.Joints];
         readonly float leg;                         // how long a leg is
         readonly Dictionary<string, Transform> things = new Dictionary<string, Transform>();        // the knife and so on, once they've been used
+        StimMoves.Model stim;                       // the same for an injector
 
         GunModel gun;
         string gunId = "";
@@ -472,6 +473,8 @@ namespace DeadSix
                     FreeArm(s, mix, move);
             foreach (var t in things)
                 t.Value.gameObject.SetActive(armed && Shown(t.Key));
+            if (!armed || inject < 0f)
+                stim?.Show(-1f, Place.Zero);
 
             Leg(0, pelvis, hip, left);
             Leg(1, pelvis, hip, right);
@@ -674,8 +677,15 @@ namespace DeadSix
             }
             if (inject >= 0f)
             {
-                var with = LeftHand.Injector(inject, out var at, out var k, out _);
-                Hold("injector", eyes * at, with, k, ref wl);
+                stim ??= new StimMoves.Model(space, Layers.World);
+                var with = StimMoves.Hold(inject);
+                var from = eyes.Moved(StimMoves.ToThigh(inject));
+                var hand = from * with.wrist.at;
+                var joint = Shoulder(0, hand);
+                // it never leaves the hand, however short the arm is
+                from = from.Moved(-(hand - joint).normalized * Mathf.Max(0f, Vector3.Distance(hand, joint) - arms[0].arm.Longest * 0.97f));
+                stim.Show(inject, from);
+                wl = Grips.Blend(wl, new Hand(from * with.wrist, with.fingers), StimMoves.InHand(inject));
                 handBusy = Mathf.Max(handBusy, Mathf.Sin(Mathf.Clamp01(inject) * Mathf.PI));
             }
 
@@ -733,8 +743,6 @@ namespace DeadSix
                 return knife >= 0f && KnifeMoves.Seen(knife, stabbing);
             if (what == "plate")
                 LeftHand.Plate(plate, out _, out _, out seen);
-            else
-                LeftHand.Injector(inject, out _, out _, out seen);
             return seen;
         }
 

@@ -25,7 +25,7 @@ namespace DeadSix
         [Serializable]
         public class Pose
         {
-            public string which;            // R: right hand, L: left hand on the gun, L_mag: left hand on the magazine
+            public string which;            // R: right hand, L: left hand on the gun, L_mag: left hand on the magazine; the stim: how the thumb is
             public float[] wrist;           // 3 rows of 4
             public string[] bones;
             public float[] turns;           // 4 for each bone

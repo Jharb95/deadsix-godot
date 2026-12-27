@@ -21,7 +21,12 @@ const model = f => files[f] ??= new GLTFLoader().loadAsync('/file' + f)
 const picture = f => pictures[f] ??= new THREE.TextureLoader().loadAsync('/file' + f).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t })
 
 async function look(l, own) {
-  if (own && (!l || l.own)) return own
+  if (own && (!l || l.own)) {
+    if (!l || l.color.slice(0, 3).every(v => v == 1)) return own
+    const dyed = own.clone()                      // a perk's color and so on
+    dyed.color.multiply(color(l.color))
+    return dyed
+  }
   const glow = /Glow|Stain|Dot/.test(l?.shader ?? '')
   const m = new (glow ? THREE.MeshBasicMaterial : THREE.MeshStandardMaterial)({ color: l ? color(l.color) : 0x888888, side: THREE.DoubleSide })
   if (l?.file) m.map = await picture(l.file)
