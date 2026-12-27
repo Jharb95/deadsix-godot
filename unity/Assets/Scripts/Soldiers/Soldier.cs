@@ -180,7 +180,7 @@ namespace DeadSix
         /// Somebody nobody can see right now doesn't have to be drawn or posed; that's a lot of work with a city full of people.
         /// They still walk, and they can't be hit by your bullets meanwhile.
         /// </summary>
-        public void Hide(bool hidden) => model.gameObject.SetActive(!hidden);
+        public void Hide(bool hidden) => model.gameObject.SetActive(!hidden && !Sits);
 
         /// <summary>For modes that dress soldiers up.</summary>
         public Transform Model => model;
@@ -226,6 +226,8 @@ namespace DeadSix
             }
             Think(dt);
             KeepOff(dt);
+            if (Sits && model.gameObject.activeSelf)
+                Hide(true);
             Arm(now.gun, now.level);
             transform.position = Vector3.Lerp(transform.position, now.at, dt * 14f);
             transform.rotation = Quaternion.Euler(0, Mathf.LerpAngle(transform.eulerAngles.y, now.yaw, dt * 14f), 0);
@@ -237,6 +239,8 @@ namespace DeadSix
         bool Is(Doing what) => (now.doing & what) != 0;
         /// <summary>Badly hurt, on hands and knees.</summary>
         public bool Crawls => Is(Doing.Crawl);
+        /// <summary>In a car: you don't see them.</summary>
+        public bool Sits => Is(Doing.Sit);
         bool NoGun => down || Crawls;
 
         void Travel(float dt)

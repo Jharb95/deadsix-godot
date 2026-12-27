@@ -98,6 +98,7 @@ namespace DeadSix
         protected override void Play(float dt)
         {
             cash.text = Ui.Money(Mine.cash);
+            hud.Help(Car.Mine ? Car.Keys : Keys);
             if (paused)
                 return;
             DebugKeys();

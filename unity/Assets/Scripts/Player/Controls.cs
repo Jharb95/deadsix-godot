@@ -60,10 +60,34 @@ namespace DeadSix
         public static bool ClearZombies => Keys != null && Keys.xKey.wasPressedThisFrame;
         public static bool Runners => Keys != null && Keys.tKey.wasPressedThisFrame;
 
-        public static bool Use => Keys != null && Keys.eKey.wasPressedThisFrame;
+        public static bool Use => Keys != null && Keys.eKey.wasPressedThisFrame || Pad != null && Pad.buttonNorth.wasPressedThisFrame;
         public static bool UseHeld => Keys != null && Keys.eKey.isPressed;
         public static bool Knife => Keys != null && (Keys.vKey.wasPressedThisFrame || Keys.fKey.wasPressedThisFrame);
         public static bool Plate => Keys != null && Keys.gKey.isPressed;
+
+        // ================================================================= in a car, with the keys or a controller
+        static Gamepad Pad => enabled || legsOnly ? Gamepad.current : null;
+
+        /// <summary>1: full speed ahead, -1: brake, and then backwards. W and S, or the triggers.</summary>
+        public static float Gas => Mathf.Clamp((Legs == null ? 0f : Legs.wKey.ReadValue() - Legs.sKey.ReadValue()) + (Pad == null ? 0f : Pad.rightTrigger.ReadValue() - Pad.leftTrigger.ReadValue()), -1f, 1f);
+
+        /// <summary>x: to the right, y: forward. A D and W S, or the left stick. Steers, and turns the car while it's in the air.</summary>
+        public static Vector2 Lean
+        {
+            get
+            {
+                var v = Pad == null ? Vector2.zero : Pad.leftStick.ReadValue();
+                if (Legs != null)
+                    v += new Vector2(Legs.dKey.ReadValue() - Legs.aKey.ReadValue(), Legs.wKey.ReadValue() - Legs.sKey.ReadValue());
+                return new Vector2(Mathf.Clamp(v.x, -1f, 1f), Mathf.Clamp(v.y, -1f, 1f));
+            }
+        }
+
+        public static bool Handbrake => JumpHeld || Pad != null && Pad.rightShoulder.isPressed;
+        public static bool CarView => Keys != null && Keys.vKey.wasPressedThisFrame || Pad != null && Pad.selectButton.wasPressedThisFrame;
+
+        /// <summary>The right stick, for looking around while you drive.</summary>
+        public static Vector2 LookStick => enabled && Gamepad.current != null ? Gamepad.current.rightStick.ReadValue() : Vector2.zero;
 
         /// <summary>1, 2 or 3 for the gun in that place, otherwise 0.</summary>
         public static int GunPlace => Keys == null ? 0 : Keys.digit1Key.wasPressedThisFrame ? 1 : Keys.digit2Key.wasPressedThisFrame ? 2 : Keys.digit3Key.wasPressedThisFrame ? 3 : 0;

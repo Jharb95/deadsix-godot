@@ -124,6 +124,8 @@ namespace DeadSix
         static float BayX(int i) => (i - (CarKind.All.Length - 1) / 2f) * Bay + 0.35f;
 
         // ================================================================= the cars
+        static Vector3 Bays(CarKind kind) => new Vector3(BayX(System.Array.IndexOf(CarKind.All, kind)), 0, -Z + 0.65f + kind.size.z / 2f);
+
         void Park()
         {
             for (var i = 0; i < CarKind.All.Length; i++)
@@ -132,7 +134,7 @@ namespace DeadSix
                 var yours = Profile.Me.Owns(kind.id);
                 if (!yours && !sells)
                     continue;
-                var car = Car.Make(kind, new Vector3(BayX(i), 0, -Z + 0.65f + kind.size.z / 2f), 0f, transform, yours);
+                var car = Car.Make(kind, Bays(kind), 0f, transform, yours);
                 cars.Add(car);
                 if (!yours)
                     CarForSale.On(car).Sold = Sold;
@@ -154,6 +156,9 @@ namespace DeadSix
         {
             (back, backYaw) = (p.transform.position, p.move.yaw + 180f);
             gameObject.SetActive(true);
+            for (var i = 0; i < cars.Count; i++)        // back in its bay, wherever you left it
+                if (cars[i].Drive)
+                    cars[i].Drive.Place(transform.TransformPoint(Bays(cars[i].kind)), transform.rotation);
             Sfx.Play("car_door_open", -8f, 0.8f);
             p.move.Teleport(transform.TransformPoint(-X + 1.1f, 0.05f, Z - 1.1f), 125f);
             Physics.SyncTransforms();

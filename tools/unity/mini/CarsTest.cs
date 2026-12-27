@@ -117,7 +117,7 @@ static partial class Program
         Expect(falke.transform.InverseTransformPoint(tail).x < -1.2f, "which opens outward");
         Wait(1.5f);
         var seat = Looks.Part(falke.transform, "Driver").position;
-        Expect((p.view.transform.position - seat).magnitude < 0.08f, $"you're in the driver's seat: {p.view.transform.position} {seat}");
+        Expect((p.head.position - seat).magnitude < 0.08f, $"you're in the driver's seat: {p.head.position} {seat}");
         Expect(Says(p) == "Press E to get out", "it says how to get out: " + Says(p));
         Expect(Quaternion.Angle(Looks.Part(falke.transform, "Door_FL").localRotation, Quaternion.identity) < 1f, "the door is shut again");
         Press(Key.Tab);
@@ -125,12 +125,11 @@ static partial class Program
         Keyboard.current[Key.D].Set(true);
         Wait(0.6f);
         Expect(Looks.Part(falke.transform, "Wheel_FL").forward.x > 0.3f, "D turns the front wheels to the right");
-        Expect((p.view.transform.position - seat).magnitude < 0.08f, "and you stay where you are");
+        Expect((p.head.position - seat).magnitude < 0.08f, "and you stay where you are");
         Keyboard.current[Key.D].Set(false);
-        falke.Roll(1f);
         falke.transform.position += Vector3.forward * 0.5f;
         Wait(0.1f);
-        Expect((p.view.transform.position - seat - Vector3.forward * 0.5f).magnitude < 0.08f, "when the car moves, you go along");
+        Expect((p.head.position - seat - Vector3.forward * 0.5f).magnitude < 0.08f, "when the car moves, you go along");
         falke.transform.position -= Vector3.forward * 0.5f;
         Wait(0.6f);
         Press(Key.E);

@@ -733,6 +733,16 @@ namespace UnityEngine
             return Scripts.Where(m => m.isActiveAndEnabled).ToList();
         }
 
+        static float late;                              // how far FixedUpdate is behind
+
+        /// <summary>Something touched it.</summary>
+        internal static void Tell(MonoBehaviour m, string what, Collision c)
+        {
+            var how = m.GetType().GetMethod(what, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            try { how?.Invoke(m, how.GetParameters().Length == 0 ? null : new object[] { c }); }
+            catch (TargetInvocationException e) { Debug.LogException(e.InnerException); }
+        }
+
         public static void Frame(float dt)
         {
             if (NextScene != null)
@@ -751,6 +761,13 @@ namespace UnityEngine
                     m.started = true;
                     m.Call("Start");
                 }
+            for (late += Time.deltaTime; late >= Time.fixedDeltaTime; late -= Time.fixedDeltaTime)
+            {
+                foreach (var m in live)
+                    if (!m.gone && m.started && m.isActiveAndEnabled)
+                        m.Call("FixedUpdate");
+                Physics.RealStep(Time.fixedDeltaTime);
+            }
             Physics.Step(Time.deltaTime);
             foreach (var m in live)
                 if (!m.gone && m.started && m.isActiveAndEnabled)

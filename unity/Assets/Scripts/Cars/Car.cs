@@ -6,12 +6,15 @@ namespace DeadSix
 {
     /// <summary>
     /// A car made of loose parts. Car.Make puts one anywhere: in the garage, on a stand, on the street. If it's yours (`open`) you
-    /// can get in and out with E. It doesn't drive yet: Steer and Roll already move the parts, so what's missing is the physics.
+    /// can get in and out with E, and drive it: CarDrive is the physics, this file what you see of it and how you sit in it, CarSound what you hear.
     ///
     /// The model, Resources/Cars/[id].gltf, stands on the ground around its middle, with its front to +z, and has these parts:
     ///   Near    everything below, for up close
     ///     Body, Door_FL, Door_FR (Door_RL, Door_RR)      doors turn around their own middle, which is the hinge
     ///     Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR         turn around their axle (x), the front ones also around y
+    ///     Brake_FL ..                                    the calipers: they go along with the wheels, but don't roll
+    ///     Blur_FL ..                                     what the spokes look like when they turn too fast to see
+    ///     Shade (in Far: ShadeFar)                       the soft shadow under it, which stays on the road
     ///     Steering                                       turns around its own z, the steering column
     ///   Far     the whole car in one light piece
     ///   Driver  where the driver's eyes are
@@ -22,14 +25,38 @@ namespace DeadSix
         const string Folder = "Cars/";
         const float Near = 0.16f, Gone = 0.006f;        // share of the screen's height where it changes to Far, and where it goes
         const float DoorOpens = 62f, DoorTime = 0.45f, SeatTime = 0.65f;        // degrees, seconds
-        const float MostSteer = 34f, WheelTurns = 13f;  // degrees of the front wheels, and how much further the steering wheel turns
+        const float WheelTurns = 13f;                   // how much further the steering wheel turns than the front wheels
+        const float MostUp = 0.055f;                    // metres: higher, and a wheel would come through the fender
+        const float BlurFrom = 16f, BlurTo = 48f, MostBlur = 0.9f;          // radians a second: the spokes fade into a blur
+        const float ExitSpeed = 3f;                     // metres a second: faster, and you stay in
         const float LooksSide = 115f;                   // how far you can turn your head
+
+        /// <summary>The line of keys on the screen while you're in one.</summary>
+        public const string Keys = "W S drive and brake     A D steer     SPACE handbrake     V camera     E get out when you stand still\nIn the air:  W nose down     S nose up     A D roll     SPACE + A D spin";
 
         /// <summary>The car you're sitting in, or null.</summary>
         public static Car Mine { get; private set; }
 
         public CarKind kind;
-        public bool open;                               // you may get in
+        public CarDrive Drive { get; private set; }     // null if nobody can drive it
+        /// <summary>Somebody else is in it, on another computer.</summary>
+        [System.NonSerialized] public bool taken;
+
+        bool opened;
+        /// <summary>You may get in, and drive it.</summary>
+        public bool open
+        {
+            get => opened;
+            set
+            {
+                opened = value;
+                if (!value || Drive)
+                    return;
+                Drive = gameObject.AddComponent<CarDrive>();
+                Drive.Build(this, System.Array.ConvertAll(wheels.ToArray(), w => w.at));
+                gameObject.AddComponent<CarSound>().Build(this);
+            }
+        }
 
         class Door
         {
@@ -40,17 +67,21 @@ namespace DeadSix
 
         class Wheel
         {
-            public Transform part;
+            public Transform part, brake, blur;
             public Quaternion rest;
+            public Vector3 at, brakeAt;
             public bool front;
-            public float radius;
+            public float radius, rolled, up;
+            public Material smear;
         }
 
         readonly List<Door> doors = new List<Door>();
         readonly List<Wheel> wheels = new List<Wheel>();
+        Transform[] shades;
         Transform steering, driver, anchor;             // anchor: where your eyes are now
         Quaternion steeringRest;
-        float rolled, steer;
+        float turned;                                  // degrees of the front wheels, to the right
+        CarCamera behind;
 
         Player player;
         enum Doing { Nothing, GettingIn, Sitting, GettingOut }
@@ -68,8 +99,8 @@ namespace DeadSix
             go.transform.localRotation = Quaternion.Euler(0, yaw, 0);
             var car = go.AddComponent<Car>();
             car.kind = kind;
-            car.open = open;
             car.Build(paint ?? kind.paint);
+            car.open = open;
             return car;
         }
 
@@ -82,12 +113,18 @@ namespace DeadSix
             }
             foreach (var name in new[] { "Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR" })
             {
-                var part = Looks.Part(transform, name);
-                wheels.Add(new Wheel { part = part, rest = part.localRotation, front = name[6] == 'F', radius = Mathf.Max(part.localPosition.y, 0.2f) });
+                Transform part = Looks.Part(transform, name), brake = Looks.Part(transform, "Brake" + name.Substring(5)), blur = Looks.Part(transform, "Blur" + name.Substring(5));
+                var w = new Wheel { part = part, brake = brake, blur = blur, rest = part.localRotation, at = part.localPosition, brakeAt = brake.localPosition, front = name[6] == 'F', radius = Mathf.Max(part.localPosition.y, 0.2f) };
+                var r = blur.GetComponentInChildren<Renderer>(true);
+                r.sharedMaterial = w.smear = new Material(r.sharedMaterial) { name = "Blur" };
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                blur.gameObject.SetActive(false);
+                wheels.Add(w);
             }
             steering = Looks.Part(transform, "Steering");
             steeringRest = steering.localRotation;
             driver = Looks.Part(transform, "Driver");
+            shades = new[] { Looks.Part(transform, "Shade"), Looks.Part(transform, "ShadeFar") };
             Paint(paint);
 
             Transform near = Looks.Part(transform, "Near"), far = Looks.Part(transform, "Far");
@@ -102,7 +139,10 @@ namespace DeadSix
                 box.size = new Vector3(wide, high - low, front - back);
             }
             var half = kind.size.z / 2f;
-            Solid(kind.under, kind.belt, -half, half, kind.size.x);
+            // the bumpers are higher than the belly, so it can roll up a curb or a ramp
+            var clear = kind.under + 0.14f;
+            Solid(clear, kind.belt, -half, half, kind.size.x);
+            Solid(kind.under, clear, wheels[2].at.z + wheels[2].radius, wheels[0].at.z - wheels[0].radius, kind.size.x * 0.9f);
             Solid(kind.belt, kind.size.y, kind.cabinBack, kind.cabinFront, kind.size.x * 0.76f);
         }
 
@@ -139,28 +179,60 @@ namespace DeadSix
         {
             foreach (var m in made)
                 Destroy(m);
+            foreach (var w in wheels)
+                Destroy(w.smear);
         }
 
         // ================================================================= the parts that move
-        /// <summary>Turns the steering wheel and the front wheels: -1 is all the way left, 1 all the way right.</summary>
-        public void Steer(float to)
+        /// <summary>Turns the steering wheel and the front wheels, by this many degrees to the right.</summary>
+        public void Steer(float degrees)
         {
-            steer = Mathf.Clamp(to, -1f, 1f);
-            steering.localRotation = steeringRest * Quaternion.Euler(0, 0, -steer * MostSteer * WheelTurns);
-            Turn();
+            turned = degrees;
+            steering.localRotation = steeringRest * Quaternion.Euler(0, 0, -turned * WheelTurns);
         }
 
-        /// <summary>The wheels roll this many metres forward.</summary>
-        public void Roll(float metres)
+        /// <summary>Every wheel where the physics has it: up or down on its spring, turned, and rolling as fast as it does.</summary>
+        void MoveWheels(float dt)
         {
-            rolled += metres;
-            Turn();
+            Steer(Drive.Turned);
+            for (var i = 0; i < wheels.Count; i++)
+            {
+                var (w, now) = (wheels[i], Drive.wheels[i]);
+                w.up = Mathf.Lerp(w.up, Mathf.Clamp(now.up, -kind.droop, MostUp), Calc.Toward(28f, dt));
+                // spokes that go by faster than the screen shows seem to stand still or to turn backwards. So they never go further
+                // than most of the way to the next one, and by then you mostly see the blur
+                var most = 0.4f * Calc.Tau / kind.spokes;
+                w.rolled = Mathf.Repeat(w.rolled + Mathf.Clamp(now.spin * dt, -most, most), Calc.Tau);
+                var lift = Vector3.up * w.up;
+                var aside = Quaternion.Euler(0, w.front ? turned : 0f, 0);
+                w.part.localPosition = w.at + lift;
+                w.part.localRotation = aside * w.rest * Quaternion.Euler(w.rolled * Mathf.Rad2Deg, 0, 0);
+                w.brake.localPosition = w.at + lift + aside * (w.brakeAt - w.at);
+                w.brake.localRotation = aside * w.rest;
+                w.blur.localPosition = w.at + lift;
+                w.blur.localRotation = aside * w.rest;
+                var blur = Mathf.InverseLerp(BlurFrom, BlurTo, Mathf.Abs(now.spin)) * MostBlur;
+                if (w.blur.gameObject.activeSelf != blur > 0.01f)
+                    w.blur.gameObject.SetActive(blur > 0.01f);
+                w.smear.SetColor(w.smear.HasColor("baseColorFactor") ? "baseColorFactor" : "_BaseColor", new Color(1, 1, 1, blur));
+                if (now.down && now.slides > 4f && Random.value < dt * 26f)
+                    Fx.TireSmoke(now.at, Drive.Velocity, Mathf.Clamp01(now.slides / 12f));
+            }
         }
 
-        void Turn()
+        /// <summary>The soft shadow lies on the road, however the car leans on its springs. In the air there's none.</summary>
+        void MoveShade()
         {
-            foreach (var w in wheels)
-                w.part.localRotation = Quaternion.Euler(0, w.front ? steer * MostSteer : 0f, 0) * w.rest * Quaternion.Euler(rolled / w.radius * Mathf.Rad2Deg % 360f, 0, 0);
+            float left = wheels[0].up + wheels[2].up, right = wheels[1].up + wheels[3].up, front = wheels[0].up + wheels[1].up, rear = wheels[2].up + wheels[3].up;
+            var lean = Mathf.Atan2((right - left) / 2f, wheels[1].at.x - wheels[0].at.x) * Mathf.Rad2Deg;
+            var dive = Mathf.Atan2((front - rear) / 2f, wheels[0].at.z - wheels[2].at.z) * Mathf.Rad2Deg;
+            foreach (var s in shades)
+            {
+                if (s.gameObject.activeSelf != Drive.Down >= 2)
+                    s.gameObject.SetActive(Drive.Down >= 2);
+                s.localPosition = Vector3.up * ((left + right) / 4f);
+                s.localRotation = Quaternion.Euler(-dive, 0, lean);
+            }
         }
 
         /// <summary>Opens or shuts a door. 0: front left, 1: front right, then the rear ones.</summary>
@@ -190,15 +262,17 @@ namespace DeadSix
         protected override Vector3 Spot => Handle;
         public override Vector3 Dot => Handle - transform.right * 0.06f;
 
-        public override string Prompt(Player p) => Mine == this ? doing == Doing.Sitting ? "Press E to get out" : "" : open && !Mine ? $"Press E to get in the {kind.name}" : "";
+        public override string Prompt(Player p) => Mine == this ? doing == Doing.Sitting && MayGetOut ? "Press E to get out" : "" : open && !Mine && !taken && transform.up.y > 0.3f ? $"Press E to get in the {kind.name}" : "";
 
         public override void Use(Player p)
         {
             if (Mine == this)
                 GetOut();
-            else if (open && !Mine)
+            else if (open && !Mine && !taken)
                 GetIn(p);
         }
+
+        bool MayGetOut => Drive.Velocity.magnitude < ExitSpeed && Drive.AirTime < 0.1f;
 
         public void GetIn(Player p)
         {
@@ -212,18 +286,20 @@ namespace DeadSix
             }
             anchor.SetPositionAndRotation(p.head.position, transform.rotation);
             (fromAt, toAt) = (anchor.localPosition, driver.localPosition);
-            (fromYaw, fromPitch) = (Mathf.DeltaAngle(transform.eulerAngles.y, p.move.yaw), p.move.pitch);
             (doing, t) = (Doing.GettingIn, 0f);
             p.move.Sit(anchor, LooksSide);
+            (fromYaw, fromPitch) = (p.move.seatLook, p.move.pitch);
+            behind = new CarCamera(this, p);
             OpenDoor(0, true);
         }
 
         public void GetOut()
         {
-            if (doing != Doing.Sitting)
+            if (doing != Doing.Sitting || !MayGetOut)
                 return;
             (doing, t) = (Doing.GettingOut, 0f);
-            Steer(0f);
+            behind.Inside(player);
+            LetGo();
             (fromAt, toAt) = (driver.localPosition, transform.InverseTransformPoint(Outside(out _) + Vector3.up * PlayerMove.EyeStand));
             OpenDoor(0, true);
         }
@@ -232,10 +308,15 @@ namespace DeadSix
         Vector3 Outside(out bool found)
         {
             float side = kind.size.x / 2f + 0.62f, end = kind.size.z / 2f + 0.7f, z = driver.localPosition.z;
+            // seen from above: the car may lie on its side or its roof
+            var flat = Mathf.Abs(transform.forward.y) < 0.9f ? transform.forward : transform.up;
+            var turn = Quaternion.LookRotation(new Vector3(flat.x, 0, flat.z));
+            var core = transform.TransformPoint(0, kind.size.y / 2f, 0);
+            var feetHigh = core - Vector3.up * (kind.size.y / 2f);
             foreach (var spot in new[] { new Vector3(-side, 0, z - 0.25f), new Vector3(-side, 0, z + 0.9f), new Vector3(-side, 0, z - 1.2f), new Vector3(side, 0, z), new Vector3(0, 0, -end), new Vector3(0, 0, end) })
             {
-                var at = transform.TransformPoint(spot) + Vector3.up * 0.8f;
-                var middle = transform.TransformPoint(0, kind.size.y + 0.2f, 0);
+                var at = feetHigh + turn * spot + Vector3.up * 0.8f;
+                var middle = feetHigh + Vector3.up * (kind.size.y + 0.2f);
                 if (Physics.Linecast(middle, at + Vector3.up * 0.6f, 1 << Layers.World) || !Physics.Raycast(at, Vector3.down, out var ground, 2.5f, 1 << Layers.World))
                     continue;                   // a wall in between, or nothing to stand on
                 var feet = ground.point + Vector3.up * 0.05f;
@@ -245,7 +326,7 @@ namespace DeadSix
                 return feet;
             }
             found = false;                      // walled in on all sides: onto the roof
-            return transform.TransformPoint(0, kind.size.y + 0.05f, 0);
+            return feetHigh + Vector3.up * (kind.size.y + 0.1f);
         }
 
         /// <summary>Not in it any more. walk: you step out next to it. Otherwise something else has already put you somewhere.</summary>
@@ -254,7 +335,11 @@ namespace DeadSix
             var p = player;
             Mine = null;
             player = null;
+            if (doing != Doing.GettingOut)
+                behind?.Inside(p);
+            behind = null;
             doing = Doing.Nothing;
+            LetGo();
             foreach (var d in doors)
                 d.want = 0f;
             if (!p || !p.move.seat)
@@ -264,12 +349,45 @@ namespace DeadSix
             p.move.pitch = walk ? pitch : 0f;
         }
 
+        /// <summary>Somebody else turned out to be in it already.</summary>
+        public void ThrowOut() => Leave(false);
+
+        /// <summary>Nobody has their hands on it: it rolls out and stops.</summary>
+        void LetGo()
+        {
+            if (!Drive)
+                return;
+            Drive.driven = Drive.handbrake = false;
+            Drive.gas = Drive.steer = 0f;
+            Drive.lean = Vector2.zero;
+        }
+
+        /// <summary>Called for the player who sits in it, after their eyes have been put in place.</summary>
+        public void PlaceCamera(Camera cam, float dt) => behind?.Place(cam, dt, doing == Doing.Sitting);
+
+        void Steering()
+        {
+            Drive.Wake();
+            Drive.driven = true;
+            Drive.gas = Controls.Gas;
+            Drive.lean = Controls.Lean;
+            Drive.steer = Drive.lean.x;
+            Drive.handbrake = Controls.Handbrake;
+            if (Controls.CarView)
+                behind.Switch();
+        }
+
         void Update()
         {
             var dt = Time.deltaTime;
             if (dt <= 0f)
                 return;
             MoveDoors(dt);
+            if (Drive)
+            {
+                MoveWheels(dt);
+                MoveShade();
+            }
             if (Mine != this)
                 return;
             if (!player || player.move.seat != anchor)
@@ -285,7 +403,7 @@ namespace DeadSix
             t += dt;
             if (doing == Doing.Sitting)
             {
-                Steer(Mathf.MoveTowards(steer, Controls.Walk.x, dt * 2.2f));
+                Steering();
                 return;
             }
             // the door opens, you go through it, and it shuts behind you
@@ -297,7 +415,7 @@ namespace DeadSix
             anchor.localPosition = Vector3.Lerp(fromAt, toAt, s) + Vector3.down * duck;
             if (doing == Doing.GettingIn)
             {
-                player.move.yaw = transform.eulerAngles.y + Mathf.LerpAngle(fromYaw, 0f, s);
+                player.move.seatLook = Mathf.LerpAngle(fromYaw, 0f, s);
                 player.move.pitch = Mathf.Lerp(fromPitch, -4f, s);
             }
             if (k < 1f)
