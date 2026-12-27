@@ -258,6 +258,20 @@ static partial class Program
         Expect(map.On(p.transform.position + p.transform.right * 10f, out at) && Mathf.Abs(at.y) < 0.01f && at.x > 50f, $"right is right on the map: {at}");
         Expect(!map.On(p.transform.position + p.transform.right * 200f, out at) && Mathf.Abs(at.magnitude - 0.42f * Minimap.Size) < 0.1f, $"far away is at the edge: {at}");
 
+        // everything on the map can be used from in front of it
+        var things = Usable.All.Where(u => u is WallBuy || u is MysteryBox || u is PerkMachine || u is GunPress).ToArray();
+        var (stood, eyes) = (p.transform.position, p.view.transform);
+        var cut = things.Where(u =>
+        {
+            eyes.position = new Vector3(SpotOf(u).x, u.transform.position.y, SpotOf(u).z) + u.transform.forward * 1.2f;
+            eyes.position = new Vector3(eyes.position.x, 0.2f + PlayerMove.EyeStand, eyes.position.z);
+            eyes.rotation = Quaternion.LookRotation(SpotOf(u) - eyes.position);
+            return Usable.InReach(p) != u;
+        }).ToArray();
+        Expect(things.Length > 10 && cut.Length == 0, $"you can use all {things.Length}, but not: {string.Join(", ", cut.Select(u => $"{u.GetType().Name} {u.name} {u.transform.position}"))}");
+        p.move.Teleport(stood, p.move.yaw);
+        Wait(0.1f);
+
         // the edges of the screen are red while your health is low, and only then
         var edges = UnityEngine.Object.FindObjectsByType<RawImage>(FindObjectsInactive.Exclude).Single(i => i.name == "Blood edges");
         float Red() => edges.enabled ? edges.color.a : 0f;

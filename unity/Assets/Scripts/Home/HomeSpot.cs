@@ -12,6 +12,9 @@ namespace DeadSix
 
         protected override Vector3 Spot => transform.position + Vector3.up * tall;
 
+        /// <summary>The spots are inside the furniture, and each room is a place of its own: there's no wall to use them through.</summary>
+        protected override bool Open(Vector3 eye) => true;
+
         public override string Prompt(Player p)
         {
             switch (what)
