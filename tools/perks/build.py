@@ -1,6 +1,6 @@
 """
 Builds the perk machine, the injector you jab into your leg, and the boss's welding mask.
-  python3 tools/perks/build.py machine --out assets/perks       (machine, injector or mask; 1 to 4 minutes each, needs: pip install bpy)
+  python3 tools/perks/build.py machine --out assets/perks       (machine, injector, stim, mask or torch; 1 to 4 minutes each, needs: pip install bpy)
   --draft PREFIX   only a quick picture, nothing saved to the game
 Same kit as the street objects (tools/pieces/build.py): millimetres, x = right, u = away from you, v = up. The
 front faces -u, which is +Z in Godot.
@@ -209,6 +209,90 @@ def injector():
     K.cyl(-22, 2, .75, "steel", (0, 0, 0), v, .3, 12)
 
 
+def stim():
+    """The injector of the Unity version (the Godot one keeps injector). Made for the hand: 40 by 28 mm, a button for the thumb
+    under a safety cap you flick off, and a window in which the medicine drains. Studied from the stim in Modern Warfare (2019),
+    archive.org youtube-KzXo-f29fWQ at 88 s and youtube-Dae2f9Rs7Ek at 80 s; the shape, colours and print are our own.
+    The needle end is at 0, the button on top, the window looks towards you. Fluid shrinks down to v = STIM_FLOOR while
+    Stopper slides down with it; the spring behind them is always there. Cap and Fluid are light, the game paints them."""
+    look("shell", L.plastic, (.115, .118, .082), gloss=.46, foot=0, dirt=.9, grain=.8)
+    look("grip", L.rubber, foot=0)
+    look("dark", L.plastic, (.012, .012, .013), gloss=.5, foot=0, dirt=.2)
+    look("nose", L.plastic, (.60, .10, .012), gloss=.4, foot=0, dirt=.8, grain=.4)
+    look("ink", L.flat, (.50, .49, .42), .55, dirt=.8, foot=0)
+    look("steel", L.aluminium, foot=0, dirt=.1, rough=.2)
+    look("button", L.plastic, (.50, .50, .48), gloss=.4, foot=0, dirt=.7)
+    look("cap", L.plastic, (.60, .60, .60), gloss=.36, foot=0, dirt=.5)
+    look("fluid", L.plastic, (.62, .62, .62), gloss=.1, foot=0, dirt=0, grain=0)
+    v = "v"
+    r = lambda a, b, c, d, q: [(a, c, q), (b, c, q), (b, d, q), (a, d, q)]
+
+    def box(wide, deep, round_):
+        """Seen from above, corners rounded: the outline a plate along v takes."""
+        out = []
+        for cx, cu, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+            for k in range(6):
+                a = math.radians(a0 + k * 18)
+                out.append((cu * (deep / 2 - round_) + round_ * math.sin(a), cx * (wide / 2 - round_) + round_ * math.cos(a)))
+        return out
+
+    def block(outline, v0, v1, mat, bevel):
+        return K.plate(outline, v1 - v0, mat, bevel, x=(v0 + v1) / 2, axis="v")
+
+    K.set_part("Body")
+    body = block(box(40, 28, 9), 30, 168, "shell", 1.6)
+    window = K.plate(r(-10.5, 10.5, 78, 150, 5), 21, "dark", 0, x=-7.5, axis="u")
+    K.cut(body, window)
+    # ribs down both sides of the lower half, and a pinched waist where the nose starts
+    for i in range(11):
+        at = 40 + i * 7
+        for s in (-1, 1):
+            K.plate([(-8, at), (8, at), (8, at + 3.6), (-8, at + 3.6)], 1.8, "shell", .6, x=s * 20.2)
+    # the dark well behind the window, and its frame
+    K.plate(r(-11, 11, 77.5, 150.5, 5), 1, "dark", 0, x=2.4, axis="u")
+    K.plate(r(-13, 13, 75, 153, 7), 1.6, "dark", .5, [r(-10.5, 10.5, 77.5, 150.5, 5)], x=-14, axis="u")
+    # the spring and its rod
+    K.cyl(76, 152, 1.6, "steel", (0, -4, 0), v, 0, 12)
+    turns = 15
+    K.rod([(3.6 * math.cos(k * math.tau / 10), -4 + 3.6 * math.sin(k * math.tau / 10), 77 + k * 74 / (turns * 10)) for k in range(turns * 10 + 1)], .65, "steel", res=1)
+    # the nose that goes against your leg
+    block(box(38, 26, 9), 25, 32, "dark", 1)
+    K.loft([(0, 3, 0, 15, 15, 2), (0, 9, 0, 18, 17, 2.4), (0, 20, 0, 32, 23, 3.4), (0, 27, 0, 36, 25, 4.5)], "nose", 40, 1.5)
+    K.tube(-1, 5, 5.5, 2.4, "dark", (0, 0, 0), v, .6, 24)
+    # on top: three bars, and the well the button sits in
+    K.tube(166, 170, 9.6, 8, "dark", (0, 0, 0), v, .5, 32)
+    for s in (-1, 1):
+        for i in range(2):
+            slab(s * (13.2 + i * 3) - .7, s * (13.2 + i * 3) + .7, -7, 7, 166, 169, "dark", .5)
+    # the print
+    for words, at, size in (("COMBAT STIMULANT", 69.5, 2.9), ("ONE DOSE", 65, 2.5)):
+        text(words, 0, at, size, -14.05, "ink", .05, space=1.0)
+    for i in range(3):
+        a = 57 - i * 6.5
+        K.plate([(-6, a), (0, a - 4), (6, a), (6, a - 2.4), (0, a - 6.4), (-6, a - 2.4)], .15, "ink", 0, x=-14.05, axis="u", res=0)
+    for words, at, size in (("REMOVE CAP. JAB OUTER THIGH.", 118, 4.2), ("PRESS UNTIL EMPTY.", 110, 4.2)):
+        o = text(words, 0, 0, size, 0, "ink", .05, space=1.0)      # up the back
+        for p in o.data.vertices:
+            p.co = K.P(at - 114 + p.co.z * 1000, 14.05, 100 + p.co.x * 1000)
+    K.set_part("Button")
+    K.lathe([(150, 7.4), (177, 7.4), (179, 6.2), (179.4, 0)], "button", (0, 0, 0), v, 32, flutes=0)
+    K.set_part("Cap")
+    cap = block(box(42.5, 30.5, 10), 163.5, 187, "cap", 2.4)
+    K.cut(cap, block(box(38.5, 26.5, 8), 150, 183.5, "cap", 0))
+    for s in (-1, 1):
+        for i in range(4):
+            K.plate([(-7, 168 + i * 4), (7, 168 + i * 4), (7, 170 + i * 4), (-7, 170 + i * 4)], 1.2, "cap", .4, x=s * 21.2)
+    K.set_part("Fluid")
+    K.cyl(STIM_FLOOR, 122, 7.6, "fluid", (0, -4, 0), v, .3, 32)
+    K.set_part("Stopper")
+    K.lathe([(121.5, 0), (121.5, 8), (124, 8), (125, 7), (127, 7), (128, 8), (130.5, 8), (131, 6), (131, 0)], "dark", (0, -4, 0), v, 32)
+    K.set_part("Needle")
+    K.cyl(-22, 2, .8, "steel", (0, 0, 0), v, .3, 12)
+
+
+STIM_FLOOR = 79
+
+
 # ------------------------------------------------------------------ the boss's mask
 # half of it, from the middle to behind the ear, bottom to top: (x, u) in mm
 SHELL = [
@@ -383,5 +467,5 @@ if __name__ == "__main__":
         name = a[0]
         out = os.path.abspath(a[a.index("--out") + 1])
         K.TONE[name] = 1.0
-        K.finish(name, out, {"machine": 4096, "injector": 1024, "mask": 2048, "torch": 2048}[name])
+        K.finish(name, out, {"machine": 4096, "injector": 1024, "stim": 1024, "mask": 2048, "torch": 2048}[name])
         clean.clean(os.path.join(out, name + ".gltf"))
