@@ -21,6 +21,7 @@ namespace DeadSix
     /// Who decides what online: your own computer keeps your health, what you carry and whether you made it out. The host runs
     /// the bots, and knows what's in every container, who is wanted, the arrests and the clock.
     ///
+    /// RaidGame.Marks.cs: the squad's colors and waypoints.
     /// This file: who's in the city, coming, leaving and dying. RaidGame.Kit.cs: your things and searching. RaidGame.Law.cs: the
     /// police and body cams. RaidGame.Spawn.cs: what the debug menu adds.
     /// </summary>
@@ -200,7 +201,10 @@ namespace DeadSix
             }
             foreach (var f in fighters)
                 if (f != Me && f.team == Me.team && f.alive && f.body)
-                    m.Arrow(f.At, f.body.now.yaw, Downed(f) ? new Color(1f, 0.35f, 0.3f) : new Color(0.45f, 0.8f, 1f));
+                    m.Arrow(f.At, f.body.now.yaw, Downed(f) ? new Color(1f, 0.35f, 0.3f) : MateColor(f));
+            foreach (var (who, at) in Marks)
+                m.Pin(at, MateColor(who));
+            m.you = MateColor(Me);
         }
 
         /// <summary>The picture for a place on the map, made by tools/unity/map_icons.py.</summary>
@@ -227,6 +231,7 @@ namespace DeadSix
             player.Died += IDied;
             player.vitals.lastChance = FallDown;
             dots = SearchDots.Make(hud, player);
+            Waypoints.Make(hud, this);
         }
 
         protected override PvpHud MakeBoard()
@@ -307,6 +312,7 @@ namespace DeadSix
             ListenForLoot();
             ListenForLaw();
             ListenForDown();
+            Net.FromAnyone("waypoint", HearMark);
             ListenForSpawns();
         }
 
@@ -605,6 +611,7 @@ namespace DeadSix
             if (f == null || f == Me && how != "")
                 return;
             f.flags = 0;
+            MarksFor(f);
             if (f != Me)
             {
                 base.Back(id, life, at, yaw, gun);
