@@ -1177,8 +1177,10 @@ static partial class Program
         typeof(RaidGame).GetMethod("MakeWanted", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { raid.Me, "test" });
         Wait(3.2f);                                             // for a moment after you come in nobody can touch you
         var officer = CopNearYou(7f);
-        officer.CalledTo(officer.now.at + (officer.now.at - raid.Me.At).normalized * 60f);      // with their back to you
-        Wait(0.5f);
+        var away = officer.now.at - raid.Me.At;
+        officer.Place(officer.now.at, Mathf.Atan2(away.x, away.z) * Mathf.Rad2Deg);             // with their back to you
+        officer.CalledTo(officer.now.at + away.normalized * 60f);
+        Wait(0.3f);
         Expect(!Inside<bool>(officer, "sees"), "the cop walks away and doesn't see you");
         Press(Key.X);
         Expect(raid.handsUp, "your hands are up");
