@@ -25,14 +25,15 @@ namespace DeadSix
         const string Folder = "Cars/";
         const float Near = 0.16f, Gone = 0.006f;        // share of the screen's height where it changes to Far, and where it goes
         const float DoorOpens = 62f, DoorTime = 0.45f, SeatTime = 0.65f;        // degrees, seconds
-        const float WheelTurns = 13f;                   // how much further the steering wheel turns than the front wheels
+        const float MostWheel = 110f, FrontMost = 36f;  // degrees the steering wheel turns: as far as hands go that stay on it. And the front wheels
+        const float WheelTime = 0.13f, WheelFast = 420f;     // seconds it's behind them, and degrees a second: nobody turns it faster
         const float MostUp = 0.055f;                    // metres: higher, and a wheel would come through the fender
         const float BlurFrom = 16f, BlurTo = 48f, MostBlur = 0.9f;          // radians a second: the spokes fade into a blur
         const float ExitSpeed = 3f;                     // metres a second: faster, and you stay in
         const float LooksSide = 115f;                   // how far you can turn your head
 
         /// <summary>The line of keys on the screen while you're in one.</summary>
-        public const string Keys = "W S drive and brake     A D steer     SPACE handbrake     V camera     E get out when you stand still\nIn the air:  W nose down     S nose up     A D roll     SPACE + A D spin";
+        public const string Keys = "W S drive and brake     A D steer     SPACE handbrake     W + S burnout     V camera     E get out when you stand still\nIn the air:  W nose down     S nose up     A D roll     SPACE + A D spin";
 
         /// <summary>The car you're sitting in, or null.</summary>
         public static Car Mine { get; private set; }
@@ -75,15 +76,20 @@ namespace DeadSix
             public Vector3 at, brakeAt;
             public bool front;
             public float radius, rolled, up;
+            public int mark = -1;                       // the piece of its black stripe on the road that it's drawing
             public Material smear;
         }
 
         readonly List<Door> doors = new List<Door>();
         readonly List<Wheel> wheels = new List<Wheel>();
+        readonly SoldierBody.Seat sits = new SoldierBody.Seat();
         Transform[] shades;
         Transform steering, driver, anchor;             // anchor: where your eyes are now
         Quaternion steeringRest;
         float turned;                                  // degrees of the front wheels, to the right
+        float wheelGoes;                               // degrees a second
+        /// <summary>Degrees the steering wheel is turned, to the right.</summary>
+        public float WheelAngle { get; private set; }
         CarCamera behind;
 
         Player player;
@@ -142,10 +148,11 @@ namespace DeadSix
                 box.size = new Vector3(wide, high - low, front - back);
             }
             var half = kind.size.z / 2f;
-            // the bumpers are higher than the belly, so it can roll up a curb or a ramp
-            var clear = kind.under + 0.14f;
+            // the bumpers are higher than the belly, so it can roll up a curb or a ramp. And the belly is narrow and a bit higher than it looks:
+            // sliding sideways the wheels get onto the curb first, or its edge would catch the car and throw it over
+            var clear = kind.under + 0.2f;
             Solid(clear, kind.belt, -half, half, kind.size.x);
-            Solid(kind.under, clear, wheels[2].at.z + wheels[2].radius, wheels[0].at.z - wheels[0].radius, kind.size.x * 0.9f);
+            Solid(kind.under + 0.06f, clear, wheels[2].at.z + wheels[2].radius, wheels[0].at.z - wheels[0].radius, kind.size.x * 0.5f);
             Solid(kind.belt, kind.size.y, kind.cabinBack, kind.cabinFront, kind.size.x * 0.76f);
         }
 
@@ -186,18 +193,53 @@ namespace DeadSix
                 Destroy(w.smear);
         }
 
-        // ================================================================= the parts that move
-        /// <summary>Turns the steering wheel and the front wheels, by this many degrees to the right.</summary>
-        public void Steer(float degrees)
+        // ================================================================= whoever drives it
+        /// <summary>You're in the seat, not on your way through the door.</summary>
+        public bool Seated => doing == Doing.Sitting || doing == Doing.GettingIn && (anchor.localPosition - toAt).magnitude < 0.35f || doing == Doing.GettingOut && (anchor.localPosition - fromAt).magnitude < 0.35f;
+
+        /// <summary>You look at it from behind, not from the seat.</summary>
+        public bool SeenFromBehind => behind != null && behind.Outside > 0.3f;
+
+        /// <summary>Where the driver sits and what they hold on to. size: how big they are. The wheel is read from what you see, so the hands follow it whatever turns it.</summary>
+        public SoldierBody.Seat Seat(float size)
         {
-            turned = degrees;
-            steering.localRotation = steeringRest * Quaternion.Euler(0, 0, -turned * WheelTurns);
+            var x = -driver.localPosition.x;
+            var turn = Axes.Flip(Quaternion.Inverse(steeringRest) * steering.localRotation);
+            sits.hip = new Vector3(x, kind.seatHigh, kind.seatBack) / size;
+            sits.wheel = new Place(Axes.Flip(transform.InverseTransformPoint(steering.position)) / size, Axes.Flip(steeringRest));
+            sits.turned = -2f * Mathf.Atan2(turn.z, turn.w);
+            sits.rim = 0.185f / size;
+            sits.own = Mine == this && !SeenFromBehind;
+            sits.pedals = new Vector3(x, kind.floor, kind.dash) / size;
+            return sits;
+        }
+
+        // ================================================================= the parts that move
+        /// <summary>Turns the front wheels, by this many degrees to the right.</summary>
+        public void Steer(float degrees) => turned = degrees;
+
+        /// <summary>
+        /// The steering wheel, the way hands turn it: it starts and stops gently and is never faster than an arm. Keys go from nothing to
+        /// everything at once, and the front wheels nearly do too. At high speed they turn only a few degrees, so it shows small ones larger.
+        /// </summary>
+        void TurnWheel(float dt)
+        {
+            var want = Mathf.Sign(turned) * Mathf.Pow(Mathf.Clamp01(Mathf.Abs(turned) / FrontMost), 0.7f) * MostWheel;
+            for (var left = Mathf.Min(dt, 0.1f); left > 0f; left -= 0.01f)
+            {
+                var step = Mathf.Min(left, 0.01f);
+                var k = 2f / WheelTime;
+                wheelGoes = Mathf.Clamp(wheelGoes + ((want - WheelAngle) * k * k - 2f * k * wheelGoes) * step, -WheelFast, WheelFast);
+                WheelAngle += wheelGoes * step;
+            }
+            steering.localRotation = steeringRest * Quaternion.Euler(0, 0, -WheelAngle);
         }
 
         /// <summary>Every wheel where the physics has it: up or down on its spring, turned, and rolling as fast as it does.</summary>
         void MoveWheels(float dt)
         {
             Steer(Drive.Turned);
+            TurnWheel(dt);
             for (var i = 0; i < wheels.Count; i++)
             {
                 var (w, now) = (wheels[i], Drive.wheels[i]);
@@ -218,8 +260,11 @@ namespace DeadSix
                 if (w.blur.gameObject.activeSelf != blur > 0.01f)
                     w.blur.gameObject.SetActive(blur > 0.01f);
                 w.smear.SetColor(w.smear.HasColor("baseColorFactor") ? "baseColorFactor" : "_BaseColor", new Color(1, 1, 1, blur));
-                if (now.down && now.slides > 4f && Random.value < dt * 26f)
+                if (now.down && Drive.Burning && !now.front)
+                    Fx.Burnout(now.at, -transform.forward, Mathf.InverseLerp(4f, 14f, now.slides), dt);
+                else if (now.down && now.slides > 4f && Random.value < dt * 26f)
                     Fx.TireSmoke(now.at, Drive.Velocity, Mathf.Clamp01(now.slides / 12f));
+                w.mark = now.down && now.slides > 3f ? Rubber.Draw(w.mark, now.at, now.normal, transform.right, Mathf.InverseLerp(2f, 9f, now.slides), dt) : -1;
             }
         }
 
@@ -328,6 +373,7 @@ namespace DeadSix
             p.move.Sit(anchor, LooksSide);
             (fromYaw, fromPitch) = (p.move.seatLook, p.move.pitch);
             behind = new CarCamera(this, p);
+            OwnBody.Of(p);
             if (throughDoor)
                 OpenDoor(0, true);
         }
@@ -395,7 +441,7 @@ namespace DeadSix
         {
             if (!Drive)
                 return;
-            Drive.driven = Drive.handbrake = false;
+            Drive.driven = Drive.handbrake = Drive.both = false;
             Drive.gas = Drive.steer = 0f;
             Drive.lean = Vector2.zero;
         }
@@ -408,6 +454,7 @@ namespace DeadSix
             Drive.Wake();
             Drive.driven = true;
             Drive.gas = Controls.Gas;
+            Drive.both = Controls.Burnout;
             Drive.lean = Controls.Lean;
             Drive.steer = Drive.lean.x;
             Drive.handbrake = Controls.Handbrake;

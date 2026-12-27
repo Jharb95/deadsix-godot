@@ -33,7 +33,7 @@ namespace DeadSix
         readonly Dictionary<int, LootBox> boxes = new Dictionary<int, LootBox>();
         int nextBox = 1;
         readonly Dictionary<int, HashSet<int>> seenBoxes = new Dictionary<int, HashSet<int>>();     // by team
-        readonly Queue<(LootBox from, string where, int slot)> wants = new Queue<(LootBox, string, int)>();     // where the things you asked for should go
+        readonly Queue<(LootBox from, string where, int slot, Stack instead)> wants = new Queue<(LootBox, string, int, Stack)>();     // where the things you asked for should go, and what of yours goes back for it
 
         // the stacks behind player.guns and your armor. Shooting changes those; UseUp writes it back
         readonly List<Stack> held = new List<Stack>();
@@ -219,7 +219,7 @@ namespace DeadSix
                 {
                     if (!b || b.empty)
                         return;                     // somebody else was quicker
-                    wants.Enqueue((b, null, 0));
+                    wants.Enqueue((b, null, 0, null));
                     Net.Send(new Msg("take whole").Put(b.id), Net.Host1);
                 });
                 return;
@@ -374,13 +374,20 @@ namespace DeadSix
             Board.BoxChanged(b);
         }
 
-        /// <summary>You want n of the stack at i. It goes to that slot of the kit, or wherever there's room (null).</summary>
+        /// <summary>
+        /// You want n of the stack at i. It goes to that slot of the kit, or wherever there's room (null). If something else is in
+        /// that slot, they change places.
+        /// </summary>
         public void Take(LootBox b, int i, int n, string where, int slot)
         {
             if (!b || i >= b.stacks.Count || !Inside)
                 return;
-            wants.Enqueue((b, where, slot));
-            Net.Send(new Msg("want").Put(b.id).Put((byte)i).Put(b.stacks[i].id).Put((ushort)n), Net.Host1);
+            var s = b.stacks[i];
+            var instead = where != null ? kit.At(where, slot) : null;
+            if (instead != null && instead.id == s.id && !s.Alone)
+                instead = null;                     // more of the same goes on top of it
+            wants.Enqueue((b, where, slot, instead));
+            Net.Send(new Msg("want").Put(b.id).Put((byte)i).Put(s.id).Put((ushort)n), Net.Host1);
         }
 
         /// <summary>Host: nothing if somebody else was quicker.</summary>
@@ -405,15 +412,24 @@ namespace DeadSix
 
         void Got(Stack s)
         {
-            var (from, where, slot) = wants.Count > 0 ? wants.Dequeue() : (null, null, 0);
+            var (from, where, slot, instead) = wants.Count > 0 ? wants.Dequeue() : (null, null, 0, null);
             if (s == null)
                 return;
             if (how == "")
             {
-                s.n = kit.PutIn(s, where, slot);
-                if (s.n <= 0)
-                    return;
-                Board.NoRoom();
+                // the answer can take a moment: only if what you dropped it on is still there
+                if (instead != null && kit.At(where, slot) == instead && kit.Fits(where, s))
+                {
+                    kit.Put(where, slot, s);        // first, because this also writes down what's left in the gun you give away
+                    s = instead;
+                }
+                else
+                {
+                    s.n = kit.PutIn(s, where, slot);
+                    if (s.n <= 0)
+                        return;
+                    Board.NoRoom();
+                }
             }
             if (from)
                 Give(from, s);

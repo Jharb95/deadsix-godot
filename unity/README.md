@@ -65,6 +65,12 @@ To try cars and jumps there: F1, then the name of a car, and **Jump ramp** for s
 In the air you turn the car as in GTA 5: W nose down, S nose up, A and D roll it over, with Space held they spin it around. On its roof, A and D
 rock it back. Friends see you drive, and you can run enemies over.
 
+**Burnout:** hold W and S (or both triggers) while you stand. The rear tires spin, smoke and leave black stripes; A and D swing the tail around. Let go of S and you
+shoot off. The handbrake (Space) with A or D throws the car around a corner in much less road.
+
+Cars don't roll over on curbs: `StayUp` in `CarDrive.cs` pushes them back while they're close to the ground. After a real jump you can still land on the roof. Tests:
+`mini.dll tumble` (slides into curbs, corners and blocks at up to 130 km/h) and `mini.dll wild` (a few minutes of bad driving through The Trenches).
+
 How it drives is in `Scripts/Cars/CarDrive.cs` (springs, tires, engine, turning in the air) and, for each car, in `CarKind.cs` (weight, power, grip, how soft
 its springs are). `CarCamera.cs` is what you see, `CarSound.cs` what you hear. The numbers come from GTA 5's Sultan RS and footage of its stunt races.
 In code, `CarForSale.Put(stand, CarKind.Get("falke"))` puts one on anything, such as a stand in a showroom.
@@ -123,12 +129,14 @@ The buildings themselves are one packed file (`Resources/City/city.bytes`) and c
 | Mouse wheel, Q, or 1 2 3 | Change gun |
 | E | Buy, use, search or arrest (zombies mode and extraction) |
 | G, held | Put armor plates in your vest (zombies mode and extraction) |
-| In a car: W S, A D, Space, V | Drive and brake or reverse, steer, handbrake, from behind or from the driver's seat |
+| In a car: W S, A D, Space, V | Drive and brake or reverse (both: burnout), steer, handbrake, from behind or from the driver's seat |
 | In a car, with a controller | Triggers, left stick, right shoulder, View button; Y gets in and out |
 | Tab, held | Scores (PvP) |
 | Tab, M, B, H, X | Bag, map, body cam, heal, hands up or (as a cop) "stop, police" (extraction) |
 | Mouse, with the map open | Names of the places on the map. You can keep walking meanwhile |
 | In the bag: right click, double click, X and a click | What you can do with it, equip or send across, drop |
+| In the bag: hold G and point at things | Each goes across, into your bag or out of it |
+| In the bag: drag something onto something else | They change places, also when your bag is full |
 | F3 | Under the frame rate: your graphics card, what the card and the game need for a frame, how many pixels are drawn, memory |
 | F1, or the key above Tab | Debug menu (zombies mode, The Trenches and the home base) |
 | Z, T, X | Send zombies, walking or running, clear them (range) |

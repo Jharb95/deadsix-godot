@@ -66,6 +66,8 @@ Limbs that are shot off: `mini.dll limbs-picture /tmp/pics`. The same for the ho
 doing it: `mini.dll inject-outside /tmp/pics`. How the hand holds the injector comes from `tools/soldier/fit_stim.py`.
 The round number's bloody digits are painted by `tools/unity/blood_digits.py`, the red screen edges by `tools/unity/blood_edges.py`.
 The shooting range and its mountains: `mini.dll range-picture /tmp/pics`; how those are made: `tools/range/README.md`.
+
+Your own body, at the base and in the three cars: `mini.dll body-picture /tmp/pics`; `mini.dll body` tests that the hands go around with the steering wheel.
 `python3 tools/unity/check_shaders.py` finds mistakes in shaders (`--fetch` the first time).
 Light and colors are not Unity's: say so when you show these to anyone.
 
