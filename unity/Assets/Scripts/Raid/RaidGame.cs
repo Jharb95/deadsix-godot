@@ -206,6 +206,8 @@ namespace DeadSix
                     m.Arrow(f.At, f.body.now.yaw, Downed(f) ? new Color(1f, 0.35f, 0.3f) : MateColor(f));
             foreach (var (who, at) in Marks)
                 m.Pin(at, MateColor(who));
+            if (MyCar)
+                m.Car(MyCar.transform.position, MateColor(Me));
             m.you = MateColor(Me);
         }
 

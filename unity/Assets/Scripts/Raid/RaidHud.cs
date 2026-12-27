@@ -271,7 +271,7 @@ namespace DeadSix
                 Raid.CloseMenu();
         }
 
-        const float Side = 860f, Icon = 32f, Pin = 10f; // of the big map, on the screen
+        const float Side = 860f, Icon = 32f, Pin = 10f, CarSign = 13f; // of the big map, on the screen
 
         public void OpenMap()
         {
@@ -328,12 +328,13 @@ namespace DeadSix
         {
             Vector2 mouse = sign.parent.InverseTransformPoint(UnityEngine.InputSystem.Mouse.current?.position.ReadValue() ?? Vector2.zero);
             var on = CityMap.Now.places.OrderBy(p => (At(p.at) - mouse).sqrMagnitude).First();
-            var there = (At(on.at) - mouse).magnitude < Icon * 0.6f;
+            var car = Raid.MyCar && (At(Raid.MyCar.transform.position) - mouse).magnitude < CarSign * 1.2f;       // it's on top of the places
+            var there = car || (At(on.at) - mouse).magnitude < Icon * 0.6f;
             sign.gameObject.SetActive(there);
             if (!there)
                 return;
             sign.SetAsLastSibling();                     // over names that came later
-            signWords.text = on.needs;
+            signWords.text = car ? "Your car" : on.needs;
             var wide = signWords.preferredWidth + 24f;
             sign.sizeDelta = new Vector2(wide, sign.sizeDelta.y);
             signWords.rectTransform.anchoredPosition = new Vector2(12, signWords.rectTransform.anchoredPosition.y);
@@ -411,6 +412,8 @@ namespace DeadSix
             marks.Arrow(At(Raid.You.transform.position), Raid.You.transform.eulerAngles.y * Mathf.Deg2Rad, 12f, Raid.Me != null ? Raid.MateColor(Raid.Me) : Color.white);
             foreach (var (who, at) in Raid.Marks)
                 marks.Pin(At(at), Pin, Raid.MateColor(who));
+            if (Raid.MyCar && Raid.Me != null)
+                marks.Car(At(Raid.MyCar.transform.position), CarSign, Raid.MateColor(Raid.Me));
             marks.SetVerticesDirty();
         }
 
