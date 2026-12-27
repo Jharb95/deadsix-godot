@@ -113,7 +113,6 @@ def unlock():
     return out
 
 
-<<<<<<< HEAD
 def vault_open():
     """The bank's vault, in time with City/VaultDoor.cs: the lock gives way, the wheel spins over its ratchet, two dozen bolts pull
     back, the seal lets go, and tons of steel roll around on their hinge until they hit the stop."""
@@ -145,9 +144,6 @@ def vault_open():
     return np.tanh(out * .8)
 
 
-if __name__ == "__main__":
-    for f in (alarm, whistle, cuffs, rustle, dial, drill, unlock, vault_open):
-=======
 def scratch():
     """A second and a half of a coin's edge rubbing silver off card, made to go round and round. The game makes it louder with the hand."""
     x = t(1.5)
@@ -165,8 +161,7 @@ def scratch():
 
 
 if __name__ == "__main__":
-    for f in (alarm, whistle, cuffs, rustle, dial, drill, unlock, scratch):
->>>>>>> origin/main
+    for f in (alarm, whistle, cuffs, rustle, dial, drill, unlock, vault_open, scratch):
         if len(sys.argv) > 2 and f.__name__ not in sys.argv[2:]:
             continue
         s = f()

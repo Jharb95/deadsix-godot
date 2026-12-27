@@ -13,6 +13,7 @@ namespace DeadSix
         public const float EyeStand = 1.62f;
         const float EyeSit = 1.0f, EyeCrouch = 1.02f, EyeCrawl = 0.6f;
         const float Steepest = 88f;
+        const float MostStep = 0.4f;            // metres: how far your eyes may be behind
 
         readonly Player player;
         readonly CharacterController body;
@@ -198,9 +199,14 @@ namespace DeadSix
                 airTime += dt;
                 velocity.y -= Gravity * dt;
             }
+            var height = player.transform.position.y;
             var touched = body.Move(velocity * dt);
             var was = grounded;
             grounded = body.isGrounded;
+            // the body is up a curb or a stair in one frame; the eyes stay where they were and follow smoothly, see PlaceHead
+            var step = player.transform.position.y - height;
+            if (was && grounded && velocity.y <= 0f && Mathf.Abs(step) > 0.03f)
+                player.head.localPosition -= Vector3.up * Mathf.Clamp(step, -MostStep, MostStep);
             if (was && !grounded && velocity.y < 0f)
                 velocity.y = 0f;                // walked off an edge: start falling from rest
             if ((touched & CollisionFlags.Above) != 0 && velocity.y > 0f)

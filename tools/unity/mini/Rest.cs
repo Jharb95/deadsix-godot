@@ -998,10 +998,12 @@ namespace UnityEngine.InputSystem
         public Value2 position { get; } = new Value2();
         public Press leftButton { get; } = new Press();
         public Press rightButton { get; } = new Press();
+        public Press middleButton { get; } = new Press();
         internal void End()
         {
             leftButton.was = leftButton.held;
             rightButton.was = rightButton.held;
+            middleButton.was = middleButton.held;
             delta.v = scroll.v = default;
         }
     }

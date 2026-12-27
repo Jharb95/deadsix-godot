@@ -22,7 +22,8 @@ The Trenches (the loot city) is a packed file. After changing it in Godot:
 Which shelves can be searched and what each safe needs is at the top of `pack_city.py` (SHELVES, LOCKS). The scene has a
 `LootSpot` for each of them, made by **Dead Six > Build The Trenches again**; changes made by hand in the scene are lost then.
 What lies on a shelf is drawn between `kit.goods = true` and `false` in `tools/city/props.gd`: the game hides that part when the shelf has been
-emptied (`CityMap.ShowGoods`). `draw_city.py --looted` shows every shelf that way.
+emptied (`CityMap.ShowGoods`). What's drawn while `kit.opened` is 0, 1 or 2 is the opposite: it only shows once it's empty, and each thing gets one of the
+three (`_cabinet` in `props.gd`: closed drawers are goods, open ones with papers hanging out are not). In Godot nothing changes. `draw_city.py --looted` shows every shelf that way.
 It also writes the places for the map (`CityMap.Now.places`); their icons are made by `map_icons.py`. A scene that somebody built before
 keeps its own `LootSpot`s: `old_loot.json` is the list from before the rooms were furnished, so the game can move or add only what changed.
 The cars you can own are `Resources/Cars/*.gltf`, made by `tools/cars` (its README says how).
@@ -38,6 +39,13 @@ Packaging, labels, book spines, screens, posters and other printed things in the
 (made-up brands, fonts from npm under the OFL). To change them: `npm i` the `@fontsource/...` packages it lists under FONTS in some folder,
 `node tools/city/prints/draw.js THAT_FOLDER`, `godot --headless --path . --import`, build the city, then the two commands above with `pictures city` after
 `/tmp/city`. In `props.gd`, `_on`, `_flat`, `_pack` and `_wrap` put a print on something.
+
+## Surfaces that flicker
+
+Two surfaces in exactly the same place flicker as you move. After changing Downtown, the home base or the range:
+`mini.dll scene Downtown /tmp/downtown.json` (or `Home`, `Range`), then `python3 tools/unity/flicker.py /tmp/downtown.json` lists every place
+where that can be seen. `flicker.py --fix MODEL.gltf` moves parts inside one model apart by 3 mm; `pack.py map` does it for the buildings.
+The four walls at the ends of the streets are always listed: they lie outside the map.
 
 ## Checking without Unity
 

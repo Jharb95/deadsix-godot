@@ -5,6 +5,7 @@ extends RefCounted
 
 const THICK := 0.32                # how thick walls are that you can walk through
 const DEEP := 0.17                 # how far panes sit back in the wall
+const FRAME := 0.07                # how wide the frame around an open door is
 
 # wall and trim materials, floor heights, windows (w = width, h = height, sill = height above the floor), bay = one per this many meters
 const LOOKS := {
@@ -116,7 +117,9 @@ func pierced(m: String, t: Transform3D, x0: float, x1: float, y0: float, y1: flo
 		if h[2] > y0 + 0.01:
 			kit.quad(m, p.call(h[0], h[2], 0), p.call(h[1], h[2], 0), p.call(h[1], h[2], z), p.call(h[0], h[2], z), k)
 		elif real:                       # the threshold: the floor of the room and the sidewalk both stop at the wall
-			kit.quad("slab", p.call(h[0], h[2] + 0.012, 0.03), p.call(h[1], h[2] + 0.012, 0.03), p.call(h[1], h[2] + 0.012, z - 0.02), p.call(h[0], h[2] + 0.012, z - 0.02), Color(0.42, 0.41, 0.39))
+			# it goes a little way under the floor inside, never in the same plane: those flicker
+			kit.quad("slab", p.call(h[0], h[2] + 0.012, 0.03), p.call(h[1], h[2] + 0.012, 0.03), p.call(h[1], h[2] + 0.012, z), p.call(h[0], h[2] + 0.012, z), Color(0.42, 0.41, 0.39))
+			kit.quad("slab", p.call(h[0], h[2] + 0.012, z), p.call(h[1], h[2] + 0.012, z), p.call(h[1], h[2] + 0.004, z - 0.02), p.call(h[0], h[2] + 0.004, z - 0.02), Color(0.42, 0.41, 0.39))
 		x = h[1]
 	face.call(x, x1, y0, y1)
 
@@ -189,6 +192,7 @@ func boards(t: Transform3D, x0: float, x1: float, y0: float, y1: float, solid :=
 	var y := y0 - 0.05
 	var z := -0.06
 	while y < y1:
+		z = -0.066 if z == -0.06 else -0.06             # they're a little crooked: where two overlap, one lies on the other
 		var h := rng.randf_range(0.16, 0.24)
 		var tilt := Transform3D(Basis(Vector3.BACK, rng.randf_range(-0.03, 0.03)), Vector3((x0 + x1) / 2, y + h / 2, z))
 		var g := rng.randf_range(0.6, 1.0)
@@ -315,7 +319,7 @@ func glass_wall(b: Dictionary, t: Transform3D, x0: float, x1: float, top: float,
 func roller(t: Transform3D, x0: float, x1: float, y0: float, y1: float, up := 0.0, col := Color(0.62, 0.64, 0.64), solid := false) -> void:
 	var z := -DEEP
 	var lo := lerpf(y0, y1 - 0.25, up)
-	kit.box("rolled_up", t, Vector3(x0, lo, z - 0.05), Vector3(x1, y1, z), col)
+	kit.box("rolled_up", t, Vector3(x0, lo + 0.05, z - 0.05), Vector3(x1, y1, z), col, "dlr")      # its lower edge is inside the bar, its ends in the wall
 	kit.box("steel", t, Vector3(x0, lo, z - 0.06), Vector3(x1, lo + 0.09, z + 0.02), Color(0.3, 0.3, 0.3))
 	for x: float in [x0, x1 - 0.08]:
 		kit.box("steel", t, Vector3(x, y0, z - 0.07), Vector3(x + 0.08, y1, z + 0.04), Color(0.25, 0.25, 0.26))
@@ -339,7 +343,8 @@ func shut_door(t: Transform3D, x0: float, x1: float, y1: float, col: Color, real
 ## Door leaf left standing open, for doorways you can walk through.
 func open_leaf(t: Transform3D, x0: float, x1: float, y1: float, col: Color, m := "steel") -> void:
 	var hinge: Transform3D = t * Transform3D(Basis(Vector3.UP, deg_to_rad(rng.randf_range(80, 104))), Vector3(x0 + 0.02, 0, -THICK))
-	kit.soft(m, hinge, Vector3(0, 0.01, -0.022), Vector3(minf(x1 - x0 - 0.05, 1.0), y1 - 0.03, 0.022), col, 0.006)
+	# it starts a little inside the opening, or a line of light shows between the door and the wall
+	kit.soft(m, hinge, Vector3(-0.03, 0.01, -0.022), Vector3(minf(x1 - x0 - 0.05, 1.0), y1 - 0.03, 0.022), col, 0.006)
 	for z: float in [-0.022, 0.022]:
 		kit.rod("steel", hinge, Vector3(minf(x1 - x0 - 0.05, 1.0) - 0.1, 1.02, z), Vector3(minf(x1 - x0 - 0.05, 1.0) - 0.1, 1.02, z * 4.0), 0.026, -1, Color(0.7, 0.68, 0.62), 8)
 
@@ -435,6 +440,13 @@ func build(b: Dictionary, ground := {}, name := "", closed_floors_lit := 0.3) ->
 					after.append(["w" if real else "W", x - w / 2, x + w / 2, y0, y1])
 			if f == 0:
 				doorways = holes.filter(func(q: Array) -> bool: return q[2] < 0.05).map(func(q: Array) -> Array: return [q[0], q[1], q[3]])
+				for a: Array in after:
+					for q: Array in doorways:
+						if q[0] == a[1]:
+							kit.door(t, q[0], q[1], q[2], THICK if real and a[0] in ["D", "S", "R", "E"] else 0.0)
+							if a[0] == "D":                # the foot of the wall and the columns stop at the frame, not at the opening
+								q[0] -= FRAME
+								q[1] += FRAME
 			kit.group(g)
 			pierced(l["wall"], t, 0, long, y, y + h, holes, tint, real)
 			for a: Array in after:
@@ -504,9 +516,10 @@ func _fill(b: Dictionary, l: Dictionary, t: Transform3D, a: Array, real: bool, f
 				over.doors.append([t, x0, x1, 0.0, -THICK - 1.0, 0.0])
 			kit.group(g + "_front", 95.0)
 			open_leaf(t, x0, x1, y1, paint)
-			kit.box("steel", t, Vector3(x0 - 0.07, 0, -0.03), Vector3(x0, y1 + 0.07, 0.03), paint * 0.7, "d")
-			kit.box("steel", t, Vector3(x1, 0, -0.03), Vector3(x1 + 0.07, y1 + 0.07, 0.03), paint * 0.7, "d")
-			kit.box("steel", t, Vector3(x0, y1, -0.03), Vector3(x1, y1 + 0.07, 0.03), paint * 0.7)
+			# the frame stands out of the wall a little, or it lies in the same plane and flickers
+			kit.box("steel", t, Vector3(x0 - 0.07, 0, -0.03), Vector3(x0 + 0.012, y1 + 0.07, 0.03), paint * 0.7, "d")
+			kit.box("steel", t, Vector3(x1 - 0.012, 0, -0.03), Vector3(x1 + 0.07, y1 + 0.07, 0.03), paint * 0.7, "d")
+			kit.box("steel", t, Vector3(x0 + 0.012, y1 - 0.012, -0.03), Vector3(x1 - 0.012, y1 + 0.07, 0.03), paint * 0.7)
 		"S", "C":
 			if name == "" or a[0] == "C":
 				name = SHOPS[shop_number % SHOPS.size()]
@@ -595,7 +608,7 @@ func _dress(b: Dictionary, l: Dictionary, t: Transform3D, long: float, s: int, t
 				var from := 0.0                         # a column over a doorway starts above it
 				for q: Array in doorways:
 					if x + 0.33 > q[0] and x - 0.33 < q[1]:
-						from = maxf(from, q[2] + 0.1)
+						from = maxf(from, q[2] + 0.12)      # not 0.1: there the sign board over a shop starts
 				kit.box("brick", t, Vector3(x - 0.33, from, 0), Vector3(x + 0.33, top, 0.1), tint, "bd" if from == 0.0 else "b")
 		"glass":
 			for f in range(1, b["floors"]):

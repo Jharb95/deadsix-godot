@@ -81,6 +81,8 @@ namespace DeadSix
         protected virtual string BotName(int slot) => botNames[slot % botNames.Length];
         public virtual string TeamName(int team) => Teams.All[team].name;
         public virtual Color TeamColor(int team) => Teams.All[team].color;
+        /// <summary>Of the name above somebody's head.</summary>
+        public virtual Color NameColor(Fighter f) => TeamColor(f.team);
         public virtual string LookOf(Fighter f) => Teams.All[f.team].look;
         protected virtual Fighter NewFighter() => new Fighter();
         protected virtual Soldier MakeBody(Fighter f, bool foe) =>
