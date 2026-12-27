@@ -377,7 +377,7 @@ func up_to(i: int) -> void:
 # ---------------------------------------------------------------- which is which
 const NAMES := {"police": "Police station", "bank": "Bank", "hospital": "Hospital", "apartments": "Apartments", "supermarket": "Supermarket",
 	"construction": "Building site", "club": "Grandma's strip club", "warehouse": "Warehouse", "hotel": "Hotel", "garage": "Parking garage", "autoshop": "Car repair",
-	"minimart": "Gas station", "pharmacy": "Pharmacy", "electronics": "Electronics store", "cafe": "Cafe", "pawnshop": "Pawn shop"}
+	"minimart": "Gas station", "pharmacy": "Pharmacy", "electronics": "Electronics store", "cafe": "Cafe", "pawnshop": "Pawn shop", "dealership": "Car dealership"}
 const SMALL := [["laundry", "Laundry"], ["grocery", "Grocery store"], ["clothes", "Clothes store"], ["barber", "Barber"], ["books", "Book store"],
 	["hardware", "Hardware store"], ["bar", "Bar"], ["restaurant", "Restaurant"], ["office", "Office"], ["jewelry", "Jewelry store"]]
 const JEWELER := "house79"          # this one sells jewelry, whatever its turn says
@@ -405,6 +405,7 @@ func build(what: Dictionary) -> void:
 		"electronics": electronics()
 		"cafe": cafe()
 		"pawnshop": pawnshop()
+		"dealership": dealership()
 		_: small_shop()
 
 
@@ -1548,6 +1549,12 @@ func pawnshop() -> void:
 	l("ammo", -8.2, -4.4, 90)
 	lights(-8.4, -2.8, 8.4, 6, "lamp_bulb", 4.0, 0.8, 1.3)
 	lights(-8.4, -6, 8.4, -3.3, "lamp_tube", 6.0, 0.7)
+
+
+func dealership() -> void:
+	var d: RefCounted = load("res://tools/city/dealership.gd").new()
+	d.setup(self)
+	d.build()
 
 
 ## The shops in ordinary houses: nine kinds, in turn.

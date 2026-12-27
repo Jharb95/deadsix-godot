@@ -267,8 +267,19 @@ def office(p):                                          # a briefcase
     p.box(-2, -6, 2, -1)
 
 
+def dealership(p):                                      # a car from the front
+    p.shape((-15, 22), (15, 22), (23, 3), (-23, 3))
+    p.shape((-11.5, 17.5), (11.5, 17.5), (16.5, 4), (-16.5, 4), c=p.back)
+    p.box(-28, -13, 28, 6, r=5)
+    for s in (-1, 1):
+        p.box(s * 16, -23, s * 25, -8, r=2.5)
+        p.disc(s * 19, -2.5, 4.2, p.back)
+        p.box(s * 23, 6, s * 29, 11, r=2)
+    p.box(-10, -7, 10, -3, p.back, r=1.5)
+
+
 KINDS = {police: (24, 78, 196), bank: MONEY, hospital: HEALTH, club: NIGHT, bar: NIGHT, supermarket: FOOD, grocery: FOOD, cafe: FOOD, restaurant: FOOD, pharmacy: HEALTH,
-         electronics: SHOP, clothes: SHOP, books: SHOP, barber: SHOP, laundry: SHOP, pawnshop: MONEY, jewelry: MONEY, autoshop: TRADE, minimart: TRADE, hardware: TRADE,
+         electronics: SHOP, clothes: SHOP, books: SHOP, barber: SHOP, laundry: SHOP, pawnshop: MONEY, jewelry: MONEY, autoshop: TRADE, dealership: TRADE, minimart: TRADE, hardware: TRADE,
          construction: TRADE, warehouse: HOME, garage: HOME, hotel: HOME, apartments: HOME, office: HOME}
 
 
