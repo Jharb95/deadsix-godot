@@ -135,6 +135,148 @@ func _files() -> void:
 		SIZE[n] = Vector3(b.size.x / 2, b.size.y * (0.75 if n.begins_with("chair") or n.begins_with("sofa") else 1.0), b.size.z / 2)
 
 
+# ---------------------------------------------------------------- file cabinet
+const FILE_PAINT := Color(0.84, 0.84, 0.77)      # on every side the same as on the fronts
+const MANILA := Color(0.80, 0.66, 0.43)
+const HANGING := Color(0.20, 0.27, 0.18)
+
+
+## Four drawers for legal size: 18 1/4 inch wide, 52 high. Closed until it's looted; then somebody went through it in one of three ways.
+## How far the drawers are out leaves room to walk past, because you don't bump into them.
+func _cabinet() -> void:
+	var c := FILE_PAINT
+	for x: float in [-0.235, 0.217]:
+		_s("lacquer", Vector3(x, 0, -0.31), Vector3(x + 0.018, 1.303, 0.29), c, 0.004)
+	_s("lacquer", Vector3(-0.235, 1.302, -0.31), Vector3(0.235, 1.32, 0.29), c, 0.004)
+	_b("lacquer", Vector3(-0.217, 0, -0.31), Vector3(0.217, 1.302, -0.30), c * 0.7)
+	for i in 5:                                               # the rails between the drawers
+		_b("lacquer", Vector3(-0.217, i * 0.32, -0.30), Vector3(0.217, i * 0.32 + (0.03 if i == 0 else 0.022), 0.286), c * 0.85)
+	kit.goods = true
+	for i in 4:
+		_file_front(i)
+	kit.goods = false
+	var ways := [[0.33, 0.0, 0.29, 0.15], [0.07, 0.24, 0.0, 0.33], [0.0, 0.33, 0.12, 0.25]]        # from the lowest drawer up
+	for k in 3:
+		kit.opened = k
+		var r := RandomNumberGenerator.new()
+		r.seed = 40 + k
+		for i in 4:
+			var keep := T
+			var d: float = ways[k][i]
+			if d > 0.0:                                       # pulled out it sags a little on its runners, and is never quite straight
+				T = T * Transform3D(Basis(Vector3.UP, r.randf_range(-0.012, 0.012)) * Basis(Vector3.RIGHT, d * 0.035), Vector3(0, 0, d))
+				_file_drawer(i, d, r)
+			_file_front(i)
+			T = keep
+	kit.opened = -1
+
+
+func _file_front(i: int) -> void:
+	var y := 0.03 + i * 0.32
+	_s("lacquer", Vector3(-0.215, y, 0.28), Vector3(0.215, y + 0.305, 0.305), FILE_PAINT, 0.003)
+	_on("m_drawer", -0.213, y + 0.002, 0.213, y + 0.303, 0.3062, Color(0.68, 0.68, 0.62))
+	for x: float in [-0.056, 0.056]:
+		_b("steel", Vector3(x - 0.004, y + 0.19, 0.305), Vector3(x + 0.004, y + 0.21, 0.328), LIGHT)
+	_s("steel", Vector3(-0.06, y + 0.188, 0.325), Vector3(0.06, y + 0.212, 0.333), LIGHT, 0.003)
+
+
+## What's behind the front of a drawer that's `out` this far: low sides, rails for hanging folders, and what was left in it.
+func _file_drawer(i: int, out: float, r: RandomNumberGenerator) -> void:
+	var y := 0.034 + i * 0.32
+	var c := FILE_PAINT * 0.94
+	var back := -0.27
+	_b("lacquer", Vector3(-0.195, y + 0.001, back + 0.006), Vector3(0.195, y + 0.006, 0.274), c * 0.8)        # between the sides: no two faces in one place, or they flicker
+	_b("lacquer", Vector3(-0.195, y, back), Vector3(0.195, y + 0.2, back + 0.006), c)
+	_b("lacquer", Vector3(-0.195, y + 0.006, 0.274), Vector3(0.195, y + 0.29, 0.2805), c * 0.75)        # the inner skin of the front
+	for s: float in [-1.0, 1.0]:
+		var wall := s * 0.2
+		_b("lacquer", Vector3(minf(wall, wall - s * 0.005), y, back), Vector3(maxf(wall, wall - s * 0.005), y + 0.17, 0.281), c)
+		_b("lacquer", Vector3(minf(wall, wall - s * 0.012), y + 0.17, back), Vector3(maxf(wall, wall - s * 0.012), y + 0.175, 0.281), c * 1.1)      # its folded edge
+		_b("steel", Vector3(minf(wall, wall + s * 0.010), y + 0.06, back), Vector3(maxf(wall, wall + s * 0.010), y + 0.095, 0.279), ZINC, "lfb" if s > 0 else "rfb")      # the runner, in two parts
+		_b("steel", Vector3(minf(wall, wall + s * 0.014), y + 0.071, back), Vector3(maxf(wall, wall + s * 0.014), y + 0.084, 0.279), DARK, "lfb" if s > 0 else "rfb")
+		_r("steel", Vector3(wall - s * 0.009, y + 0.236, back), Vector3(wall - s * 0.009, y + 0.236, 0.275), 0.003, -1, ZINC, 5)      # the rail the hanging folders are on
+		_b("steel", Vector3(wall - s * 0.009 - 0.004, y + 0.17, 0.262), Vector3(wall - s * 0.009 + 0.004, y + 0.236, 0.27), ZINC)
+	# folders, from the front back, as far as you can see in. Somebody took what was good, so they lean and gape
+	var z := 0.262
+	var near := 0.305 - out                                   # where the cabinet itself begins
+	var n := 0
+	while z > near - 0.05:
+		var hung := n % 3 == 1
+		var lean := r.randf_range(-0.05, 0.10) if hung else r.randf_range(0.06, 0.3)
+		var low := y + (0.012 if hung else 0.007)
+		var t := Transform3D(Basis(Vector3.UP, r.randf_range(-0.05, 0.05)) * Basis(Vector3.RIGHT, -lean), Vector3(r.randf_range(-0.008, 0.008), low, z - 0.02))
+		var tint := (HANGING if hung else MANILA) * r.randf_range(0.86, 1.06)
+		var x0 := -0.185 if hung else -0.178
+		var tall := 0.222 if hung else r.randf_range(0.205, 0.222)
+		var tab := (n * 2 % 5) * 0.066
+		for leaf in 2:                                         # its back, then its front, which is lower and hangs open
+			var q := t if leaf == 0 else t * Transform3D(Basis(Vector3.RIGHT, r.randf_range(0.03, 0.09)), Vector3(0, 0, 0.003))
+			_leaf(q, x0, -x0, tall - leaf * 0.012, tint * (1.0 - leaf * 0.06))
+			if leaf == 0:
+				if hung:                                       # a clear tab with a paper label
+					_label(q, x0 + tab + 0.01, tall - 0.004, 0.05, 0.02, Color(0.86, 0.88, 0.80))
+					for s: float in [-1.0, 1.0]:
+						kit.box("steel", T * q, Vector3(s * 0.19 - 0.006, tall - 0.012, -0.002), Vector3(s * 0.19 + 0.006, tall + 0.002, 0.002), ZINC)
+				else:
+					_leaf(q * Transform3D(Basis(), Vector3(0, tall - 0.001, 0)), x0 + tab, x0 + tab + 0.082, 0.014, tint)
+					_label(q, x0 + tab + 0.01, tall + 0.001, 0.06, 0.010, Color(0.93, 0.92, 0.88))
+				if r.randf() < 0.75:                           # a few sheets still in it, not all the way down
+					var paper := t * Transform3D(Basis(Vector3.BACK, r.randf_range(-0.16, 0.16)) * Basis(Vector3.RIGHT, 0.03), Vector3(r.randf_range(-0.06, 0.06), r.randf_range(0.0, 0.03), 0.002))
+					_sheet(r.randi() % 3, paper, [Vector2(0, 0.0), Vector2(-0.002, 0.12), Vector2(-0.001, 0.2), Vector2(r.randf_range(0.004, 0.03), 0.252)], r)
+		z -= r.randf_range(0.032, 0.062)
+		n += 1
+	# paper hanging out: over the front, and out of the sides
+	if out > 0.1:
+		var top := y + 0.306
+		for j in (2 if out > 0.28 else 1):
+			var x := r.randf_range(-0.09, -0.04) if j == 0 else r.randf_range(0.05, 0.095)
+			var down := r.randf_range(0.10, 0.19)
+			var askew := r.randf_range(-0.13, 0.13)
+			var at := Transform3D(Basis(Vector3.BACK, askew), Vector3(x, top + absf(askew) * 0.11 + j * 0.006, 0.293 + j * 0.007))
+			_sheet([1, 2, 0, 5][(i + kit.opened * 2) % 4] if j == 0 else 4, at, [Vector2(0.052, -down), Vector2(0.050, -down * 0.72), Vector2(0.047, -down * 0.42), Vector2(0.036, -0.022), Vector2(0.022, -0.001), Vector2(0.004, 0.007), Vector2(-0.016, 0.001),
+					Vector2(-0.034, -0.022), Vector2(-0.046, -0.022 - (0.297 - down - 0.075))], r)
+	if out > 0.2:
+		var s := -1.0 if r.randf() < 0.5 else 1.0
+		var down := r.randf_range(0.07, 0.12)
+		var at := Transform3D(Basis(Vector3.UP, s * PI / 2) * Basis(Vector3.BACK, r.randf_range(-0.1, 0.1)), Vector3(s * 0.2, y + 0.262, 0.305 - minf(out * 0.45, 0.15)))
+		_sheet(r.randi() % 3, at, [Vector2(0.034, -down - 0.02), Vector2(0.031, -down * 0.6), Vector2(0.024, -0.02), Vector2(0.012, 0.0), Vector2(-0.006, 0.006), Vector2(-0.03, 0.004), Vector2(-0.08, -0.004), Vector2(-0.14, -0.003)], r)      # it lies on the folders
+
+
+## Thin card, seen from both sides, standing on 0.
+func _leaf(t: Transform3D, x0: float, x1: float, high: float, c: Color) -> void:
+	kit.box("card", T * t, Vector3(x0, 0, -0.0005), Vector3(x1, high, 0.0005), c, "d")
+
+
+func _label(t: Transform3D, x: float, y: float, w: float, h: float, c: Color) -> void:
+	kit.box("card", T * t, Vector3(x, y, -0.0012), Vector3(x + w, y + h, 0.0012), c, "d")
+
+
+## A sheet of paper that bends: along = where it runs, as (toward you, up), from its lower edge to its upper one.
+func _sheet(print_: int, t: Transform3D, along: Array, r: RandomNumberGenerator) -> void:
+	var name := "paper_%d" % print_
+	var q := T * t
+	var long := 0.0
+	for i in along.size() - 1:
+		long += along[i].distance_to(along[i + 1])
+	var facing := func(i: int) -> Vector3:                    # smooth, so the bend doesn't look folded
+		var d: Vector2 = (along[mini(i + 1, along.size() - 1)] - along[maxi(i - 1, 0)]).normalized()
+		return (q.basis * Vector3(0, -d.x, d.y)).normalized()
+	var c := Color.WHITE * r.randf_range(0.9, 1.0)
+	c.a = 1.0
+	const W := 0.105
+	var so_far := 0.0
+	for i in along.size() - 1:
+		var a: Vector2 = along[i]
+		var b: Vector2 = along[i + 1]
+		var next := so_far + a.distance_to(b)
+		var p := [q * Vector3(-W, a.y, a.x), q * Vector3(W, a.y, a.x), q * Vector3(W, b.y, b.x), q * Vector3(-W, b.y, b.x)]
+		var n0: Vector3 = facing.call(i)
+		var n1: Vector3 = facing.call(i + 1)
+		kit.printed(name, p[0], p[1], p[2], p[3], c, Rect2(0, 1.0 - next / long, 1, (next - so_far) / long), [n0, n0, n1, n1])
+		kit.printed(name, p[1], p[0], p[3], p[2], c * 0.94, Rect2(0.012, 0.4, 0.03, 0.1), [-n0, -n0, -n1, -n1])      # the back: a blank bit of its margin
+		so_far = next
+
+
 # ---------------------------------------------------------------- roofs
 const BEIGE := Color(0.66, 0.62, 0.52)
 
@@ -1130,12 +1272,7 @@ func _offices() -> void:
 		_s("carpet", Vector3(-0.24, 0.42, -0.23), Vector3(0.24, 0.5, 0.25), Color(0.07, 0.08, 0.10), 0.035)
 		kit.soft("carpet", Transform3D(Basis(Vector3.RIGHT, -0.12), Vector3(0, 0.6, -0.24)), Vector3(-0.22, 0, -0.035), Vector3(0.22, 0.5, 0.035), Color(0.07, 0.08, 0.10), 0.03)
 		_b("steel", Vector3(-0.03, 0.44, -0.27), Vector3(0.03, 0.72, -0.24), BLACK))
-	_make("cabinet", [0.24, 1.32, 0.31], func():
-		_s("steel", Vector3(-0.235, 0, -0.31), Vector3(0.235, 1.32, 0.29), Color(0.42, 0.42, 0.38))
-		for i in 4:
-			_s("steel", Vector3(-0.215, 0.03 + i * 0.32, 0.28), Vector3(0.215, 0.335 + i * 0.32, 0.305), Color(0.46, 0.46, 0.42), 0.006)
-			_b("steel", Vector3(-0.06, 0.22 + i * 0.32, 0.305), Vector3(0.06, 0.24 + i * 0.32, 0.33), LIGHT)
-			_on("m_drawer", -0.213, 0.032 + i * 0.32, 0.213, 0.333 + i * 0.32, 0.3062, Color(0.68, 0.68, 0.62)))
+	_make("cabinet", [0.24, 1.32, 0.31], _cabinet)
 	_make("bookcase", [0.5, 2.0, 0.17], func():
 		var r := RandomNumberGenerator.new()
 		r.seed = 12

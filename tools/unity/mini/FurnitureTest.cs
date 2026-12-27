@@ -180,6 +180,19 @@ static partial class Program
                 one.empty = false;
                 Expect(Drawn() == at, $"and full again ({kind.Key})");
             }
+            // a file cabinet is closed until it's empty, and then its drawers hang open: one of three ways
+            var ways = new HashSet<int>();
+            foreach (var b in Boxes.Values.Where(b => b.bare && b.kind == "drawers" && !b.empty).ToArray())
+            {
+                var at = Drawn();
+                b.empty = true;
+                var more = Drawn() - at;
+                ways.Add(more);
+                b.empty = false;
+                if (more < 1000 || Drawn() != at)
+                    Expect(false, $"the file cabinet at {b.transform.position} opens and closes: {more / 3} triangles more, {Drawn() - at} left");
+            }
+            Expect(ways.Count == 3, $"file cabinets stand open in three ways: {string.Join(", ", ways.Select(w => w / 3))} triangles more");
             var middle = saved.First(c => c.id.StartsWith("counter")).at;
             Expect(Physics.Raycast(middle + Vector3.up * 1.7f, Vector3.down, out var hit, 1.2f) && hit.point.y > middle.y + 0.5f, "you bump into the counter where it is now");
             Expect(!UnityEngine.AI.NavMesh.SamplePosition(middle, out var walk, 0.2f, UnityEngine.AI.NavMesh.AllAreas), "and computer players walk around it");

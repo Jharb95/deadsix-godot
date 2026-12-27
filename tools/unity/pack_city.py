@@ -27,7 +27,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets", "Resources", "City")
-VERSION = 8
+VERSION = 9
 SOLID, WINDOW, CUT, GLASS, WATER = range(5)             # the five materials
 SURFACE, PROP, CAR, GLOW, PAINT, CHAIN = range(6)       # what a look is, in CityLook.hlsl
 BIG, MID, SMALL, NEAR, MIDFAR, BIGFAR = range(6)        # from how far something is drawn, in CityMap.cs
@@ -38,6 +38,8 @@ def budget(name, tris, many):
     """How many triangles the model keeps up close and further away; no second number: the same everywhere."""
     if not many or tris <= 420 or name.startswith(("vault_", "ramp_", "podium", "halo")):      # there's one vault, and it has to be round; thin bars and rails; round podiums
         return tris, None
+    if name.startswith("cabinet_0"):
+        return tris, None                               # only one of its three open looks is ever used, and far away it's a box anyway
     for start, near in (("car_", 3400), ("tree_", 2600), ("hydrant", 2600), ("container", 20000), ("tires", 3000),
                         ("planter_0", 2600), ("barrier_a", 2600), ("cone", 1500), ("plant_", 1600)):
         if name.startswith(start):
@@ -429,7 +431,7 @@ def write(d, raw, order, stacks, shapes):
     for pieces in flat:
         o.put("B", len(pieces))
         for sub, look, at, normal, color, uv, pane, index, stock in pieces:
-            o.put("BBBii", sub, look, stock, len(at), len(index))      # stock: gone once the shelf is looted
+            o.put("BBBii", sub, look, stock, len(at), len(index))      # stock: 1 is gone once it's looted, 2, 3 and 4 only show then (CityFile.Melt)
             for a in (at, normal, color, uv, pane):
                 o.many(a)
             o.many(index.astype(np.uint16) if len(at) < 65536 else index)

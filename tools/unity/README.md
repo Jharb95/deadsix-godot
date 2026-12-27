@@ -22,7 +22,8 @@ The Trenches (the loot city) is a packed file. After changing it in Godot:
 Which shelves can be searched and what each safe needs is at the top of `pack_city.py` (SHELVES, LOCKS). The scene has a
 `LootSpot` for each of them, made by **Dead Six > Build The Trenches again**; changes made by hand in the scene are lost then.
 What lies on a shelf is drawn between `kit.goods = true` and `false` in `tools/city/props.gd`: the game hides that part when the shelf has been
-emptied (`CityMap.ShowGoods`). `draw_city.py --looted` shows every shelf that way.
+emptied (`CityMap.ShowGoods`). What's drawn while `kit.opened` is 0, 1 or 2 is the opposite: it only shows once it's empty, and each thing gets one of the
+three (`_cabinet` in `props.gd`: closed drawers are goods, open ones with papers hanging out are not). In Godot nothing changes. `draw_city.py --looted` shows every shelf that way.
 It also writes the places for the map (`CityMap.Now.places`); their icons are made by `map_icons.py`. A scene that somebody built before
 keeps its own `LootSpot`s: `old_loot.json` is the list from before the rooms were furnished, so the game can move or add only what changed.
 The cars you can own are `Resources/Cars/*.gltf`, made by `tools/cars` (its README says how).

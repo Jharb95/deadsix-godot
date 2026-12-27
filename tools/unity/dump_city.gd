@@ -88,21 +88,25 @@ func _mesh(mesh: Mesh) -> int:
 	var id: int = _all["meshes"].size()
 	_mesh_ids[key] = id
 	var parts := []
-	for s in mesh.get_surface_count():
-		var a := mesh.surface_get_arrays(s)
-		var p := {"look": _look(mesh.surface_get_material(s)), "corners": (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), "goods": mesh is ArrayMesh and mesh.surface_get_name(s) == "goods"}
-		p["at"] = _keep((a[Mesh.ARRAY_VERTEX] as PackedVector3Array).to_byte_array())
-		p["normal"] = _keep((a[Mesh.ARRAY_NORMAL] as PackedVector3Array).to_byte_array())
-		if a[Mesh.ARRAY_COLOR]:
-			p["color"] = _keep((a[Mesh.ARRAY_COLOR] as PackedColorArray).to_byte_array())
-		if a[Mesh.ARRAY_TEX_UV]:
-			p["uv"] = _keep((a[Mesh.ARRAY_TEX_UV] as PackedVector2Array).to_byte_array())
-		if a[Mesh.ARRAY_TEX_UV2]:
-			p["uv2"] = _keep((a[Mesh.ARRAY_TEX_UV2] as PackedVector2Array).to_byte_array())
-		var index: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] else PackedInt32Array(range(p["corners"]))
-		p["index"] = _keep(index.to_byte_array())
-		p["indices"] = index.size()
-		parts.append(p)
+	var all: Array[Mesh] = [mesh]
+	if mesh.has_meta("open"):
+		all.append(mesh.get_meta("open"))
+	for from in all:
+		for s in from.get_surface_count():
+			var a := from.surface_get_arrays(s)
+			var p := {"look": _look(from.surface_get_material(s)), "corners": (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), "goods": maxi(0, ["", "goods", "open0", "open1", "open2"].find(from.surface_get_name(s) if from is ArrayMesh else ""))}
+			p["at"] = _keep((a[Mesh.ARRAY_VERTEX] as PackedVector3Array).to_byte_array())
+			p["normal"] = _keep((a[Mesh.ARRAY_NORMAL] as PackedVector3Array).to_byte_array())
+			if a[Mesh.ARRAY_COLOR]:
+				p["color"] = _keep((a[Mesh.ARRAY_COLOR] as PackedColorArray).to_byte_array())
+			if a[Mesh.ARRAY_TEX_UV]:
+				p["uv"] = _keep((a[Mesh.ARRAY_TEX_UV] as PackedVector2Array).to_byte_array())
+			if a[Mesh.ARRAY_TEX_UV2]:
+				p["uv2"] = _keep((a[Mesh.ARRAY_TEX_UV2] as PackedVector2Array).to_byte_array())
+			var index: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] else PackedInt32Array(range(p["corners"]))
+			p["index"] = _keep(index.to_byte_array())
+			p["indices"] = index.size()
+			parts.append(p)
 	_all["meshes"].append({"name": mesh.resource_path.get_file().get_basename(), "parts": parts})
 	return id
 

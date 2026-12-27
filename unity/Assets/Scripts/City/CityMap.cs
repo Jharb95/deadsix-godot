@@ -250,7 +250,9 @@ namespace DeadSix
             {
                 if (!stock.TryGetValue(g.loot, out var mine))
                     mine = stock[g.loot] = new List<Stock>();
-                mine.Add(new Stock { mesh = mesh, first = g.first, faces = b.faces.AsSpan(g.first, g.count).ToArray() });
+                mine.Add(new Stock { mesh = mesh, open = g.open, first = g.first, faces = b.faces.AsSpan(g.first, g.count).ToArray() });
+                if (g.open)
+                    mine[mine.Count - 1].Show(false);
             }
             mesh.UploadMeshData(b.goods.Count == 0);            // the others change once somebody loots a shelf in them
             made.Add(mesh);
@@ -314,8 +316,13 @@ namespace DeadSix
         class Stock
         {
             public Mesh mesh;
+            public bool open;                                   // shows when the shelf is empty, not when it's full
             public int first;
             public int[] faces;
+
+            /// <summary>Faces without a size aren't drawn, and everything else stays as it is.</summary>
+            public void Show(bool on) =>
+                mesh.SetIndexBufferData(on ? faces : new int[faces.Length], 0, first, faces.Length, MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds);
         }
 
         /// <summary>Shows a shelf empty or full. at: where its loot is. False: there's nothing on it that you can see.</summary>
@@ -325,8 +332,8 @@ namespace DeadSix
             if (i < 0 || !stock.TryGetValue(i, out var mine))
                 return false;
             if (full ? bare.Remove(i) : bare.Add(i))
-                foreach (var s in mine)                         // faces without a size aren't drawn, and everything else stays as it is
-                    s.mesh.SetIndexBufferData(full ? s.faces : new int[s.faces.Length], 0, s.first, s.faces.Length, MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds);
+                foreach (var s in mine)
+                    s.Show(full != s.open);
             return true;
         }
 
