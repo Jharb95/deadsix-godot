@@ -73,6 +73,8 @@ namespace DeadSix
         RagDoll doll;
         protected Vector3 lastDir;              // the last hit: the way it went, and was it in the head?
         protected bool lastHead;
+        protected Vector3 lastAt;               // where it was, how hard, and when
+        protected float lastDamage, lastWhen = -9f;
         protected Limb lastLimb;                // and what comes off, if that hit killed it
         Severed severed;
         ZombieFile.Gait gait;
@@ -81,7 +83,7 @@ namespace DeadSix
         float stuckFor;
         protected float rising = 1f;
         protected float groan;
-        float attack = -1f, attackWait, stagger, repath, stepWas = -1f, deadFor, pace;
+        float attack = -1f, attackWait, stagger, repath, stepWas = -1f, deadFor, sinking, pace;
         protected float deep = 1.9f, riseTime = 1.3f;       // how far under the ground it starts, and how long it takes to come up
         int swipe, snarl, foot;
         readonly ZombieFeet feet = new ZombieFeet();
@@ -505,6 +507,8 @@ namespace DeadSix
             if (!Alive)
                 return;
             (lastDir, lastHead, lastLimb) = (dir, head, limb);
+            if (Time.time - lastWhen > 0.6f)            // it wasn't you: something ordinary, in the chest or the head
+                Struck(transform.position + Vector3.up * ((head ? 1.65f : 1.25f) * scale), 30f);
             Die();
         }
 
@@ -582,11 +586,15 @@ namespace DeadSix
             face.Say(sound, pitch);
         }
 
+        /// <summary>Remembers the last hit: if it kills, that pushes the body.</summary>
+        protected void Struck(Vector3 at, float damage) => (lastAt, lastDamage, lastWhen) = (at, damage, Time.time);
+
         /// <summary>Returns true if this hit killed it.</summary>
         public virtual bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir, bool knife = false, Limb limb = Limb.None)
         {
             if (!Alive)
                 return false;
+            Struck(at, damage);
             if (Puppet)
             {
                 Fx.Blood(at, dir, head);
@@ -637,8 +645,13 @@ namespace DeadSix
             var side = transform.right * Vector3.Dot(lastDir, transform.right);
             severed = Severed.Off(lastLimb, model, bones, "Zombies/" + kind.name);
             if (severed)
-                RagDoll.Throw(severed, kind.parts, kind.shapes, rest, moving, lastDir);
+                RagDoll.Throw(severed, kind.parts, kind.shapes, rest, moving, lastDir).LetLoose();
             doll = RagDoll.Start(model, kind.parts, kind.shapes, bones, rest, moving, side * 0.6f, lastHead, severed);
+            doll.LetLoose();
+            // the way the bullet went, but never forwards: they always go down on their back
+            var push = lastDir - transform.forward * Mathf.Max(0f, Vector3.Dot(lastDir, transform.forward));
+            if (push.sqrMagnitude > 0.01f)
+                doll.Hit(lastAt, push, lastDamage);
         }
 
         /// <summary>Gone at once, without dying.</summary>
@@ -651,14 +664,15 @@ namespace DeadSix
         void LieDead(float dt)
         {
             deadFor += dt;
-            if (deadFor < 5f)
+            if (deadFor < 5f || sinking <= 0f && deadFor < 6.5f && doll && doll.Moving)     // not while it's still in the air from a shot
                 return;
+            sinking += dt;
             if (doll)
                 doll.Freeze();
             model.localPosition += Vector3.down * (deep * 0.46f * dt);
             if (severed)
                 severed.Sink(deep * 0.46f * dt);
-            if (deadFor > 6.6f)
+            if (sinking > 1.6f)
                 Destroy(gameObject);
         }
     }

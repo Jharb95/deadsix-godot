@@ -504,6 +504,7 @@ namespace DeadSix
         {
             if (!Alive)
                 return false;
+            Struck(at, damage);
             var onMask = head && Masked;
             if (onMask)
             {

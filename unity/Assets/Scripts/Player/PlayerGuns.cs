@@ -524,9 +524,10 @@ namespace DeadSix
         /// <summary>Follows one bullet until it stops. Returns where that is.</summary>
         Vector3 Bullet(Vector3 from, Vector3 dir, Weapon s, ref bool hit, ref bool head, ref bool killed)
         {
-            var count = Physics.RaycastNonAlloc(from, dir, hits, Range, Layers.Shootable, QueryTriggerInteraction.Ignore);
+            var count = Physics.RaycastNonAlloc(from, dir, hits, Range, Layers.Shootable | 1 << Layers.Loose, QueryTriggerInteraction.Ignore);
             Array.Sort(hits, 0, count, nearest);
             been.Clear();
+            RagDoll last = null;
             for (var i = 0; i < count; i++)
             {
                 var h = hits[i];
@@ -544,6 +545,18 @@ namespace DeadSix
                     struck.Add(z);
                     if (been.Count >= s.pierce)
                         return h.point;
+                    continue;
+                }
+                if (h.collider.gameObject.layer == Layers.Loose)
+                {
+                    // a body on the ground: it jerks and bleeds, and the bullet goes on. Other loose things are too small to matter
+                    if (h.collider.TryGetComponent<DeadPart>(out var dead) && dead.doll != last)
+                    {
+                        last = dead.doll;
+                        last.Hit(h.point, dir, s.damage);
+                        Fx.Blood(h.point, dir, false);
+                        Sfx.PlayAt("zombie_hit" + Random.Range(1, 4), h.point, -10f, Random.Range(0.8f, 1f));
+                    }
                     continue;
                 }
                 Fx.Impact(h.point, h.normal, h.collider.transform, false);

@@ -452,7 +452,7 @@ static partial class Program
             for (var i = 0; i < 100 && z.Alive; i++)
                 z.TakeHit(1e6f, i % 2 == 0, z.Feet + Vector3.up, p.transform.forward);
             Expect(!z.Alive && z.GetComponentsInChildren<Rigidbody>().Length == 15, $"the {kind} is a rag doll of 14 parts: {z.GetComponentsInChildren<Rigidbody>().Length - 1}");
-            Until($"the {kind} is gone", () => !z, 8f);
+            Until($"the {kind} is gone", () => !z, 9f);
         }
 
         // down, and helped up
