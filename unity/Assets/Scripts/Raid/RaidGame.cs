@@ -78,6 +78,7 @@ namespace DeadSix
         SearchDots dots;
         string lastGun = "knife";
         bool lastHead;
+        Limb lastLimb;                          // only while that hit is being dealt with: bleeding out takes nothing off
         Vector3 lastDir = Vector3.forward;
 
         RaidHud Board => (RaidHud)board;
@@ -299,7 +300,7 @@ namespace DeadSix
             Net.FromHost("time up", (by, m) => TimeUp());
             Net.FromHost("no room", (by, m) => NoRoom(m.Text()));
             Net.FromHost("city closed", (by, m) => CityClosed("The host went home, so the raid is over"));
-            Net.FromHost("struck", (by, m) => IWasHit(m.Float(), m.Vector(), m.Int(), Known(m.Text()), m.Bool(), m.Vector()));
+            Net.FromHost("struck", (by, m) => IWasHit(m.Float(), m.Vector(), m.Int(), Known(m.Text()), m.Bool(), m.Vector(), m.Limb()));
             Net.FromAnyone("i fell", (by, m) => HeFell(by, m));
             Net.FromAnyone("im out", (by, m) => SomebodyLeft(by, m.Vector()));
             Net.FromAnyone("bye", (by, m) => SaidBye(by));
@@ -877,7 +878,7 @@ namespace DeadSix
 
         static string Holding(Fighter f, Player you) => f.you ? you.guns.Current.stats.id : f.body ? f.body.now.gun : f.gun;
 
-        protected override void Deal(Fighter by, Fighter to, float damage, bool head, bool knife, Vector3 dir)
+        protected override void Deal(Fighter by, Fighter to, float damage, bool head, bool knife, Vector3 dir, Limb limb)
         {
             if (!running || by == null || !to.alive || to.shield > 0f || damage <= 0f || !AreFoes(by, to))
                 return;
@@ -887,7 +888,7 @@ namespace DeadSix
             var gun = knife ? "knife" : Holding(by, player);
             if (!b.bot)
             {
-                Net.Send(new Msg("struck").Put(damage).Put(a.At).Put(a.id).Put(gun).Put(head).Put(dir), b.id);     // their computer keeps their health, because it knows their armor
+                Net.Send(new Msg("struck").Put(damage).Put(a.At).Put(a.id).Put(gun).Put(head).Put(dir).Put((byte)limb), b.id);     // their computer keeps their health, because it knows their armor
                 return;
             }
             if (Downed(b))
@@ -903,19 +904,20 @@ namespace DeadSix
             if (CanGoDown(b))
                 PutDown(a, b, gun, head);
             else
-                Kill(a, b, gun, head, dir, LootOf(b));
+                Kill(a, b, gun, head, dir, limb, LootOf(b));
         }
 
         /// <summary>Known() would turn the knife into a gun.</summary>
         static new string Known(string gun) => gun == "knife" ? gun : PvpGame.Known(gun);
 
-        void IWasHit(float damage, Vector3 from, int by, string gun, bool head, Vector3 dir)
+        void IWasHit(float damage, Vector3 from, int by, string gun, bool head, Vector3 dir, Limb limb)
         {
             if (!Inside)
                 return;
-            (lastHitBy, lastGun, lastHead, lastDir) = ((Raider)Find(by), gun, head, dir);
+            (lastHitBy, lastGun, lastHead, lastDir, lastLimb) = ((Raider)Find(by), gun, head, dir, limb);
             job = null;
             player.TakeDamage(downed ? damage / Tough : damage, from, lastHitBy);
+            lastLimb = Limb.None;
         }
 
         protected override void FellOut()
@@ -948,7 +950,7 @@ namespace DeadSix
         {
             Board.PutTicketAway();
             UseUp();
-            Net.Send(Stack.PutAll(new Msg("i fell").Put(lastHitBy != null ? lastHitBy.id : 0).Put(lastGun).Put(lastHead).Put(lastDir), kit.Everything), Net.Host1);
+            Net.Send(Stack.PutAll(new Msg("i fell").Put(lastHitBy != null ? lastHitBy.id : 0).Put(lastGun).Put(lastHead).Put(lastDir).Put((byte)lastLimb), kit.Everything), Net.Host1);
         }
 
         void HeFell(int id, Msg m)
@@ -957,11 +959,11 @@ namespace DeadSix
             if (!Net.IsHost || f == null || !f.alive)
                 return;
             var by = Find(m.Int());
-            Kill(by == null ? null : R(by), R(f), Known(m.Text()), m.Bool(), m.Vector(), Stack.ReadAll(m));
+            Kill(by == null ? null : R(by), R(f), Known(m.Text()), m.Bool(), m.Vector(), m.Limb(), Stack.ReadAll(m));
         }
 
         /// <summary>Host. by: can be null, for somebody who gave up.</summary>
-        void Kill(Raider by, Raider to, string gun, bool head, Vector3 dir, List<Stack> had)
+        void Kill(Raider by, Raider to, string gun, bool head, Vector3 dir, Limb limb, List<Stack> had)
         {
             var at = to.At;
             to.deaths++;
@@ -972,8 +974,8 @@ namespace DeadSix
                 if (by.team == Cops && to.Is(Raider.Wanted))
                     Pay(by, PayKill, "Stopped " + to.name);
             }
-            Net.Send(new Msg("killed").Put(by != null ? by.id : 0).Put(to.id).Put(gun).Put(head).Put(dir));
-            Killed(by != null ? by.id : 0, to.id, gun, head, dir);
+            Net.Send(new Msg("killed").Put(by != null ? by.id : 0).Put(to.id).Put(gun).Put(head).Put(dir).Put((byte)limb));
+            Killed(by != null ? by.id : 0, to.id, gun, head, dir, limb);
             LeaveBox("body", at, to.name, had);
             if (by != null)
                 SendFootage(by, to);
@@ -987,7 +989,7 @@ namespace DeadSix
                 CheckSquad(to.team);
         }
 
-        protected override void Killed(int byId, int id, string gun, bool head, Vector3 dir)
+        protected override void Killed(int byId, int id, string gun, bool head, Vector3 dir, Limb limb)
         {
             var by = Find(byId);
             var f = Find(id);
@@ -999,7 +1001,7 @@ namespace DeadSix
             if (f != Me && f.body)
             {
                 Destroy(f.body.GetComponent<CuffPoint>());
-                f.body.Fall(dir, head);
+                f.body.Fall(dir, head, limb);
                 f.body = null;
             }
             if (by != null && by == Me)

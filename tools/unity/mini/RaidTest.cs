@@ -1156,7 +1156,7 @@ static partial class Program
         foreach (var f in raid.fighters)
             f.shield = 0f;
         var deal = typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic);
-        void Hit(Fighter by, Fighter to, float n) => deal.Invoke(raid, new object[] { by, to, n, false, false, Vector3.forward });
+        void Hit(Fighter by, Fighter to, float n) => deal.Invoke(raid, new object[] { by, to, n, false, false, Vector3.forward, Limb.LegL });
         Hit(foe, raid.Me, 60f);
         Expect(Only<Player>().vitals.armor < 1f && Only<Player>().vitals.health < 100f && raid.Inside, "your armor takes some of it");
         YouGoDown(foe, Hit);
@@ -1466,7 +1466,7 @@ static partial class Program
         // Ann dies, and comes back
         var foe = raid.fighters.First(f => f.bot && f.team == 3);
         Ann().shield = 0f;
-        typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { foe, Ann(), 900f, false, false, Vector3.forward });
+        typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { foe, Ann(), 900f, false, false, Vector3.forward, Limb.LegL });
         Meanwhile("Ann is down", () => RaidGame.Downed(Ann()) && Ann().body.Crawls, 5f);
         typeof(RaidGame).GetMethod("HelpUp", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { raid.Me, Ann() });
         Expect(RaidGame.Downed(Ann()), "you're too far away to help");
@@ -1478,9 +1478,10 @@ static partial class Program
         foreach (var wait in new[] { 0, 1 })
         {
             Ann().shield = 0f;
-            typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { foe, Ann(), 900f, false, false, Vector3.forward });
+            typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { foe, Ann(), 900f, false, false, Vector3.forward, Limb.LegL });
             Rest(2f);
         }
+        Expect(UnityEngine.Object.FindObjectsByType<Severed>(FindObjectsInactive.Exclude).Any(s => s.limb == Limb.LegL), "the leg that was shot comes off, also of somebody on another computer");
         Meanwhile("Ann is dead", () => Boxes.Values.Any(b => b.kind == "body" && b.title.Contains("Ann")), 5f);
         Expect(Boxes.Values.First(b => b.kind == "body").stacks.Any(s => s.id == "mp5"), "her gun is on her body");
         Meanwhile("Ann is home", () => Ann() == null, 15f);

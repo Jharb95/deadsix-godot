@@ -198,7 +198,7 @@ namespace DeadSix
                 return;
             }
             Fx.Tracer(from, at);
-            var killed = foe.TakeHit(stats.damage * (head ? stats.head : 1f), head, at, dir);
+            var killed = foe.TakeHit(stats.damage * (head ? stats.head : 1f), head, at, dir, false, Limbs.Random(head));
             Points += game.PowerUps.Earned(killed ? Pay.ForKill(head, false) : Pay.Hit);
             if (killed)
                 foe = null;

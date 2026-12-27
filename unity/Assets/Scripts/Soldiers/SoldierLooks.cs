@@ -13,6 +13,9 @@ namespace DeadSix
         public string extra;            // something worn on top of it (with the same bones), or null
         public string arms;             // your own arms in first person
 
+        /// <summary>The body, and what's worn on it.</summary>
+        public string[] Files => extra == null ? new[] { "Characters/" + body } : new[] { "Characters/" + body, "Characters/" + extra };
+
         static readonly Dictionary<string, SoldierLooks> all = new Dictionary<string, SoldierLooks>
         {
             [""] = new SoldierLooks { body = "soldier", arms = "arms" },
@@ -28,6 +31,8 @@ namespace DeadSix
             var l = Get(look);
             var model = Object.Instantiate(Resources.Load<GameObject>("Characters/" + l.body), parent, false);
             model.name = "Soldier";
+            foreach (var file in l.Files)
+                Limbs.Pieces(file);
             Far.Body(model, "Characters/" + l.body);
             if (l.extra != null)
                 Wear(model, Resources.Load<GameObject>("Characters/" + l.extra));

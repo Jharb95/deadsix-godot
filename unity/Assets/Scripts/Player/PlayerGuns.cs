@@ -537,7 +537,7 @@ namespace DeadSix
                     been.Add(z);
                     hit = true;
                     head |= part.head;
-                    var fell = z.TakeHit(s.damage * (part.head ? s.head : 1f), part.head, h.point, dir);
+                    var fell = z.TakeHit(s.damage * (part.head ? s.head : 1f), part.head, h.point, dir, false, part.limb);
                     killed |= fell;
                     Struck?.Invoke(z, part.head, fell, !struck.Contains(z));
                     struck.Add(z);

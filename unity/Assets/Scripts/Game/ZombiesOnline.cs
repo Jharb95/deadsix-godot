@@ -39,6 +39,7 @@ namespace DeadSix
         {
             public float damage;
             public Vector3 at, dir;
+            public Limb limb;
         }
 
         // what you hit this frame, so a shotgun sends one message and not ten
@@ -196,7 +197,7 @@ namespace DeadSix
                 if (z)
                     z.Vanish();
             });
-            Net.FromHost("fell", (by, m) => Fell(m.Int(), m.Int(), m.Bool(), m.Bool(), m.Vector()));
+            Net.FromHost("fell", (by, m) => Fell(m.Int(), m.Int(), m.Bool(), m.Bool(), m.Vector(), m.Limb()));
             Net.FromHost("boss", (by, m) => (Find(m.Int()) as Boss)?.Act(m.Text()));
             Net.FromHost("rock", (by, m) => BossRock.Throw(m.Vector(), m.Vector()));
             Net.FromHost("bitten", (by, m) => player.TakeDamage(Mathf.Max(0f, m.Float()), m.Vector()));
@@ -339,7 +340,7 @@ namespace DeadSix
             z.Fell += x =>
             {
                 living.Remove(x.id);
-                Net.Send(new Msg("fell").Put(x.id).Put(credit).Put(x.Last.head).Put(creditKnife).Put(x.Last.dir));
+                Net.Send(new Msg("fell").Put(x.id).Put(credit).Put(x.Last.head).Put(creditKnife).Put(x.Last.dir).Put((byte)x.Last.limb));
             };
             z.Gone += x =>
             {
@@ -374,18 +375,19 @@ namespace DeadSix
         }
 
         /// <summary>You hit a copy of one of the host's zombies.</summary>
-        void Struck(Zombie z, float damage, bool head, Vector3 at, Vector3 dir, bool knife)
+        void Struck(Zombie z, float damage, bool head, Vector3 at, Vector3 dir, bool knife, Limb limb)
         {
             var key = (z.id, head, knife);
             if (!hits.TryGetValue(key, out var h))
                 hits[key] = h = new Hit { at = at, dir = dir };
             h.damage += damage;
+            h.limb = limb == Limb.None ? h.limb : limb;
         }
 
         void SendHits()
         {
             foreach (var h in hits)
-                Net.Send(new Msg("hit zombie").Put(h.Key.id).Put(h.Key.head).Put(h.Key.knife).Put(h.Value.damage).Put(h.Value.at).Put(h.Value.dir), Net.Host1);
+                Net.Send(new Msg("hit zombie").Put(h.Key.id).Put(h.Key.head).Put(h.Key.knife).Put(h.Value.damage).Put(h.Value.at).Put(h.Value.dir).Put((byte)h.Value.limb), Net.Host1);
             hits.Clear();
         }
 
@@ -398,15 +400,15 @@ namespace DeadSix
             if (!Net.IsHost || !z || !z.Alive)
                 return;
             (credit, creditKnife) = (by, knife);
-            z.TakeHit(damage, head, m.Vector(), m.Vector(), knife);
+            z.TakeHit(damage, head, m.Vector(), m.Vector(), knife, m.Limb());
             (credit, creditKnife) = (0, false);
         }
 
-        void Fell(int id, int by, bool head, bool knife, Vector3 dir)
+        void Fell(int id, int by, bool head, bool knife, Vector3 dir, Limb limb)
         {
             var z = Find(id);
             if (z)
-                z.Fall(dir, head);
+                z.Fall(dir, head, limb);
             if (by != Net.MyId)
                 return;
             hud.ShowHit(head, true);
