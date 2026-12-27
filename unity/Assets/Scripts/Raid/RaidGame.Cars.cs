@@ -26,6 +26,10 @@ namespace DeadSix
         readonly Dictionary<Car, Driven> driving = new Dictionary<Car, Driven>();
         readonly Dictionary<int, float> ranOver = new Dictionary<int, float>();        // when, by who it was
         float tellIn;
+        Car yours;                                      // the one you brought, or got into last
+
+        /// <summary>Your car, for the maps and the screen (Waypoints.cs). null while you sit in it, or without one.</summary>
+        public Car MyCar => Inside && !Car.Mine && yours ? yours : null;
 
         Driven Of(Car c) => driving.TryGetValue(c, out var d) ? d : driving[c] = new Driven();
 
@@ -151,6 +155,8 @@ namespace DeadSix
 
         void Drive(float dt)
         {
+            if (Car.Mine)
+                yours = Car.Mine;
             tellIn -= dt;
             var tell = tellIn <= 0f;
             if (tell)

@@ -114,6 +114,32 @@ static partial class Program
         Console.WriteLine($"in the city after {clock.Elapsed.TotalSeconds:0.0} s, {Only<Player>().transform.position}");
     }
 
+    /// <summary>On the screen, the map in the corner and the big map: after you got out of it, until you're next to it.</summary>
+    static void YourCarIsMarked(Car car)
+    {
+        var you = Only<Player>();
+        var texts = Inside<List<UnityEngine.UI.Text>>(Only<Waypoints>(), "far");
+        string Far() => string.Join(" ", texts.Where(t => t.enabled).Select(t => t.text));
+        Expect(raid.MyCar == car, "your car is marked");
+        Expect(Far() == "", "not on the screen while you stand next to it: " + Far());
+        you.move.Teleport(CityMap.Now.start.at + Vector3.up * 0.1f, CityMap.Now.start.yaw);
+        Wait(0.2f);
+        var to = car.transform.position - you.transform.position;
+        to.y = 0f;
+        Expect(to.magnitude > 60f && Far() == $"{to.magnitude:0} m", $"how far your car is: {Far()}, {to.magnitude}");
+        Expect(!raid.Map.On(car.transform.position, out _), "it's further away than the map in the corner shows");
+        Press(Key.M);
+        Wait(0.1f);
+        var paper = UnityEngine.Object.FindObjectsByType<UnityEngine.UI.RawImage>(FindObjectsInactive.Exclude).First(i => i.name == "Map" && i.transform.parent.name == "Sheet").transform;
+        var at = (car.transform.position - raid.Map.Center) * (860f / raid.Map.Metres);
+        Mouse.current.position.v = paper.TransformPoint(new Vector3(at.x, at.z, 0));
+        Wait(0.1f);
+        var sign = paper.GetComponentsInChildren<Transform>(true).First(t => t.name == "Sign");
+        Expect(sign.gameObject.activeSelf && sign.GetComponentInChildren<UnityEngine.UI.Text>().text == "Your car", "it's on the big map");
+        Press(Key.Escape);
+        Wait(0.1f);
+    }
+
     /// <summary>The car you chose at home, from the garage to the street and back.</summary>
     static void OwnCar()
     {
@@ -174,6 +200,7 @@ static partial class Program
             Press(Key.E);
             Wait(1.7f);
             Expect(!Car.Mine, "out");
+            YourCarIsMarked(stopping);
             if (time == 0)
                 Leave1();
         }
@@ -1833,6 +1860,18 @@ static partial class Program
         pins[squad[2].id] = Only<Player>().transform.position + Only<Player>().transform.forward * 60f + Only<Player>().transform.right * 14f;
         Wait(6f);
         Picture.Write(folder + "/waypoints.json");
+        var car = Car.Make(CarKind.All[0], Only<Player>().transform.position + Only<Player>().transform.forward * 18f - Only<Player>().transform.right * 5f, 40f, null, true);
+        typeof(RaidGame).GetField("yours", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(raid, car);
+        Wait(0.5f);
+        Picture.Write(folder + "/car_near.json");
+        car.transform.position += Only<Player>().transform.right * 90f;
+        car.Drive.Body.position = car.transform.position;
+        Wait(0.1f);
+        Picture.Write(folder + "/car_far.json");
+        Press(Key.M);
+        Wait(0.3f);
+        Picture.Write(folder + "/car_map.json");
+        Press(Key.Escape);
         var from = Only<Player>().view.transform;
         Console.WriteLine(FormattableString.Invariant($"VIEW waypoints {from.position.x} {from.position.y} {from.position.z} {from.eulerAngles.y} {-Mathf.DeltaAngle(0, from.eulerAngles.x)}"));
         raid.kit.Add(Stack.Of("drill"));
