@@ -54,6 +54,7 @@ namespace UnityEngine
         public static Vector3 back => new Vector3(0, 0, -1);
         public static Vector3 negativeInfinity => positiveInfinity * -1f;
         public static Vector3 positiveInfinity => new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+        public static float SignedAngle(Vector3 a, Vector3 b, Vector3 axis) => Angle(a, b) * (Dot(axis, Cross(a, b)) < 0f ? -1f : 1f);
         public float this[int i] { get => i == 0 ? x : i == 1 ? y : z; set { if (i == 0) x = value; else if (i == 1) y = value; else z = value; } }
         public float magnitude => MathF.Sqrt(x * x + y * y + z * z);
         public float sqrMagnitude => x * x + y * y + z * z;

@@ -55,8 +55,15 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
 ### Cars
 
 At the hideout, the door in the wall across from the way out leads to your garage. Cars are for sale at Harbor City Motors in The Trenches:
-walk up to one, press E, and E again to pay with your money at home. The one you bought then stands in your garage. Press E at the driver's door to get in, look around, turn the wheel with A and D, and E to get out.
-They don't drive yet. In code, `CarForSale.Put(stand, CarKind.Get("falke"))` puts one on anything, such as a stand in a showroom.
+walk up to one, press E, and E again to pay with your money at home. The one you bought then stands in your garage. Press E at the driver's door to get in and drive, and E to get out once you stand still.
+
+You can't take your own car into The Trenches yet. To drive there: F1, then the name of a car, and **Jump ramp** for something to jump off.
+In the air you turn the car as in GTA 5: W nose down, S nose up, A and D roll it over, with Space held they spin it around. On its roof, A and D
+rock it back. Friends see you drive, and you can run enemies over.
+
+How it drives is in `Scripts/Cars/CarDrive.cs` (springs, tires, engine, turning in the air) and, for each car, in `CarKind.cs` (weight, power, grip, how soft
+its springs are). `CarCamera.cs` is what you see, `CarSound.cs` what you hear. The numbers come from GTA 5's Sultan RS and footage of its stunt races.
+In code, `CarForSale.Put(stand, CarKind.Get("falke"))` puts one on anything, such as a stand in a showroom.
 
 ### Move, add and delete furniture in The Trenches
 
@@ -112,6 +119,8 @@ The buildings themselves are one packed file (`Resources/City/city.bytes`) and c
 | Mouse wheel, Q, or 1 2 3 | Change gun |
 | E | Buy, use, search or arrest (zombies mode and extraction) |
 | G, held | Put armor plates in your vest (zombies mode and extraction) |
+| In a car: W S, A D, Space, V | Drive and brake or reverse, steer, handbrake, from behind or from the driver's seat |
+| In a car, with a controller | Triggers, left stick, right shoulder, View button; Y gets in and out |
 | Tab, held | Scores (PvP) |
 | Tab, M, B, H, X | Bag, map, body cam, heal, hands up or (as a cop) "stop, police" (extraction) |
 | Mouse, with the map open | Names of the places on the map. You can keep walking meanwhile |

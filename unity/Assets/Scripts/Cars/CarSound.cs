@@ -1,0 +1,70 @@
+using UnityEngine;
+
+namespace DeadSix
+{
+    /// <summary>
+    /// The engine, the tires, and bumps. The engine is three sounds that never stop, at low, middle and high revs. Whichever two are closest
+    /// are mixed, each a bit faster or slower so they meet at the same note. The sounds come from tools/make_car_sounds.py.
+    /// </summary>
+    public class CarSound : MonoBehaviour
+    {
+        static readonly string[] names = { "car_engine_low", "car_engine_mid", "car_engine_high" };
+        static readonly float[] turns = { 1100f, 3000f, 5800f };        // how fast the engine turned in each of them, a minute
+        const float Idle = 950f, Most = 7000f;
+        const float Near = 5f, Far = 85f;               // metres
+
+        CarDrive drive;
+        float tone;                                     // every car sounds a bit different
+        AudioSource[] engine;
+        AudioSource tires;
+        float on, squeal;
+
+        public void Build(Car car)
+        {
+            drive = car.Drive;
+            tone = car.kind.id == "falke" ? 0.94f : car.kind.id == "kaze" ? 1.05f : 0.88f;
+            drive.Landed += hard => Sfx.PlayAt("car_land", transform.position, Mathf.Lerp(-16f, 0f, hard / 9f), Random.Range(0.94f, 1.06f));
+            drive.Crashed += Crash;
+        }
+
+        void Crash(float hard, Vector3 at, Vector3 normal)
+        {
+            Sfx.PlayAt("car_crash" + Random.Range(1, 3), at, Mathf.Lerp(-18f, 2f, hard / 14f), Random.Range(0.92f, 1.08f));
+            if (hard > 4f)
+                Fx.Sparks(at, normal);
+        }
+
+        void Update()
+        {
+            var runs = drive.driven || drive.Remote;
+            on = Mathf.MoveTowards(on, runs ? 1f : 0f, Time.deltaTime * 2.5f);
+            if (engine == null)
+            {
+                if (!runs)
+                    return;                             // most cars never make a sound
+                engine = System.Array.ConvertAll(names, n => Sfx.Loop(gameObject, n, -90f, Near, Far));
+                tires = Sfx.Loop(gameObject, "car_skid", -90f, Near, Far);
+                if (runs)
+                    Sfx.PlayAt("car_start", transform.position, -6f, tone);
+            }
+            if (!tires)
+                return;
+            var now = Mathf.Lerp(Idle, Most, drive.Revs);
+            var loud = on * Mathf.Lerp(0.30f, 0.75f, drive.Push * 0.7f + drive.Revs * 0.3f);
+            for (var i = 0; i < 3; i++)
+            {
+                // full at its own speed, gone at the next one's
+                var share = now <= turns[i] ? i == 0 ? 1f : Mathf.InverseLerp(turns[i - 1], turns[i], now) : i == 2 ? 1f : Mathf.InverseLerp(turns[i + 1], turns[i], now);
+                engine[i].volume = Mathf.Sin(share * Mathf.PI / 2f) * loud;
+                engine[i].pitch = Mathf.Clamp(now / turns[i], 0.4f, 2.2f) * tone;
+            }
+            var slides = 0f;
+            foreach (var w in drive.wheels)
+                if (w.down)
+                    slides = Mathf.Max(slides, w.slides);
+            squeal = Mathf.MoveTowards(squeal, Mathf.InverseLerp(2.5f, 9f, slides), Time.deltaTime * 6f);
+            tires.volume = squeal * 0.5f;
+            tires.pitch = Mathf.Lerp(0.86f, 1.08f, squeal);
+        }
+    }
+}

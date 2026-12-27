@@ -947,6 +947,22 @@ namespace UnityEngine.InputSystem
         public void Set(bool on) => held = on;
     }
 
+    public class Value1 : Press { public float v; public new float ReadValue() => v; }
+
+    /// <summary>A controller. Nobody has one until a test plugs it in.</summary>
+    public class Gamepad
+    {
+        public static Gamepad current { get; set; }
+        public Value2 leftStick { get; } = new Value2();
+        public Value2 rightStick { get; } = new Value2();
+        public Value1 leftTrigger { get; } = new Value1();
+        public Value1 rightTrigger { get; } = new Value1();
+        public Press rightShoulder { get; } = new Press();
+        public Press buttonNorth { get; } = new Press();
+        public Press selectButton { get; } = new Press();
+        internal void End() { foreach (var b in new[] { rightShoulder, buttonNorth, selectButton }) b.was = b.held; }
+    }
+
     public class Value2 { public Vector2 v; public Vector2 ReadValue() => v; }
 
     public static class InputSystem
@@ -955,6 +971,7 @@ namespace UnityEngine.InputSystem
         {
             Keyboard.current.End();
             Mouse.current.End();
+            Gamepad.current?.End();
         }
     }
 

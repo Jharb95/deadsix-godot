@@ -28,12 +28,13 @@ Then copy `falke.gltf` and `falke.bin` from `out`, and `cars_*` from `/tmp/cars`
 ## Good to know
 
 - Near is about 165,000 triangles (two doors) or 200,000 (four), Far about 7,000. LIMIT in `pack.py` sets that. Origin on the ground in the middle, front to +z.
-- Doors, wheels and the steering wheel are parts of their own, for getting in and for driving later.
+- Doors, wheels and the steering wheel are parts of their own, for getting in and for driving.
 - The glass is only there from outside: from the driver's seat you look out through nothing, so the dark tint doesn't get in the way.
-- The brakes are part of the wheels, so the calipers would turn along: give them a node of their own when driving comes.
+- `wheels.py` makes a finished car ready for driving (`pack.py` runs it): the calipers get a node of their own (they don't roll along), each wheel gets a disc
+  that looks like its spokes at speed, and the soft shadow under the car is a part of its own, so it can stay on the road.
 - The names are made up and there are no badges.
 - After running `fit.py kaze`, keep the last two points of its `tail` in line with the one before: the pictures don't show them.
-- The sounds of the door come from `tools/make_car_sounds.py`.
+- The sounds of the door come from `tools/make_car_sounds.py`, the engine, tires and crashes from `tools/make_engine_sounds.py`.
 
 ## References
 
