@@ -3,10 +3,16 @@ the two to show, so they flicker ("z-fighting"). Run it after every build, it ta
 
     python3 tools/city/flicker.py city_doors.json [all]
 
+    python3 tools/city/flicker.py --apart
+
+moves one of the two forward by a millimetre, everywhere in city.bytes, until nothing is left. pack_city.py does that by itself at the end.
+So a model may be drawn with two parts in one plane; what's gone wrong bigger than that (a floor under a wall) still belongs in the scripts.
+
 city_doors.json is written by build_city.gd into Godot's user folder. Says WRONG for everything at a doorway (inside, outside and the frame);
 with "all" also counts what lies elsewhere. Reads unity/Assets/Resources/City/city.bytes, so it sees what the game shows.
 What nobody can see, such as the back of a door frame against its wall, doesn't count. Needs numpy, numba and what draw_city.py needs.
 """
+import gzip
 import json
 import os
 import sys
@@ -22,24 +28,26 @@ import draw_city
 GAP = 0.0006            # closer together than this counts as the same place. Prints lie 1 to 2 mm in front of what they're on, and that's enough:
                         # Unity's depth is far more exact than that, also from across the street
 LEAST = 3e-4            # smaller spots don't count, in square metres
+LIFT = 0.001            # how far --apart moves something
 CELL = 1.0
 SHUT = 0.171            # how far back a shut door lies in its wall (DEEP in facade.gd): behind it there's nothing to see
 FARTHER = (4, 5)        # the simpler versions for further away (MIDFAR and BIGFAR in pack_city.py)
 
 
 def triangles(c):
-    """Every triangle that is drawn up close: its corners, the way it faces, its look, color, and which thing it's part of."""
-    out = [[] for _ in range(5)]
+    """Every triangle that is drawn up close: its corners, the way it faces, its look, color, which thing it's part of, and which piece and
+    triangle of that thing's shape it is."""
+    out = [[] for _ in range(7)]
     for number, (s, room, group, shadow, m, color) in enumerate(c["things"]):
         if group in FARTHER or shadow & 2:              # parked cars are put in by the game, from other files
             continue
-        for sub, look, at, normal, tint, uv, pane, index, stock in c["shapes"][s]:
+        for piece, (sub, look, at, normal, tint, uv, pane, index, stock) in enumerate(c["shapes"][s]):
             i = index.reshape(-1, 3).astype(np.int64)
             t = (at @ m[:, :3].T + m[:, 3]).astype(float)[i]
             n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]) * np.sign(np.linalg.det(m[:, :3]))
             size = np.linalg.norm(n, axis=1)
             k = size > 1e-4
-            for o, v in zip(out, (t[k], n[k] / size[k][:, None], np.full(k.sum(), look), (tint.astype(int) * color // 255)[i[k][:, 0]], np.full(k.sum(), number))):
+            for o, v in zip(out, (t[k], n[k] / size[k][:, None], np.full(k.sum(), look), (tint.astype(int) * color // 255)[i[k][:, 0]], np.full(k.sum(), number), np.full(k.sum(), piece), np.nonzero(k)[0])):
                 o.append(v)
     return [np.concatenate(o) for o in out]
 
@@ -188,10 +196,11 @@ def hidden(key, own, tri, way, spots, ways):
     return out
 
 
-def find():
-    """Gives back every pair somebody could see: how big, where (Unity's directions), the way it faces, the two looks, the two colors, the two things."""
-    c = draw_city.load()
-    tri, way, look, color, thing = triangles(c)
+def find(c=None):
+    """Gives back every pair somebody could see: how big, where (Unity's directions), the way it faces, the two looks, the two colors, the two things,
+    and for each of the two which piece and which triangle of its shape it is."""
+    c = c or draw_city.load()
+    tri, way, look, color, thing, piece, number = triangles(c)
     # Unity goes round the corners the other way: turn them, so that they all go counterclockwise as seen from the side they face
     if np.einsum("ij,ij->i", np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), way).mean() < 0:
         tri = tri[:, ::-1].copy()
@@ -208,7 +217,72 @@ def find():
     k = ~hidden(key, own, tri, way, num[:, 1:].copy(), way[out[:, 0]])
     k &= ~((way[out[:, 0], 1] < -0.9) & (num[:, 2] < 0.6))        # looking down, and no higher than your knees
     out, num = out[k], num[k]
-    return num[:, 0], num[:, 1:], way[out[:, 0]], look[out], color[out], thing[out]
+    return num[:, 0], num[:, 1:], way[out[:, 0]], look[out], color[out], thing[out], piece[out], number[out]
+
+
+def surfaces(shape):
+    """For every triangle of a shape: how big the flat surface is that it's part of."""
+    out = []
+    for sub, look, at, normal, tint, uv, pane, index, stock in shape:
+        i = index.reshape(-1, 3).astype(np.int64)
+        t = at[i].astype(float)
+        n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+        size = np.linalg.norm(n, axis=1)
+        n /= np.maximum(size, 1e-12)[:, None]
+        key = np.concatenate([np.round(n * 20), np.round(np.einsum("ij,ij->i", n, t[:, 0]) * 500)[:, None], tint[i[:, 0]]], 1).astype(np.int64)
+        _, back = np.unique(key, axis=0, return_inverse=True)
+        out.append(np.bincount(back.reshape(-1), size)[back.reshape(-1)])
+    return out
+
+
+def apart():
+    """Of two surfaces in the same place the smaller one comes forward, for example a label on its bottle. Changes city.bytes."""
+    path = os.path.join(draw_city.CITY, "city.bytes")
+    raw = bytearray(gzip.open(path).read())
+    c = draw_city.load(raw)                             # what it gives back are views of raw: changing those changes the file
+    areas, was, copies = {}, None, False
+    for _ in range(15):
+        size, at, way, _, _, thing, piece, number = find(c)
+        print(f"{len(size)} spots in the same place, {size.sum():.2f} m2")
+        if not len(size) or copies and len(size) >= was:
+            break
+        copies = copies or was == len(size)             # what's left are copies of one thing that stand in each other: move one of them
+        was = len(size)
+        push = defaultdict(list)                        # shape, piece, corner: ways it has to go
+        meets = defaultdict(set)                        # a way, thing: the copies of it, before it in the list, whose same side it meets
+        for k in range(len(size)):
+            two = []
+            for q in range(2):
+                s, m = c["things"][thing[k, q]][0], c["things"][thing[k, q]][4]
+                if s not in areas:
+                    areas[s] = surfaces(c["shapes"][s])
+                p = c["shapes"][s][piece[k, q]]
+                corners = p[7].reshape(-1, 3)[number[k, q]]
+                # equally big, such as the ends of two copies in a row: always the same end
+                two.append((round(float(areas[s][piece[k, q]][number[k, q]]), 3), *np.round(p[2][corners].mean(0), 2).tolist(), s, piece[k, q], number[k, q], corners, m))
+            (*_, s, i, j, corners, m), (*_, s2, i2, j2, corners2, _) = two
+            if copies and s == s2 and i == i2:
+                a, b = c["shapes"][s][i][2][corners], c["shapes"][s][i][2][corners2]
+                n = np.linalg.inv(m[:, :3].astype(float)) @ way[k]
+                if abs(np.dot(a[0] - b[0], n)) < GAP * np.linalg.norm(n):
+                    to = np.round(way[k], 2) + 0.0          # a board's top and bottom both meet: up is right for both
+                    meets[tuple(max(to, -to, key=tuple) + 0.0), thing[k].max()].add(thing[k].min())
+                    continue
+            *_, s, i, j, corners, m = min(two, key=lambda x: x[:7])
+            go = np.linalg.inv(m[:, :3].astype(float)) @ way[k] * LIFT
+            for corner in corners:
+                ways = push[s, i, corner]
+                if not any(np.dot(go, w) > 0.99 * np.dot(w, w) for w in ways):
+                    ways.append(go)
+        for (s, i, corner), ways in push.items():
+            c["shapes"][s][i][2][corner] += sum(ways).astype(np.float32)
+        steps = {}                                      # copies in a row: 0, 1, 0, 1 ... millimetres
+        for (to, t), others in sorted(meets.items(), key=lambda x: x[0][1]):
+            taken = {steps.get((to, q), 0) for q in others}
+            steps[to, t] = next(n for n in range(99) if n not in taken)
+            c["things"][t][4][:, 3] += (np.array(to) * steps[to, t] * LIFT).astype(np.float32)
+    small = gzip.compress(bytes(raw), 7, mtime=0)
+    open(path, "wb").write(small)
 
 
 def at_doors(doors, at):
@@ -222,7 +296,9 @@ def at_doors(doors, at):
 
 
 def main():
-    size, at, way, look, color, thing = find()
+    if sys.argv[1] == "--apart":
+        return apart()
+    size, at, way, look, color, thing, *_ = find()
     if len(size) and "all" in sys.argv:
         print(f"{len(size)} spots in the whole city, {size.sum():.1f} m2")
     doors = json.load(open(sys.argv[1]))

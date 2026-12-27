@@ -10,7 +10,7 @@ What makes it lighter than the Godot one:
   whole blocks together;
 - surfaces' texture coordinates are worked out here instead of for every pixel.
 Everything is written in Unity's directions: the same as Godot's, with x the other way.
-Needs numpy, pillow and meshoptimizer.
+Needs numpy, pillow, meshoptimizer, numba and moderngl.
 """
 import ctypes
 import gzip
@@ -396,6 +396,9 @@ def main():
             many[it["mesh"]] = many.get(it["mesh"], False) or it["many"]
         shapes = list(pool.map(shape, [(m, many.get(i, False), d["looks"], order, folder) for i, m in enumerate(d["meshes"])], chunksize=8))
     write(d, raw, order, stacks, shapes)
+    sys.path.insert(0, os.path.join(HERE, "..", "city"))
+    import flicker
+    flicker.apart()                                     # surfaces in the same place would flicker
 
 
 def write(d, raw, order, stacks, shapes):
