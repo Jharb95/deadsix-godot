@@ -9,6 +9,7 @@ namespace DeadSix
     /// Lets a soldier or a zombie drop when they die: the physics engine moves a handful of solid body parts, tied together at the joints.
     /// They're knocked over backwards first, so they land on their back however they were moving. After a few seconds the pose is
     /// frozen, so the body can sink into the ground. The same numbers as the Godot version's zombie_ragdoll.gd.
+    /// One that was let loose (LetLoose) stays a rag doll until somebody freezes it: bullets push it around, and so do your feet.
     /// </summary>
     public class RagDoll : MonoBehaviour
     {
@@ -63,12 +64,19 @@ namespace DeadSix
             return all.ToArray();
         }
 
+        // How hard a bullet pushes: PushOf for a damage of 30, and more for bigger guns, but no part gets faster than Fastest from one bullet.
+        const float PushOf = 17f, MostPush = 90f, Fastest = 4f, Hop = 0.25f;
+        const float Foot = 0.42f, FootHigh = 0.6f, Shoved = 0.55f;      // your feet: how far they reach, and how much of your speed a part gets
+
         readonly List<Rigidbody> bodies = new List<Rigidbody>();
         /// <summary>The part everything else hangs on.</summary>
         public Rigidbody Main { get; private set; }
         Rigidbody chest, head, hips;
         Vector3 backwards;
         float t;
+        bool loose;
+        float pushed;                           // by bullets, a moment ago: all of it, and each part
+        readonly Dictionary<Rigidbody, float> got = new Dictionary<Rigidbody, float>();
 
         /// <summary>
         /// shapes, meshes: what bullets hit, for each body part. rest: how every bone is turned (locally) when the body isn't posed. moving: their speed. sideways: a shove to the
@@ -272,10 +280,91 @@ namespace DeadSix
             return Vector3.Cross(upper, along).normalized;
         }
 
+        /// <summary>From now on bullets find it, your feet push it, and it isn't frozen until somebody calls Freeze.</summary>
+        public void LetLoose()
+        {
+            loose = true;
+            foreach (var b in bodies)
+                foreach (var c in b.GetComponentsInChildren<MeshCollider>())
+                    if (c.gameObject.layer == Layers.Loose && c.GetComponentInParent<Rigidbody>() == b && !c.TryGetComponent<DeadPart>(out _))
+                        c.gameObject.AddComponent<DeadPart>().doll = this;
+        }
+
+        /// <summary>A bullet, or something else with a direction, hits it there.</summary>
+        public void Hit(Vector3 at, Vector3 dir, float damage)
+        {
+            Rigidbody part = null;
+            var near = float.MaxValue;
+            foreach (var b in bodies)
+            {
+                var far = (b.worldCenterOfMass - at).sqrMagnitude / Mathf.Pow(b.mass, 0.67f);       // heavy parts are big: they reach further
+                if (far >= near)
+                    continue;
+                near = far;
+                part = b;
+            }
+            if (!part)
+                return;
+            // all bullets together too, or a shotgun's pellets throw it across the street
+            var push = Mathf.Min(PushOf * Mathf.Pow(damage / 30f, 0.8f), MostPush - pushed);
+            pushed += push;
+            got.TryGetValue(part, out var had);
+            var most = Mathf.Max(0f, part.mass * Fastest - had);
+            got[part] = had + Mathf.Min(push, most);
+            // on the ground a push downwards does nothing, so there it jumps up a little instead
+            dir.y = Mathf.Abs(dir.y) * 0.5f + Hop;
+            part.AddForceAtPosition(dir * Mathf.Min(push, most), at, ForceMode.Impulse);
+            // a small part can't take all of it, and while it's still standing the whole body goes along
+            var rest = Mathf.Max(0f, push - most) + (t < 0.3f ? push * 0.6f : 0f);
+            if (rest > 0f && Main)
+                Main.AddForce(dir * rest, ForceMode.Impulse);
+        }
+
+        /// <summary>Whether it's still flying or rolling.</summary>
+        public bool Moving
+        {
+            get
+            {
+                foreach (var b in bodies)
+                    if (b.linearVelocity.sqrMagnitude > 0.5f)
+                        return true;
+                return false;
+            }
+        }
+
+        /// <summary>You walk through it: what your feet run into goes along a bit, the heavy parts less.</summary>
+        void Feet(Player who)
+        {
+            var way = who.move.velocity;
+            way.y = 0f;
+            var speed = way.magnitude;
+            if (speed < 0.8f)
+                return;
+            way /= speed;
+            var feet = who.transform.position;
+            foreach (var b in bodies)
+            {
+                var to = b.worldCenterOfMass - feet;
+                if (to.y < -0.3f || to.y > FootHigh)
+                    continue;
+                to.y = 0f;
+                if (to.sqrMagnitude > Foot * Foot || Vector3.Dot(to, way) < 0f)
+                    continue;
+                var more = speed * Shoved - Vector3.Dot(b.linearVelocity, way);
+                if (more > 0f)
+                    b.AddForce(way * (more * 2.5f / (4f + b.mass)), ForceMode.VelocityChange);
+            }
+        }
+
         void FixedUpdate()
         {
             if (bodies.Count == 0)
                 return;
+            pushed = Mathf.Max(0f, pushed - 150f * Time.fixedDeltaTime);
+            if (pushed <= 0f)
+                got.Clear();
+            if (loose && Player.Here)
+                Feet(Player.Here);
             t += Time.fixedDeltaTime;
             var still = true;
             foreach (var b in bodies)
@@ -293,6 +382,8 @@ namespace DeadSix
                         head.AddForce(backwards * Push, ForceMode.Acceleration);
                 }
             }
+            if (loose)
+                return;
             if (t > MostTime || still && t > 1f)
                 Freeze();
         }
@@ -309,5 +400,11 @@ namespace DeadSix
             }
             bodies.Clear();
         }
+    }
+
+    /// <summary>One solid part of a body on the ground that bullets can still hit. On the layer Layers.Loose.</summary>
+    public class DeadPart : MonoBehaviour
+    {
+        public RagDoll doll;
     }
 }

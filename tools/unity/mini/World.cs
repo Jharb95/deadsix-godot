@@ -1,4 +1,4 @@
-// Solid shapes, rays, the walking capsule, and finding the way. Simple versions: no rag dolls, one floor to walk on.
+// Solid shapes, rays, the walking capsule, and finding the way. Simple versions: no rag dolls (those are in Dolls.cs), one floor to walk on.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -306,7 +306,7 @@ namespace UnityEngine
     }
 
     /// <summary>
-    /// Falls until it's on the ground. Joints do nothing. One that was told how hard it is to turn (inertiaTensor), like a car, is a real
+    /// Falls until it's on the ground. Joints do nothing, unless a test has real physics for them (Dolls.cs). One that was told how hard it is to turn (inertiaTensor), like a car, is a real
     /// body: forces turn it, and the corners of its boxes bump into things, slide, and tell the scripts.
     /// </summary>
     public class Rigidbody : Component
@@ -323,26 +323,33 @@ namespace UnityEngine
         public int solverIterations { get; set; }
         public int solverVelocityIterations { get; set; }
         Vector3 linear, turns, push, twist, hard;       // push and twist: the forces since the last step
-        public Vector3 linearVelocity { get => linear; set { Moves(); linear = value; } }
-        public Vector3 angularVelocity { get => turns; set { Moves(); turns = value; } }
+        public Vector3 linearVelocity { get => linear; set { Moves(); linear = value; told = true; } }
+        public Vector3 angularVelocity { get => turns; set { Moves(); turns = value; told = true; } }
         void Moves() { if (still && Real) Debug.LogError("Setting the speed of a kinematic body, Unity doesn't allow that"); }
         public Vector3 position { get => transform.position; set => transform.position = value; }
         public Quaternion rotation { get => transform.rotation; set => transform.rotation = value; }
         public Vector3 centerOfMass { get; set; }
-        public Vector3 worldCenterOfMass => transform.position + transform.rotation * centerOfMass;
+        public Vector3 worldCenterOfMass => centerOfMass == Vector3.zero && !Real && GetComponentInChildren<MeshCollider>() is MeshCollider c ? c.bounds.center : transform.position + transform.rotation * centerOfMass;
         public Vector3 inertiaTensor { get => hard; set => hard = value; }
         public Quaternion inertiaTensorRotation { get; set; } = Quaternion.identity;
         public CollisionDetectionMode collisionDetectionMode { get; set; }
         public RigidbodyInterpolation interpolation { get; set; }
         public RigidbodyConstraints constraints { get; set; }
         public LayerMask excludeLayers { get; set; }
+        /// <summary>For Dolls.cs, which moves it if it has it: what the scripts did to it since the last step.</summary>
+        internal int held;
+        internal bool told, asleep;
+        internal readonly List<(Vector3 f, Vector3? at, bool turn, ForceMode how)> pushes = new List<(Vector3, Vector3?, bool, ForceMode)>();
+        internal void Now(Vector3 v, Vector3 w, bool sleeps) { (linear, turns, asleep) = (v, w, sleeps); told = false; }
         internal bool Real => hard != Vector3.zero;
 
         static float Share(ForceMode how, float mass) => how == ForceMode.Force ? 0.02f / mass : how == ForceMode.Impulse ? 1f / mass : how == ForceMode.Acceleration ? 0.02f : 1f;
 
         public void AddForce(Vector3 f, ForceMode how = ForceMode.Force)
         {
-            if (!Real)
+            if (held > 0)
+                pushes.Add((f, null, false, how));
+            else if (!Real)
                 linear += f * Share(how, mass);
             else if (!still)
                 push += f * Share(how, mass);
@@ -350,24 +357,31 @@ namespace UnityEngine
 
         public void AddTorque(Vector3 f, ForceMode how = ForceMode.Force)
         {
-            if (Real && !still)
+            if (held > 0)
+                pushes.Add((f, null, true, how));
+            else if (Real && !still)
                 twist += how == ForceMode.Force ? Turn(f) * 0.02f : how == ForceMode.Impulse ? Turn(f) : f * (how == ForceMode.Acceleration ? 0.02f : 1f);
         }
 
         public void AddForceAtPosition(Vector3 f, Vector3 at, ForceMode how = ForceMode.Force)
         {
+            if (held > 0)
+            {
+                pushes.Add((f, at, false, how));
+                return;
+            }
             AddForce(f, how);
             AddTorque(Vector3.Cross(at - worldCenterOfMass, f), how);
         }
 
         public Vector3 GetPointVelocity(Vector3 at) => linear + Vector3.Cross(turns, at - worldCenterOfMass);
         public void MovePosition(Vector3 p) => transform.position = p;
-        public bool IsSleeping() => linear.magnitude < 0.05f;
+        public bool IsSleeping() => held > 0 ? asleep : linear.magnitude < 0.05f;
         public void Sleep() => linear = Vector3.zero;
 
         internal void Step(float dt)
         {
-            if (still || Real || dt <= 0f)
+            if (still || Real || held > 0 || dt <= 0f)
                 return;
             var v = linear + (useGravity ? Physics.gravity * dt : Vector3.zero);
             var p = transform.position;
@@ -463,7 +477,10 @@ namespace UnityEngine
 
     public abstract class Joint : Component
     {
-        public Rigidbody connectedBody { get; set; }
+        Rigidbody to;
+        public Rigidbody connectedBody { get => to; set { to = value; there = to.transform.InverseTransformPoint(transform.position); turned = Quaternion.Inverse(to.rotation) * transform.rotation; } }
+        internal Vector3 there;                 // how it was when it was made: limits count from there
+        internal Quaternion turned;
         public Vector3 anchor { get; set; }
         public Vector3 axis { get; set; }
         public Vector3 connectedAnchor { get; set; }
@@ -653,10 +670,14 @@ namespace UnityEngine
         /// <summary>One step of the clock that FixedUpdate runs on.</summary>
         internal static void RealStep(float dt)
         {
+            DollStep?.Invoke(dt);
             foreach (var r in Mini.Bodies.ToArray())
                 if (!r.gone && r.gameObject.activeInHierarchy)
                     r.RealStep(dt);
         }
+
+        /// <summary>Moves the bodies with joints, if a test has real physics for them.</summary>
+        internal static Action<float> DollStep;
 
         internal static IEnumerable<(Collider, Vector3)> Touching(Vector3 p, float r, Rigidbody not)
         {

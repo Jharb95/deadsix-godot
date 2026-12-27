@@ -46,6 +46,7 @@ static partial class Program
                 case "inject-outside": InjectOutside(args[1]); break;
                 case "inject-picture": InjectPictures(args[1], args.Length > 2 ? args[2] : "m4"); break;
                 case "limbs": LimbsOff(); break;
+                case "dolls": Dolls(args[1], args.Length > 2 ? args[2] : null); break;
                 case "limbs-picture": LimbsPictures(args[1]); break;
                 case "boss-picture": BossPictures(args[1]); break;
                 case "zombies-host": ZombiesHost(args.Length > 1 ? args[1] : null); break;

@@ -95,8 +95,9 @@ static partial class Program
         Wait(4.5f);
         Expect(last && arm, "both are still there after 4.5 s");
         var height = arm.transform.position.y;
-        Wait(1f);
-        Expect(last && arm && arm.transform.position.y < height - 0.01f, "it sinks together with the body");
+        // without joints some parts keep falling here, and it waits for those a moment (up to 6.5 s)
+        Until("it sinks together with the body", () => !last || !arm || arm.transform.position.y < height - 0.01f, 2.5f);
+        Expect(last && arm, "both are still there while they sink");
         Until("the body is gone", () => !last, 5f);
         Wait(0.05f);
         Expect(!arm, "and so is the limb");
