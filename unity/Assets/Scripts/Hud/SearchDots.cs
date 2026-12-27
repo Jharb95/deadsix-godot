@@ -107,16 +107,12 @@ namespace DeadSix
             {
                 if (!u.HasDot || (u.transform.position - eye).sqrMagnitude > (Far + 2f) * (Far + 2f) || (u.Dot - eye).sqrMagnitude > Far * Far)
                     continue;
-                if (string.IsNullOrEmpty(u.Prompt(player)) || Hidden(eye, u))
+                if (string.IsNullOrEmpty(u.Prompt(player)) || !u.Clear(eye, u.DotSeen))
                     continue;
                 if (!dots.TryGetValue(u, out var d))
                     dots[u] = d = new Seen();
                 d.there = true;
             }
         }
-
-        /// <summary>Is something of the building in between? The thing itself doesn't count.</summary>
-        static bool Hidden(Vector3 eye, Usable u) =>
-            Physics.Linecast(eye, u.DotSeen, out var hit, 1 << Layers.World) && !hit.collider.transform.IsChildOf(u.transform) && !u.transform.IsChildOf(hit.collider.transform);
     }
 }
