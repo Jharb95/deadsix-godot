@@ -26,6 +26,7 @@ namespace UnityEngine
                 shader = m.shader.name,
                 color = C(m.Values.OfType<Color>().Append(m.color).First()),
                 file = picture?.from,
+                edge = m.shader.name.EndsWith("/Mountains") ? m.Values.OfType<Texture2D>().Last().from : null,
                 own = picture is not null && picture.name == "from the model",
                 dots = picture?.from == null && picture?.dots != null ? picture.dots.SelectMany(C).ToArray() : null,
             };
@@ -55,6 +56,8 @@ namespace UnityEngine
                     bones = skin ? skin.bones.Select(Place).ToArray() : null,
                 });
             }
+            foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude).Where(c => c.enabled && c.renderMode == RenderMode.WorldSpace))
+                InTheWorld(c, things);
             var puffs = Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Exclude).Select(p => new
             {
                 look = Look(p.GetComponent<ParticleSystemRenderer>().sharedMaterial),
@@ -73,10 +76,42 @@ namespace UnityEngine
             var all = new
             {
                 things, cameras, lights, words, puffs,
+                sky = RenderSettings.skybox?.shader.name,
                 around = C(RenderSettings.ambientMode == Rendering.AmbientMode.Flat ? RenderSettings.ambientLight : RenderSettings.ambientEquatorColor),
                 back = C(RenderSettings.fogColor),
             };
             File.WriteAllText(file, JsonSerializer.Serialize(all));
+        }
+
+        /// <summary>The round pictures of a canvas that hangs in the world, such as the bar under a drill. Not its words.</summary>
+        static void InTheWorld(Canvas c, List<object> things)
+        {
+            var up = 0;
+            foreach (var i in c.GetComponentsInChildren<Image>().Where(i => i.enabled))
+            {
+                var r = i.rectTransform;
+                var (wide, tall) = (r.sizeDelta.x, r.sizeDelta.y);
+                var middle = r.anchoredPosition + Vector2.Scale(new Vector2(0.5f, 0.5f) - r.pivot, r.sizeDelta);
+                var round = i.type == Image.Type.Sliced ? Mathf.Min(32f / i.pixelsPerUnitMultiplier, tall * 0.5f, wide * 0.5f) : 0f;
+                var points = new List<Vector3> { new Vector3(middle.x, middle.y, -up) };
+                var faces = new List<int>();
+                const int around = 64;
+                for (var n = 0; n < around; n++)
+                {
+                    var a = (n + 0.5f) * Mathf.PI * 2f / around;
+                    var (x, y) = (Mathf.Cos(a), Mathf.Sin(a));
+                    points.Add(new Vector3(middle.x + x * round + Mathf.Sign(x) * (wide * 0.5f - round), middle.y + y * round + Mathf.Sign(y) * (tall * 0.5f - round), -up));
+                    faces.AddRange(new[] { 0, (n + 1) % around + 1, n + 1 });
+                }
+                things.Add(new
+                {
+                    name = i.name, layer = c.gameObject.layer, at = Place(c.transform), shape = i.name,
+                    points = points.SelectMany(V).ToArray(), faces = faces.ToArray(), uv = points.SelectMany(p => new[] { 0.5f, 0.5f }).ToArray(),
+                    looks = new[] { new { name = i.name, shader = "DeadSix/Stain", color = C(i.color), file = (string)null, own = false, dots = (float[])null } },
+                    bones = (object)null, from = (string)null,
+                });
+                up++;
+            }
         }
 
         /// <summary>The round map: what it shows a picture of.</summary>

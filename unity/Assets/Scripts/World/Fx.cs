@@ -135,6 +135,16 @@ namespace DeadSix
             me.Stain(at, normal, Looks.Hole, 0.07f, on);
         }
 
+        /// <summary>A bullet goes into a wooden target: splinters fly, and the hole stays on the wood when it falls.</summary>
+        public static void Wood(Vector3 at, Vector3 normal, Transform on)
+        {
+            if (!me)
+                return;
+            Throw(me.blood, at + normal * 0.02f, normal, 9, 2.6f, 0.028f, new Color(0.62f, 0.45f, 0.27f), 0.7f);
+            Throw(me.dust, at + normal * 0.03f, normal, 4, 0.9f, 0.16f, new Color(0.66f, 0.54f, 0.38f, 0.45f), 0.6f);
+            me.Stain(at, normal, Looks.WoodHole, 0.05f, on);
+        }
+
         public static void Blood(Vector3 at, Vector3 dir, bool big)
         {
             if (!me)
@@ -273,7 +283,7 @@ namespace DeadSix
             t.SetParent(transform, false);
             t.SetPositionAndRotation(at + normal * 0.004f, Quaternion.LookRotation(-normal) * Quaternion.Euler(0, 0, Random.value * 360f));
             t.localScale = Vector3.one * size;
-            if (on && on.GetComponentInParent<SteelTarget>())       // it moves, so the hole goes along
+            if (on && on.GetComponentInParent<WoodTarget>())       // it moves, so the hole goes along
                 t.SetParent(on, true);
         }
 

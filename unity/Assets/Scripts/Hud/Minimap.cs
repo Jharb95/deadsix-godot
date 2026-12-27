@@ -34,6 +34,9 @@ namespace DeadSix
         /// <summary>Below the map, for other things in that corner.</summary>
         public const float Bottom = Margin + Size;
 
+        /// <summary>The color of your own arrow.</summary>
+        public Color you = Color.white;
+
         Player player;
         Vector3 center;
         float metres, yaw;
@@ -120,7 +123,7 @@ namespace DeadSix
             marks.Clear();
             used.Clear();
             Marking?.Invoke(this);
-            Arrow(here, yaw, Color.white, 9f);
+            Arrow(here, yaw, you, 9f);
             marks.SetVerticesDirty();
             foreach (var s in signs)
                 s.Value.enabled = used.Contains(s.Key);
@@ -169,6 +172,13 @@ namespace DeadSix
             var turn = Mathf.Atan2(at.x, at.y);
             marks.Arrow(at, turn, 13f * S, new Color(0, 0, 0, 0.7f));
             marks.Arrow(at, turn, 11f * S, color);
+        }
+
+        /// <summary>A waypoint. Always on the map: held at the edge when it's further away.</summary>
+        public void Pin(Vector3 world, Color color)
+        {
+            On(world, out var at);
+            marks.Pin(at, 7f * S, color);
         }
 
         /// <summary>A line between two places, such as a route. Only the part near you is drawn.</summary>
@@ -369,6 +379,33 @@ namespace DeadSix
             Corner(at - right * 0.75f - ahead * 0.8f, color);
             Face(tip, tip + 1, tip + 2);
             Face(tip, tip + 2, tip + 3);
+        }
+
+        /// <summary>How high above its tip the middle of a pin's round head is, in times its size.</summary>
+        public const float PinHead = 1.7f;
+
+        /// <summary>A waypoint: a drop with a dark hole in it, its tip at this place. size: of the round part, from its middle.</summary>
+        public void Pin(Vector2 at, float size, Color color, float alpha = 1f)
+        {
+            var middle = at + new Vector2(0, size * PinHead);
+            var rim = Mathf.Max(size * 0.2f, 1.5f);
+            var dark = new Color(0f, 0f, 0f, 0.9f * alpha);
+            Drop(middle, size + rim, size * PinHead + rim * 1.6f, dark);
+            Drop(middle, size, size * PinHead, new Color(color.r, color.g, color.b, alpha));
+            Disc(middle, size * 0.42f, dark);
+        }
+
+        /// <summary>A circle that runs out into a point this far below its middle.</summary>
+        void Drop(Vector2 middle, float size, float down, Color color)
+        {
+            var side = Mathf.PI - Mathf.Acos(size / down);              // where the straight sides leave the circle, from the top
+            var first = Corner(middle, color);
+            Corner(middle + Vector2.down * down, color);
+            for (var i = 0; i <= Round; i++)
+                Corner(middle + Way(Mathf.Lerp(-side, side, (float)i / Round)) * size, color);
+            for (var i = 1; i <= Round + 1; i++)
+                Face(first, first + i, first + i + 1);
+            Face(first, first + Round + 2, first + 1);
         }
 
         public void Shield(Vector2 at, float size, Color color)

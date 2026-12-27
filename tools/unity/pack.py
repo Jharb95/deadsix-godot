@@ -2,7 +2,7 @@
 
     npm install gltfpack                                    (in some folder; give it with --gltfpack <folder>)
     godot --headless --path . -s res://tools/unity/dump_animations.gd -- <animations>
-    python tools/unity/pack.py --gltfpack <folder> --animations <animations> [guns arms soldiers zombies props things map surfaces sounds data moves raid far]
+    python tools/unity/pack.py --gltfpack <folder> --animations <animations> [guns arms soldiers zombies props things map surfaces sounds data moves raid range far]
     python tools/unity/pack.py seams                        (only mends the seams of the copies that are there, the parked cars too)
 
 Models keep their names, bones and markers. They get fewer triangles (KEEP) and smaller pictures (SIZE).
@@ -11,11 +11,11 @@ Needs numpy, scipy, pillow and meshoptimizer.
 import argparse
 import base64
 import json
-import math
 import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 
 import numpy as np
@@ -28,9 +28,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets")
 
-KEEP = {"guns": 0.40, "arms": 0.6, "soldiers": 0.40, "zombies": 0.42, "props": 0.1, "things": 0.3, "map": 1, "raid": 0.35}      # share of the triangles
-OFF = {"props": 0.0004, "guns": 0.001, "things": 0.005}      # how far the shape may move, as a share of the model's size. A building must keep all its triangles (KEEP 1): 0.02 of it is half a metre
-SIZE = {"guns": 2048, "arms": 1024, "soldiers": 1024, "zombies": 1024, "props": 1024, "things": 1024, "map": 1024, "raid": 1024}     # most pixels a picture is wide
+KEEP = {"guns": 0.40, "arms": 0.6, "soldiers": 0.40, "zombies": 0.42, "props": 0.1, "things": 0.3, "map": 1, "raid": 0.35, "range": 0.4}      # share of the triangles
+OFF = {"props": 0.0004, "guns": 0.001, "things": 0.005, "range": 0.001}      # how far the shape may move, as a share of the model's size. A building must keep all its triangles (KEEP 1): 0.02 of it is half a metre
+SIZE = {"guns": 2048, "arms": 1024, "soldiers": 1024, "zombies": 1024, "props": 1024, "things": 1024, "map": 1024, "raid": 1024, "range": 2048}     # most pixels a picture is wide
 
 GUNS = ["jericho", "glock", "mp5", "uzi", "m4", "ak47", "scar", "rpk", "m870", "saiga", "aa12", "svd", "barrett"]
 SCOPED = ["svd", "barrett"]      # you look through these with a picture of their own, the others have a red dot on their glass
@@ -299,6 +299,13 @@ def raid():
             shutil.copy(os.path.join(src, "icons", f), os.path.join(to, "item_" + f))
 
 
+def shooting_range():
+    src = os.path.join(GAME, "assets", "range")
+    for f in sorted(os.listdir(src)):
+        if f.endswith(".gltf"):
+            pack(*read(os.path.join(src, f)), src, os.path.join(OUT, "Resources", "Range"), f[:-5], "range")
+
+
 def cut(path, y):
     """Saws a model of one piece in two at this height: "Body" below, "Lid" above."""
     d, b = read(path + ".gltf")
@@ -347,24 +354,8 @@ def city():
     for f in ["Street_4WayIntersection", "Street_4Lane", "Sidewalk_NoCurb_3m", "Sidewalk_Planter", "Building_Medium_2_001", "Building_Small_1",
               "Building_Large_2", "Prop_Bollard", "Prop_Planter_Single", "Prop_ManholeCover", "Prop_Drain"]:
         pack(*read(os.path.join(src, f + ".gltf")), src, os.path.join(OUT, "Downtown", "Models"), f, "map")
-    steps()
-
-
-def steps():
-    """The sides of the front steps of Building_Small_1 lie in exactly the same place as the frame of its door, and flickered: the steps
-    get 2 mm wider on each side. Doing it again changes nothing."""
-    path = os.path.join(OUT, "Downtown", "Models", "Building_Small_1")
-    d, b = read(path + ".gltf")
-    stone = next(i for i, m in enumerate(d["materials"]) if m["name"] == "MI_Concrete")
-    for p in (p for m in d["meshes"] for p in m["primitives"] if p.get("material") == stone):
-        a = d["accessors"][p["attributes"]["POSITION"]]
-        v = d["bufferViews"][a["bufferView"]]
-        at, step = v.get("byteOffset", 0) + a.get("byteOffset", 0), v.get("byteStride", 12)
-        for k in range(a["count"]):
-            x, y, z = struct.unpack_from("<3f", b, at + k * step)
-            if abs(abs(x) - 1) < 0.001 and y < 1.1 and -0.01 < z < 2.1:
-                struct.pack_into("<f", b, at + k * step, math.copysign(1.002, x))
-    open(path + ".bin", "wb").write(b)
+        if f.startswith(("Building", "Prop_Drain")):             # window arches, door steps and grates that share a place with a wall
+            subprocess.run([sys.executable, os.path.join(HERE, "flicker.py"), "--fix", os.path.join(OUT, "Downtown", "Models", f + ".gltf")], check=True)
 
 
 def surfaces():
@@ -584,7 +575,7 @@ if __name__ == "__main__":
         ap.error("--gltfpack is needed")
     ARGS.cli = next(p for p in [os.path.join(ARGS.gltfpack, x) for x in ("cli.js", "node_modules/gltfpack/cli.js")] if os.path.exists(p))
     JOBS = {"guns": guns, "zombies": zombies, "props": props, "things": things, "map": city, "surfaces": surfaces, "sounds": sounds, "data": data,
-            "moves": moves, "raid": raid, "arms": lambda: people({"fp_arms": "arms", "plo_arms": "arms_plo"}, "arms"),
+            "moves": moves, "raid": raid, "range": shooting_range, "arms": lambda: people({"fp_arms": "arms", "plo_arms": "arms_plo"}, "arms"),
             "far": far,
             "soldiers": lambda: people({"Soldier": "soldier", "Plo": "plo", "armbands_blue": "armbands_blue"}, "soldiers")}
     for job in ARGS.what or JOBS:

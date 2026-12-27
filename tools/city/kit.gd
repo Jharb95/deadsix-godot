@@ -49,6 +49,7 @@ var street_lamps: Array = []       # where the street lamps' light comes from
 var rng := RandomNumberGenerator.new()
 var tris := 0
 var goods := false                 # what's drawn now can be taken: the Unity version hides it once a shelf is looted
+var opened := -1                   # 0, 1 or 2: what's drawn now is only there once it's looted, in the Unity version. A thing gets one of the three
 
 var prints := {}                    # name -> [sheet, left, top, width, height, how wide and high it really is]
 var _mats := {}
@@ -102,6 +103,8 @@ func mat(name: String) -> Material:
 func surf(m: String) -> Surf:
 	if goods:
 		m += "#goods"
+	elif opened >= 0:
+		m += "#open%d" % opened
 	if not now.surfs.has(m):
 		now.surfs[m] = Surf.new()
 	return now.surfs[m]
@@ -507,12 +510,14 @@ func street_lamp(p: Vector3) -> void:
 
 
 # ---------------------------------------------------------------- putting it all in the map
-func _mesh(g: Group) -> ArrayMesh:
+func _mesh(g: Group, open := false) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
+	if not open and g.surfs.keys().any(func(k: String) -> bool: return "#open" in k):
+		mesh.set_meta("open", _mesh(g, true))      # kept apart: here in Godot nothing changes when you loot it
 	for key: String in g.surfs:
 		var s: Surf = g.surfs[key]
-		var m := key.trim_suffix("#goods")
-		if s.v.is_empty():
+		var m := key.get_slice("#", 0)
+		if s.v.is_empty() or ("#open" in key) != open:
 			continue
 		var a := []
 		a.resize(Mesh.ARRAY_MAX)
@@ -528,7 +533,7 @@ func _mesh(g: Group) -> ArrayMesh:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mat(m))
 		if m != key:
-			mesh.surface_set_name(mesh.get_surface_count() - 1, "goods")
+			mesh.surface_set_name(mesh.get_surface_count() - 1, key.get_slice("#", 1))
 		tris += s.i.size() / 3
 	return mesh
 

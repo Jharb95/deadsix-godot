@@ -84,8 +84,8 @@ namespace DeadSix
         float attack = -1f, attackWait, stagger, repath, stepWas = -1f, deadFor, pace;
         protected float deep = 1.9f, riseTime = 1.3f;       // how far under the ground it starts, and how long it takes to come up
         int swipe, snarl, foot;
-        readonly List<(Transform bone, Vector3[] points)> soles = new List<(Transform, Vector3[])>();
-        float floor, dug;                                   // how high the ground under it is, and how far its feet would be in it
+        readonly ZombieFeet feet = new ZombieFeet();
+        float floor;                                        // how high the ground under it is
 
         /// <summary>One that the host has. size: how big that one is.</summary>
         public static Zombie Copy(int id, string kind, Vector3 at, Player you, bool runs, int round, float size)
@@ -146,7 +146,7 @@ namespace DeadSix
                 c.sharedMesh = kind.shapes[i];
                 AddShape(c, kind.parts[i].zone == "head", Limbs.Of(kind.parts[i].bone));
                 if (kind.parts[i].bone.StartsWith("foot"))
-                    soles.Add((bones[kind.parts[i].bone], kind.shapes[i].vertices));
+                    feet.Add(bones, kind.parts[i].bone, kind.shapes[i].vertices);
             }
 
             body = gameObject.AddComponent<CapsuleCollider>();
@@ -222,6 +222,8 @@ namespace DeadSix
             var dt = Time.deltaTime;
             if (dt <= 0f)
                 return;
+            if (Alive)
+                feet.Undo();
             if (frozen && Alive && rising <= 0f)
             {
                 if (agent.isOnNavMesh)
@@ -270,29 +272,21 @@ namespace DeadSix
 
         /// <summary>
         /// Puts its feet on the ground. The walkable surface Unity makes is only roughly as high as the real one: it cuts
-        /// corners between the street and the sidewalk, and there zombies were up to their ankles in it. Some animations also
-        /// push the feet down a bit.
+        /// corners between the street and the sidewalk, and there zombies were up to their ankles in it. The legs do the rest, see
+        /// ZombieFeet: never lift the whole zombie for a foot, or it bobs with every step.
         /// </summary>
         void Stand(float dt)
         {
             var ground = Ground();
-            var off = Mathf.Abs(ground - floor);
-            floor = off > 0.6f ? ground : Mathf.MoveTowards(floor, ground, dt * (0.6f + 20f * off));       // a curb is a step, not a jump
-            var lowest = float.MaxValue;
-            foreach (var (bone, points) in soles)
-            {
-                var from = bone.position.y;
-                var up = new Vector3(bone.TransformVector(Vector3.right).y, bone.TransformVector(Vector3.up).y, bone.TransformVector(Vector3.forward).y);
-                foreach (var p in points)
-                    lowest = Mathf.Min(lowest, from + Vector3.Dot(up, p));
-            }
-            if (soles.Count > 0)
-            {
-                var deeper = Mathf.Clamp(model.position.y - lowest - 0.008f, 0f, 0.4f);
-                dug = Mathf.Lerp(dug, deeper, Calc.Toward(deeper > dug ? 40f : 10f, dt));
-            }
-            model.localPosition = new Vector3(0, floor - transform.position.y + dug - Buried, 0);
+            // the body goes up and down smoothly, like somebody taking a step; a big difference means it was put somewhere else
+            floor = Mathf.Abs(ground - floor) > 0.6f ? ground : Mathf.Lerp(floor, ground, Calc.Toward(ground > floor ? 9f : 12f, dt));
+            model.localPosition = new Vector3(0, floor - transform.position.y - Buried, 0);
+            var cam = Camera.main;
+            var seen = !cam || (cam.transform.position - transform.position).sqrMagnitude < FeetSeen * FeetSeen;
+            feet.Update(dt, floor, scale, rising <= 0f && seen, transform.forward);
         }
+
+        const float FeetSeen = 35f;                         // metres: further away nobody sees its feet
 
         /// <summary>How far under the ground it still is while it climbs out.</summary>
         float Buried => deep * rising * rising;

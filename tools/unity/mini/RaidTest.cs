@@ -816,7 +816,52 @@ static partial class Program
         Mouse.current.position.v = paper.TransformPoint(new Vector3(-429f, 429f, 0));
         Wait(0.1f);
         Expect(!Sign().activeSelf, "and nothing where there's nothing");
+        // a waypoint: with the left button or the wheel, and on the same place again it's gone
+        void ClickMap(Vector3 at, Press button)
+        {
+            Mouse.current.position.v = paper.TransformPoint(new Vector3((at.x - raid.Map.Center.x) * k, (at.z - raid.Map.Center.z) * k, 0));
+            button.Set(true);
+            Mini.Frame(Frame);
+            button.Set(false);
+            Wait(0.1f);
+        }
+        ClickMap(club.at, Mouse.current.middleButton);
+        Expect(raid.MyMark is Vector3 one && new Vector2(one.x - club.at.x, one.z - club.at.z).magnitude < 0.5f && Mathf.Abs(one.y) < 3f, $"a waypoint at the club: {raid.MyMark}");
+        ClickMap(police.at, Mouse.current.leftButton);
+        Expect(raid.Marks.Count() == 1 && raid.MyMark is Vector3 two && Vector3.Distance(two, police.at) < 4f, $"only the last one stays: {raid.MyMark}");
+        ClickMap(police.at, Mouse.current.leftButton);
+        Expect(raid.MyMark == null, "click it again and it's gone");
+        Mouse.current.position.v = paper.TransformPoint(new Vector3(500f, 0, 0));
+        Mouse.current.leftButton.Set(true);
+        Mini.Frame(Frame);
+        Mouse.current.leftButton.Set(false);
+        Mini.Frame(Frame);
+        Expect(raid.MyMark == null, "beside the map isn't on it");
+        ClickMap(club.at, Mouse.current.leftButton);
+        Expect(raid.MyMark != null, "and back again");
         Press(Key.Escape);
+        Wait(0.1f);
+        var pins = Only<Waypoints>();
+        string Far() => string.Join(" ", Inside<List<UnityEngine.UI.Text>>(pins, "far").Where(t => t.enabled).Select(t => t.text));
+        var you = Only<Player>();
+        var there = raid.MyMark ?? Vector3.zero;
+        var flat = there - you.transform.position;
+        flat.y = 0f;
+        Expect(Far() == $"{flat.magnitude:0} m", "it says how far it is: " + Far());
+        var screen = new Vector2(1920, 1080);
+        Vector2 Seen(float turned, out Vector2? way)
+        {
+            you.move.yaw = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg + turned;
+            you.move.pitch = 0f;
+            Mini.Frame(Frame);
+            return Waypoints.OnScreen(you.view, there + Vector3.up * 2f, screen, out way);
+        }
+        Expect(Mathf.Abs(Seen(0f, out var to).x) < 20f && to == null, "straight ahead it's in the middle");
+        Expect(Seen(-90f, out to).x > 600f && to?.x > 0.9f, "it's held at the right when you look to the left of it");
+        Expect(Seen(90f, out to).x < -600f && to?.x < -0.9f, "and at the left the other way");
+        Expect(Seen(180f, out to).y < -350f && to?.y < -0.9f, "at the bottom when it's behind you");
+        var crew = raid.fighters.Where(f => f.team == raid.Me.team).Select(raid.MateColor).ToArray();
+        Expect(crew.Length == 3 && crew.Distinct().Count() == 3 && raid.fighters.Where(f => f.team == RaidGame.Cops).Take(4).Select(raid.MateColor).Distinct().Count() == 4, "everybody in a squad has a color of their own");
         Wait(0.1f);
         // you walk on with the map open, without letting go of the keys
         var move = Only<Player>().move;
@@ -986,8 +1031,7 @@ static partial class Program
             if (l == LockKind.Drill)
             {
                 Until("it's drilling", () => b.Drilling, 6f);
-                Wait(5f);
-                Console.WriteLine($"{raid.PromptFor(b)}");
+                BarUnder(b);
                 Until("it's through", () => b.open, 70f);
             }
             else
@@ -1004,6 +1048,28 @@ static partial class Program
         Press(Key.E);
         Wait(4f);
         Expect(!shut.open && !raid.lookingIn, "without a key it stays shut");
+    }
+
+    /// <summary>A drill at work: a bar without words, that fills up, and only for the squad that put it there.</summary>
+    static void BarUnder(LootBox b)
+    {
+        var bar = b.GetComponentInChildren<DrillBar>(true);
+        var fill = bar.GetComponentsInChildren<UnityEngine.UI.Image>(true).Last().rectTransform;
+        Wait(1f);
+        var (full, wide) = (bar.Full, fill.sizeDelta.x);
+        Expect(raid.PromptFor(b) == "" && bar.Shown && full < 0.1f && !bar.GetComponentsInChildren<UnityEngine.UI.Text>(true).Any(), $"a bar and no words: {full}");
+        Wait(10f);
+        Expect(Mathf.Abs(bar.Full - full - 10f / Locks.TimeFor(b.needs)) < 0.01f && fill.sizeDelta.x > wide + 30f, $"it fills up: {full} to {bar.Full}");
+        b.drilledBy = raid.Me.team + 1;
+        Wait(0.1f);
+        Expect(!bar.Shown && raid.PromptFor(b) == "", "another squad doesn't see it");
+        b.drilledBy = raid.Me.team;
+        Wait(0.1f);
+        Expect(bar.Shown, "yours does");
+        Until("it's nearly through", () => bar.Full > 0.97f, 100f);
+        Until("it's through", () => b.open, 5f);
+        Wait(0.1f);
+        Expect(!bar, "and the bar is gone");
     }
 
     /// <summary>The bank: the vault is shut, the big drill opens it, you can walk in, and the cash pallets hold 10 to 25 thousand.</summary>
@@ -1040,6 +1106,7 @@ static partial class Program
         Press(Key.E);
         Until("it's drilling", () => b.Drilling, 6f);
         Expect(kit.Count("vault_drill") == 0, "that used it up");
+        BarUnder(b);
         Until("it's through", () => b.open, 100f);
         p.move.Teleport(At(0.7f), 0f);                  // right in the way
         Wait(5f);
@@ -1554,27 +1621,63 @@ static partial class Program
             var eye = you.view.transform;
             Console.WriteLine(FormattableString.Invariant($"VIEW {name} {eye.position.x} {eye.position.y} {eye.position.z} {eye.eulerAngles.y} {-Mathf.DeltaAngle(0, eye.eulerAngles.x)}"));
         }
+        var squad = raid.fighters.Where(f => f.team == raid.Me.team).ToArray();         // waypoints of the whole squad
+        var pins = Inside<Dictionary<int, Vector3>>(raid, "marks");
+        raid.PlaceMark(CityMap.Now.places.First(x => x.name == "bank").at);
+        pins[squad[1].id] = CityMap.Now.places.First(x => x.name == "police").at;
+        pins[squad[2].id] = Only<Player>().transform.position + Only<Player>().transform.forward * 40f + Only<Player>().transform.right * 12f;
         Press(Key.M);
         Wait(0.3f);
         Picture.Write(folder + "/map.json");
         Press(Key.Escape);
+        Wait(0.3f);
+        Only<Player>().move.Teleport(CityMap.Now.start.at + Vector3.up * 0.1f, CityMap.Now.start.yaw);
+        pins[squad[1].id] = Only<Player>().transform.position + Only<Player>().transform.right * 60f;
+        pins[squad[2].id] = Only<Player>().transform.position + Only<Player>().transform.forward * 60f + Only<Player>().transform.right * 14f;
+        Wait(6f);
+        Picture.Write(folder + "/waypoints.json");
+        var from = Only<Player>().view.transform;
+        Console.WriteLine(FormattableString.Invariant($"VIEW waypoints {from.position.x} {from.position.y} {from.position.z} {from.eulerAngles.y} {-Mathf.DeltaAngle(0, from.eulerAngles.x)}"));
         raid.kit.Add(Stack.Of("drill"));
         foreach (var kind in new[] { "liquor", "medicine", "jewelry", "safe" })     // where to point draw_city.py
             foreach (var b in Boxes.Values.Where(b => b.kind == kind).Take(4))
                 Console.WriteLine(FormattableString.Invariant($"{kind} {b.needs}: {(b.Front + b.transform.forward * 1.1f).x:0.0} {b.Front.y + 1.6f:0.0} {(b.Front + b.transform.forward * 1.1f).z:0.0} {b.transform.eulerAngles.y + 180f:0} -8"));
         foreach (var f in raid.fighters)
             f.shield = 1e9f;
+        VaultBar(folder);
         var safe = Boxes.Values.First(b => b.needs == LockKind.Drill);
         GoTo(safe);
         Press(Key.E);
         Until("it's drilling", () => safe.Drilling, 6f);
         Wait(4f);
         Picture.Write(folder + "/drill.json", safe.transform.position + Quaternion.Euler(0, 35, 0) * safe.transform.forward * 1.7f + Vector3.up * 1.4f, safe.transform.position + Vector3.up * 0.5f);
+        BarPictures(folder, safe, "safe", 1.3f);
         Until("it's through", () => safe.open, 70f);
         Press(Key.E);
         Until("you see what's in it", () => raid.lookingIn, 5f);
         Wait(3f);
         Picture.Write(folder + "/loot.json");
+    }
+
+    /// <summary>What you see of a drill at work from this far away, and from the side.</summary>
+    static void BarPictures(string folder, LootBox b, string name, float away)
+    {
+        var p = Only<Player>();
+        var bar = b.GetComponentInChildren<DrillBar>(true).transform;
+        foreach (var (side, how) in new[] { (0f, "front"), (0.8f, "side") })
+        {
+            p.move.Teleport(new Vector3(b.transform.position.x, b.Front.y + 0.05f, b.transform.position.z) + b.transform.forward * away + b.transform.right * side * away, 0f);
+            Turn(bar.position + Vector3.up * 0.1f);
+            Wait(0.5f);
+            Picture.Write($"{folder}/bar_{name}_{how}.json");
+        }
+    }
+
+    static void VaultBar(string folder)
+    {
+        var b = Boxes.Values.Single(b => b.IsVault);
+        b.Drill(Locks.VaultTime * 0.4f, raid.Me.team);
+        BarPictures(folder, b, "vault", 2f);
     }
 
     // ================================================================= several people
@@ -1606,7 +1709,13 @@ static partial class Program
             f.shield = 1e9f;
         Meanwhile("they're in the city too", () => Person("Ann") is Raider a && a.alive && Person("Cop") is Raider c && c.alive, 60f);
         Raider Ann() => Person("Ann");
+        // your drill on the vault: Ann sees the bar, the cop doesn't
+        var vault = Boxes.Values.Single(b => b.IsVault);
+        typeof(RaidGame).GetMethod("Tell", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { new Msg("drilling").Put(vault.id).Put(900f).Put(raid.Me.team) });
         Expect(Ann().team == 0 && Person("Cop").team == RaidGame.Cops && raid.fighters.Count == 25, "Ann is in your squad, Cop is with the police");
+        Meanwhile("you see Ann's waypoint", () => raid.Marks.Any(m => m.who == Ann() && Vector3.Distance(m.at, new Vector3(20, m.at.y, -30)) < 0.1f), 40f);
+        Expect(!raid.Marks.Any(m => m.who.name == "Cop"), "but not the one of the police");
+        raid.PlaceMark(new Vector3(-40, 0, 10));
         Meanwhile("Ann has robbed something", () => Ann().Is(Raider.Wanted) && Boxes.Values.Any(b => b.empty && b.lookers.Contains(Ann().id)), 40f);
         Rest(2f);
         // what the debug menu makes is there for the others too: Ann looks for it when she comes back
@@ -1671,8 +1780,13 @@ static partial class Program
         InTheCity();
         Expect(raid.fighters.Count == 25 && raid.exits.Count == 3 && Boxes.Count > 200, $"you know everybody and everything: {raid.fighters.Count}, {raid.exits.Count}, {Boxes.Count}");
         var p = Only<Player>();
+        var vault = Boxes.Values.Single(b => b.IsVault);
+        Meanwhile("Hanna's drill is on the vault", () => vault.Drilling, 20f);
+        Rest(0.2f);
+        Expect(vault.GetComponentInChildren<DrillBar>(true).Shown == (name != "Cop"), "only her squad sees the bar");
         if (name == "Cop")
         {
+            raid.PlaceMark(new Vector3(0, 0, 0));
             Meanwhile("Hanna is wanted", () => Person("Hanna") is Raider h && h.Is(Raider.Wanted), 120f);
             Mini.Between = () =>
             {
@@ -1694,6 +1808,9 @@ static partial class Program
             return;
         }
         Expect(Person("Hanna").team == raid.Me.team, "you're with Hanna");
+        raid.PlaceMark(new Vector3(20, 0, -30));
+        Meanwhile("you see Hanna's waypoint", () => raid.Marks.Any(m => m.who.name == "Hanna" && Mathf.Abs(m.at.x + 40f) < 0.1f), 40f);
+        Expect(raid.Marks.Count() == 2 && raid.MateColor(raid.Me) != raid.MateColor(Person("Hanna")), "in another color than yours");
         var b = Boxes.Values.First(b => b.bare && b.open && !b.empty);
         GoTo(b);
         Rest(0.4f);                                 // until the host has seen you there
@@ -1715,6 +1832,9 @@ static partial class Program
         IntoTheCityTogether("squad");
         InTheCity();
         Expect(Boxes.Values.Any(b => b.kind == "body"), "your old body is still there");
+        Meanwhile("you're told about Hanna's waypoint again, and yours is gone", () => raid.Marks.Count() == 1 && raid.Marks.First().who.name == "Hanna", 5f);
+        Rest(0.2f);
+        Expect(Boxes.Values.Single(b => b.IsVault) is var still && still.Drilling && still.GetComponentInChildren<DrillBar>(true).Shown, "and so is the bar under the drill");
         Expect(Spawned.Length == 1 && raid.fighters.Skip(25).Any(f => f.team == RaidGame.Cops + 1), "and so are the car and the robbers from the debug menu");
         Meanwhile("you see Hanna", () => Vector3.Distance(raid.Me.At, Person("Hanna").At) < 20f, 3f);
         Meanwhile("Hanna is arrested", () => !Person("Hanna").alive, 60f);

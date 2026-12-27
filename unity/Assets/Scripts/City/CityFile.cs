@@ -16,7 +16,7 @@ namespace DeadSix
     /// </summary>
     public class CityFile
     {
-        const int Version = 8;
+        const int Version = 9;
         public const int LootList = 2;              // goes up when loot is moved; gone and fresh say what changed since the first list
         public const float Square = 40f;            // metres
 
@@ -43,9 +43,10 @@ namespace DeadSix
             internal int filled, faced;
         }
 
-        /// <summary>The part of a block's faces that's on one shelf, and gone once somebody took everything.</summary>
+        /// <summary>The part of a block's faces that's on one shelf, and gone once somebody took everything. Or that only shows then.</summary>
         public struct Goods
         {
+            public bool open;                       // only shows once it's empty: the drawers somebody left open
             public int loot, first, count;
         }
 
@@ -103,7 +104,7 @@ namespace DeadSix
         class Piece
         {
             public int kind, look;
-            public bool goods;                      // can be taken, the shelf itself can't
+            public int stock;                       // 1: can be taken, the shelf itself can't. 2, 3, 4: ways it can look once it's empty
             public Vector3[] at;
             public sbyte[] normal;
             public byte[] color, pane;
@@ -455,7 +456,7 @@ namespace DeadSix
             Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
             for (var i = 0; i < s.pieces.Length; i++)
             {
-                var p = s.pieces[i] = new Piece { kind = r.ReadByte(), look = r.ReadByte(), goods = r.ReadByte() != 0 };
+                var p = s.pieces[i] = new Piece { kind = r.ReadByte(), look = r.ReadByte(), stock = r.ReadByte() };
                 int n = r.ReadInt32(), k = r.ReadInt32();
                 p.at = Many<Vector3>(n);
                 p.normal = Many<sbyte>(n * 3);
@@ -501,6 +502,8 @@ namespace DeadSix
             foreach (var t in things.Where(t => !(t.car && newCars)))
                 foreach (var p in shapes[t.shape].pieces)
                 {
+                    if (p.stock > 1 && (t.loot < 0 || t.loot % 3 != p.stock - 2))
+                        continue;                       // neighbours don't all look alike
                     var key = (t.group, p.kind, t.shadow, t.square);
                     if (!found.TryGetValue(key, out var b))
                     {
@@ -508,8 +511,8 @@ namespace DeadSix
                         blocks.Add(b);
                     }
                     jobs.Add((t, p, b, b.filled, b.faced));
-                    if (p.goods && t.loot >= 0)
-                        b.goods.Add(new Goods { loot = t.loot, first = b.faced, count = p.faces.Length });
+                    if (p.stock > 0 && t.loot >= 0)
+                        b.goods.Add(new Goods { open = p.stock > 1, loot = t.loot, first = b.faced, count = p.faces.Length });
                     b.filled += p.at.Length;
                     b.faced += p.faces.Length;
                 }
