@@ -56,7 +56,13 @@ static partial class Program
         Turn(SpotOf(u));
     }
 
-    static void RightClick(ItemSlot s) => s.OnPointerClick(new PointerEventData { button = PointerEventData.InputButton.Right });
+    static void RightClick(ItemSlot s) => RightClick(s, new Vector2(900, -400));
+    /// <param name="at">from the top left corner of the screen, up is more: that's where the pivot of the layer below a menu is</param>
+    static void RightClick(ItemSlot s, Vector2 at)
+    {
+        Mouse.current.position.v = at;
+        s.OnPointerDown(new PointerEventData { button = PointerEventData.InputButton.Right });
+    }
     /// <summary>One of the choices of the small menu.</summary>
     static void Choose(string words)
     {
@@ -458,7 +464,7 @@ static partial class Program
     {
         var me = Profile.Me;
         RightClick(Square("primary"));
-        Expect(string.Join(",", Choices()) == "Take off,Put in stash", "what you can do with the gun you wear: " + string.Join(",", Choices()));
+        Expect(string.Join(",", Choices()) == "Take off,Put in stash,Cancel", "what you can do with the gun you wear: " + string.Join(",", Choices()));
         Press(Key.Escape);
         Expect(!ItemMenu.IsOpen && Only<BagScreen>(), "ESC closes only the menu");
         RightClick(Square("primary"));
@@ -468,6 +474,7 @@ static partial class Program
         Mouse.current.leftButton.Set(false);
         Mini.Frame(Frame);
         Expect(!ItemMenu.IsOpen, "a click next to it too");
+        MenuAtTheMouse();
         RightClick(Square("primary"));
         Choose("Take off");
         Expect(me.kit.worn[0] == null && Owned("ak47") == 1 && me.kit.pack.Any(s => s?.id == "ak47"), "it's off, and in your backpack");
@@ -485,6 +492,36 @@ static partial class Program
         Mini.Frame(Frame);
         Expect(me.kit.Count("cash") == 9, "at home there's no ground to drop it on");
         me.kit.Take("cash", 9);
+    }
+
+    /// <summary>Its top is where you clicked, with the mouse in the middle, and at the edges it stays on the screen.</summary>
+    static void MenuAtTheMouse()
+    {
+        foreach (var at in new[] { new Vector2(900, -400), new Vector2(300, -200), new Vector2(3, -3), new Vector2(1917, -1077), new Vector2(3, -1077) })
+        {
+            RightClick(Square("primary"), at);
+            Mini.Frame(Frame);
+            Expect(ItemMenu.IsOpen, $"it stays open at {at}");
+            var r = (RectTransform)Only<ItemMenu>().transform;
+            // from the top left corner of the screen
+            var left = r.anchorMin.x * 1920f + r.anchoredPosition.x - r.pivot.x * r.sizeDelta.x;
+            var top = (r.anchorMin.y - 1f) * 1080f + r.anchoredPosition.y + (1f - r.pivot.y) * r.sizeDelta.y;
+            var (wide, tall) = (r.sizeDelta.x, r.sizeDelta.y);
+            Expect(left >= 0 && left + wide <= 1920 && top <= 0 && top - tall >= -1080, $"all of it is on the screen: {left} {top} {wide} {tall}");
+            Expect(at.x >= left && at.x <= left + wide && at.y <= top && at.y >= top - tall, $"and it's at the mouse {at}: {left} {top}");
+            if (at.x == 900 || at.x == 300)
+                Expect(Mathf.Abs(left + wide / 2f - at.x) < 0.1f && Mathf.Abs(top - at.y) < 0.1f, $"under the mouse {at}: {left} {top}");
+        }
+        RightClick(Square("primary"));
+        Mouse.current.position.v += new Vector2(0, 15);
+        Mini.Frame(Frame);
+        Expect(ItemMenu.IsOpen, "a little next to it is fine");
+        Mouse.current.position.v += new Vector2(0, 15);
+        Mini.Frame(Frame);
+        Expect(!ItemMenu.IsOpen, "it's gone when the mouse leaves");
+        RightClick(Square("primary"));
+        Choose("Cancel");
+        Expect(!ItemMenu.IsOpen && Profile.Me.kit.worn[0] != null, "Cancel only closes it");
     }
 
     /// <summary>Rubs over the whole ticket like a hand would.</summary>

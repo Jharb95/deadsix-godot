@@ -132,6 +132,7 @@ namespace UnityEngine.EventSystems
 {
     public interface IPointerEnterHandler { void OnPointerEnter(PointerEventData e); }
     public interface IPointerExitHandler { void OnPointerExit(PointerEventData e); }
+    public interface IPointerDownHandler { void OnPointerDown(PointerEventData e); }
     public interface IPointerClickHandler { void OnPointerClick(PointerEventData e); }
     public interface IBeginDragHandler { void OnBeginDrag(PointerEventData e); }
     public interface IDragHandler { void OnDrag(PointerEventData e); }
