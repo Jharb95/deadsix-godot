@@ -21,7 +21,7 @@ namespace DeadSix
         static readonly (string, string)[] how =
         {
             ("Go in", "Pack at home, then go into The Trenches with your squad of three. Everybody else in there is after the same loot."),
-            ("Loot", "A small white dot shows what you can search when you're close to it: press E. Tab opens your bag, and M the map with all the shops."),
+            ("Loot", "A small white dot shows what you can search when you're close to it: press E. Tab opens your bag, and M the map. Click on the map to place a waypoint: your squad sees it in your color, in the city too. Click it again and it's gone."),
             ("Safes", "The small light on a safe shows the key it needs. Green keys lie in drawers, tills and bags, purple keys in green safes, gold keys in purple ones. An orange light needs a drill: the trader sells them, and some lie on workbenches. It takes a minute, and everybody hears it."),
             ("Tickets", "You find lottery tickets now and then, not in first aid cabinets. Right click one in your bag to scratch it. A winner is worth money once you get it out."),
             ("Get out", "Stand in the ring at a green smoke exit for 8 seconds. Then everything you carry is yours: use it, or sell it."),
@@ -46,7 +46,7 @@ namespace DeadSix
         Transform mapSheet, result;
         MapMarks marks;
         RectTransform sign;                              // says what the mouse is on, on the big map
-        Text signWords;
+        Text signWords, keys;
         readonly List<Text> mapNames = new List<Text>();
 
         public bool Bag => bag;
@@ -271,7 +271,7 @@ namespace DeadSix
                 Raid.CloseMenu();
         }
 
-        const float Side = 860f, Icon = 32f;            // of the big map, on the screen
+        const float Side = 860f, Icon = 32f, Pin = 10f; // of the big map, on the screen
 
         public void OpenMap()
         {
@@ -317,7 +317,8 @@ namespace DeadSix
             sign = box.rectTransform;
             sign.anchorMin = sign.anchorMax = middle;
             signWords = Ui.Words(sign, "", 0, 3, 400, 18, null, true);
-            Ui.Words(sheet, "Green: exits open this raid     Blue: your squad     Red: body cam     Orange: alarm", 20, Side + 38, Side, 18, MenuScreen.dim);
+            keys = Ui.Words(sheet, "", 20, Side + 38, Side + List - 10, 18, MenuScreen.dim);
+            keys.supportRichText = true;
         }
 
         Vector2 At(Vector3 p) => new Vector2(p.x - Raid.Map.Center.x, p.z - Raid.Map.Center.z) * (Side / Raid.Map.Metres);
@@ -341,11 +342,38 @@ namespace DeadSix
             sign.anchoredPosition = mouse + new Vector2(left ? -14f : 18f, 0);
         }
 
+        /// <summary>A click with the left button or the wheel puts your waypoint there. On the one you have: it's gone.</summary>
+        void PlaceWaypoint()
+        {
+            var m = UnityEngine.InputSystem.Mouse.current;
+            if (m == null || !m.leftButton.wasPressedThisFrame && !m.middleButton.wasPressedThisFrame)
+                return;
+            Vector2 mouse = sign.parent.InverseTransformPoint(m.position.ReadValue());
+            if (Mathf.Max(Mathf.Abs(mouse.x), Mathf.Abs(mouse.y)) > Side * 0.5f)
+                return;
+            Sfx.Play("ui_click", -8f);
+            if (Raid.MyMark is Vector3 old && (At(old) + new Vector2(0, Pin) - mouse).magnitude < Pin * 2f)
+                Raid.PlaceMark(null);
+            else
+                Raid.PlaceMark(Raid.Map.Center + new Vector3(mouse.x, 0, mouse.y) * (Raid.Map.Metres / Side));
+        }
+
+        /// <summary>The line below the map: who has which color.</summary>
+        string Colors()
+        {
+            var squad = Raid.fighters.Where(f => Raid.Me != null && f.team == Raid.Me.team && (f.alive || f == Raid.Me))
+                .OrderBy(f => f == Raid.Me ? 0 : 1).Select(f => $"<color=#{ColorUtility.ToHtmlStringRGB(Raid.MateColor(f))}>{(f == Raid.Me ? "You" : f.name)}</color>");
+            return $"Click: waypoint     {string.Join("  ", squad)}     Green: exits     Red: body cam{(Raid.cop ? "     Orange: alarm" : "")}";
+        }
+
         void DrawMap()
         {
             if (!mapSheet)
                 return;
+            if (Raid.Inside)
+                PlaceWaypoint();
             NameWhatYouPointAt();
+            keys.text = Colors();
             var used = 0;
             void Name(Vector3 p, string words, Color color)
             {
@@ -378,9 +406,11 @@ namespace DeadSix
                 Name(call, "Alarm", new Color(1f, 0.7f, 0.2f));
             foreach (var f in Raid.fighters)
                 if (f != Raid.Me && Raid.Me != null && f.team == Raid.Me.team && f.alive && f.body)
-                    marks.Arrow(At(f.At), f.body.now.yaw * Mathf.Deg2Rad, 10f, new Color(0.45f, 0.8f, 1f));
+                    marks.Arrow(At(f.At), f.body.now.yaw * Mathf.Deg2Rad, 10f, Raid.MateColor(f));
             marks.Arrow(At(Raid.You.transform.position), Raid.You.transform.eulerAngles.y * Mathf.Deg2Rad, 14f, Color.black);
-            marks.Arrow(At(Raid.You.transform.position), Raid.You.transform.eulerAngles.y * Mathf.Deg2Rad, 12f, Color.white);
+            marks.Arrow(At(Raid.You.transform.position), Raid.You.transform.eulerAngles.y * Mathf.Deg2Rad, 12f, Raid.Me != null ? Raid.MateColor(Raid.Me) : Color.white);
+            foreach (var (who, at) in Raid.Marks)
+                marks.Pin(At(at), Pin, Raid.MateColor(who));
             marks.SetVerticesDirty();
         }
 
