@@ -41,7 +41,6 @@ namespace DeadSix
             var rows = new List<ItemMenuRow>();
             foreach (var (words, does) in choices)
                 rows.Add(ItemMenuRow.Make(back.transform, words, Items.Title(s.id), Head + rows.Count * Line, Line, Side, does));
-            rows.Add(ItemMenuRow.Make(back.transform, "Cancel", "", Head + rows.Count * Line, Line, Side, null));
             foreach (var r in rows)
                 wide = Mathf.Max(wide, r.words.preferredWidth + 2 * Side);
             foreach (var r in rows)
@@ -99,7 +98,6 @@ namespace DeadSix
         Image back;
         string does, what;
 
-        /// <param name="act">null: it only closes the menu</param>
         public static ItemMenuRow Make(Transform on, string does, string what, float y, float tall, float side, Action act)
         {
             var back = MenuScreen.Box(on, 0, y, 0, tall, Color.clear);
@@ -116,7 +114,7 @@ namespace DeadSix
             {
                 Sfx.Play("ui_click", -8f);
                 ItemMenu.Shut();
-                act?.Invoke();
+                act();
             });
             r.Paint(false);
             return r;
@@ -125,7 +123,7 @@ namespace DeadSix
         void Paint(bool over)
         {
             back.color = over ? new Color(1, 1, 1, 0.09f) : Color.clear;
-            words.text = $"<color={(over ? "#FFFF00" : "#FFFFFF")}>{does}</color>" + (what == "" ? "" : $" <color=#FF9040>{what}</color>");
+            words.text = $"<color={(over ? "#FFFF00" : "#FFFFFF")}>{does}</color> <color=#FF9040>{what}</color>";
         }
 
         public void OnPointerEnter(PointerEventData e) => Paint(true);

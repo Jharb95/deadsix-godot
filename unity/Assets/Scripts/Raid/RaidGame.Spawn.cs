@@ -226,6 +226,8 @@ namespace DeadSix
             Of(car).owner = owner;
             if (owner == 0)
                 return;
+            if (owner == Net.MyId)
+                yours = car;
             if (owner != Net.MyId)
                 car.whose = Find(owner)?.name is string name && name != "" ? name : "somebody";
             else if (Inside && !player.move.seat)
