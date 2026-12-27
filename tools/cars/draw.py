@@ -5,7 +5,7 @@ import numpy as np, bpy
 from mathutils import Matrix, Vector
 from PIL import Image
 COLOR = {"falke": (.52, .012, .014), "kaze": (.78, .64, .004), "hoshi": (.075, .078, .085)}
-CLOTH = {"grain": ((.040, .040, .042), None, .60), "sky": ((.34, .33, .31), "cloth", .95), "cloth": ((.10, .10, .11), "cloth", .9), "carpet": ((.035, .035, .037), "carpet", 1)}
+CLOTH = {"mesh": ((.05, .05, .05), "mesh", .45), "grain": ((.040, .040, .042), None, .60), "sky": ((.34, .33, .31), "cloth", .95), "cloth": ((.10, .10, .11), "cloth", .9), "carpet": ((.035, .035, .037), "carpet", 1)}
 VIEWS = {"fl": ((5.6, 4.0, 1.6), 52, (0, 0, .58)), "rl": ((-5.6, 4.0, 1.7), 52, (0, 0, .60)), "side": ((0, 11, 1.1), 80, (0, 0, .62)), "front": ((8.5, 0, 1.55), 88, (0, 0, .60)), "rear": ((-8.5, 0, 1.55), 88, (0, 0, .60)), "door": ((-1.0, 3.3, 1.55), 40, (.15, .3, .68)),
          "nose": ((3.7, 1.9, .95), 60, (1.75, .30, .52)), "tail": ((-3.8, 1.9, 1.1), 60, (-1.8, .30, .60)), "wheel": ((2.1, 2.7, .7), 70, (1.3, .8, .36)), "top": ((3.6, 2.8, 4.2), 48, (.2, 0, .6))}
 TURN = 60
@@ -24,7 +24,7 @@ def load(folder, kind, which, open_):
         elif m == "parts": nt.links.new(tex("cars_parts_albedo.jpg").outputs[0], p.inputs["Base Color"]); orm("cars_parts_orm.jpg"); bumps("cars_parts_normal.jpg")
         elif m == "glass": t = tex("cars_parts_glass.png"); nt.links.new(t.outputs[0], p.inputs["Base Color"]); nt.links.new(t.outputs[1], p.inputs["Alpha"]); orm("cars_parts_glass_orm.png"); mt.use_backface_culling = True
         else:
-            c, name, r = CLOTH[m]; p.inputs["Base Color"].default_value = (*c, 1); p.inputs["Roughness"].default_value = r; bumps(f"cars_{name or 'grain'}_normal.jpg")
+            c, name, r = CLOTH[m]; p.inputs["Base Color"].default_value = (*c, 1); p.inputs["Roughness"].default_value = r; bumps(f"cars_{name or 'grain'}_normal.jpg"); m == "mesh" and nt.links.new(tex("cars_mesh.jpg").outputs[0], p.inputs["Base Color"])
         return mt
     piv = {k[6:]: d[k] for k in d if k.startswith("pivot|")}
     for k in d:
