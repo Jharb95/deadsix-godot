@@ -130,8 +130,11 @@ namespace DeadSix
                 var right = new Vector3(way.z, 0, -way.x);
                 for (var far = 9f; far < 40f; far += 3f)            // the first metres are barriers
                     foreach (var side in new[] { w.wide / 4f, 0f, -w.wide / 4f })
-                        if (Fits(kind.size, new Vector3(w.x, 0, w.z) + way * far + right * side, yaw, out at))
+                    {
+                        var p = new Vector3(w.x, 0, w.z) + way * far + right * side;
+                        if (Fits(kind.size, p + way * 6f, yaw, out _) && Fits(kind.size, p, yaw, out at))      // no parked car right in front of it
                             return true;
+                    }
             }
             (at, yaw) = (f.At, 0f);
             return false;

@@ -173,6 +173,18 @@ static partial class Program
         }
         Console.WriteLine("started at " + string.Join(" and ", seen));
         var mine = Spawned[0];
+        // every street has room for every car
+        var fits = typeof(RaidGame).GetMethod("StreetFor", BindingFlags.Instance | BindingFlags.NonPublic);
+        var street = new HashSet<Vector3>();
+        for (var i = 0; i < 300; i++)
+        {
+            var asked = new object[] { raid.Me, CarKind.All[i % 3], null, null };
+            Expect((bool)fits.Invoke(raid, asked), "there's a street");
+            street.Add((Vector3)asked[2]);
+        }
+        Console.WriteLine($"{street.Count} places: " + string.Join(" ", street));
+        Expect(street.All(s => Mathf.Abs(s.x) > 215f || Mathf.Abs(s.z) > 175f), "all at the edge");
+        Expect(street.Count >= 4, "and several of them");
         // on its roof you can turn it back
         mine.Drive.Place(mine.transform.position + Vector3.up * 1.4f, Quaternion.Euler(0, 0, 180f));
         mine.Drive.Wake();
