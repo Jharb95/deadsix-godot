@@ -54,8 +54,9 @@ To take out more houses later, do it the same way: build first, then keep the di
 `CityMap.Showroom` puts the cars for sale on them. The flat top is 5.7 m across. A car gets out over the podium's sloped edge, through the opening
 under "NEW CAR DELIVERY" and the roller door in the back (5 m wide, 3.8 high).
 
-## Flicker at the doors
+## Flicker
 
-Two surfaces in exactly the same place flicker in the game, and still pictures often don't show it. After every build of the city, run
+Two surfaces in exactly the same place flicker in the game, and still pictures often don't show it. `pack_city.py` moves such pairs a millimetre
+apart by itself (`flicker.py --apart`, about three minutes) and prints how many are left: it must end with 0. After every build of the city, run
 `python3 tools/city/flicker.py <Godot's user folder>/city_doors.json` (`build_city.gd` writes that file): it looks through `city.bytes` at every
 doorway and must end with "0 of them flicker". Add `all` to list the rest of the city too.

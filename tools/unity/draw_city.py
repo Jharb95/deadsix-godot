@@ -115,8 +115,8 @@ class Read:
         return a
 
 
-def load():
-    r = Read(gzip.open(os.path.join(CITY, "city.bytes")).read())
+def load(raw=None):
+    r = Read(raw or gzip.open(os.path.join(CITY, "city.bytes")).read())
     c = {"version": r.get("i")}
     c["surfaces"], c["models"], looks = r.get("iii")
     c["look"] = r.many(np.float32, looks * 4, 4)
