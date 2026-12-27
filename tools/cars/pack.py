@@ -1,8 +1,9 @@
 """Turns what build.py made into the game's files: Resources/Cars/<kind>.gltf and .bin, with a node for every part that moves (see Car.cs).
    python3 tools/cars/pack.py <folder with npz> <folder with node_modules> <out folder> kind ...
 Needs `npm install meshoptimizer`. About 90,000 triangles up close and 6,000 from afar."""
-import json, os, subprocess, sys, tempfile
+import json, os, shutil, subprocess, sys, tempfile
 import numpy as np
+from wheels import drive_ready
 HERE = os.path.dirname(os.path.abspath(__file__))
 PIC = ["cars_parts_albedo.jpg", "cars_parts_orm.jpg", "cars_parts_normal.jpg", "cars_parts_glass.png", "cars_parts_glass_orm.png", "cars_panel.jpg", "cars_grain_normal.jpg", "cars_cloth.jpg", "cars_cloth_normal.jpg", "cars_carpet.jpg", "cars_carpet_normal.jpg", "cars_mesh.jpg", "cars_mesh_normal.jpg"]
 T = lambda n: {"index": PIC.index(n)}
@@ -96,6 +97,7 @@ if __name__ == "__main__":
     src, tool, out = sys.argv[1:4]; os.makedirs(out, exist_ok=True)
     for k in sys.argv[4:]:
         n, f = (dict(np.load(f"{src}/{k}{e}.npz")) for e in ("", "_plain")); near, far = lighter(tool, n, 0), lighter(tool, f, 1); piv = {q[6:]: n[q] for q in n if q.startswith("pivot|")}; write(f"{out}/{k}.gltf", k, near, far, piv, n["driver"])
+        shutil.copy(f"{src}/cars_parts_albedo.jpg", out); drive_ready(out, k)          # calipers and wheels that blur, see wheels.py
         for name, sets in (("near", near), ("far", {q: v for q, v in far.items()})):
             d = {"driver": n["driver"], **{q: n[q] for q in n if q.startswith("pivot|")}}
             for (a, m), (v, t) in sets.items(): d.update({f"{a}|{m}_v": v[:, :3], f"{a}|{m}_n": v[:, 3:6], f"{a}|{m}_u": v[:, 6:8], f"{a}|{m}_f": t})

@@ -160,6 +160,13 @@ namespace DeadSix
                 Throw(me.dust, at, way.normalized, count, 0.7f, 0.45f, new Color(0.5f, 0.47f, 0.42f, 0.35f), 2.2f);
         }
 
+        /// <summary>A tire that slides over the road.</summary>
+        public static void TireSmoke(Vector3 at, Vector3 going, float much)
+        {
+            if (me)
+                Throw(me.dust, at + Vector3.up * 0.08f, (Vector3.up + going * 0.12f).normalized, 1, 1.2f, 1.1f, new Color(0.72f, 0.72f, 0.74f, 0.10f + 0.16f * much), 1.3f);
+        }
+
         /// <summary>Metal on metal.</summary>
         public static void Sparks(Vector3 at, Vector3 way)
         {
