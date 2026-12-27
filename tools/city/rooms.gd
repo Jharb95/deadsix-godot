@@ -328,6 +328,8 @@ func shell(ground_floor: Dictionary, rects: Array, stairs: Array, wall_m: Array,
 	for i in n:
 		_storey(i, high)
 		var fl: Array = [[-hw + T, -hd + T, hw - T, hd - T] + rects[mini(i, rects.size() - 1)][0].slice(4)] if rects[mini(i, rects.size() - 1)].size() == 1 else rects[i]
+		# a floor stops at the outer walls: in a doorway it would lie in the same plane as the threshold, and the two flicker
+		fl = fl.map(func(q: Array) -> Array: return [maxf(q[0], -hw + T), maxf(q[1], -hd + T), minf(q[2], hw - T), minf(q[3], hd - T)] + q.slice(4))
 		var slab := [[-hw + 0.05, -hd + 0.05, hw - 0.05, hd - 0.05]]
 		var ce := [[-hw + T, -hd + T, hw - T, hd - T]]
 		for s: Array in stairs:
