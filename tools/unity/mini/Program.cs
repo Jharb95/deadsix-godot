@@ -46,6 +46,7 @@ static partial class Program
                 case "zombies-host": ZombiesHost(args.Length > 1 ? args[1] : null); break;
                 case "zombies-join": ZombiesJoin(args[1], args[2]); break;
                 case "range": Range(); break;
+                case "downtown": Downtown(); break;
                 case "again": Again(); break;
                 case "pvp": Pvp(); break;
                 case "picture": Pictures(args[1]); break;
