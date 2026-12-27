@@ -55,6 +55,9 @@ namespace UnityEngine
         public Bounds bounds { get; set; }
         public Vector3[] vertices { get => gone ? throw new MissingReferenceException("UnityEngine.Mesh") : points; set => points = value; }
         public Vector3[] normals { get; set; }
+        public Color[] colors { get; set; }
+        public Rendering.IndexFormat indexFormat { get; set; }
+        public void MarkDynamic() { }
         public Vector2[] uv { get => uvs; set => uvs = value; }
         public int[] triangles { get; set; }
         internal string from;           // the model's file, and its number in there

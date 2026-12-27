@@ -52,6 +52,7 @@ namespace UnityEngine
                     points = mesh.from == null ? mesh.points.SelectMany(V).ToArray() : null,
                     faces = mesh.from == null ? mesh.triangles : null,
                     uv = mesh.from == null ? mesh.uvs?.SelectMany(u => new[] { u.x, u.y }).ToArray() : null,
+                    colors = mesh.from == null ? mesh.colors?.SelectMany(C).ToArray() : null,
                     looks = r.sharedMaterials.Select(Look).ToArray(),
                     bones = skin ? skin.bones.Select(Place).ToArray() : null,
                 });
