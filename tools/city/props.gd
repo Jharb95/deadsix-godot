@@ -146,8 +146,8 @@ const HANGING := Color(0.20, 0.27, 0.18)
 func _cabinet() -> void:
 	var c := FILE_PAINT
 	for x: float in [-0.235, 0.217]:
-		_s("lacquer", Vector3(x, 0, -0.31), Vector3(x + 0.018, 1.303, 0.29), c, 0.004)
-	_s("lacquer", Vector3(-0.235, 1.302, -0.31), Vector3(0.235, 1.32, 0.29), c, 0.004)
+		_s("lacquer", Vector3(x, 0, -0.31), Vector3(x + 0.018, 1.303, 0.29), c, 0.004, true)
+	_s("lacquer", Vector3(-0.235, 1.302, -0.31), Vector3(0.235, 1.32, 0.29), c, 0.004, true)
 	_b("lacquer", Vector3(-0.217, 0, -0.31), Vector3(0.217, 1.302, -0.30), c * 0.7)
 	for i in 5:                                               # the rails between the drawers
 		_b("lacquer", Vector3(-0.217, i * 0.32, -0.30), Vector3(0.217, i * 0.32 + (0.03 if i == 0 else 0.022), 0.286), c * 0.85)
@@ -173,11 +173,11 @@ func _cabinet() -> void:
 
 func _file_front(i: int) -> void:
 	var y := 0.03 + i * 0.32
-	_s("lacquer", Vector3(-0.215, y, 0.28), Vector3(0.215, y + 0.305, 0.305), FILE_PAINT, 0.003)
+	_s("lacquer", Vector3(-0.215, y, 0.28), Vector3(0.215, y + 0.305, 0.305), FILE_PAINT, 0.003, true)
 	_on("m_drawer", -0.213, y + 0.002, 0.213, y + 0.303, 0.3062, Color(0.68, 0.68, 0.62))
 	for x: float in [-0.056, 0.056]:
 		_b("steel", Vector3(x - 0.004, y + 0.19, 0.305), Vector3(x + 0.004, y + 0.21, 0.328), LIGHT)
-	_s("steel", Vector3(-0.06, y + 0.188, 0.325), Vector3(0.06, y + 0.212, 0.333), LIGHT, 0.003)
+	_s("steel", Vector3(-0.06, y + 0.188, 0.325), Vector3(0.06, y + 0.212, 0.333), LIGHT, 0.003, true)
 
 
 ## What's behind the front of a drawer that's `out` this far: low sides, rails for hanging folders, and what was left in it.
