@@ -56,7 +56,13 @@ namespace DeadSix
         public float bloom;                             // extra spread from holding the trigger
         public bool endlessReserve = true;              // the shooting range never runs out of ammunition
 
-        public bool stowed;                             // put away: your hands are busy, or up
+        /// <summary>Put away: your hands are busy, up, or on a steering wheel.</summary>
+        public bool stowed
+        {
+            get => handsBusy || player.move.seat;
+            set => handsBusy = value;
+        }
+        bool handsBusy;
         public bool endlessMag;                         // for testing
 
         bool triggerWas, reloadEmpty, reloadStop;

@@ -458,6 +458,7 @@ namespace UnityEngine
 
         public void SetPositionAndRotation(Vector3 p, Quaternion r) { position = p; rotation = r; }
         public void SetLocalPositionAndRotation(Vector3 p, Quaternion r) { localPosition = p; localRotation = r; }
+        public Vector3 TransformPoint(float x, float y, float z) => TransformPoint(new Vector3(x, y, z));
         public Vector3 TransformPoint(Vector3 p) { Fresh(); return wp + wr * Vector3.Scale(ws, p); }
         public Vector3 TransformDirection(Vector3 v) => rotation * v;
         public Vector3 TransformVector(Vector3 v) { Fresh(); return wr * Vector3.Scale(ws, v); }

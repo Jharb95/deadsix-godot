@@ -42,6 +42,8 @@ static partial class Program
                 case "zombies-feet": Feet(); break;
                 case "crawl-picture": CrawlPictures(args[1]); break;
                 case "hud-picture": HudPictures(args[1]); break;
+                case "inject-outside": InjectOutside(args[1]); break;
+                case "inject-picture": InjectPictures(args[1], args.Length > 2 ? args[2] : "m4"); break;
                 case "boss-picture": BossPictures(args[1]); break;
                 case "zombies-host": ZombiesHost(args.Length > 1 ? args[1] : null); break;
                 case "zombies-join": ZombiesJoin(args[1], args[2]); break;
@@ -54,6 +56,7 @@ static partial class Program
                 case "pvp-join": PvpJoin(args[1], args[2]); break;
                 case "raid": RaidAlone(); break;
                 case "stash": Stash(); break;
+                case "cars": Cars(); break;
                 case "raid-old": RaidOld(); break;
                 case "furniture": Furniture(); break;
                 case "raid-host": RaidHost(); break;

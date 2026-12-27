@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -19,6 +20,7 @@ namespace DeadSix
         DoorScreen door;
         Text cash;
         SearchDots dots;
+        Garage garage;
         bool readyToGo;                             // you pressed Go in, so the host's city may take you
 
         protected override string[] Zombies => new string[0];
@@ -27,6 +29,15 @@ namespace DeadSix
         protected override Bounds Walkable => new Bounds(Vector3.zero, new Vector3(20, 8, 20));
         protected override bool StopsTime => !Net.Online;
         static Profile Mine => Profile.Me;
+
+        protected override IEnumerator Load()
+        {
+            garage = Garage.Make(this);                 // here, so it's in the first picture of the reflections
+            yield break;
+        }
+
+        /// <summary>A line across the screen.</summary>
+        public void Tell(string words) => hud.Big("", words, 6f);
 
         protected override void SetUp()
         {
@@ -42,6 +53,7 @@ namespace DeadSix
 
         protected override void Begin()
         {
+            garage.Hide();                              // it was there while everything was shown once
             Net.GoAlong = MayGo;
             Net.Started += Go;
             Net.NotYet += HostIsHome;
@@ -93,7 +105,7 @@ namespace DeadSix
             {
                 if (menu)
                     Menu(false);
-                else
+                else if (!Car.Mine)
                     Use(HomeSpot.What.Stash);
                 return;
             }
@@ -111,6 +123,14 @@ namespace DeadSix
             if (what == HomeSpot.What.Workbench)
             {
                 hud.Big("", "Keep your scrap, cloth and electronics. You'll build with them here later.", 5f);
+                return;
+            }
+            if (what == HomeSpot.What.Garage || what == HomeSpot.What.Hideout)
+            {
+                if (what == HomeSpot.What.Garage)
+                    garage.Enter(player);
+                else
+                    garage.Exit(player);
                 return;
             }
             Close();

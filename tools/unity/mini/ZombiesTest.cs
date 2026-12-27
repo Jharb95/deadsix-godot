@@ -34,7 +34,6 @@ static partial class Program
         Picture.Write($"{folder}/down.json");
     }
 
-    /// <summary>For picture.mjs: everything zombies mode shows on the screen at once.</summary>
     /// <summary>A badly hurt soldier: going down, and crawling, from the side and the front.</summary>
     static void CrawlPictures(string folder)
     {
@@ -68,6 +67,7 @@ static partial class Program
         }
     }
 
+    /// <summary>For picture.mjs: everything zombies mode shows on the screen at once.</summary>
     static void HudPictures(string folder)
     {
         UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
@@ -117,6 +117,44 @@ static partial class Program
         Until("he's up", () => game.Boss.OutOfGround);
         Wait(1.5f);
         Picture.Write($"{folder}/hudboss.json");
+    }
+
+    /// <summary>For picture.mjs: another soldier doing it, from the front and the side.</summary>
+    static void InjectOutside(string folder)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
+        Until("the range starts", () => Only<Player>());
+        Wait(0.5f);
+        var s = Soldier.Make<Soldier>(0, "", "", false, Only<Player>().transform.position + Vector3.forward * 3f, 90f);
+        s.now.gun = "m4";
+        Wait(1f);
+        for (var i = 1; i < 10; i++)
+        {
+            s.now.doing = Doing.Inject;
+            s.now.progress = i / 10f;
+            Wait(0.05f);
+            Picture.Write($"{folder}/out{i}.json", s.Feet + new Vector3(1.6f, 1.4f, 1.1f), s.Feet + Vector3.up * 1.15f);
+        }
+    }
+
+    /// <summary>For picture.mjs: jabbing a perk into your leg, as you see it: every 1/20 of the whole.</summary>
+    static void InjectPictures(string folder, string gun)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
+        Until("zombies mode starts", () => Controls.enabled && Only<Player>());
+        Only<ZombiesGame>().Rounds.hold = true;
+        var p = Only<Player>();
+        p.vitals.god = true;
+        p.guns.Carry(gun);
+        Wait(1.5f);
+        var hands = p.guns.left;
+        hands.Inject("trigger");
+        for (var i = 1; hands.Injecting; i++)
+        {
+            Until("a bit further", () => { hands.Now(out var t); return t >= i / 20f || !hands.Injecting; });
+            if (hands.Injecting)
+                Picture.Write($"{folder}/{gun}{i:00}.json");
+        }
     }
 
     /// <summary>For picture.mjs: Big Weld and his blowtorch, with real animations.</summary>
