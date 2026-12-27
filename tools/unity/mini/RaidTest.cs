@@ -1190,6 +1190,77 @@ static partial class Program
         Expect(Mine.Is(Raider.Wanted), "you're wanted");
     }
 
+    /// <summary>You carry all you can: what you drag out of a container changes places with what you let go of it on.</summary>
+    static void SwapFull(LootBox b, Func<bool> saysFull)
+    {
+        var kit = raid.kit;
+        string Left() => string.Join(", ", b.stacks.Select(s => s.n + " " + s.id));
+        ItemSlot There(string id) => Slot("other", s => s.stack.id == id);
+        void Drag(string id, string where, int i = 0)
+        {
+            DragTo(There(id), Square(where, i));
+            Wait(0.1f);
+        }
+        Drag("gold", "pack", 1);
+        Expect(kit.pack[1]?.id == "gold" && kit.pack[1].n == 2 && Left() == "1 laptop, 3 bandage, 1 drill" && !saysFull(), "the gold for a drill out of your backpack: " + Left());
+        Drag("laptop", "pockets", 2);
+        Expect(kit.pockets[2]?.id == "laptop" && Left() == "3 bandage, 1 drill, 5 bandage" && !saysFull(), "the laptop for the bandages in a pocket: " + Left());
+        Drag("bandage", "pockets", 0);
+        Expect(kit.Count("bandage") == 15 && b.stacks.Where(s => s.id == "bandage").Sum(s => s.n) == 8 && saysFull(), "more of the same on a full stack doesn't fit: " + Left());
+
+        kit.Put("sidearm", 0, Stack.Loaded("glock"));
+        Only<Player>().guns.Carried.First(g => g.stats.id == "glock").inMag = 3;
+        b.stacks.Add(Stack.Loaded("jericho"));
+        b.stacks.Add(Stack.Loaded("glock"));
+        Only<BagScreen>().Refresh();
+        Drag("jericho", "sidearm");
+        Expect(kit.worn[1]?.id == "jericho" && b.stacks.Any(s => s.id == "glock" && s.mag == 3), "your pistol for theirs, with what was left in it");
+        Expect(Only<Player>().guns.Carried.Any(g => g.stats.id == "jericho"), "and it's in your hands");
+        Drag("glock", "primary");
+        Expect(b.stacks.Count(s => s.id == "glock") == 2 && kit.At("primary")?.id != "glock", "a pistol still doesn't go where the big gun goes");
+        for (var i = 0; i < 2; i++)                 // two at once, before the first has arrived
+            DragTo(There(i == 0 ? "drill" : "bandage"), Square("pack", 1));
+        Wait(0.2f);
+        Expect(kit.Everything.Concat(b.stacks).Where(s => s.id == "gold").Sum(s => s.n) == 2, "nothing is lost or copied: " + Left());
+        Sweep(b, saysFull);
+    }
+
+    static void Point(ItemSlot s)
+    {
+        s.OnPointerEnter(new PointerEventData());
+        Wait(0.1f);
+        s.OnPointerExit(new PointerEventData());
+        Wait(0.05f);
+    }
+
+    /// <summary>G held down: what the mouse passes goes across, and the rest stays where it is.</summary>
+    static void Sweep(LootBox b, Func<bool> saysFull)
+    {
+        var kit = raid.kit;
+        Until("the last message is gone", () => !saysFull(), 5f);
+        b.stacks = new List<Stack> { Stack.Of("watch", 1), Stack.Of("laptop"), Stack.Of("scrap", 5), Stack.Of("cash", 7) };
+        for (var i = 0; i < kit.pack.Length; i++)
+            kit.Set("pack", i, i < 2 ? null : Stack.Of("drill"));
+        kit.Tell();
+        Only<BagScreen>().Refresh();
+        ItemSlot Of(string id) => Slot("other", s => s.stack.id == id);
+        var (watch, laptop, scrap, cash) = (Of("watch"), Of("laptop"), Of("scrap"), Of("cash"));
+        Point(watch);
+        Expect(b.stacks.Count == 4, "without G nothing moves");
+        Keyboard.current[Key.G].Set(true);
+        Point(watch);
+        Expect(kit.pack[0]?.id == "watch" && watch.stack == null && laptop.stack?.id == "laptop" && cash.stack?.id == "cash", "the watch comes out and the others keep their squares");
+        Point(laptop);
+        Expect(kit.pack[1]?.id == "laptop" && b.stacks.Count == 2 && !saysFull(), "and the laptop");
+        Point(scrap);
+        Expect(b.stacks.Count == 2 && b.stacks.Sum(s => s.n) == 12 && scrap.stack?.id == "scrap" && saysFull(), "no room for the scrap: it stays");
+        Point(Square("pack", 0));
+        Expect(kit.pack[0] == null && b.stacks.Any(s => s.id == "watch"), "the watch goes back in");
+        Keyboard.current[Key.G].Set(false);
+        Point(Square("pack", 1));
+        Expect(kit.pack[1]?.id == "laptop", "and it stops when you let go");
+    }
+
     /// <summary>F takes everything that fits, in order, also what comes after something too big, and says so when it's not all.</summary>
     static void TakeAll()
     {
@@ -1229,6 +1300,7 @@ static partial class Program
         Expect(SaysFull(), "it says your inventory is full");
         Wait(4f);
         Expect(!SaysFull() && raid.lookingIn, "for a moment");
+        SwapFull(b, SaysFull);
         Press(Key.Tab);
 
         (kit.pockets, kit.pack, kit.worn[1]) = (pockets, pack, pistol);

@@ -75,7 +75,7 @@ namespace DeadSix
                 Slot(left, mine, Ui.Edge + i * Step, 184, "pockets", i);
             packTitle = Ui.Words(left, "", Ui.Edge, 270, 450, 18, MenuScreen.gold);
             title = Ui.Words(left, "", Ui.Edge, 640, Wide - 2 * Ui.Edge, 20, null, true);
-            about = Ui.Note(left, "", Ui.Edge, 674, Wide - 2 * Ui.Edge, 50, 16);
+            about = Ui.Note(left, "", Ui.Edge, 674, Wide - 2 * Ui.Edge, 62, 16);
             if (two)
             {
                 var rows = Mathf.CeilToInt(side.Size / (float)Columns);
@@ -139,6 +139,7 @@ namespace DeadSix
             if (pointing && dropping != ItemSlot.Dropping)
                 pointing.Repaint();
             dropping = ItemSlot.Dropping;
+            Sweep();
             if (side.Drops && right && Controls.Pressed(Key.F))
                 TakeAll();
             if (!searching || shown >= side.List.Count)
@@ -151,6 +152,24 @@ namespace DeadSix
             Refresh();
         }
 
+        ItemSlot swept;
+
+        /// <summary>
+        /// G held down: whatever the mouse is on goes across. Once for each time it gets there, or something you have no room for
+        /// would go there and back all the time.
+        /// </summary>
+        void Sweep()
+        {
+            var held = Keyboard.current != null && Keyboard.current.gKey.isPressed;
+            if (!held || swept != pointing)
+                swept = null;
+            if (!held || swept || !right || !pointing || pointing.stack == null || pointing.unseen || ItemSlot.Dragging)
+                return;
+            swept = pointing;
+            ItemMenu.Shut();
+            Quick(pointing);
+        }
+
         ItemSlot pointing;
         bool dropping;
 
@@ -159,7 +178,7 @@ namespace DeadSix
             pointing = s;
             var there = s && s.stack != null && !s.unseen;
             title.text = there ? $"{Items.Title(s.stack.id)}   {Ui.Money(Items.Worth(s.stack))}" : "";
-            about.text = there ? Items.About(s.stack) : "Right click: what you can do with it     Double click: " + (AtHome ? "equip" : right ? "other side" : "use or wear") + (side.Drops ? "     Hold X and click: drop" : "") + "     Shift and drag: half";
+            about.text = there ? Items.About(s.stack) : "Right click: options     Double click: " + (AtHome ? "equip" : right ? "other side" : "use or wear") + (right ? "     Hold G: move what you point at" : "") + (side.Drops ? "     Hold X and click: drop" : "") + "     Shift and drag: half";
         }
 
         // ================================================================= moving things
