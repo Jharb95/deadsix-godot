@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace DeadSix
 {
     /// <summary>One square of a bag. Drag things between squares, right click for what you can do with it, double click to wear it or send it across, X and a click to drop it.</summary>
-    public class ItemSlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
+    public class ItemSlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
     {
         public const float Size = 74f, Gap = 6f;
         static readonly Dictionary<string, Color> colors = new Dictionary<string, Color>
@@ -135,13 +135,18 @@ namespace DeadSix
             pointed?.Invoke(null);
         }
 
+        /// <summary>The menu comes the moment the button goes down, where the mouse is then.</summary>
+        public void OnPointerDown(PointerEventData e)
+        {
+            if (Full && e.button == PointerEventData.InputButton.Right)
+                options?.Invoke(this);
+        }
+
         public void OnPointerClick(PointerEventData e)
         {
             if (!Full)
                 return;
-            if (e.button == PointerEventData.InputButton.Right)
-                options?.Invoke(this);
-            else if (e.button == PointerEventData.InputButton.Left && Dropping)
+            if (e.button == PointerEventData.InputButton.Left && Dropping)
                 thrown?.Invoke(this, stack.n);
             else if (e.button == PointerEventData.InputButton.Left && e.clickCount == 2)
                 twice?.Invoke(this);
