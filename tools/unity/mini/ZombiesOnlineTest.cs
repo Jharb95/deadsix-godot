@@ -134,7 +134,7 @@ static partial class Program
         Part("berserk");
         Both("berserk");
         while (boss.Alive)
-            boss.TakeHit(1e5f, true, boss.Feet, Vector3.forward);
+            boss.TakeHit(1e5f, true, boss.Feet, Vector3.forward, false, Limb.ArmR);
         Part("dead");
         Both("dead");
         Rest(6f);
@@ -284,6 +284,7 @@ static partial class Program
         Done("berserk");
         Now("dead");
         Meanwhile("he's dead", () => !coop.Boss || !coop.Boss.Alive, 3f);
+        Meanwhile("his arm comes off here too", () => UnityEngine.Object.FindObjectsByType<Severed>(FindObjectsInactive.Exclude).Any(s => s.limb == Limb.ArmR), 1f);
         Expect(v.points >= Pay.Boss, $"everybody is paid for him: {v.points}");
         Done("dead");
 

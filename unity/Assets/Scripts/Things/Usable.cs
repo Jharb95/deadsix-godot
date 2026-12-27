@@ -21,6 +21,16 @@ namespace DeadSix
         public virtual Vector3 DotSeen => Dot;
         public virtual bool HasDot => true;
 
+        /// <summary>
+        /// Can you get at it from here, or is there a wall in between? One free line is enough, so that the edge of a counter or
+        /// something standing in front of it doesn't matter.
+        /// </summary>
+        protected virtual bool Open(Vector3 eye) => Clear(eye, DotSeen) || Clear(eye, Spot) || Clear(eye, Spot + transform.forward * 0.25f);
+
+        /// <summary>Is nothing of the building between your eye and this point? The thing itself doesn't count.</summary>
+        public bool Clear(Vector3 eye, Vector3 at) =>
+            !Physics.Linecast(eye, at, out var hit, 1 << Layers.World) || hit.collider.transform.IsChildOf(transform) || transform.IsChildOf(hit.collider.transform);
+
         /// <summary>Everything you could use somewhere.</summary>
         public static IReadOnlyList<Usable> All => all;
 
@@ -40,7 +50,7 @@ namespace DeadSix
             foreach (var u in all)
             {
                 var to = u.Spot - eye.position;
-                if (to.magnitude > near || Vector3.Dot(to.normalized, eye.forward) < 0.35f || string.IsNullOrEmpty(u.Prompt(p)))
+                if (to.magnitude > near || Vector3.Dot(to.normalized, eye.forward) < 0.35f || string.IsNullOrEmpty(u.Prompt(p)) || !u.Open(eye.position))
                     continue;
                 near = to.magnitude;
                 best = u;

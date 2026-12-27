@@ -77,6 +77,7 @@ namespace DeadSix
                 if (k.kind == "runner")
                     (z.health, z.pace) = (0.8f, 1.15f);
                 z.model = Resources.Load<GameObject>("Zombies/" + k.kind);
+                Limbs.Pieces("Zombies/" + k.kind);
                 foreach (var c in Resources.LoadAll<AnimationClip>("Zombies/" + k.kind))
                     z.clips[c.name] = c;
                 z.moves = new List<string>(z.clips.Keys).ToArray();

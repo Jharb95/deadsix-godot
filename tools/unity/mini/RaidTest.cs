@@ -128,6 +128,7 @@ static partial class Program
         Loot1();
         TakeAll();
         Locked();
+        ThroughWalls();
         Vault();
         Things();
         Leave();
@@ -725,6 +726,53 @@ static partial class Program
         }
     }
 
+    /// <summary>Everything can be used from the floor in front of it, and nothing from the other side of the wall behind it.</summary>
+    static void ThroughWalls()
+    {
+        var p = Only<Player>();
+        var eye = Vector3.up * PlayerMove.EyeStand;
+        foreach (var lots in Boxes.Values.Where(b => b.OfCity && !b.IsVault && !(b.TakenWhole && b.empty)).GroupBy(b => b.kind))
+        {
+            var (all, front, behind, through) = (0, 0, 0, 0);
+            foreach (var b in lots)
+            {
+                bool Offered(Vector3 feet)
+                {
+                    p.move.Teleport(feet, 0f);
+                    p.view.transform.position = feet + eye;
+                    p.view.transform.rotation = Quaternion.LookRotation(SpotOf(b) - (feet + eye));
+                    var nearest = Usable.InReach(p);
+                    return nearest == b || nearest && nearest is LootBox o && Vector3.Distance(SpotOf(o), feet + eye) <= Vector3.Distance(SpotOf(b), feet + eye) && b.Clear(feet + eye, b.DotSeen);
+                }
+                all++;
+                if (Offered(b.Front))
+                    front++;
+                else
+                    Console.WriteLine($"not from the front: {b.kind} at {b.transform.position}");
+                foreach (var far in new[] { 0.9f, 1.3f })
+                {
+                    var feet = new Vector3(b.transform.position.x, b.Front.y, b.transform.position.z) - b.transform.forward * far;
+                    // is there a wall as high as the room between the two?
+                    var over = b.transform.position + b.transform.forward * 0.35f;
+                    if (!new[] { 1.65f, 2f }.All(h => Physics.Linecast(feet + Vector3.up * h, new Vector3(over.x, feet.y + h, over.z), 1 << Layers.World)))
+                        continue;
+                    behind++;
+                    p.move.Teleport(feet, 0f);
+                    p.view.transform.position = feet + eye;
+                    p.view.transform.rotation = Quaternion.LookRotation(SpotOf(b) - (feet + eye));
+                    if (Usable.InReach(p) == b)
+                    {
+                        through++;
+                        Console.WriteLine($"through the wall: {b.kind} at {b.transform.position}, needs {b.needs}, from {feet}");
+                    }
+                }
+            }
+            Console.WriteLine($"{lots.Key}: {front} of {all} from the front, {through} of {behind} through a wall");
+            Expect(front == all && through == 0, "you use what's in the same room: " + lots.Key);
+        }
+        GoTo(Boxes.Values.First(b => b.needs == LockKind.Green));
+    }
+
     static void TakeADrill()
     {
         var all = Boxes.Values.Where(b => b.kind == "drill").ToArray();
@@ -1276,7 +1324,7 @@ static partial class Program
         foreach (var f in raid.fighters)
             f.shield = 0f;
         var deal = typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic);
-        void Hit(Fighter by, Fighter to, float n) => deal.Invoke(raid, new object[] { by, to, n, false, false, Vector3.forward });
+        void Hit(Fighter by, Fighter to, float n) => deal.Invoke(raid, new object[] { by, to, n, false, false, Vector3.forward, Limb.LegL });
         Hit(foe, raid.Me, 60f);
         Expect(Only<Player>().vitals.armor < 1f && Only<Player>().vitals.health < 100f && raid.Inside, "your armor takes some of it");
         YouGoDown(foe, Hit);
@@ -1622,7 +1670,7 @@ static partial class Program
         // Ann dies, and comes back
         var foe = raid.fighters.First(f => f.bot && f.team == 3);
         Ann().shield = 0f;
-        typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { foe, Ann(), 900f, false, false, Vector3.forward });
+        typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { foe, Ann(), 900f, false, false, Vector3.forward, Limb.LegL });
         Meanwhile("Ann is down", () => RaidGame.Downed(Ann()) && Ann().body.Crawls, 5f);
         typeof(RaidGame).GetMethod("HelpUp", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { raid.Me, Ann() });
         Expect(RaidGame.Downed(Ann()), "you're too far away to help");
@@ -1634,9 +1682,10 @@ static partial class Program
         foreach (var wait in new[] { 0, 1 })
         {
             Ann().shield = 0f;
-            typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { foe, Ann(), 900f, false, false, Vector3.forward });
+            typeof(RaidGame).GetMethod("Deal", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { foe, Ann(), 900f, false, false, Vector3.forward, Limb.LegL });
             Rest(2f);
         }
+        Expect(UnityEngine.Object.FindObjectsByType<Severed>(FindObjectsInactive.Exclude).Any(s => s.limb == Limb.LegL), "the leg that was shot comes off, also of somebody on another computer");
         Meanwhile("Ann is dead", () => Boxes.Values.Any(b => b.kind == "body" && b.title.Contains("Ann")), 5f);
         Expect(Boxes.Values.First(b => b.kind == "body").stacks.Any(s => s.id == "mp5"), "her gun is on her body");
         Meanwhile("Ann is home", () => Ann() == null, 15f);
