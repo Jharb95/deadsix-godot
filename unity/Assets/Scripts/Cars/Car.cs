@@ -82,6 +82,7 @@ namespace DeadSix
 
         readonly List<Door> doors = new List<Door>();
         readonly List<Wheel> wheels = new List<Wheel>();
+        readonly SoldierBody.Seat sits = new SoldierBody.Seat();
         Transform[] shades;
         Transform steering, driver, anchor;             // anchor: where your eyes are now
         Quaternion steeringRest;
@@ -190,6 +191,27 @@ namespace DeadSix
                 Destroy(m);
             foreach (var w in wheels)
                 Destroy(w.smear);
+        }
+
+        // ================================================================= whoever drives it
+        /// <summary>You're in the seat, not on your way through the door.</summary>
+        public bool Seated => doing == Doing.Sitting || doing == Doing.GettingIn && (anchor.localPosition - toAt).magnitude < 0.35f || doing == Doing.GettingOut && (anchor.localPosition - fromAt).magnitude < 0.35f;
+
+        /// <summary>You look at it from behind, not from the seat.</summary>
+        public bool SeenFromBehind => behind != null && behind.Outside > 0.3f;
+
+        /// <summary>Where the driver sits and what they hold on to. size: how big they are. The wheel is read from what you see, so the hands follow it whatever turns it.</summary>
+        public SoldierBody.Seat Seat(float size)
+        {
+            var x = -driver.localPosition.x;
+            var turn = Axes.Flip(Quaternion.Inverse(steeringRest) * steering.localRotation);
+            sits.hip = new Vector3(x, kind.seatHigh, kind.seatBack) / size;
+            sits.wheel = new Place(Axes.Flip(transform.InverseTransformPoint(steering.position)) / size, Axes.Flip(steeringRest));
+            sits.turned = -2f * Mathf.Atan2(turn.z, turn.w);
+            sits.rim = 0.185f / size;
+            sits.own = Mine == this && !SeenFromBehind;
+            sits.pedals = new Vector3(x, kind.floor, kind.dash) / size;
+            return sits;
         }
 
         // ================================================================= the parts that move
@@ -351,6 +373,7 @@ namespace DeadSix
             p.move.Sit(anchor, LooksSide);
             (fromYaw, fromPitch) = (p.move.seatLook, p.move.pitch);
             behind = new CarCamera(this, p);
+            OwnBody.Of(p);
             if (throughDoor)
                 OpenDoor(0, true);
         }

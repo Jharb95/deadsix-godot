@@ -2076,7 +2076,8 @@ static partial class Program
         Meanwhile("it's yours", () => b.stacks.Count == 0 && b.empty && Items.Total(raid.kit.Everything) == had + inside, 5f);
         Meanwhile("the host's debug menu made a car", () => Spawned.Length == 1, 20f);
         Meanwhile("Hanna drives it", () => Spawned[0].taken && Spawned[0].Drive.Remote && Spawned[0].Drive.Velocity.magnitude > 3f, 20f);
-        Expect(Person("Hanna").body.Sits && !Person("Hanna").body.Model.gameObject.activeSelf, "and doesn't stand in the middle of it");
+        Expect(Person("Hanna").body.Sits && (Person("Hanna").body.transform.position - Spawned[0].transform.position).magnitude < 0.01f, "and sits in it");
+        Meanwhile("you see her at the wheel", () => Person("Hanna").body.Model.gameObject.activeSelf || !Person("Hanna").body.ride, 1f);
         Meanwhile("she gets out", () => !Spawned[0].taken && !Spawned[0].Drive.Remote && Spawned[0].Drive.Parked, 30f);
         Meanwhile("the host's debug menu made a car and robbers", () => Spawned.Length == 1 && Extras.Any(f => f.team == RaidGame.Cops + 1 && f.body), 20f);
         Press(Key.Tab);
