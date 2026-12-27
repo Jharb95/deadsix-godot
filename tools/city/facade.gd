@@ -117,7 +117,9 @@ func pierced(m: String, t: Transform3D, x0: float, x1: float, y0: float, y1: flo
 		if h[2] > y0 + 0.01:
 			kit.quad(m, p.call(h[0], h[2], 0), p.call(h[1], h[2], 0), p.call(h[1], h[2], z), p.call(h[0], h[2], z), k)
 		elif real:                       # the threshold: the floor of the room and the sidewalk both stop at the wall
-			kit.quad("slab", p.call(h[0], h[2] + 0.012, 0.03), p.call(h[1], h[2] + 0.012, 0.03), p.call(h[1], h[2] + 0.012, z - 0.02), p.call(h[0], h[2] + 0.012, z - 0.02), Color(0.42, 0.41, 0.39))
+			# it goes a little way under the floor inside, never in the same plane: those flicker
+			kit.quad("slab", p.call(h[0], h[2] + 0.012, 0.03), p.call(h[1], h[2] + 0.012, 0.03), p.call(h[1], h[2] + 0.012, z), p.call(h[0], h[2] + 0.012, z), Color(0.42, 0.41, 0.39))
+			kit.quad("slab", p.call(h[0], h[2] + 0.012, z), p.call(h[1], h[2] + 0.012, z), p.call(h[1], h[2] + 0.004, z - 0.02), p.call(h[0], h[2] + 0.004, z - 0.02), Color(0.42, 0.41, 0.39))
 		x = h[1]
 	face.call(x, x1, y0, y1)
 
@@ -341,7 +343,8 @@ func shut_door(t: Transform3D, x0: float, x1: float, y1: float, col: Color, real
 ## Door leaf left standing open, for doorways you can walk through.
 func open_leaf(t: Transform3D, x0: float, x1: float, y1: float, col: Color, m := "steel") -> void:
 	var hinge: Transform3D = t * Transform3D(Basis(Vector3.UP, deg_to_rad(rng.randf_range(80, 104))), Vector3(x0 + 0.02, 0, -THICK))
-	kit.soft(m, hinge, Vector3(0, 0.01, -0.022), Vector3(minf(x1 - x0 - 0.05, 1.0), y1 - 0.03, 0.022), col, 0.006)
+	# it starts a little inside the opening, or a line of light shows between the door and the wall
+	kit.soft(m, hinge, Vector3(-0.03, 0.01, -0.022), Vector3(minf(x1 - x0 - 0.05, 1.0), y1 - 0.03, 0.022), col, 0.006)
 	for z: float in [-0.022, 0.022]:
 		kit.rod("steel", hinge, Vector3(minf(x1 - x0 - 0.05, 1.0) - 0.1, 1.02, z), Vector3(minf(x1 - x0 - 0.05, 1.0) - 0.1, 1.02, z * 4.0), 0.026, -1, Color(0.7, 0.68, 0.62), 8)
 
@@ -513,9 +516,10 @@ func _fill(b: Dictionary, l: Dictionary, t: Transform3D, a: Array, real: bool, f
 				over.doors.append([t, x0, x1, 0.0, -THICK - 1.0, 0.0])
 			kit.group(g + "_front", 95.0)
 			open_leaf(t, x0, x1, y1, paint)
-			kit.box("steel", t, Vector3(x0 - 0.07, 0, -0.03), Vector3(x0, y1 + 0.07, 0.03), paint * 0.7, "d")
-			kit.box("steel", t, Vector3(x1, 0, -0.03), Vector3(x1 + 0.07, y1 + 0.07, 0.03), paint * 0.7, "d")
-			kit.box("steel", t, Vector3(x0, y1, -0.03), Vector3(x1, y1 + 0.07, 0.03), paint * 0.7)
+			# the frame stands out of the wall a little, or it lies in the same plane and flickers
+			kit.box("steel", t, Vector3(x0 - 0.07, 0, -0.03), Vector3(x0 + 0.012, y1 + 0.07, 0.03), paint * 0.7, "d")
+			kit.box("steel", t, Vector3(x1 - 0.012, 0, -0.03), Vector3(x1 + 0.07, y1 + 0.07, 0.03), paint * 0.7, "d")
+			kit.box("steel", t, Vector3(x0 + 0.012, y1 - 0.012, -0.03), Vector3(x1 - 0.012, y1 + 0.07, 0.03), paint * 0.7)
 		"S", "C":
 			if name == "" or a[0] == "C":
 				name = SHOPS[shop_number % SHOPS.size()]

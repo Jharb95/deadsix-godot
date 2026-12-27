@@ -103,13 +103,13 @@ func _walls() -> void:
 	r.w(-9, -5, 9, -5, [[1.1, 1.5, "d"], [16.9, 1.5, "d"]])
 	r.w(9, -5, 99, -5, [[8.0, 5.0, "raw", 3.7]])
 	glaze(-23.68, -5.0, -9.07, [[3.6, 1.6], [11.0, 1.6]])
-	r.w(-16.4, -99, -16.4, -5)
+	r.w(-16.4, -99, -16.4, -5.03)
 	r.w(-9, -99, -9, -5)
 	r.w(0, -99, 0, -5, [[4.98, 1.5, "d"]])
 	r.w(9, -99, 9, -5, [[4.5, 1.5, "d"]])
-	# the opening to the handover bay: a dark steel frame
+	# the opening to the handover bay: a dark steel frame, a little further in than the wall it covers
 	r.grp("walls", 130.0)
-	for q in [[14.42, 14.5, 0.0, 3.7], [19.5, 19.58, 0.0, 3.7], [14.42, 19.58, 3.7, 3.82]]:
+	for q in [[14.42, 14.52, 0.0, 3.68], [19.48, 19.58, 0.0, 3.68], [14.42, 19.58, 3.68, 3.82]]:
 		kit.box("steel", Transform3D(), Vector3(q[0], q[2], -5.11), Vector3(q[1], q[3], -4.89), COAL, "d" if q[2] == 0.0 else "")
 	# behind the reception: oak slats on black, with the name in lights
 	var h: float = r.top
