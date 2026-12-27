@@ -157,6 +157,54 @@ static partial class Program
         }
     }
 
+    /// <summary>For picture.mjs: wrapping a bandage round your arm, as you see it, every 1/22 of the whole. look: "" or "plo".</summary>
+    static void BandagePictures(string folder, string gun, string look, int steps)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
+        Until("the range starts", () => Only<Player>());
+        Wait(0.5f);
+        var p = Only<Player>();
+        p.guns.Wear(look);
+        p.guns.Carry(gun);
+        Wait(1.5f);
+        p.guns.stowed = true;
+        for (var i = 0; i <= steps; i++)
+        {
+            for (var k = 1; k <= 4; k++)
+            {
+                p.guns.bandage = Mathf.Max(0f, (i - 1 + k / 4f) / steps);
+                Wait(2.2f / steps / 4f);
+            }
+            Picture.Write($"{folder}/{gun}{look}{i:00}.json");
+        }
+        p.guns.stowed = false;
+        p.guns.bandage = -1f;
+        Wait(0.6f);
+        Expect(!p.guns.left.Wrapping, "the hands are free again");
+        Picture.Write($"{folder}/{gun}{look}{steps + 1:00}.json");
+    }
+
+    /// <summary>For picture.mjs: another soldier doing it, from the front.</summary>
+    static void BandageOutside(string folder)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
+        Until("the range starts", () => Only<Player>());
+        Wait(0.5f);
+        var s = Soldier.Make<Soldier>(0, "", "", false, Only<Player>().transform.position + Vector3.forward * 3f, 90f);
+        s.now.gun = "m4";
+        Wait(1f);
+        for (var i = 1; i < 12; i++)
+        {
+            s.now.doing = Doing.Bandage;
+            s.now.progress = i / 12f;
+            Wait(0.05f);
+            Picture.Write($"{folder}/wrap{i:00}.json", s.Feet + new Vector3(1.6f, 1.4f, 1.1f), s.Feet + Vector3.up * 1.15f);
+        }
+        s.now.doing = 0;
+        Wait(0.5f);
+        Picture.Write($"{folder}/wrap12.json", s.Feet + new Vector3(1.6f, 1.4f, 1.1f), s.Feet + Vector3.up * 1.15f);
+    }
+
     /// <summary>For picture.mjs: Big Weld and his blowtorch, with real animations.</summary>
     static void BossPictures(string folder)
     {

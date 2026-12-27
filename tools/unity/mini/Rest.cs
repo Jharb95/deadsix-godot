@@ -55,6 +55,7 @@ namespace UnityEngine
         public Bounds bounds { get; set; }
         public Vector3[] vertices { get => gone ? throw new MissingReferenceException("UnityEngine.Mesh") : points; set => points = value; }
         public Vector3[] normals { get; set; }
+        public Vector4[] tangents { get; set; }
         public Color[] colors { get; set; }
         public Rendering.IndexFormat indexFormat { get; set; }
         public void MarkDynamic() { }
@@ -259,6 +260,7 @@ namespace UnityEngine
     {
         internal string from;           // the picture's file
         internal Color[] dots;
+        internal string model;          // the model it came with, and the number of its material in there
         public static Texture2D whiteTexture { get; } = Mini.File(() => new Texture2D(4, 4));
         public Texture2D(int w, int h, TextureFormat f = 0, bool mips = true, bool linear = false) { width = w; height = h; }
         public void SetPixels32(Color32[] c) { if (c.Length != width * height) throw new ArgumentException("not the right number of dots"); dots = Array.ConvertAll(c, d => (Color)d); }
@@ -573,12 +575,12 @@ namespace UnityEngine
             var r = d.RootElement;
             var nodes = r.GetProperty("nodes").EnumerateArray().ToArray();
             var made = nodes.Select(n => new GameObject(n.TryGetProperty("name", out var x) ? x.GetString() : "node")).ToArray();
-            var looks = r.TryGetProperty("materials", out var ms) ? ms.EnumerateArray().Select(m =>
+            var looks = r.TryGetProperty("materials", out var ms) ? ms.EnumerateArray().Select((m, number) =>
             {
                 var look = new Material(new Shader()) { name = m.TryGetProperty("name", out var x) ? x.GetString() : "" };
                 look.SetColor("baseColorFactor", Color.white);
                 if (m.TryGetProperty("pbrMetallicRoughness", out var pbr) && pbr.TryGetProperty("baseColorTexture", out _) || m.TryGetProperty("normalTexture", out _))
-                    look.SetTexture("baseColorTexture", new Texture2D(4, 4) { name = "from the model" });
+                    look.SetTexture("baseColorTexture", new Texture2D(4, 4) { name = "from the model", model = Path.GetFullPath(path) + "#" + number });
                 return look;
             }).ToArray() : new Material[0];
             for (var i = 0; i < nodes.Length; i++)

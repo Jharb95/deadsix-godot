@@ -105,7 +105,7 @@ namespace DeadSix
             var walks = onFoot && !car && !player.move.flying;
             me.ride = sits ? car : null;
             var s = SoldierState.Of(player);
-            s.doing = sits ? Doing.Sit : s.doing & ~Doing.Sit;
+            s.doing = sits ? Doing.Sit : s.doing & ~(Doing.Sit | Doing.Bandage);      // you already see your hands wrap the bandage
             if (player.guns.Current.loan)
                 s.gun = "";
             if (walks)

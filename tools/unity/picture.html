@@ -105,7 +105,8 @@ window.draw = async (file, w, h) => {
       parts = [new THREE.Mesh(g)]
     }
     for (const [i, p] of parts.entries()) {
-      const mat = await look(t.looks[i] ?? t.looks[0], t.from && p.material)
+      const l = t.looks[i] ?? t.looks[0]
+      const mat = !t.from && l?.model ? await (await model(l.model.split('#')[0])).parser.getDependency('material', +l.model.split('#')[1]) : await look(l, t.from && p.material)
       let o
       if (t.bones) {
         const [f] = t.from.split('#')

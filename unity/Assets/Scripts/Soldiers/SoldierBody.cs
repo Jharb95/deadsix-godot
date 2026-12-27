@@ -101,7 +101,7 @@ namespace DeadSix
         public bool handsUp;                        // giving up: gun gone, both hands in the air
         public bool crawling;                       // badly hurt: on hands and knees, without a gun
         public float pitch;                         // looking up (+) or down (-), radians
-        public float reload = -1f, inject = -1f, plate = -1f;       // 0..1 while doing it, otherwise -1
+        public float reload = -1f, inject = -1f, plate = -1f, bandage = -1f;       // 0..1 while doing it, otherwise -1
         public float knife = -1f;                   // seconds into the attack, otherwise -1
         public bool stabbing;
 
@@ -135,6 +135,8 @@ namespace DeadSix
         readonly float leg;                         // how long a leg is
         readonly Dictionary<string, Transform> things = new Dictionary<string, Transform>();        // the knife and so on, once they've been used
         StimMoves.Model stim;                       // the same for an injector
+        BandageMoves.Strip strip;                   // and a bandage
+        readonly string look;
 
         GunModel gun;
         string gunId = "";
@@ -144,8 +146,10 @@ namespace DeadSix
         Vector2 vel;
         float aim01, sprint01, busy01, air01, move01, raise01 = 1f, giveUp01, crawl01;
 
-        public SoldierBody(Transform model)
+        /// <param name="look">what they wear, see SoldierLooks</param>
+        public SoldierBody(Transform model, string look)
         {
+            this.look = look;
             space = model;
             var all = SoldierLooks.Bones(model);
             foreach (var b in all)
@@ -471,10 +475,13 @@ namespace DeadSix
 
             // where the gun goes, then the head to its sights, then the arms to the gun
             var armed = gun != null && !handsUp && crawl <= 0f;
+            var wraps = !armed && bandage >= 0f && !handsUp && crawl <= 0f;
             var g1 = armed ? PlaceGun(pistol, aim, sprint, loading) : Place.Zero;
             g1 = PoseHead(g1, aim, loading, armed && !pistol);
             if (armed)
                 PoseArms(g1, pistol, sprint, loading, mix);
+            else if (wraps)
+                PoseBandage(mix, move);
             else
                 for (var s = 0; s < 2; s++)
                     FreeArm(s, mix, move);
@@ -482,6 +489,8 @@ namespace DeadSix
                 t.Value.gameObject.SetActive(armed && Shown(t.Key));
             if (!armed || inject < 0f)
                 stim?.Show(-1f, Place.Zero);
+            if (!wraps)
+                strip?.Hide();
 
             Leg(0, pelvis, hip, left);
             Leg(1, pelvis, hip, right);
@@ -577,6 +586,8 @@ namespace DeadSix
             // with nothing to do, the soldier keeps glancing around a little
             var glance = (0.10f * Mathf.Sin(time * 0.53f) + 0.06f * Mathf.Sin(time * 1.27f)) * (1f - aim) * (1f - loading) * (1f - Calc.Ease(move01));
             var head = Y(0.10f * loading + glance) * X(-shownPitch * 0.95f + down + 0.20f * weld) * Z(0.26f * weld);
+            if (bandage >= 0f)                      // eyes on the arm
+                head *= X(0.45f * BandageMoves.InHands(bandage));
             // too weak to hold it up, but they look where they're going
             head *= X((0.62f + 0.04f * Mathf.Sin(time * 2.6f)) * Calc.Ease(crawl01));
             var half = Quaternion.Slerp(chest, head, 0.5f);
@@ -721,6 +732,22 @@ namespace DeadSix
             }
             Reach(0, wl, chest * elbowL);
             gun.Hold(g * new Place(-gun.offset, Quaternion.identity));
+        }
+
+        /// <summary>Wrapping a bandage: what you see yourself do, a bit lower, in front of the chest.</summary>
+        void PoseBandage(Vector3 mix, float move)
+        {
+            strip ??= new BandageMoves.Strip(space, Layers.World, look);
+            var eyes = new Place(OnChest(eye + new Vector3(0, -0.20f, -0.09f)), chest * Y(Mathf.PI));
+            var k = BandageMoves.InHands(bandage);
+            var loose = Grips.Open(Grips.Get("knife", "L").fingers, 0.45f);
+            Reach(0, Grips.Blend(new Hand(Swing(0, mix, move), loose), BandageMoves.Left(bandage, arms[0].arm, eyes), k), chest * new Vector3(0.6f, -1f, -0.1f));
+            loose = Grips.Open(Grips.Get("knife", "R").fingers, 0.45f);
+            Reach(1, Grips.Blend(new Hand(Swing(1, mix, move), loose), BandageMoves.Right(bandage, arms[0].arm, arms[1].arm, eyes, look), k), chest * new Vector3(-1f, -0.45f, 0.1f));
+            if (k > 0.5f)
+                strip.Show(bandage, arms[0].arm, eyes);
+            else
+                strip.Hide();
         }
 
         /// <summary>The left hand while a pistol is aimed: a fist resting on the vest.</summary>

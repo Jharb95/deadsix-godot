@@ -82,7 +82,7 @@ namespace DeadSix
                 foreach (var b in skin.bones)
                     rest[b] = b.localRotation;
             }
-            body = new SoldierBody(model);
+            body = new SoldierBody(model, look);
         }
 
         bool foe;
@@ -251,7 +251,7 @@ namespace DeadSix
         public bool Crawls => Is(Doing.Crawl);
         /// <summary>In a car.</summary>
         public bool Sits => Is(Doing.Sit);
-        bool NoGun => down || Crawls || Sits;
+        bool NoGun => down || Crawls || Sits || Is(Doing.Bandage);
 
         void Travel(float dt)
         {
@@ -284,6 +284,7 @@ namespace DeadSix
             body.empty = Is(Doing.Empty);
             body.plate = Is(Doing.Plate) ? now.progress : -1f;
             body.inject = Is(Doing.Inject) ? now.progress : -1f;
+            body.bandage = Is(Doing.Bandage) ? now.progress : -1f;
             body.crawling = Crawls;
             if (NoGun != wasDown)
             {
