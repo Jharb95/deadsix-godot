@@ -36,6 +36,20 @@ namespace DeadSix
         const float AirDrag = 0.9f, AirStop = 3f;       // share of the turning lost in a second, while you turn it and when you let go
         const float Righting = 1.5f;                    // it helps you land on your wheels
         const float RollOver = 17f;                     // on its roof: how hard A and D rock it
+        const float HighUp = 1.3f, LongUp = 0.8f;      // metres and seconds: only then it flies. A hop over a curb is no jump, and you're still steering
+
+        // staying on its wheels
+        const float MayLean = 7f;                       // degrees: more than that, close to the ground, and it's pushed back
+        const float Upright = 50f, UprightBrake = 8f;   // how hard
+        const float RollsFast = 1.4f;                   // radians a second: rolling over faster than that is slowed down too
+
+        // the handbrake throws the tail around: this fast at most, and with more grip in front to pull it through
+        const float HandTurn = 1.9f, HandPush = 4.5f, HandGrip = 1.22f;
+
+        // a burnout: the brake holds the front wheels, the engine spins the rear ones, and steering swings the tail around
+        const float BurnBelow = 7f;                     // metres a second: faster, and it brakes first
+        const float BurnTurn = 1.9f;                    // radians a second
+        const float BurnPush = 0.45f;                   // how much of it still pushes at the car
 
         public class Wheel
         {
@@ -57,6 +71,11 @@ namespace DeadSix
         public float gas, steer;                        // -1..1
         public Vector2 lean;                            // x: right, y: forward
         public bool handbrake, driven;                  // driven: somebody's in it
+        public bool both;                               // brake and gas together
+        /// <summary>The rear wheels spin while the car stands.</summary>
+        public bool Burning { get; private set; }
+        /// <summary>High enough to turn it in the air.</summary>
+        public bool Flying { get; private set; }
 
         public float Turned { get; private set; }       // degrees of the front wheels, to the right
         public float AirTime { get; private set; }
@@ -111,6 +130,7 @@ namespace DeadSix
             Body.mass = kind.mass;
             Body.linearDamping = Body.angularDamping = 0f;
             Body.maxAngularVelocity = 9f;
+            Body.maxDepenetrationVelocity = 3f;         // stuck in something, it's pushed out gently
             Body.centerOfMass = new Vector3(0, Heavy, middle);
             var s = kind.size;
             // as a box of its size, but slower to roll and to spin around, as GTA does it
@@ -139,6 +159,7 @@ namespace DeadSix
             Parked = true;
             Hold();
             gas = steer = Push = Revs = AirTime = 0f;
+            both = Burning = Flying = false;
             foreach (var w in wheels)
                 w.spin = w.slides = 0f;
         }
@@ -187,17 +208,23 @@ namespace DeadSix
             if (remote)
             {
                 foreach (var w in wheels)
-                    w.spin = !w.front && handbrake ? 0f : Speed / w.radius;
+                    Follow(w, at, turn);
                 return;
             }
             var velocity = Body.linearVelocity;
             var speed = velocity.magnitude;
             InTheAir(velocity, dt);
+            Flying = AirTime > 0.08f && (AirTime > LongUp || !Ground(Body.worldCenterOfMass, Vector3.down, Heavy + HighUp, out _));
+            Burning = driven && both && Down >= 2 && Mathf.Abs(Speed) < BurnBelow;
             TurnWheels(Quaternion.Inverse(turn) * velocity, dt);
             Springs(turn, dt);
             Tires(turn, dt);
             if (Down >= 2 && !handbrake)
                 Calm(turn, velocity);
+            if (driven && Down >= 2 && (handbrake || Burning))
+                Swing(turn);
+            if (!Flying)
+                StayUp(turn);
             Body.AddForce(-velocity * (speed * 0.40f));                                 // the wind
             if (Down > 0)
                 Body.AddForce(turn * Vector3.down * (speed * speed * 0.35f));           // presses it onto the road
@@ -252,6 +279,16 @@ namespace DeadSix
             w.up = most;
         }
 
+        /// <summary>What a wheel does when another computer drives: from how the car moves.</summary>
+        void Follow(Wheel w, Vector3 at, Quaternion turn)
+        {
+            var ahead = Quaternion.AngleAxis(w.front ? Turned : 0f, turn * Vector3.up) * (turn * Vector3.forward);
+            var v = Velocity + Vector3.Cross(heard.spin, turn * w.rest);
+            var along = Vector3.Dot(v, ahead);
+            w.spin = Burning ? w.front ? 0f : Mathf.Lerp(20f, 70f, Revs) : !w.front && handbrake ? 0f : along / w.radius;
+            w.slides = w.down ? new Vector2(w.spin * w.radius - along, Vector3.Dot(v, turn * Vector3.right)).magnitude : 0f;
+        }
+
         void Springs(Quaternion turn, float dt)
         {
             for (var i = 0; i < 4; i++)
@@ -269,7 +306,9 @@ namespace DeadSix
                 brake = Mathf.Clamp(brake, -mass * Mathf.Abs(closing) * 0.6f / dt, mass * Mathf.Abs(closing) * 0.6f / dt);
                 // the bar between left and right: it leans less
                 var bar = (w.up - wheels[i ^ 1].up) * stiff * 0.15f;
-                w.press = Mathf.Clamp(stiff * (w.up + kind.droop) + stiff * 7f * stop + brake + bar, 0f, mass * G * 12f);
+                // a curb under one side is soft, as a tire is: otherwise sliding into one throws the car over. Coming down hard, it may push hard
+                var hard = Mathf.Lerp(2.2f, 12f, Mathf.InverseLerp(1.2f, 4.5f, closing));
+                w.press = Mathf.Clamp(stiff * (w.up + kind.droop) + stiff * 7f * stop + brake + bar, 0f, mass * G * hard);
                 Body.AddForceAtPosition(w.normal * w.press, w.at);
             }
         }
@@ -280,7 +319,7 @@ namespace DeadSix
             wheelSteer = Mathf.MoveTowards(wheelSteer, steer, dt * (Mathf.Abs(steer) < 0.1f || steer * wheelSteer < 0f ? 6f : 3.6f));
             var fast = Mathf.Max(going.z * going.z, 1f);
             // as much as the tires can use at this speed: at walking pace all of it, on the highway a few degrees
-            var most = Mathf.Min(Lock, Mathf.Atan(wheelbase * kind.grip * G / fast) * Mathf.Rad2Deg + BestSlide * 0.75f);
+            var most = Mathf.Min(Lock, Mathf.Atan(wheelbase * kind.grip * G / fast) * Mathf.Rad2Deg + BestSlide * (handbrake ? 1.4f : 0.75f));
             var drift = going.z > 4f ? Mathf.Atan2(going.x, going.z) * Mathf.Rad2Deg : 0f;
             if (Mathf.Abs(drift) > 6f && drift * wheelSteer > 0f)
                 most = Mathf.Min(Lock, Mathf.Max(most, Mathf.Abs(drift) + BestSlide));          // steering against a slide: take what you need
@@ -292,11 +331,13 @@ namespace DeadSix
         /// <summary>Newtons at the wheels.</summary>
         float Engine(float gas, float rolls, float dt)
         {
+            if (Burning)                                // no pause between the gears, or the tires would grab the road
+                (gear, shifting) = (Mathf.Min(gear, 1), 0f);
             var top = gears[gear] * kind.topSpeed;
             Revs = Mathf.Lerp(Revs, Mathf.Clamp01(Mathf.Abs(rolls) / (gas < 0f && rolls < 1f ? Backwards * 1.4f : top)), Calc.Toward(14f, dt));
             shifting -= dt;
-            if (shifting <= 0f && rolls > top * 0.96f && gear < gears.Length - 1 && gas > 0f)
-                (gear, shifting) = (gear + 1, ShiftTime);
+            if (shifting <= 0f && rolls > top * 0.96f && gear < (Burning ? 1 : gears.Length - 1) && gas > 0f)
+                (gear, shifting) = (gear + 1, Burning ? 0f : ShiftTime);
             else if (shifting <= 0f && gear > 0 && rolls < gears[gear - 1] * kind.topSpeed * (gas > 0.5f ? 0.8f : 0.6f))
                 gear--;
             Push = shifting > 0f ? 0.1f : Mathf.Abs(gas);
@@ -312,30 +353,35 @@ namespace DeadSix
         {
             var speed = Speed;
             float drive = 0f, brake = 0f;
-            if (gas > 0f && speed < -1f || gas < 0f && speed > 1f)
+            if (Burning)
+                drive = 1f;
+            else if (both)
+                brake = 1f;                             // too fast for a burnout: first it slows down
+            else if (gas > 0f && speed < -1f || gas < 0f && speed > 1f)
                 brake = Mathf.Abs(gas);                 // the other way: first it has to stop
             else
                 drive = gas;
-            Braking = driven && (brake > 0f || handbrake);
+            Braking = driven && (brake > 0f || handbrake || Burning);
+            var front = Burning ? 0f : kind.front;      // the brake holds those
             float rolls = 0f, turning = 0f;
             foreach (var w in wheels)
             {
-                var part = (w.front ? kind.front : 1f - kind.front) / 2f;
+                var part = (w.front ? front : 1f - front) / 2f;
                 rolls += w.spin * w.radius * part;
                 turning += part;
             }
-            var force = Engine(drive, turning > 0f ? rolls / turning : speed, dt);
+            var force = Engine(drive, turning > 0f ? rolls / turning : speed, dt) * (Burning ? 1.3f : 1f);
             var up = turn * Vector3.up;
             foreach (var w in wheels)
             {
-                var part = (w.front ? kind.front : 1f - kind.front) / 2f;
+                var part = (w.front ? front : 1f - front) / 2f;
                 var weight = w.share * kind.mass * G;
-                var hold = kind.grip * (w.front ? 1f : kind.rear);
+                var hold = kind.grip * (w.front ? handbrake && driven ? HandGrip : 1f : kind.rear);
                 var torque = force * part * w.radius;
                 var stop = brake * hold * weight * w.radius * (w.front ? 1.15f : 0.8f);          // just less than what makes them slide
                 if (drive == 0f)
                     stop += kind.mass * G * 0.05f * part * w.radius;                              // the engine slows it down
-                if (!driven || handbrake && !w.front)
+                if (!driven || handbrake && !w.front || Burning && w.front)
                     stop += hold * weight * w.radius * 1.8f;
                 Tire(w, turn, up, torque, stop, hold, dt);
             }
@@ -353,6 +399,38 @@ namespace DeadSix
             var wild = Mathf.InverseLerp(BestSlide, 35f, Mathf.Abs(drift));
             if (spins * drift < 0f)                                                             // and it's still getting further
                 Body.AddTorque(up * (-spins * wild * 7f), ForceMode.Acceleration);
+        }
+
+        /// <summary>The tail comes around, towards the side you steer: with the handbrake while you drive, or in a burnout on the spot.</summary>
+        void Swing(Quaternion turn)
+        {
+            var up = turn * Vector3.up;
+            var want = wheelSteer * (Burning ? BurnTurn : HandTurn * Mathf.InverseLerp(2f, 8f, Velocity.magnitude) * Mathf.InverseLerp(-0.5f, 0.5f, Vector3.Dot(Velocity.normalized, turn * Vector3.forward)));
+            var now = Vector3.Dot(Body.angularVelocity, up);
+            if (Mathf.Abs(wheelSteer) > 0.1f && (want - now) * want > 0f)
+                Body.AddTorque(up * ((want - now) * HandPush), ForceMode.Acceleration);
+        }
+
+        /// <summary>
+        /// A car that leans too far next to the ground is pushed back onto its wheels, as GTA's are: its curbs and parked cars don't throw you over
+        /// either. After a real jump you can still land on your roof, and once it lies on its side this doesn't lift it.
+        /// </summary>
+        void StayUp(Quaternion turn)
+        {
+            var up = turn * Vector3.up;
+            if (up.y < 0.35f)
+                return;
+            var road = Vector3.zero;                    // on a hill, upright is what the road says
+            foreach (var w in wheels)
+                if (w.down)
+                    road += w.normal;
+            road = Down >= 3 ? road.normalized : Vector3.up;
+            var ahead = turn * Vector3.forward;
+            var leans = Vector3.SignedAngle(up, Vector3.ProjectOnPlane(road, ahead), ahead);           // this far it has to turn back
+            var over = Mathf.Sign(leans) * Mathf.Max(0f, Mathf.Abs(leans) - MayLean) * Mathf.Deg2Rad;
+            var rolls = Vector3.Dot(Body.angularVelocity, ahead);
+            var slow = over != 0f ? rolls : Mathf.Sign(rolls) * Mathf.Max(0f, Mathf.Abs(rolls) - RollsFast);
+            Body.AddTorque(ahead * Mathf.Clamp(over * Upright - slow * UprightBrake, -60f, 60f), ForceMode.Acceleration);
         }
 
         void Tire(Wheel w, Quaternion turn, Vector3 up, float torque, float stop, float hold, float dt)
@@ -378,7 +456,7 @@ namespace DeadSix
             // sideways: nothing at first, best at a small slide, less in a big one
             var slide = Mathf.Atan2(Mathf.Abs(across), Mathf.Max(Mathf.Abs(along), 2.5f)) * Mathf.Rad2Deg;
             var good = slide < BestSlide ? Mathf.Sin(slide / BestSlide * Mathf.PI / 2f) : Mathf.Lerp(1f, Sliding, (slide - BestSlide) / (WorstSlide - BestSlide));
-            if (torque != 0f && !handbrake)             // a careful foot: only what the bend leaves over, or you'd spin around on every corner
+            if (torque != 0f && !handbrake && !Burning)             // a careful foot: only what the bend leaves over, or you'd spin around on every corner
             {
                 var left = Mathf.Sqrt(1f - 0.85f * good * good) * grip * w.radius;
                 var less = Mathf.Clamp(torque, -left, left);
@@ -403,7 +481,7 @@ namespace DeadSix
             w.spin = Mathf.Clamp(Mathf.MoveTowards(spin - push * w.radius * dt / heavy, 0f, can), -160f, 220f);
             w.slides = new Vector2(w.spin * w.radius - along, across).magnitude;
             var high = Vector3.Dot(Body.worldCenterOfMass - w.at, up) * LeansFrom;
-            Body.AddForceAtPosition(ahead * push + right * side, w.at + up * high);
+            Body.AddForceAtPosition(ahead * (push * (Burning && !w.front ? BurnPush : 1f)) + right * side, w.at + up * high);
         }
 
         // ================================================================= in the air
@@ -435,7 +513,7 @@ namespace DeadSix
                     Body.AddTorque(turn * Vector3.back * (lean.x * RollOver), ForceMode.Acceleration);
                 return;
             }
-            if (AirTime < 0.08f)
+            if (!Flying)
                 return;
             var want = new Vector3(lean.y * PitchPush, handbrake ? lean.x * YawPush : 0f, handbrake ? 0f : -lean.x * RollPush);
             // which way it would have to turn to be upright: only when it's not too far gone
@@ -473,13 +551,13 @@ namespace DeadSix
             public Vector3 at, velocity, spin;
             public Quaternion turn;
             public float steer, revs, push;
-            public bool handbrake;
+            public bool handbrake, burning;
 
             public Msg Put(Msg m)
             {
                 var sign = turn.w < 0f ? -1f : 1f;
                 return m.Put(at).Small(turn.x * sign, -1f, 1f).Small(turn.y * sign, -1f, 1f).Small(turn.z * sign, -1f, 1f).Small(velocity.x, -90f, 90f).Small(velocity.y, -90f, 90f).Small(velocity.z, -90f, 90f)
-                    .Small(spin.x, -10f, 10f).Small(spin.y, -10f, 10f).Small(spin.z, -10f, 10f).Small(steer, -Lock, Lock).Put((byte)(Mathf.Clamp01(revs) * 255f)).Put((byte)(Mathf.Clamp01(push) * 255f)).Put(handbrake);
+                    .Small(spin.x, -10f, 10f).Small(spin.y, -10f, 10f).Small(spin.z, -10f, 10f).Small(steer, -Lock, Lock).Put((byte)(Mathf.Clamp01(revs) * 255f)).Put((byte)(Mathf.Clamp01(push) * 255f)).Put((byte)((handbrake ? 1 : 0) | (burning ? 2 : 0)));
             }
 
             public static Report Read(Msg m)
@@ -492,7 +570,8 @@ namespace DeadSix
                 r.steer = m.Small(-Lock, Lock);
                 r.revs = m.Byte() / 255f;
                 r.push = m.Byte() / 255f;
-                r.handbrake = m.Bool();
+                var feet = m.Byte();
+                (r.handbrake, r.burning) = ((feet & 1) != 0, (feet & 2) != 0);
                 return r;
             }
         }
@@ -508,7 +587,7 @@ namespace DeadSix
         public Report Now() => new Report
         {
             at = Body.position, turn = Body.rotation, velocity = Velocity, spin = Parked || remote ? Vector3.zero : Body.angularVelocity,
-            steer = Turned, revs = Revs, push = Push, handbrake = handbrake,
+            steer = Turned, revs = Revs, push = Push, handbrake = handbrake, burning = Burning,
         };
 
         public void Hear(Report r)
@@ -523,7 +602,7 @@ namespace DeadSix
                 transform.SetPositionAndRotation(r.at, r.turn);
             heard = r;
             heardAt = Time.time;
-            (handbrake, Revs, Push, Turned) = (r.handbrake, r.revs, r.push, r.steer);
+            (handbrake, Burning, Revs, Push, Turned) = (r.handbrake, r.burning, r.revs, r.push, r.steer);
         }
 
         /// <summary>Whoever drove it has left it there.</summary>
@@ -532,6 +611,7 @@ namespace DeadSix
             remote = false;
             Place(r.at, r.turn);
             Turned = 0f;
+            Burning = false;
         }
 
         void Update()

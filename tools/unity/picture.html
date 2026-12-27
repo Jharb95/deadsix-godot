@@ -90,13 +90,14 @@ window.draw = async (file, w, h) => {
     if (t.from) {
       const [f, n] = t.from.split('#')
       const m = await (await model(f)).parser.getDependency('mesh', +n)
-      parts = m.isMesh ? [m] : m.children
+      parts = (m.isMesh ? [m] : m.children).slice(0, t.looks.length)          // after those come the parts that hang on it
     } else {
       let g
       if (t.points.length) {
         g = new THREE.BufferGeometry()
         g.setAttribute('position', new THREE.Float32BufferAttribute(t.points.map((v, i) => i % 3 ? v : -v), 3))
         if (t.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(t.uv, 2))
+        if (t.colors) g.setAttribute('color', new THREE.Float32BufferAttribute(t.colors, 4))
         const f = t.faces.slice()
         for (let i = 0; i < f.length; i += 3) [f[i], f[i + 1]] = [f[i + 1], f[i]]
         g.setIndex(f); g.computeVertexNormals()
@@ -119,6 +120,7 @@ window.draw = async (file, w, h) => {
         o.matrix.copy(place(t.at))
       }
       if (t.looks[0]?.edge) { o.material = await peaks(t.looks[0]); o.renderOrder = -1; o.frustumCulled = false; o.userData.layer = t.layer; far.push(o); scene.add(o); continue }
+      if (t.colors) mat.vertexColors = true
       o.matrixAutoUpdate = false; o.frustumCulled = false
       o.castShadow = o.receiveShadow = !mat.transparent
       o.userData.layer = t.layer

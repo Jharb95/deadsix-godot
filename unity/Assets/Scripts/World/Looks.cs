@@ -80,6 +80,15 @@ namespace DeadSix
             return new Color(0.03f, 0.027f, 0.025f, Mathf.Clamp01(a * a) * 0.75f);
         })));
 
+        /// <summary>A black stripe from a tire: soft at the sides, with the lighter lines its tread leaves.</summary>
+        public static Material Rubber => Once("rubber", () => Make("Stain", Color.white, Picture(64, (u, v) =>
+        {
+            var side = Mathf.Abs(u);
+            var edge = Mathf.SmoothStep(0f, 1f, (1f - side) / 0.25f);
+            var line = Mathf.Min(Mathf.Abs(side - 0.22f), Mathf.Abs(side - 0.62f));
+            return new Color(0.016f, 0.015f, 0.016f, edge * Mathf.Lerp(0.6f, 1f, Mathf.Clamp01(line / 0.09f)));
+        })));
+
         public static Material Hole => Once("hole", () => Make("Stain", Color.white, Picture(32, (u, v) =>
         {
             var r = Mathf.Sqrt(u * u + v * v);

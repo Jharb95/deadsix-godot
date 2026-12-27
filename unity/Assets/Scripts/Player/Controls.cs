@@ -71,6 +71,9 @@ namespace DeadSix
         /// <summary>1: full speed ahead, -1: brake, and then backwards. W and S, or the triggers.</summary>
         public static float Gas => Mathf.Clamp((Legs == null ? 0f : Legs.wKey.ReadValue() - Legs.sKey.ReadValue()) + (Pad == null ? 0f : Pad.rightTrigger.ReadValue() - Pad.leftTrigger.ReadValue()), -1f, 1f);
 
+        /// <summary>Gas and brake at once: W and S, or both triggers.</summary>
+        public static bool Burnout => Legs != null && Legs.wKey.isPressed && Legs.sKey.isPressed || Pad != null && Pad.rightTrigger.ReadValue() > 0.5f && Pad.leftTrigger.ReadValue() > 0.5f;
+
         /// <summary>x: to the right, y: forward. A D and W S, or the left stick. Steers, and turns the car while it's in the air.</summary>
         public static Vector2 Lean
         {

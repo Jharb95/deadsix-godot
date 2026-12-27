@@ -15,7 +15,8 @@ namespace DeadSix
         static Fx me;
         static readonly int baseColor = Shader.PropertyToID("_BaseColor");
 
-        ParticleSystem sparks, dust, blood;
+        ParticleSystem sparks, dust, blood, smoke;
+        float smokeLeft;
         readonly LineRenderer[] tracers = new LineRenderer[32];
         readonly float[] tracerLeft = new float[32];
         readonly MeshRenderer[] stains = new MeshRenderer[120];
@@ -32,6 +33,10 @@ namespace DeadSix
             sparks = Burst("Sparks", Looks.Spark, 1f);
             dust = Burst("Dust", Looks.Dust, 0.05f);
             blood = Burst("Blood", Looks.Dust, 1f);
+            smoke = Burst("Tire smoke", Looks.Smoke, -0.012f);
+            var grows = smoke.sizeOverLifetime;
+            grows.enabled = true;
+            grows.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.22f), new Keyframe(0.35f, 0.7f), new Keyframe(1f, 1f)));
             for (var i = 0; i < tracers.Length; i++)
             {
                 var go = new GameObject("Tracer");
@@ -189,6 +194,27 @@ namespace DeadSix
         {
             if (me)
                 Throw(me.dust, at + Vector3.up * 0.08f, (Vector3.up + going * 0.12f).normalized, 1, 1.2f, 1.1f, new Color(0.72f, 0.72f, 0.74f, 0.10f + 0.16f * much), 1.3f);
+        }
+
+        /// <summary>
+        /// One rear wheel of a burnout, called every frame: thick white smoke that shoots out behind the tire, slows down and hangs over the road.
+        /// much: 0..1, how fast it spins.
+        /// </summary>
+        public static void Burnout(Vector3 at, Vector3 back, float much, float dt)
+        {
+            if (!me)
+                return;
+            me.smokeLeft = Mathf.Min(me.smokeLeft + dt * 34f * much, 6f);
+            for (; me.smokeLeft >= 1f; me.smokeLeft--)
+            {
+                var way = back * Random.Range(0.2f, 1.7f) + new Vector3(Random.Range(-0.7f, 0.7f), Random.Range(0.15f, 0.7f), Random.Range(-0.7f, 0.7f));
+                var gray = Random.Range(0.42f, 0.56f);
+                me.smoke.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at + Vector3.up * 0.12f, velocity = way, startSize = Random.Range(2f, 3.6f), startLifetime = Random.Range(1.8f, 3.6f),
+                    startColor = new Color(gray, gray, gray * 1.03f, Random.Range(0.22f, 0.38f)), rotation = Random.Range(0f, 360f), angularVelocity = Random.Range(-25f, 25f),
+                }, 1);
+            }
         }
 
         /// <summary>Metal on metal.</summary>
