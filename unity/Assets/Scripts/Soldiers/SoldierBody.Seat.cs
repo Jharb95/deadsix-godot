@@ -21,61 +21,10 @@ namespace DeadSix
 
         public Seat seat;                           // set: they sit in it
 
-        class Grip
-        {
-            public float at;                        // where on the rim, in radians to the left of the top
-            public float from, step = 1f;           // on its way to another place, 0..1
-        }
-
-        readonly Grip[] grips = { new Grip(), new Grip() };
-        const float Holds = 68f * Mathf.Deg2Rad;            // the hands belong here, left and right of the top
-        const float MostAround = 78f * Mathf.Deg2Rad;       // this far from there it lets go
-        const float TakesAt = 42f * Mathf.Deg2Rad;          // and takes hold again this far on the other side
-        const float Slides = 100f * Mathf.Deg2Rad;          // the other hand is still busy: the rim slides through this one
-        const float RegripTime = 0.22f, Lets = 0.045f;      // seconds, and how far the hand comes off the rim
-        const float BackAfter = 0.35f;                      // the wheel is straight this long: the hands go back to where they belong
+        const float Holds = 68f * Mathf.Deg2Rad;            // the hands stay here on the rim, left and right of the top. The wheel turns 110 degrees at most, so they never let go
         const float Low = 0.015f, Ahead = 0.075f;           // of the hips, from the middle of the cushion
         const float Back = -0.17f, BackOwn = -0.36f;        // radians the chest leans; and when you look out of their eyes, so your vest doesn't hide the wheel
         const float GiveOwn = 0.17f;                        // then nobody sees the shoulders, and they come forward this much
-        float wheelWas, straightFor;
-        bool seated;
-
-        void Steer(float dt)
-        {
-            if (!seated)
-            {
-                wheelWas = seat.turned;
-                for (var s = 0; s < 2; s++)
-                    (grips[s].at, grips[s].step) = (0f, 1f);
-                seated = true;
-            }
-            // only how far it turned since the last frame: it goes around more than once
-            var by = Calc.Wrap(seat.turned - wheelWas);
-            wheelWas = seat.turned;
-            straightFor = Mathf.Abs(by) < 0.004f && Mathf.Abs(Calc.Wrap(seat.turned)) < 0.12f ? straightFor + dt : 0f;
-            for (var s = 0; s < 2; s++)
-            {
-                var g = grips[s];
-                var other = grips[1 - s];
-                if (g.step < 1f)
-                {
-                    g.step = Mathf.Min(1f, g.step + dt / RegripTime);
-                    if (g.step < 1f)
-                        continue;
-                }
-                else
-                    g.at += by;
-                var far = Mathf.Abs(g.at);
-                if (other.step >= 1f && far > MostAround && far >= Mathf.Abs(other.at) - 0.01f)
-                    (g.from, g.at, g.step) = (g.at, -Mathf.Sign(g.at) * TakesAt, 0f);
-                else if (other.step >= 1f && straightFor > BackAfter && far > 0.2f)
-                    (g.from, g.at, g.step) = (g.at, 0f, 0f);
-                g.at = Mathf.Clamp(g.at, -Slides, Slides);
-            }
-        }
-
-        /// <summary>How far each hand is from where it belongs on the rim, and whether it has hold of it. For the test.</summary>
-        public (float at, bool holds) OnWheel(int s) => (grips[s].at, grips[s].step >= 1f);
 
         void PoseSeated()
         {
@@ -125,14 +74,9 @@ namespace DeadSix
         /// <summary>A hand closed around the rim, with the thumb towards the top. It carries on the way the forearm comes from, as far as holding on allows.</summary>
         Hand OnRim(int s)
         {
-            var g = grips[s];
-            var k = Calc.Ease(g.step);
-            var a = Out(s) * Holds + Mathf.Lerp(g.from, g.at, k);
-            if (g.step >= 1f)
-                a = Out(s) * Holds + g.at;
-            var off = Mathf.Sin(Mathf.Clamp01(g.step) * Mathf.PI);
+            var a = Out(s) * Holds + seat.turned;
             var plane = seat.wheel.turn;
-            var rim = seat.wheel.at + plane * new Vector3(Mathf.Sin(a) * seat.rim, Mathf.Cos(a) * seat.rim, -Lets * off);
+            var rim = seat.wheel.at + plane * new Vector3(Mathf.Sin(a) * seat.rim, Mathf.Cos(a) * seat.rim, 0);
             var up = plane * new Vector3(-Mathf.Cos(a), Mathf.Sin(a), 0) * Out(s);         // along the rim, to the top
             // the fist that holds the knife: the right thumb is at its -z end, the left one at +z
             var fist = Grips.Get("knife", s == 0 ? "L" : "R");
@@ -146,7 +90,7 @@ namespace DeadSix
             var roll = Mathf.Atan2(Vector3.Dot(Vector3.Cross(hand, fore), up), Vector3.Dot(hand, fore));
             turn = Calc.About(up, roll) * turn;
             var handle = new Place(rim - turn * (ahead * KnifeMoves.Handle), turn);
-            return new Hand(handle * fist.wrist, off > 0f ? Grips.Open(fist.fingers, 0.6f * off) : fist.fingers);
+            return new Hand(handle * fist.wrist, fist.fingers);
         }
     }
 }

@@ -199,10 +199,7 @@ namespace DeadSix
         {
             time += dt;
             if (seat != null)
-            {
-                Steer(dt);
                 return;
-            }
             vel = Vector2.Lerp(vel, velocity, Quick(11f, dt));
             shownPitch = Mathf.Lerp(shownPitch, pitch, Quick(16f, dt));
             kick = Mathf.Lerp(kick, 0f, Quick(13f * PlayerGuns.KickSpeed, dt));

@@ -30,6 +30,13 @@ static partial class Program
         return Mathf.Sqrt(Mathf.Pow(new Vector2(p.x, p.y).magnitude - 0.185f, 2f) + p.z * p.z);
     }
 
+    /// <summary>Where on the rim that is, in degrees. It must not change when the wheel turns.</summary>
+    static float AngleOnRim(Soldier me, Car car, string side)
+    {
+        var p = Looks.Part(car.transform, "Steering").InverseTransformPoint(BoneOf(me, "finger3-2" + side).position);
+        return Mathf.Atan2(p.y, p.x) * Mathf.Rad2Deg;
+    }
+
     static void Body()
     {
         HomeWith("falke", "kaze", "hoshi");
@@ -71,21 +78,22 @@ static partial class Program
             Expect(Mathf.Abs(head.x) < 0.03f && head.y < 0.12f && head.y > -0.12f && Mathf.Abs(head.z) < 0.3f, $"{k.id}: the head is where the driver's is: {head}");
             foreach (var side in new[] { ".L", ".R" })
                 Expect(OffRim(body.Me, car, side) < 0.045f, $"{k.id}: hand {side} holds the wheel: {OffRim(body.Me, car, side)}");
-            // round and round, both ways: at any moment at least one hand has hold of it
+            // all the way, both ways: the hands go around with the wheel, each at its own place on the rim
+            float left = AngleOnRim(body.Me, car, ".L"), right = AngleOnRim(body.Me, car, ".R");
             foreach (var key in new[] { Key.D, Key.A })
             {
                 Keyboard.current[key].Set(true);
-                var let = 0;
+                float off = 0f, slid = 0f, most = 0f;
                 for (var i = 0; i < 90; i++)
                 {
                     Mini.Frame(Frame);
-                    float l = OffRim(body.Me, car, ".L"), r = OffRim(body.Me, car, ".R");
-                    Expect(Mathf.Min(l, r) < 0.05f && Mathf.Max(l, r) < 0.16f, $"{k.id}: {key} {i}: the hands stay at the wheel: {l} {r}");
-                    if (Mathf.Max(l, r) > 0.05f)
-                        let++;
+                    off = Mathf.Max(off, OffRim(body.Me, car, ".L"), OffRim(body.Me, car, ".R"));
+                    slid = Mathf.Max(slid, Mathf.Abs(Mathf.DeltaAngle(left, AngleOnRim(body.Me, car, ".L"))), Mathf.Abs(Mathf.DeltaAngle(right, AngleOnRim(body.Me, car, ".R"))));
+                    most = Mathf.Max(most, Mathf.Abs(car.WheelAngle));
                 }
                 Keyboard.current[key].Set(false);
-                Debug.Log($"{k.id} {key}: a hand is off the rim in {let} of 90 frames");
+                Debug.Log($"{k.id} {key}: the wheel turns {most:0} degrees, the hands are at most {off * 100f:0.0} cm off the rim and {slid:0} degrees from their place on it");
+                Expect(most > 90f && off < 0.05f && slid < 12f, $"{k.id} {key}: the hands turn with the wheel");
             }
             Wait(1.5f);
             Press(Key.E);

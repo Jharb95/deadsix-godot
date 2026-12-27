@@ -207,7 +207,7 @@ namespace DeadSix
             var turn = Axes.Flip(Quaternion.Inverse(steeringRest) * steering.localRotation);
             sits.hip = new Vector3(x, kind.seatHigh, kind.seatBack) / size;
             sits.wheel = new Place(Axes.Flip(transform.InverseTransformPoint(steering.position)) / size, Axes.Flip(steeringRest));
-            sits.turned = 2f * Mathf.Atan2(turn.z, turn.w);
+            sits.turned = -2f * Mathf.Atan2(turn.z, turn.w);
             sits.rim = 0.185f / size;
             sits.own = Mine == this && !SeenFromBehind;
             sits.pedals = new Vector3(x, kind.floor, kind.dash) / size;
