@@ -28,6 +28,7 @@ namespace UnityEngine
                 file = picture?.from,
                 edge = m.shader.name.EndsWith("/Mountains") ? m.Values.OfType<Texture2D>().Last().from : null,
                 own = picture is not null && picture.name == "from the model",
+                model = picture?.model,         // for a shape made in code that wears a model's material
                 dots = picture?.from == null && picture?.dots != null ? picture.dots.SelectMany(C).ToArray() : null,
             };
         }

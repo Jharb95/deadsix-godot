@@ -23,6 +23,7 @@ namespace DeadSix
             public Action done;
             public Vector3 at;
             public bool walk;                       // you can move while you do it
+            public bool bandage;                    // you see yourself wrap it round your arm
         }
 
         [NonSerialized] public Kit kit = new Kit();     // or the editor would put empty things in the free slots
@@ -128,6 +129,7 @@ namespace DeadSix
                 }
             }
             player.guns.stowed = handsUp || downed || job != null;
+            player.guns.bandage = job != null && job.bandage ? job.t / job.time : -1f;
             player.move.pace = downed ? (Time.time - downSince > DownFor ? Crawling : 0f) : handsUp ? Slow : job != null ? Busy : 1f;
         }
 
@@ -163,6 +165,7 @@ namespace DeadSix
                 player.vitals.health = Mathf.Min(player.vitals.Most, player.vitals.health + item.heal);
                 Sfx.Play("plate_in", -10f, 1.3f);
             }, true);
+            job.bandage = id == "bandage";
         }
 
         // ================================================================= searching

@@ -48,7 +48,6 @@ namespace DeadSix
         public readonly LeftHand left;
         ArmRig arms;
         string wears = "";
-        public string Wears => wears;
         readonly ScopeView scope;
         int current;
 
@@ -64,6 +63,8 @@ namespace DeadSix
             set => handsBusy = value;
         }
         bool handsBusy;
+        /// <summary>How far along you are with a bandage, 0..1, or -1. Whoever lets you use one sets it every frame; put the gun away too.</summary>
+        public float bandage = -1f;
         public bool endlessMag;                         // for testing
 
         bool triggerWas, reloadEmpty, reloadStop;
@@ -110,9 +111,12 @@ namespace DeadSix
             left = new LeftHand(player);
             left.Cut += (z, killed) => Hit?.Invoke(false, killed);
             arms = new ArmRig(player.gunSpace, wears);
+            left.Wear(wears);
             scope = new ScopeView(player.gunView);
             Show(Array.FindIndex(WeaponData.All, w => w.id == "m4"));
         }
+
+        public string Wears => wears;
 
         /// <summary>Which sleeves and gloves you see on yourself, one of SoldierLooks.</summary>
         public void Wear(string look)
@@ -122,6 +126,7 @@ namespace DeadSix
             wears = look;
             arms.Remove();
             arms = new ArmRig(player.gunSpace, look);
+            left.Wear(look);
         }
 
         // ================================================================= what you carry
@@ -272,6 +277,7 @@ namespace DeadSix
         {
             if (stowed)
                 PutAway();
+            left.Wrap(bandage, dt);
             var g = Current;
             var s = g.stats;
             var step = Controls.NextGun;
@@ -287,7 +293,7 @@ namespace DeadSix
             var hands = player.vitals.Has("hands") ? Perks.Reload : 1f;
             cooldown -= dt;
             flash -= dt;
-            raise = Mathf.MoveTowards(raise, stowed ? 0f : 1f, dt * 3.2f);
+            raise = Mathf.MoveTowards(raise, stowed || left.Wrapping ? 0f : 1f, dt * 3.2f);
             pump = Mathf.Min(1f, pump + dt * PumpSpeed * quick);
             bloom = Mathf.MoveTowards(bloom, 0f, dt * 0.12f);
             if (pumpSoundIn > 0f && (pumpSoundIn -= dt) <= 0f)
@@ -581,9 +587,10 @@ namespace DeadSix
             var loose = 1f - eased;
             var bob = Mathf.Clamp(move.Speed / PlayerMove.WalkSpeed, 0f, 1.5f) * (1f - aim * 0.9f) * (move.grounded ? 1f : 0.2f);
             var at = Vector3.Lerp(g.hip, g.aim - new Vector3(0, 0, pistol ? PistolArmsOut : 0f), eased);
-            at += new Vector3(Mathf.Sin(move.bobTime) * 0.012f, -Mathf.Abs(Mathf.Cos(move.bobTime)) * 0.01f, 0) * bob;
-            at += new Vector3(-sway.x, sway.y, 0) * (1f - aim * 0.8f);
-            at.y -= move.landDip * 0.3f;
+            var swing = new Vector3(Mathf.Sin(move.bobTime) * 0.012f, -Mathf.Abs(Mathf.Cos(move.bobTime)) * 0.01f, 0) * bob;
+            swing += new Vector3(-sway.x, sway.y, 0) * (1f - aim * 0.8f);
+            swing.y -= move.landDip * 0.3f;
+            at += swing;
             // While aiming the gun must not tip up or turn by itself: bullets go to the middle of the
             // view, so the sight has to stay there. The climb you see is the view's own recoil.
             var turn = new Vector3(0, sway.x * 2f * loose, sway.x * 3f + kickRoll * kick * 0.02f);
@@ -636,7 +643,7 @@ namespace DeadSix
             var tip = shoveTip.value * ShoveTip * (pistol ? ShoveTipPistol : 1f) * loose;
             var held = new Place(g.heldAt + new Vector3(0, 0, slide), Calc.Turn(g.heldTurn + new Vector3(tip, 0, 0)));
             var model = g.Hold(held);
-            arms.Pose(g, held, model, shown, pump, kick, reloading ? reloadEmpty : g.inMag <= 0, left);
+            arms.Pose(g, held, model, shown, pump, kick, reloading ? reloadEmpty : g.inMag <= 0, left, swing);
             scope.Show(g, held, aim);
         }
     }

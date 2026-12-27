@@ -53,9 +53,9 @@ namespace DeadSix
         /// <summary>
         /// Pose both arms for this frame. held: where the gun's own object is; at: where its model is (both seen from the eyes).
         /// reload: how far along, otherwise -1. pumping: 0..1 after a shot, 1 = done. kick: 1 right after a shot,
-        /// fading to 0. empty: the gun was shot dry.
+        /// fading to 0. empty: the gun was shot dry. swing: how much you bob as you walk.
         /// </summary>
-        public void Pose(GunModel gun, Place held, Place at, float reload, float pumping, float kick, bool empty, LeftHand busy)
+        public void Pose(GunModel gun, Place held, Place at, float reload, float pumping, float kick, bool empty, LeftHand busy, Vector3 swing)
         {
             var id = gun.stats.id;
             var leftHand = gun.stats.OneHanded ? Resting(id, at) : Grips.Get(id, "L");
@@ -87,6 +87,11 @@ namespace DeadSix
                 var aimed = 1f - Calc.Smooth(0f, GunModel.HipPistol.x, Mathf.Abs(held.at.x));
                 shoulder = Vector3.Lerp(shoulder, shoulderAim, aimed);
                 elbow = Vector3.Lerp(elbow, elbowAim, aimed);
+            }
+            if (busy.Wrapping)
+            {
+                busy.PoseWrap(left, right, shoulderL, elbowL, new Hand(at * leftHand.wrist, leftHand.fingers), new Hand(at * rightHand.wrist, rightHand.fingers), shoulder, elbow, swing);
+                return;
             }
             right.Reach(shoulder, new Hand(at * rightHand.wrist, rightHand.fingers), elbow);
             left.Reach(shoulderL, busy.Hold(new Hand(at * leftHand.wrist, leftHand.fingers)), elbowL);
