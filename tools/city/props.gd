@@ -988,7 +988,7 @@ func _shops() -> void:
 			kit.goods = false
 		_b("glass", Vector3(-0.54, 0.2, 0.36), Vector3(0.54, 1.75, 0.365))
 		for x: float in [-0.56, -0.02, 0.52]:
-			_b("steel", Vector3(x, 0.2, 0.36), Vector3(x + 0.04, 1.75, 0.385), DARK))
+			_b("steel", Vector3(x, 0.2, 0.36), Vector3(x + 0.04, 1.75, 0.385), DARK, "b"))
 	_make("checkout", [0.55, 0.88, 1.2], func():
 		_s("steel", Vector3(-0.35, 0, -1.2), Vector3(0.3, 0.82, 1.2), Color(0.5, 0.5, 0.48), 0.02)
 		_b("carpet", Vector3(-0.28, 0.82, -1.1), Vector3(0.22, 0.835, 0.3), Color(0.06, 0.06, 0.06))
