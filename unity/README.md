@@ -72,7 +72,7 @@ door and the things on the outside of buildings can't be moved this way.
 
 Menu **Dead Six**, **Open zombies mode (Downtown)**. Click anything and move, turn, copy (**Ctrl+D**) or delete it: what you and the
 zombies bump into is on the thing itself, so it goes along. **Ctrl+S** saves. The ground, the raised blocks under the pavement and the edge of the map
-stay solid whatever you delete; they're in the group **Solid ground and map edge**.
+stay solid whatever you delete; they're in the group **Ground and map edge**.
 
 In a Downtown from before that, everything solid was in a group called **Solid shapes**. The first time you open it, each shape moves to its own thing,
 and shapes without a thing are removed. Your changes stay. A copy of the old file goes to the folder `unity/Backups`; to go back, put it over `Assets/Scenes/Downtown.unity`.

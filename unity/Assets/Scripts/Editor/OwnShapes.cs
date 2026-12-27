@@ -18,11 +18,11 @@ namespace DeadSix.Editing
     /// </summary>
     static class OwnShapes
     {
-        public const string Before = "Solid shapes", After = "Solid ground and map edge";
+        public const string Before = "Solid shapes", First = "Solid ground and map edge", After = "Ground and map edge";
         const float Close = 0.05f;                  // metres: what counts as the same shape
 
-        // Everything is as solid as it looks, except these
-        static readonly string[] soft =
+        // The first version of this script left these out: you walked through them. A map it already worked on only still needs these
+        static readonly string[] small =
         {
             "Prop_Bollard", "Prop_Drain", "Prop_ManholeCover", "TrafficCone_1", "TrafficCone_2", "TrashBag_1", "TrashBag_2", "CinderBlock",
             "Pallet", "Pallet_Broken",
@@ -66,9 +66,10 @@ namespace DeadSix.Editing
         /// <summary>For the scene that is open. Gives back whether there was anything to do.</summary>
         public static bool Give(DowntownBuilder.City city)
         {
-            var group = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include).FirstOrDefault(t => !t.parent && t.name == Before);
+            var group = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include).FirstOrDefault(Due);
             if (!group)
                 return false;
+            var again = group.name == First;
             var names = new HashSet<string>(city.models.Select(m => m.name));
             var old = group.GetComponentsInChildren<BoxCollider>(true);
 
@@ -83,6 +84,8 @@ namespace DeadSix.Editing
                 var file = AssetDatabase.GetAssetPath(mesh);
                 var name = Path.GetFileNameWithoutExtension(file);
                 var model = file.EndsWith(".gltf") && names.Contains(name);
+                if (again && !(model && small.Contains(name)))
+                    continue;
                 if (!model && !(mesh.name == "Box" && mesh.bounds.size.y > 0.1f))
                     continue;                                   // thin floors lie on solid ground, see Floors
                 // a click selects the whole model, so that is what gets copied and deleted
@@ -102,9 +105,9 @@ namespace DeadSix.Editing
 
             var owned = new List<Block>();                      // the shapes that belong to a thing: where it was at first, and where it is now
             foreach (var t in city.models)
-                owned.AddRange(Shapes(t.name).Select(b => First(t, b.center, Vector3.Scale(b.size, DowntownBuilder.Three(t.scale)))));
+                owned.AddRange(Shapes(t.name).Select(b => AtFirst(t, b.center, Vector3.Scale(b.size, DowntownBuilder.Three(t.scale)))));
             foreach (var t in city.boxes)
-                owned.Add(First(t, Vector3.zero, Vector3.Scale(DowntownBuilder.Three(t.size), DowntownBuilder.Three(t.scale))));
+                owned.Add(AtFirst(t, Vector3.zero, Vector3.Scale(DowntownBuilder.Three(t.size), DowntownBuilder.Three(t.scale))));
             var given = 0;
             foreach (var (on, shapes) in bare)
             {
@@ -119,7 +122,7 @@ namespace DeadSix.Editing
             }
 
             var gone = 0;
-            foreach (var c in old)
+            foreach (var c in again ? new BoxCollider[0] : old)
             {
                 var b = new Block(c);
                 if (!owned.Any(b.Is))
@@ -132,7 +135,9 @@ namespace DeadSix.Editing
             return true;
         }
 
-        static Block First(DowntownBuilder.Thing t, Vector3 middle, Vector3 size) =>
+        static bool Due(Transform t) => !t.parent && (t.name == Before || t.name == First);
+
+        static Block AtFirst(DowntownBuilder.Thing t, Vector3 middle, Vector3 size) =>
             new Block(Axes.Flip(DowntownBuilder.Three(t.at)) + Axes.Flip(new Quaternion(t.turn[0], t.turn[1], t.turn[2], t.turn[3])) *
                 Vector3.Scale(middle, DowntownBuilder.Three(t.scale)), size);
 
@@ -147,8 +152,6 @@ namespace DeadSix.Editing
         {
             if (special.TryGetValue(name, out var own))
                 return own;
-            if (soft.Contains(name))
-                return new Bounds[0];
             if (known.TryGetValue(name, out var had))
                 return had;
             var model = DowntownBuilder.Model(name);
@@ -177,7 +180,7 @@ namespace DeadSix.Editing
             if (EditorApplication.isPlayingOrWillChangePlaymode || SceneManager.sceneCount != 1 || scene != SceneManager.GetActiveScene() ||
                 scene.path != DowntownBuilder.ScenePath)
                 return;
-            if (Object.FindObjectsByType<Transform>(FindObjectsInactive.Include).All(t => t.parent || t.name != Before))
+            if (Object.FindObjectsByType<Transform>(FindObjectsInactive.Include).All(t => !Due(t)))
                 return;
             var unsaved = scene.isDirty;
             Directory.CreateDirectory("Backups");
