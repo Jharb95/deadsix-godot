@@ -99,6 +99,12 @@ namespace DeadSix
         {
             cash.text = Ui.Money(Mine.cash);
             hud.Help(Car.Mine ? Car.Keys : Keys);
+            if (Car.Mine && Car.Mine.kind.id != Mine.car)       // the one you sat in last is the one you take
+            {
+                Mine.car = Car.Mine.kind.id;
+                Mine.Save();
+                Tell($"You'll drive the {Car.Mine.kind.name} into The Trenches.");
+            }
             if (paused)
                 return;
             DebugKeys();

@@ -647,6 +647,8 @@ namespace DeadSix
                 hud.Big("YOU'RE ON DUTY", "Find wanted people. Press X to order them to stop, then arrest them", 6f, new Color(0.55f, 0.75f, 1f));
             else
                 hud.Big("LOOT THE TRENCHES", "Leave at a green smoke exit before the time runs out", 6f, MenuScreen.gold);
+            if (!cop && Profile.Me.Drives is CarKind mine)
+                Net.Send(new Msg("my car").Put(mine.id), Net.Host1);        // the host finds a place for it
         }
 
         // ================================================================= every frame

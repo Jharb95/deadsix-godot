@@ -57,7 +57,11 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
 At the hideout, the door in the wall across from the way out leads to your garage. Cars are for sale at Harbor City Motors in The Trenches:
 walk up to one, press E, and E again to pay with your money at home. The one you bought then stands in your garage. Press E at the driver's door to get in and drive, and E to get out once you stand still.
 
-You can't take your own car into The Trenches yet. To drive there: F1, then the name of a car, and **Jump ramp** for something to jump off.
+The car you sat in last is the one you take into The Trenches; the door also lets you choose another one, or go on foot. You start behind the wheel at the
+edge of the map, where a street begins, and your squad's bots start next to you. Nobody else can drive your car and you can't switch cars during a raid. It's back in your
+garage afterwards, whatever happens to you. Cops go on foot. The streets are listed in `Scripts/Raid/RaidGame.Cars.cs`.
+
+To try cars and jumps there: F1, then the name of a car, and **Jump ramp** for something to jump off.
 In the air you turn the car as in GTA 5: W nose down, S nose up, A and D roll it over, with Space held they spin it around. On its roof, A and D
 rock it back. Friends see you drive, and you can run enemies over.
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace DeadSix
@@ -11,6 +12,7 @@ namespace DeadSix
     public partial class RaidGame
     {
         const float TellEvery = 0.05f, Lost = 1.5f;     // seconds; after the second nobody seems to be driving it any more
+        const int MostCars = 250;                       // their number is sent as a byte
         const float Harmless = 4f, HitAgain = 0.7f;     // metres a second, seconds
 
         class Driven
@@ -18,6 +20,7 @@ namespace DeadSix
             public bool mine;                           // this computer moves it
             public ushort said, heard;                  // the number of the last report, so late ones are ignored
             public int by;
+            public int owner;                           // who brought it from home; 0: the debug menu
         }
 
         readonly Dictionary<Car, Driven> driving = new Dictionary<Car, Driven>();
@@ -28,6 +31,8 @@ namespace DeadSix
 
         void ListenForCars()
         {
+            Net.FromAnyone("my car", (by, m) => BringCar(Find(by), CarKind.Get(m.Text())));
+            Net.FromHost("car gone", (by, m) => CarGone(m.Byte()));
             Net.FromAnyone("drive", (by, m) => HeDrives(by, m, false));
             Net.FromAnyone("parked", (by, m) => HeDrives(by, m, true));
         }
@@ -62,6 +67,88 @@ namespace DeadSix
             c.taken = sits;
         }
 
+        // ================================================================= your own car (host)
+        /// <summary>
+        /// The car somebody chose at home stands where a street begins, at the edge of the map, and they start behind the wheel. Nobody else can drive it, and
+        /// they can't drive anybody else's: no switching cars during a raid. It leaves the city when they do.
+        /// </summary>
+        void BringCar(Fighter f, CarKind kind)
+        {
+            if (!Net.IsHost || f == null || kind == null || !f.alive || f.team == Cops)
+                return;
+            for (var i = 0; i < spawned.Count; i++)     // from the last time they were here
+                if (spawned[i] && Of(spawned[i]).owner == f.id)
+                    Tell(new Msg("car gone").Put((byte)i));
+            if (spawned.Count >= MostCars || !StreetFor(f, kind, out var at, out var yaw))
+            {
+                Debug.LogWarning($"No place for a {kind.name}");
+                return;
+            }
+            starts[f.team][0] = at;                     // the rest of the squad comes in here too
+            Tell(PutCar(new Msg("car"), kind, at, new Vector3(0, yaw, 0), f.id));
+            if (People(f.team) > 1)
+                return;
+            var side = 0;
+            foreach (var o in Crew(f.team))             // and whoever stands somewhere else already comes along
+                if (o.bot && o.alive && o.body is PvpBot b)
+                    b.Place(OnGround(at + Quaternion.Euler(0, yaw, 0) * new Vector3(side++ % 2 == 0 ? 2.6f : -2.6f, 0, -1f)), yaw);
+        }
+
+        /// <summary>
+        /// Where the streets come into the city, at the edges of the map: a point on the edge, one further in, and how wide the road is. From
+        /// tools/city/layout.json, with x the other way around.
+        /// </summary>
+        static readonly (float x, float z, float toX, float toZ, float wide)[] waysIn =
+        {
+            (240f, -17.9f, 209.7f, -21.3f, 13.5f), (-240f, 39f, -216.3f, 30.8f, 13.5f),                 // Harbor Road
+            (240f, -126.2f, 212.8f, -123.7f, 10f), (-240f, -87.4f, -170f, -98f, 10f),                   // Mill Street
+            (240f, 100.3f, 208.8f, 102.5f, 10f), (-240f, 166.1f, -200f, 170f, 10f),                     // Quarry Street
+            (131.5f, -200f, 135.8f, -171.9f, 9.5f), (75.9f, 200f, 74f, 172.3f, 9.5f),                   // Kiln Lane
+            (-109.6f, -200f, -106.6f, -172.6f, 12f), (-113.9f, 200f, -118f, 152f, 12f),                 // Grand Avenue
+        };
+
+        /// <summary>
+        /// The beginning of a street, with the nose towards the city. Not next to an open exit. Friends start on the same street, and everybody
+        /// else as far away as it gets.
+        /// </summary>
+        bool StreetFor(Fighter f, CarKind kind, out Vector3 at, out float yaw)
+        {
+            Physics.SyncTransforms();                   // the last car may have come a moment ago
+            var friend = fighters.Find(o => o != f && !o.bot && o.team == f.team && o.alive && o.Here);
+            float Score((float x, float z, float, float, float) w)
+            {
+                var p = new Vector3(w.x, 0, w.z);
+                var exit = exits.Count > 0 ? exits.Min(e => Vector3.Distance(p, e.transform.position)) : 999f;
+                var others = fighters.Where(o => o.team != f.team && o.alive && o.Here).Select(o => Vector3.Distance(p, o.At)).DefaultIfEmpty(300f).Min();
+                var score = friend != null ? -Vector3.Distance(p, friend.At) : Mathf.Min(others, 60f) + Random.value * 30f;
+                return exit < 60f && friend == null ? score - 1000f : score;
+            }
+            foreach (var w in waysIn.OrderByDescending(Score).ToArray())
+            {
+                var way = new Vector3(w.toX - w.x, 0, w.toZ - w.z).normalized;
+                yaw = Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;
+                var right = new Vector3(way.z, 0, -way.x);
+                for (var far = 9f; far < 40f; far += 3f)            // the first metres are barriers
+                    foreach (var side in new[] { w.wide / 4f, 0f, -w.wide / 4f })
+                    {
+                        var p = new Vector3(w.x, 0, w.z) + way * far + right * side;
+                        if (Fits(kind.size, p + way * 6f, yaw, out _) && Fits(kind.size, p, yaw, out at))      // no parked car right in front of it
+                            return true;
+                    }
+            }
+            (at, yaw) = (f.At, 0f);
+            return false;
+        }
+
+        void CarGone(int i)
+        {
+            if (i >= spawned.Count || !spawned[i])
+                return;
+            driving.Remove(spawned[i]);
+            Destroy(spawned[i].gameObject);
+            spawned[i] = null;                          // the others keep their numbers
+        }
+
         void Drive(float dt)
         {
             tellIn -= dt;
@@ -74,6 +161,11 @@ namespace DeadSix
                 if (!c)
                     continue;
                 var d = Of(c);
+                if (Net.IsHost && d.owner != 0 && !(Find(d.owner) is Fighter o && o.alive))
+                {
+                    Tell(new Msg("car gone").Put((byte)i));
+                    continue;
+                }
                 if (c.Drive.Remote && c.Drive.Silent > Lost)
                 {
                     c.taken = false;                    // whoever drove it has left the game

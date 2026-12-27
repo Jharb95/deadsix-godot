@@ -30,7 +30,7 @@ namespace DeadSix
         {
             Net.FromHost("car", (by, m) => AddCar(m));
             Net.FromHost("ramp", (by, m) => AddRamp(m));
-            Net.FromHost("no cars", (by, m) => NoCars());
+            Net.FromHost("no cars", (by, m) => NoCars(false));
         }
 
         void SpawnButtons()
@@ -126,7 +126,8 @@ namespace DeadSix
                     var yaw = player.move.yaw + side;
                     if (!RoomFor(kind.size, player.transform.position + Quaternion.Euler(0, player.move.yaw, 0) * Vector3.forward * far, yaw, out var at))
                         continue;
-                    Tell(PutCar(new Msg("car"), kind, at, new Vector3(0, yaw, 0)));
+                    if (spawned.Count < MostCars)
+                        Tell(PutCar(new Msg("car"), kind, at, new Vector3(0, yaw, 0), 0));
                     return;
                 }
             hud.Say("No room for a car here. Look along a street");
@@ -152,7 +153,11 @@ namespace DeadSix
             ramps.Add(ramp);
         }
 
-        bool RoomFor(Vector3 size, Vector3 near, float yaw, out Vector3 at, float level = Level)
+        /// <summary>It fits there, and you can see the place from where you are.</summary>
+        bool RoomFor(Vector3 size, Vector3 near, float yaw, out Vector3 at, float level = Level) =>
+            Fits(size, near, yaw, out at, level) && Bot.Clear(player.transform.position + Vector3.up * 1.4f, at + Vector3.up * (Mathf.Min(size.x / 2f, 1.05f) + 0.3f));
+
+        static bool Fits(Vector3 size, Vector3 near, float yaw, out Vector3 at, float level = Level)
         {
             at = near;
             var turn = Quaternion.Euler(0, yaw, 0);
@@ -177,17 +182,20 @@ namespace DeadSix
                 if (Physics.CheckCapsule(row - end, row + end, round + 0.1f, 1 << Layers.World | 1 << Layers.Body))
                     return false;
             }
-            return Bot.Clear(player.transform.position + Vector3.up * 1.4f, middle);
+            return true;
         }
 
-        static Msg PutCar(Msg m, CarKind kind, Vector3 at, Vector3 turn) => m.Put(kind.id).Put(at).Put(turn);
+        static Msg PutCar(Msg m, CarKind kind, Vector3 at, Vector3 turn, int owner) => m.Put(kind.id).Put(at).Put(turn).Put(owner);
 
         /// <summary>For somebody who comes in later.</summary>
         void PutCars(Msg m)
         {
             m.Put((byte)spawned.Count);
             foreach (var c in spawned)
-                PutCar(m, c.kind, c.transform.position, c.transform.eulerAngles);
+                if (c)
+                    PutCar(m, c.kind, c.transform.position, c.transform.eulerAngles, Of(c).owner);
+                else
+                    m.Put("").Put(Vector3.zero).Put(Vector3.zero).Put(0);           // one that's gone keeps its number
             m.Put((byte)ramps.Count);
             foreach (var r in ramps)
                 m.Put(r.transform.position).Put(r.transform.eulerAngles.y);
@@ -195,7 +203,7 @@ namespace DeadSix
 
         void ReadCars(Msg m)
         {
-            NoCars();
+            NoCars(true);
             for (var left = (int)m.Byte(); left > 0; left--)
                 AddCar(m);
             for (var left = (int)m.Byte(); left > 0; left--)
@@ -205,13 +213,23 @@ namespace DeadSix
         void AddCar(Msg m)
         {
             var kind = CarKind.Get(m.Text());
-            var (at, turn) = (m.Vector(), m.Vector());
+            var (at, turn, owner) = (m.Vector(), m.Vector(), m.Int());
             if (kind == null)
+            {
+                spawned.Add(null);
                 return;
+            }
             var car = Car.Make(kind, at, turn.y, null, true);
             car.transform.rotation = Quaternion.Euler(turn);        // somebody may have left it on its side
             Hole(car.gameObject, kind.size);
             spawned.Add(car);
+            Of(car).owner = owner;
+            if (owner == 0)
+                return;
+            if (owner != Net.MyId)
+                car.whose = Find(owner)?.name is string name && name != "" ? name : "somebody";
+            else if (Inside && !player.move.seat)
+                car.StartIn(player);
         }
 
         /// <summary>Computer players walk around it. While it moves they don't, that would be a lot of work.</summary>
@@ -223,13 +241,14 @@ namespace DeadSix
             hole.carving = true;
         }
 
-        void NoCars()
+        /// <summary>own: also the ones people brought from home.</summary>
+        void NoCars(bool own)
         {
-            foreach (var c in spawned)
-                if (c)
-                    Destroy(c.gameObject);
-            spawned.Clear();
-            driving.Clear();
+            for (var i = 0; i < spawned.Count; i++)
+                if (spawned[i] && (own || Of(spawned[i]).owner == 0))
+                    CarGone(i);
+            if (own)
+                spawned.Clear();
             foreach (var r in ramps)
                 if (r)
                     Destroy(r.gameObject);

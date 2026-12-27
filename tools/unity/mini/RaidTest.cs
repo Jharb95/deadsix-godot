@@ -114,6 +114,116 @@ static partial class Program
         Console.WriteLine($"in the city after {clock.Elapsed.TotalSeconds:0.0} s, {Only<Player>().transform.position}");
     }
 
+    /// <summary>The car you chose at home, from the garage to the street and back.</summary>
+    static void OwnCar()
+    {
+        FreshHome("own car");
+        StartHome();
+        Click("Got it");
+        Wait(0.2f);
+        var me = Profile.Me;
+        Expect(me.Drives == null, "no car yet");
+        me.cash = 200000;
+        me.BuyCar("falke");
+        Expect(me.Drives?.id == "falke", "your first one is the one you take");
+        me.BuyCar("kaze");
+        Expect(me.Drives?.id == "falke", "and the second doesn't change that");
+        StartHome();
+        if (!Controls.enabled)
+            Click("Got it");
+        var p = Only<Player>();
+        GoTo(DoorTo(HomeSpot.What.Garage), 1.2f);
+        Press(Key.E);
+        Wait(0.3f);
+        AtDoor(CarOf("kaze"));
+        Press(Key.E);
+        Wait(1.6f);
+        Expect(Car.Mine && me.Drives?.id == "kaze", "the one you sat in last is the one you take");
+        Press(Key.E);
+        Wait(1.6f);
+        Home.Use(HomeSpot.What.Door);
+        Wait(0.1f);
+        Click("Falke E3");
+        Expect(me.Drives?.id == "falke", "or choose it at the door");
+        Click("On foot");
+        Expect(me.Drives == null, "or none");
+        Click("Kaze S5");
+        Click("Back");
+        Profile.Forget();
+        Expect(Profile.Me.Drives?.id == "kaze", "it's remembered");
+        var seen = new HashSet<Vector3>();
+        for (var time = 0; time < 2; time++)
+        {
+            GoIntoTheCity();
+            foreach (var f in raid.fighters)
+                f.shield = 1e9f;
+            p = Only<Player>();
+            Wait(0.5f);
+            Expect(Spawned.Length == 1 && Car.Mine == Spawned[0] && Car.Mine.kind.id == "kaze", "you start in your car");
+            var at = Car.Mine.transform.position;
+            seen.Add(at);
+            Expect(Mathf.Abs(at.x) > 195f || Mathf.Abs(at.z) > 155f, $"at the edge of the map: {at}");
+            Expect(raid.exits.All(e => Vector3.Distance(e.transform.position, at) > 25f), "not next to an exit");
+            Expect(raid.fighters.Where(f => f != raid.Me && f.team == raid.Me.team && f.alive).All(f => Vector3.Distance(f.At, at) < 15f), "your squad is there too: " + string.Join(" ", raid.fighters.Where(f => f.team == raid.Me.team).Select(f => f.At)));
+            var ahead = Car.Mine.transform.forward;
+            Expect(Vector3.Dot(ahead, -at) > 0f, "it points into the city");
+            HoldUntil(new[] { Key.W }, () => Vector3.Distance(Car.Mine.transform.position, at) > 12f, 6f);
+            Expect(Vector3.Distance(Car.Mine.transform.position, at) > 12f, $"and the way is free: {Vector3.Distance(Car.Mine.transform.position, at)}");
+            var stopping = Car.Mine;
+            HoldUntil(new[] { Key.Space }, () => stopping.Drive.Velocity.magnitude < 0.5f, 6f);
+            Press(Key.E);
+            Wait(1.7f);
+            Expect(!Car.Mine, "out");
+            if (time == 0)
+                Leave1();
+        }
+        Console.WriteLine("started at " + string.Join(" and ", seen));
+        var mine = Spawned[0];
+        // every street has room for every car
+        var fits = typeof(RaidGame).GetMethod("StreetFor", BindingFlags.Instance | BindingFlags.NonPublic);
+        var street = new HashSet<Vector3>();
+        for (var i = 0; i < 300; i++)
+        {
+            var asked = new object[] { raid.Me, CarKind.All[i % 3], null, null };
+            Expect((bool)fits.Invoke(raid, asked), "there's a street");
+            street.Add((Vector3)asked[2]);
+        }
+        Console.WriteLine($"{street.Count} places: " + string.Join(" ", street));
+        Expect(street.All(s => Mathf.Abs(s.x) > 215f || Mathf.Abs(s.z) > 175f), "all at the edge");
+        Expect(street.Count >= 4, "and several of them");
+        // on its roof you can turn it back
+        mine.Drive.Place(mine.transform.position + Vector3.up * 1.4f, Quaternion.Euler(0, 0, 180f));
+        mine.Drive.Wake();
+        Wait(2f);
+        Expect(mine.Prompt(p).Contains("back on its wheels"), "on its roof: " + mine.Prompt(p));
+        mine.Use(p);
+        Wait(2f);
+        Expect(mine.transform.up.y > 0.95f && mine.Prompt(p).Contains("get in"), "and it stands again: " + mine.Prompt(p));
+        // somebody else's
+        mine.whose = "Ann";
+        mine.Use(p);
+        Expect(!Car.Mine && mine.Prompt(p) == "This is Ann's car", "somebody else's stays shut");
+        mine.whose = "";
+        // the debug menu's button leaves it alone
+        typeof(RaidGame).GetMethod("NoCars", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { false });
+        Expect(Spawned.Length == 1, "it stays when the debug menu's cars go");
+        Leave1();
+        Expect(Profile.Me.Owns("kaze") && Profile.Me.Drives.id == "kaze", "and it's still yours at home");
+        // cops go on foot
+        GoIntoTheCity("cop");
+        Wait(0.5f);
+        Expect(Spawned.Length == 0 && !Car.Mine, "a cop goes on foot");
+    }
+
+    static void Leave1()
+    {
+        Only<Player>().move.Teleport(raid.exits[0].transform.position + Vector3.up * 0.1f, 0f);
+        Until("you're out", () => raid.how != "", 12f);
+        Wait(0.3f);
+        Expect(Spawned.Length == 0, "your car leaves with you");
+        GoHome();
+    }
+
     /// <summary>The house, the stash, the trader, and a whole raid from the door to an exit.</summary>
     static void RaidAlone()
     {
@@ -580,7 +690,7 @@ static partial class Program
         Expect(!menu.Open && Controls.enabled, "and closes");
     }
 
-    static Car[] Spawned => Inside<List<Car>>(raid, "spawned").ToArray();
+    static Car[] Spawned => Inside<List<Car>>(raid, "spawned").Where(c => c).ToArray();
     static Fighter[] Extras => raid.fighters.Skip(25).Where(f => f.alive).ToArray();
 
     /// <summary>Somewhere with room for a car, looking at it.</summary>
@@ -1850,6 +1960,9 @@ static partial class Program
         Expect(Boxes.Values.First(b => b.kind == "body").stacks.Any(s => s.id == "mp5"), "her gun is on her body");
         Meanwhile("Ann is home", () => Ann() == null, 15f);
         Meanwhile("Ann is back", () => Ann() is Raider a && a.alive, 60f);
+        Meanwhile("her car is there, and only hers", () => Spawned.Any(c => c.kind.id == "hoshi" && c.whose == "Ann"), 10f);
+        var hers = Spawned.First(c => c.whose == "Ann");
+        Expect(hers.Prompt(Only<Player>()) is "" or "This is Ann's car", "you can't take it: " + hers.Prompt(Only<Player>()));
         // the cop gets you
         typeof(RaidGame).GetMethod("MakeWanted", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { raid.Me, "test" });
         Meanwhile("the cop is there", () => Vector3.Distance(Person("Cop").At, raid.Me.At) < 3f, 20f);
@@ -1858,6 +1971,7 @@ static partial class Program
         Expect(raid.how == "arrested" && raid.byWhom == "Cop", $"by Cop: {raid.how} {raid.byWhom}");
         Rest(1f);
         Meanwhile("Ann gets out", () => Ann() == null, 30f);
+        Meanwhile("and her car is gone", () => !Spawned.Any(c => c.whose == "Ann"), 5f);
         Rest(1f);
         Click("Go home");
         Meanwhile("you're home", () => Home, 20f);
@@ -1932,14 +2046,18 @@ static partial class Program
         Meanwhile("you're home", () => Home && Controls.enabled, 20f);
         Rest(1f);
         Expect(Net.Online, "you're still in the group");
+        Profile.Me.cash = 100000;
+        Profile.Me.BuyCar("hoshi");
         IntoTheCityTogether("squad");
         InTheCity();
+        Meanwhile("you start in your car", () => Car.Mine && Car.Mine.kind.id == "hoshi" && Car.Mine.whose == "", 10f);
         Expect(Boxes.Values.Any(b => b.kind == "body"), "your old body is still there");
         Meanwhile("you're told about Hanna's waypoint again, and yours is gone", () => raid.Marks.Count() == 1 && raid.Marks.First().who.name == "Hanna", 5f);
         Rest(0.2f);
         Expect(Boxes.Values.Single(b => b.IsVault) is var still && still.Drilling && still.GetComponentInChildren<DrillBar>(true).Shown, "and so is the bar under the drill");
-        Expect(Spawned.Length == 1 && raid.fighters.Skip(25).Any(f => f.team == RaidGame.Cops + 1), "and so are the car and the robbers from the debug menu");
-        Meanwhile("you see Hanna", () => Vector3.Distance(raid.Me.At, Person("Hanna").At) < 20f, 3f);
+        Expect(Spawned.Length == 2 && raid.fighters.Skip(25).Any(f => f.team == RaidGame.Cops + 1), "and so are the car and the robbers from the debug menu");
+        Expect(Mathf.Abs(raid.Me.At.x) > 195f || Mathf.Abs(raid.Me.At.z) > 155f, $"at the edge of the map: {raid.Me.At}");
+        Meanwhile("you see Hanna", () => Vector3.Distance(raid.Me.At, Person("Hanna").At) < 250f, 3f);
         Meanwhile("Hanna is arrested", () => !Person("Hanna").alive, 60f);
         p = Only<Player>();
         p.move.Teleport(raid.exits[0].transform.position + Vector3.up * 0.1f, 0f);
