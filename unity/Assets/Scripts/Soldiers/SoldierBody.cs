@@ -17,7 +17,7 @@ namespace DeadSix
     /// The same numbers as the Godot version, in the axes of the model files (see Axes): the soldier faces +z, up is +y and
     /// its left hand is on +x. Guns point along their own -z.
     /// </summary>
-    public class SoldierBody
+    public partial class SoldierBody
     {
         /// <summary>How a gun with a stock is stood behind.</summary>
         class Stock
@@ -198,6 +198,11 @@ namespace DeadSix
         public void Update(float dt)
         {
             time += dt;
+            if (seat != null)
+            {
+                Steer(dt);
+                return;
+            }
             vel = Vector2.Lerp(vel, velocity, Quick(11f, dt));
             shownPitch = Mathf.Lerp(shownPitch, pitch, Quick(16f, dt));
             kick = Mathf.Lerp(kick, 0f, Quick(13f * PlayerGuns.KickSpeed, dt));
@@ -392,6 +397,11 @@ namespace DeadSix
 
         public void Pose()
         {
+            if (seat != null)
+            {
+                PoseSeated();
+                return;
+            }
             var pistol = stock == null;
             var aim = Calc.Ease(aim01);
             var sprint = Calc.Ease(sprint01);
@@ -478,6 +488,7 @@ namespace DeadSix
 
             Leg(0, pelvis, hip, left);
             Leg(1, pelvis, hip, right);
+            Hang(move);
         }
 
         Vector3 From(string a, string b) => Rest(b) - Rest(a);
@@ -751,7 +762,7 @@ namespace DeadSix
         {
             var at = OnChest(Rest(upperArm[s]));
             var over = Vector3.Distance(at, hand) - arms[s].arm.Longest * 0.90f;
-            return at + (hand - at).normalized * Mathf.Clamp(over, 0f, ShoulderGive);
+            return at + (hand - at).normalized * Mathf.Clamp(over, 0f, seat != null && seat.own ? GiveOwn : ShoulderGive);
         }
 
         void Reach(int s, Hand hand, Vector3 pole)
@@ -910,7 +921,7 @@ namespace DeadSix
             var pole = pelvis * new Vector3(Out(s) * 0.10f, 0.1f, 1f) + Y(foot.yaw) * new Vector3(Out(s) * 0.05f, 0, 1f);
             if (s == 1 && crouch > 0f)
                 pole = Vector3.Lerp(pole, pelvis * new Vector3(-0.25f, -0.75f, 1f), crouch * (1f - Calc.Ease(move01)));
-            pole = Vector3.Lerp(pole, new Vector3(Out(s) * 0.05f, -1f, 0.7f), Calc.Ease(crawl01));
+            pole = seat != null ? new Vector3(Out(s) * 0.22f, 1f, 0.2f) : Vector3.Lerp(pole, new Vector3(Out(s) * 0.05f, -1f, 0.7f), Calc.Ease(crawl01));
             var bent = (pole - u * Vector3.Dot(pole, u)).normalized;
             var ca = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);
             var knee = from + (u * ca + bent * Mathf.Sqrt(1f - ca * ca)) * l1;

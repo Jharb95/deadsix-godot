@@ -48,6 +48,7 @@ namespace DeadSix
         public readonly LeftHand left;
         ArmRig arms;
         string wears = "";
+        public string Wears => wears;
         readonly ScopeView scope;
         int current;
 

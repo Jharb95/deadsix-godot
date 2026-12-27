@@ -28,6 +28,7 @@ namespace DeadSix
         public readonly Vector3 hip, aim;       // where it is held
         public readonly Vector3 offset;         // the model inside the root
         public readonly Vector3 palm, eye;      // the right palm, and where the eye goes, in the model
+        public readonly Vector3 gripL;          // the left hand on the handguard
         public readonly Vector3 magWay;         // which way the magazine comes out
         public readonly float slideAim;         // how far one full shove slides it back while aiming...
         public readonly float slideMost;        // ...and the most it may slide then
@@ -68,6 +69,7 @@ namespace DeadSix
 
             palm = Marker("Grip_R");
             eye = Marker("Eye");
+            gripL = Marker("Grip_L");
             offset = gripPoint - palm;
             model.localPosition = Axes.Flip(offset);
             mag = Part("Mag", out magHome);

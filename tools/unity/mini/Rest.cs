@@ -90,6 +90,7 @@ namespace UnityEngine
         public void SetSubMesh(int i, Rendering.SubMeshDescriptor d, Rendering.MeshUpdateFlags f = 0) { if (d.from + d.count > indices) throw new ArgumentException("too many faces"); }
         public void UploadMeshData(bool done) => closed |= done;
         public void RecalculateTangents() { }
+        public void MarkDynamic() { }
         public void RecalculateBounds()
         {
             if (points.Length == 0)

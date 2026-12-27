@@ -15,11 +15,14 @@ namespace DeadSix
         const float Tilt = -7f;                         // degrees: a bit down
         const float BackAfter = 1.3f;                   // seconds after you last looked around
         const float InOut = 0.5f;                       // seconds from your eyes to behind the car
+        const float Closer = 0.15f, Narrower = 0.72f;   // from the seat: metres ahead of the driver's eyes, and share of your field of view. As in Forza Horizon
         const float InsideLooks = 115f;                 // degrees you can turn your head in the seat
 
         readonly Car car;
         readonly Player player;
         static bool fromSeat = PlayerPrefs.GetInt("carFromSeat", 0) == 1;
+        public float Outside => outside;
+        float close;                                    // 0..1: on the way from your own eyes to that
         float outside, heading, height, quiet, wide, shake;
         static readonly RaycastHit[] hits = new RaycastHit[12];
 
@@ -85,6 +88,10 @@ namespace DeadSix
             wide = Mathf.Lerp(wide, fast, Calc.Toward(3f, dt));
             var rumble = new Vector3(Mathf.PerlinNoise(Time.time * 23f, 0f) - 0.5f, Mathf.PerlinNoise(0f, Time.time * 27f) - 0.5f, 0f) * (shake * shake * 7f);
             var eye = cam.transform;
+            close = Mathf.MoveTowards(close, sitting ? 1f : 0f, dt / InOut);
+            var near = Mathf.SmoothStep(0f, 1f, close);
+            eye.position += car.transform.rotation * new Vector3(0, 0.005f, Closer) * near;
+            cam.fieldOfView *= Mathf.Lerp(1f, Narrower, near);
             if (outside <= 0f)
             {
                 eye.localRotation *= Quaternion.Euler(rumble);

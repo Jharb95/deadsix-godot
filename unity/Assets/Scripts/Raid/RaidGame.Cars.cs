@@ -155,12 +155,17 @@ namespace DeadSix
             var tell = tellIn <= 0f;
             if (tell)
                 tellIn = TellEvery;
+            foreach (var f in fighters)
+                if (f.body)
+                    f.body.ride = null;
             for (var i = 0; i < spawned.Count; i++)
             {
                 var c = spawned[i];
                 if (!c)
                     continue;
                 var d = Of(c);
+                if (c.taken && Find(d.by) is Fighter sits && sits.body)
+                    sits.body.ride = c;
                 if (Net.IsHost && d.owner != 0 && !(Find(d.owner) is Fighter o && o.alive))
                 {
                     Tell(new Msg("car gone").Put((byte)i));

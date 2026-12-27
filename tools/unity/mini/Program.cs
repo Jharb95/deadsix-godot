@@ -61,6 +61,8 @@ static partial class Program
                 case "raid": RaidAlone(); break;
                 case "stash": Stash(); break;
                 case "cars": Cars(); break;
+                case "body": Body(); break;
+                case "body-picture": BodyPictures(args[1]); break;
                 case "own-car": OwnCar(); break;
                 case "drive": Drive(); break;
                 case "raid-old": RaidOld(); break;

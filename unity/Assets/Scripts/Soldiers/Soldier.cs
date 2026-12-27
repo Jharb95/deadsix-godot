@@ -37,6 +37,10 @@ namespace DeadSix
         readonly List<GameObject> shapes = new List<GameObject>();
         protected bool down;                        // on their knees, without a gun: a teammate has to help them up
         bool wasDown;
+        /// <summary>The gun hangs across the chest on its strap, and the hands are free.</summary>
+        public bool slung;
+        /// <summary>The car they sit in. Without one, somebody who sits isn't drawn.</summary>
+        [NonSerialized] public Car ride;
         public bool silent;                         // no sounds: for the soldier that shows yourself
         string gunShown = "";
         int levelShown;
@@ -163,7 +167,13 @@ namespace DeadSix
                     gun.SetLevel(level);
                 gun.root.SetActive(true);
             }
-            body.Hold(gun);
+            Grip();
+        }
+
+        void Grip()
+        {
+            body.Hold(NoGun || slung ? null : gun);
+            body.Sling(NoGun || !slung ? null : gun);
         }
 
         int layer = Layers.World;
@@ -180,7 +190,7 @@ namespace DeadSix
         /// Somebody nobody can see right now doesn't have to be drawn or posed; that's a lot of work with a city full of people.
         /// They still walk, and they can't be hit by your bullets meanwhile.
         /// </summary>
-        public void Hide(bool hidden) => model.gameObject.SetActive(!hidden && !Sits);
+        public void Hide(bool hidden) => model.gameObject.SetActive(!hidden && (!Sits || ride));
 
         /// <summary>For modes that dress soldiers up.</summary>
         public Transform Model => model;
@@ -226,7 +236,7 @@ namespace DeadSix
             }
             Think(dt);
             KeepOff(dt);
-            if (Sits && model.gameObject.activeSelf)
+            if (Sits && !ride && model.gameObject.activeSelf)
                 Hide(true);
             Arm(now.gun, now.level);
             transform.position = Vector3.Lerp(transform.position, now.at, dt * 14f);
@@ -239,9 +249,9 @@ namespace DeadSix
         bool Is(Doing what) => (now.doing & what) != 0;
         /// <summary>Badly hurt, on hands and knees.</summary>
         public bool Crawls => Is(Doing.Crawl);
-        /// <summary>In a car: you don't see them.</summary>
+        /// <summary>In a car.</summary>
         public bool Sits => Is(Doing.Sit);
-        bool NoGun => down || Crawls;
+        bool NoGun => down || Crawls || Sits;
 
         void Travel(float dt)
         {
@@ -263,6 +273,7 @@ namespace DeadSix
             Travel(dt);
             if (!model.gameObject.activeSelf)
                 return;
+            Sit(Sits && ride);
             body.velocity = new Vector2(-Vector3.Dot(Velocity, transform.right), Vector3.Dot(Velocity, transform.forward));
             body.crouch = crouch;
             body.pitch = now.pitch * Mathf.Deg2Rad;
@@ -275,7 +286,10 @@ namespace DeadSix
             body.inject = Is(Doing.Inject) ? now.progress : -1f;
             body.crawling = Crawls;
             if (NoGun != wasDown)
-                body.Hold((wasDown = NoGun) ? null : gun);
+            {
+                wasDown = NoGun;
+                Grip();
+            }
             Knife(dt);
             Reload(dt);
             body.Update(dt);
@@ -286,6 +300,39 @@ namespace DeadSix
             gun.root.SetActive(!body.handsUp && !NoGun);
             var cam = Camera.main;
             gun.ShowFlash(flash > 0f && !body.handsUp && !NoGun, cam ? cam.transform.position : Vector3.zero);
+        }
+
+        const float Size = 0.94f;                                   // of somebody in a car: these cars are low, and the soldiers tall
+        float standing = 1f;
+
+        /// <summary>How big they are when they stand. Your own eyes are a bit lower than a soldier's.</summary>
+        public float Scale
+        {
+            set => model.localScale = Vector3.one * (standing = value);
+        }
+
+        /// <summary>0..1: the gun on the strap is held up into view, for yourself.</summary>
+        public void Lift(float by, Vector3 eyes)
+        {
+            body.lift = by;
+            body.eyes = Axes.Flip(model.InverseTransformPoint(eyes));
+        }
+
+        void Sit(bool sits)
+        {
+            if (sits != (body.seat != null))
+            {
+                model.localPosition = new Vector3(0, sits ? 0f : Sole, 0);
+                model.localScale = Vector3.one * (sits ? Size : standing);
+            }
+            body.seat = sits ? ride.Seat(Size) : null;
+        }
+
+        /// <summary>Whoever sits in a car goes where it goes, after it has moved.</summary>
+        void LateUpdate()
+        {
+            if (Alive && body.seat != null && ride)
+                transform.SetPositionAndRotation(ride.transform.position, ride.transform.rotation);
         }
 
         const float PoseHalf = 35f, PoseQuarter = 80f;              // metres from the camera: there every second frame does, and every fourth
@@ -368,7 +415,7 @@ namespace DeadSix
         {
             var by = transform.position - was;
             was = transform.position;
-            if (by.magnitude > 2f || Is(Doing.InAir))
+            if (by.magnitude > 2f || Is(Doing.InAir) || Sits)
                 return;
             by.y = 0f;
             walked += by.magnitude;
@@ -389,11 +436,13 @@ namespace DeadSix
                 return;
             Alive = false;
             Hide(false);
+            Sit(false);
             foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 skin.updateWhenOffscreen = true;                    // or it would vanish while lying down
             Foe = false;
             DropGun();
             body.Hold(null);
+            body.Sling(null);
             var side = transform.right * Vector3.Dot(dir, transform.right);
             var parts = SoldierLooks.Parts(out var meshes);
             severed = Severed.Off(limb, model, bones, SoldierLooks.Get(look).Files);
