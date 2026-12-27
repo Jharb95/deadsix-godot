@@ -32,6 +32,8 @@ namespace DeadSix
         /// <summary>What you would use right now, or null.</summary>
         public static Usable InReach(Player p)
         {
+            if (Car.Mine)
+                return Car.Mine;                    // from the driver's seat you can only get out
             Usable best = null;
             var near = Near;
             var eye = p.view.transform;

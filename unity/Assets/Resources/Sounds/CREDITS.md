@@ -28,3 +28,5 @@ The library doesn't have all 13 guns. Where a gun is missing, the closest real o
 | barrett | Springfield 1917 (.30-06) | B_9, B_15, B_16, B_17, B_18, B_23, B_24, C_2, W_4, W_5 |
 
 Recording letters: A = M1911 (.45), B = Springfield 1917 (.30-06), C = AK-47 (7.62x39), D = AR-15 / M4 (5.56), G = Carl Gustav M45 (9mm), H = Charles Daly 12 gauge, K = Winchester Model 12 (12 gauge), M = Mosin Nagant (7.62x54R), N = Mossberg 190 (12 gauge), O = Benelli Nova (12 gauge), P = PPSh-41 (7.62x25), U = SKS (7.62x39), W = Tikka T3 (.30-06), X = Walther PPQ (9mm).
+
+`car_door_open` and `car_door_shut` are made by computer, with `tools/make_car_sounds.py`.

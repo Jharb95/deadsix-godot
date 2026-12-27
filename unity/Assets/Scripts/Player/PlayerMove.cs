@@ -10,7 +10,8 @@ namespace DeadSix
         const float GroundGrip = 12f, AirGrip = 2.6f;           // how quickly you reach the speed you want
         const float JumpSpeed = 4.7f, Gravity = 14f;
         const float StandHeight = 1.8f, CrouchHeight = 1.15f;
-        const float EyeStand = 1.62f, EyeCrouch = 1.02f, EyeCrawl = 0.6f;
+        public const float EyeStand = 1.62f;
+        const float EyeSit = 1.0f, EyeCrouch = 1.02f, EyeCrawl = 0.6f;
         const float Steepest = 88f;
 
         readonly Player player;
@@ -27,6 +28,8 @@ namespace DeadSix
         public float bobTime;
         public bool flying;                     // for testing: through walls
         public float airTime;
+        public Transform seat;                  // you're sitting: your eyes are here, see Car
+        float seatYaw, seatSide;                // which way it faced a moment ago, and how far you can look to the side
         public float pace = 1f;                 // how fast you can go now: less with your hands full
         float stepLength;
 
@@ -53,6 +56,7 @@ namespace DeadSix
 
         public void Teleport(Vector3 at, float turn)
         {
+            seat = null;
             body.enabled = false;               // or it would pull you back
             player.transform.position = at;
             body.enabled = !flying;
@@ -62,6 +66,29 @@ namespace DeadSix
         }
 
         public void StandUp() => low = false;
+
+        /// <summary>From now on your eyes are where this is, and you turn along with it. Teleport ends it. side: how far you can look, in degrees.</summary>
+        public void Sit(Transform at, float side)
+        {
+            seat = at;
+            seatSide = side;
+            seatYaw = at.eulerAngles.y;
+            body.enabled = false;
+            low = sprinting = false;
+            crouch = landDip = 0f;
+            StaySeated();
+        }
+
+        void StaySeated()
+        {
+            var now = seat.eulerAngles.y;
+            yaw += Mathf.DeltaAngle(seatYaw, now);
+            seatYaw = now;
+            player.transform.position = seat.position + Vector3.down * EyeSit;
+            velocity = Vector3.zero;
+            grounded = true;
+            airTime = 0f;
+        }
 
         /// <summary>Knocks you off your feet for a moment.</summary>
         public void Push(Vector3 by)
@@ -74,6 +101,8 @@ namespace DeadSix
         {
             var by = Controls.Look * (Prefs.mouseSpeed * slowdown);
             yaw += by.x;
+            if (seat)
+                yaw = seat.eulerAngles.y + Mathf.Clamp(Mathf.DeltaAngle(seat.eulerAngles.y, yaw), -seatSide, seatSide);
             Pitch(by.y);
             player.transform.rotation = Quaternion.Euler(0, yaw, 0);
         }
@@ -107,6 +136,11 @@ namespace DeadSix
         {
             var guns = player.guns;
             var want = Controls.Walk;
+            if (seat)
+            {
+                StaySeated();
+                return;
+            }
             if (flying)
             {
                 FlyAlong(want, dt);
@@ -183,7 +217,7 @@ namespace DeadSix
             if (!player.alive)
                 eye = 0.35f;
             var head = player.head;
-            var y = Mathf.Lerp(head.localPosition.y, eye, Calc.Toward(14f, dt));
+            var y = seat ? EyeSit : Mathf.Lerp(head.localPosition.y, eye, Calc.Toward(14f, dt));
             var roll = Mathf.LerpAngle(head.localEulerAngles.z, player.alive ? 0f : 28f, Calc.Toward(3f, dt));
             head.localPosition = new Vector3(0, y, 0);
             head.localRotation = Quaternion.Euler(-(pitch + guns.ViewUp), guns.ViewSide, roll);
