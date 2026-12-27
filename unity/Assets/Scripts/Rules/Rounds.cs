@@ -150,7 +150,7 @@ namespace DeadSix
     /// <summary>What you earn.</summary>
     public static class Pay
     {
-        public const int AtStart = 500, Hit = 10, Kill = 60, Headshot = 100, Knife = 130, Nuke = 400, Boss = 1000, AllPerks = 2500;
+        public const int AtStart = 500, Hit = 10, Kill = 60, Headshot = 100, Knife = 130, Nuke = 1000, Boss = 1000, AllPerks = 2500;
         public const int Ammo = 500;                    // what a refill costs when you already have the gun
 
         public static int ForKill(bool head, bool knife) => knife ? Knife : head ? Headshot : Kill;
