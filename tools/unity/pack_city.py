@@ -71,7 +71,7 @@ LOCKS = [((27, 0, -12), "purple"), ((32, 4, -3), "drill"), ((189, 0, -147), "gol
          ((8, 0, -109), "green"), ((93, 0, 192), "green"), ((-76, 0, 92), "purple")]
 RICH = ("bank", "police", "club")                       # the red zones
 # what can't be moved in the Unity editor: lamps, whose light is worked out ahead of time, and parts of the building
-FIXED = re.compile(r"lamp_(panel|off|bulb|tube|bay)|glow_bulb|light_pendant|canal_lamp|bars$|vault_door|car_(sedan|hatch|suv|van)|car_lift|mirror_ball|stage_light")
+FIXED = re.compile(r"lamp_(panel|off|bulb|tube|bay)|glow_bulb|light_pendant|canal_lamp|bars$|vault_door|car_(sedan|hatch|suv|van|ambulance)|car_lift|mirror_ball|stage_light")
 # these hang on a wall: they don't go along with what stands below them
 HANGS = re.compile(r"poster_|art_frame|wall_clock|board$|menu_board|dartboard|guitar|extinguisher|curtain|med_cabinet|aisle_sign|barber_pole|tall_mirror|wall_shelf")
 
@@ -453,7 +453,7 @@ def write(d, raw, order, stacks, shapes):
         end = it["end"] or 999
         reach = BIG if end >= 160 else MID if end >= 95 else SMALL
         mesh = d["meshes"][it["mesh"]]["name"]
-        car = re.match(r"car_(sedan|hatch|suv|van)", mesh)
+        car = re.match(r"car_(sedan|hatch|suv|van|ambulance)", mesh)
         if car:
             cars += [(car[0], m[k], places[k, 12:15]) for k in range(len(places))]
         if it.get("model", "").startswith("vault_"):        # these move by themselves, see City/VaultDoor.cs

@@ -13,18 +13,22 @@ AIM = {"nose": (1.7, .35), "wheel": (1.43, .8), "tail": (-1.8, .35), "in": (.2, 
 def load(folder, kind, color):
     d = np.load(f"{folder}/{kind}.npz")
     img = lambda n, data=False: (lambda i: (setattr(i.colorspace_settings, "name", "Non-Color") if data else None, i)[1])(bpy.data.images.load(f"{folder}/{n}", check_existing=True))
-    for m in ("paint", "parts", "glass"):
+    for m in ("paint", "parts", "glass", "plate"):
         ks = [k[:-2] for k in d if k.endswith("_v") and k[:-2].split("@")[0] == m]
         if not ks: continue
         o = np.cumsum([0] + [len(d[k + "_v"]) for k in ks]); v, n, u = (np.concatenate([d[k + "_" + q] for k in ks]) for q in "vnu"); f = np.concatenate([d[k + "_f"] + a for k, a in zip(ks, o)]); me = bpy.data.meshes.new(m); me.from_pydata(v, [], f.tolist()); me.shade_smooth()
         uv = me.uv_layers.new(); uv.data.foreach_set("uv", np.stack([u[:, 0], 1 - u[:, 1]], 1)[f.ravel()].astype(np.float32).ravel()); me.normals_split_custom_set_from_vertices(n)
         ob = bpy.data.objects.new(m, me); bpy.context.collection.objects.link(ob); mt = bpy.data.materials.new(m); mt.use_nodes = True; nt = mt.node_tree; p = nt.nodes["Principled BSDF"]; me.materials.append(mt)
         def tex(name, data=False): t = nt.nodes.new("ShaderNodeTexImage"); t.image = img(name, data); return t
-        if m == "paint": p.inputs["Base Color"].default_value = (*color, 1); p.inputs["Roughness"].default_value = .32; p.inputs["Metallic"].default_value = .25; p.inputs["Coat Weight"].default_value = 1; p.inputs["Coat Roughness"].default_value = .03
+        if m == "paint":
+            name = kind.split("_")[0]; mix = nt.nodes.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.blend_type = "MULTIPLY"; mix.inputs[0].default_value = 1; mix.inputs[7].default_value = (*color, 1); nt.links.new(tex(f"car_{name}_paint.jpg").outputs[0], mix.inputs[6]); nt.links.new(mix.outputs[2], p.inputs["Base Color"])
+            s = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(tex(f"car_{name}_paint_orm.jpg", True).outputs[0], s.inputs[0]); nt.links.new(s.outputs[1], p.inputs["Roughness"]); nt.links.new(s.outputs[2], p.inputs["Metallic"])
+        elif m == "plate": nt.links.new(tex("plate_0.jpg").outputs[0], p.inputs["Base Color"])
         elif m == "parts":
             nt.links.new(tex("vehicle_albedo.jpg").outputs[0], p.inputs["Base Color"]); s = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(tex("vehicle_orm.jpg", True).outputs[0], s.inputs[0]); nt.links.new(s.outputs[1], p.inputs["Roughness"]); nt.links.new(s.outputs[2], p.inputs["Metallic"])
             q = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(tex("vehicle_normal.jpg", True).outputs[0], q.inputs["Color"]); nt.links.new(q.outputs[0], p.inputs["Normal"])
-        else: t = tex("vehicle_glass.png"); nt.links.new(t.outputs[0], p.inputs["Base Color"]); nt.links.new(t.outputs[1], p.inputs["Alpha"]); p.inputs["Roughness"].default_value = .02
+        else:
+            t = tex("vehicle_glass.png"); nt.links.new(t.outputs[0], p.inputs["Base Color"]); nt.links.new(t.outputs[1], p.inputs["Alpha"]); s = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(tex("vehicle_glass_orm.png", True).outputs[0], s.inputs[0]); nt.links.new(s.outputs[1], p.inputs["Roughness"])
 
 
 def scene(size, samples):

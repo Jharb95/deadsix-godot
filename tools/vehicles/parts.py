@@ -4,6 +4,7 @@ import numpy as np
 
 TILES = ["black", "gloss", "rubber", "alloy", "alloy_dark", "chrome", "steel", "plastic", "mesh", "lens_clear", "lens_red", "lens_amber", "glass", "glass_dark", "led", "bowl",
          "red_back", "red_led", "seat", "dash", "liner", "caliper", "under", "white", "plate", "screen", "frit", "wood", "bed", "amber_back", "blue", "alloy_far"]
+SHADE = (0, .75, 1, .25)                    # where the glass picture has the shade under the car
 GLASS = {"glass", "glass_dark", "lens_clear", "lens_red", "lens_amber"}
 TYRE = (0, .75, 1, .25)                     # where the tire's own picture is: u, v, width, height (in the lower quarter)
 
@@ -24,9 +25,9 @@ class Parts:
             c = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
             if flat: n = np.repeat(unit(c), 3, 0); v = v[f].reshape(-1, 3); uv = None if uv is None else np.asarray(uv)[f].reshape(-1, 2); f = np.arange(len(v)).reshape(-1, 3)
             else:
-                n = np.zeros_like(v)
-                for k in range(3): np.add.at(n, f[:, k], c)
-                n = unit(n)
+                _, i = np.unique(np.round(v, 5), axis=0, return_inverse=True); i = i.ravel(); n = np.zeros_like(v)          # points in the same place share their light, so poles and seams don't show
+                for k in range(3): np.add.at(n, i[f[:, k]], c)
+                n = unit(n)[i]
         mat = mat or ("paint" if look == "paint" else "glass" if look in GLASS else "parts")
         if uv is None and mat != "paint":
             o, w = tile(look); q = np.stack([v[:, 0] * .8 + v[:, 1] * .6, v[:, 2] + .3 * v[:, 1]], 1); lo, hi = q.min(0), q.max(0); uv = o + w * (.12 + .76 * (q - lo) / np.maximum(hi - lo, .3))

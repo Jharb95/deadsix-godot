@@ -152,11 +152,11 @@ def load():
 
 CAR = """#version 330
 in vec3 at; in vec3 n; in vec2 uv; out vec4 color;
-uniform sampler2D albedo, orm, bumps, panes; uniform sampler3D light; uniform vec3 eye, tint, moon; uniform int part; uniform vec4 lampAt[24], lampTo[24], lampColor[24];
+uniform sampler2D albedo, orm, bumps; uniform sampler3D light; uniform vec3 eye, tint, moon; uniform int part; uniform vec4 lampAt[24], lampTo[24], lampColor[24];
 vec3 sky(vec3 d) { return mix(vec3(.10, .13, .22), vec3(.035, .06, .15), clamp(d.y * 1.5, 0., 1.)) * smoothstep(-.25, .08, d.y) + vec3(.012); }
 void main() {
-    vec3 N = normalize(n) * (gl_FrontFacing ? 1. : -1.), V = normalize(eye - at); vec4 a = part == 0 ? vec4(tint, 1) : part == 1 ? texture(albedo, uv) : texture(panes, uv); vec3 o = part == 0 ? vec3(1, .28, .25) : part == 1 ? texture(orm, uv).rgb : vec3(1, .05, 0);
-    if (part > 0) a.rgb = pow(a.rgb, vec3(2.2));
+    vec3 N = normalize(n) * (gl_FrontFacing ? 1. : -1.), V = normalize(eye - at); vec4 a = texture(albedo, uv); vec3 o = part == 3 ? vec3(1, .45, 0) : texture(orm, uv).rgb;      // part: paint, parts, glass, number plate
+    a.rgb = pow(a.rgb, vec3(2.2)) * (part == 0 ? tint : vec3(1)); if (part < 2) a.a = 1.;
     if (part == 1) { vec3 b = texture(bumps, uv).xyz * 2. - 1.; vec3 p = dFdx(at), q = dFdy(at); vec2 s = dFdx(uv), t = dFdy(uv); vec3 T = p * t.y - q * s.y, B = q * s.x - p * t.x; float m = sqrt(max(dot(T, T), dot(B, B))); if (m > 0.) N = normalize(N + (T * b.x - B * b.y) / m * sign(s.x * t.y - s.y * t.x)); }
     vec3 cell = (vec3(-at.x, at.y, at.z) + N * vec3(-.5, .5, .5) - vec3(-264, -4, -224)) * .5 / vec3(textureSize(light, 0)), L = texture(light, cell).rgb; L *= L;
     vec3 f0 = mix(vec3(.04), a.rgb, o.b), dif = a.rgb * (1. - o.b), R = reflect(-V, N); float fr = pow(1. - max(dot(N, V), 0.), 5.) * (1. - o.g), r2 = max(o.g * o.g, .03), up = N.y * .35 + .75;
@@ -179,18 +179,23 @@ class Cars:
         self.gl, self.cars, self.models = gl, c["cars"], {}
         self.p = p = gl.program(vertex_shader=CAR_POINTS, fragment_shader=CAR)
         at = os.path.join(CITY, "Cars")
-        for unit, (name, f) in enumerate((("albedo", "vehicle_albedo.jpg"), ("orm", "vehicle_orm.jpg"), ("bumps", "vehicle_normal.jpg"), ("panes", "vehicle_glass.png")), 20):
+        def picture(f):
             im = Image.open(os.path.join(at, f))
             t = gl.texture(im.size, len(im.getbands()), im.tobytes(), alignment=1)
             t.build_mipmaps()
             t.anisotropy = 8
-            t.use(unit)
+            return t
+        for unit, name in enumerate(("albedo", "orm", "bumps"), 20):
             p[name].value = unit
+        picture("vehicle_normal.jpg").use(22)
+        self.pictures = {1: [picture("vehicle_albedo.jpg"), picture("vehicle_orm.jpg")], 2: [picture("vehicle_glass.png"), picture("vehicle_glass_orm.png")]}
+        self.pictures |= {("plate", i): [picture(f"plate_{i}.jpg")] for i in range(8)}
         light.use(24)
         p["light"].value = 24
         for kind in {k[1] for k in self.cars}:
             d = json.load(open(os.path.join(at, kind + ".gltf")))
             b = open(os.path.join(at, kind + ".bin"), "rb").read()
+            self.pictures[kind] = [picture(kind + "_paint.jpg"), picture(kind + "_paint_orm.jpg")]
             def read(i, kinds={5126: "<f4", 5123: "<u2", 5125: "<u4"}, wide={"VEC3": 3, "VEC2": 2, "SCALAR": 1}):
                 a = d["accessors"][i]
                 return np.frombuffer(b, kinds[a["componentType"]], a["count"] * wide[a["type"]], d["bufferViews"][a["bufferView"]]["byteOffset"]).reshape(a["count"], -1)
@@ -206,19 +211,21 @@ class Cars:
         p["view"].write(view)
         p["eye"].value, p["moon"].value = tuple(eye), tuple(MOON * [-1, 1, 1])
         gl.enable(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
-        for part in range(3):
+        for part in (0, 1, 3, 2):
             p["part"].value = part
             (gl.enable if part == 2 else gl.disable)(moderngl.CULL_FACE)          # paint and parts are two-sided
             if part == 2:
                 gl.enable(moderngl.BLEND)
                 gl.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
-            for (x, y, z, yaw), kind, *_, color in sorted(self.cars, key=lambda k: -np.linalg.norm(k[0][:3] - eye)):
+            for i, ((x, y, z, yaw), kind, *_, color) in sorted(enumerate(self.cars), key=lambda k: -np.linalg.norm(k[1][0][:3] - eye)):
                 far = np.linalg.norm((x, y, z) - eye)
                 if far > 230:
                     continue
                 s, k = np.sin(np.radians(yaw)), np.cos(np.radians(yaw))
                 p["place"].write(np.array([[k, 0, s, x], [0, 1, 0, y], [-s, 0, k, z], [0, 0, 0, 1]], np.float32).T.tobytes())
                 p["tint"].value = tuple(color * .8)
+                for unit, t in enumerate(self.pictures[kind if part == 0 else ("plate", i % 8) if part == 3 else part], 20):
+                    t.use(unit)
                 l = lamps[np.argsort(np.linalg.norm(lamps[:, :3] - (x, y, z), axis=1))][:24]
                 p["lampAt"].write(np.concatenate([l[:, :3], l[:, 10:11]], 1).astype(np.float32).tobytes())
                 p["lampTo"].write(np.concatenate([l[:, 3:6], np.where(l[:, 11:] > 0, np.cos(np.radians(l[:, 11:])), -2)], 1).astype(np.float32).tobytes())
@@ -236,7 +243,7 @@ class Containers(Cars):
     def __init__(self, gl, c, light):
         self.gl, self.loot, self.models = gl, c["loot"], {}
         self.p = p = gl.program(vertex_shader=CAR_POINTS, fragment_shader=CAR)
-        for name, unit in (("albedo", 25), ("orm", 26), ("bumps", 27), ("panes", 25), ("light", 28)):
+        for name, unit in (("albedo", 25), ("orm", 26), ("bumps", 27), ("light", 28)):
             p[name].value = unit
         self.light = light
         folder = os.path.join(CITY, "..", "Raid")

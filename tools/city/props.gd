@@ -121,13 +121,13 @@ func _files() -> void:
 			if f.ends_with(".gltf"):
 				file = f
 		kit.file_model(folder, F + folder + "/" + file, q[1], true)
-	for n in ["car_sedan", "car_hatch", "car_suv", "car_van"]:
-		kit.file_model(n, "res://assets/city/props/%s.gltf" % n)
+	for n in ["car_sedan", "car_hatch", "car_suv", "car_van", "car_ambulance"]:          # an ambulance is a van here; Unity has a model of its own for it
+		kit.file_model(n, "res://assets/city/props/%s.gltf" % n.replace("ambulance", "van"))
 		var b: AABB = kit.bounds(n)
 		var w := b.size.x / 2 - 0.12
 		var l := b.size.z / 2
-		var belt: float = {"car_sedan": 1.0, "car_hatch": 1.03, "car_suv": 1.18, "car_van": 1.2}[n]
-		var cab: Vector2 = {"car_sedan": Vector2(-1.45, 0.75), "car_hatch": Vector2(-1.9, 0.75), "car_suv": Vector2(-2.2, 0.8), "car_van": Vector2(-2.55, 1.45)}[n]
+		var belt: float = {"car_sedan": 1.0, "car_hatch": 1.03, "car_suv": 1.18, "car_van": 1.2, "car_ambulance": 1.2}[n]
+		var cab: Vector2 = {"car_sedan": Vector2(-1.45, 0.75), "car_hatch": Vector2(-1.9, 0.75), "car_suv": Vector2(-2.2, 0.8), "car_van": Vector2(-2.55, 1.45), "car_ambulance": Vector2(-2.55, 1.45)}[n]
 		kit.car_shapes[n] = [[Vector3(-w, 0.1, -l), Vector3(w, belt - 0.12, l)], [Vector3(-w + 0.18, belt - 0.12, cab.x), Vector3(w - 0.18, b.size.y - 0.03, cab.y)]]
 	for n in ["chair_arm_modern", "chair_lounge_midcentury", "sofa_two_seat", "sofa_three_seat", "table_cafe_round", "table_coffee_rect", "cabinet_wood_modern", "shelf_display_oak",
 			"shelf_steel_frame", "outdoor_table_set", "couch", "tires", "hydrant", "barrier_a", "barrier_b", "barrier_plastic", "container_red", "container_green", "barrel", "planter", "planter_box_long"]:

@@ -351,7 +351,7 @@ func car(t: Transform3D, kind := "", really := true) -> void:
 		return
 	put_down.append([Vector2(t.origin.x, t.origin.z), 3.2])
 	kit.group("cars_%d_%d" % [floori(t.origin.x / 60.0), floori(t.origin.z / 60.0)], 220.0)
-	kit.put(kind, t, CAR_COLORS[rng.randi() % CAR_COLORS.size()])
+	kit.put(kind, t, Color.WHITE if kind == "car_ambulance" else CAR_COLORS[rng.randi() % CAR_COLORS.size()])
 	for s: Array in kit.car_shapes[kind]:
 		kit.solid(t, s[0], s[1])
 

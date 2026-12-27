@@ -33,6 +33,8 @@ namespace UnityEngine
         public bool HasColor(int id) => kept.TryGetValue(id, out var v) && v is Color;
         public bool HasColor(string n) => HasColor(Shader.PropertyToID(n));
         public bool HasProperty(int id) => kept.ContainsKey(id);
+        public bool HasTexture(int id) => kept.TryGetValue(id, out var v) && v is Texture;
+        public bool HasTexture(string n) => HasTexture(Shader.PropertyToID(n));
         public void SetFloat(int id, float v) { }
         public void SetFloat(string n, float v) { }
         public void SetVector(string n, Vector4 v) => SetVector(Shader.PropertyToID(n), v);

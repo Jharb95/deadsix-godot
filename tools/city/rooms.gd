@@ -2028,7 +2028,11 @@ func outside() -> void:
 	put.call(m, "container_green", 18.0, -20.6, 4)
 	spot.call(m, "crate", 13.9, -20.4, -90)
 	var h: Transform3D = here.call("hospital")
-	ground.car(h * kit.at(-4.0, 0, 16.0, 96), "car_van")
+	# ambulances: one at the door, and three in a row left of it, backed up to the wall. On the right is a side door
+	ground.rng.randi()                  # a van with a color of its own stood here: the same dice for everything after it
+	ground.car(h * kit.at(-4.8, 0, 16.0, 94), "car_ambulance")
+	for x: float in [-19.0, -15.9, -12.8]:
+		ground.car(h * kit.at(x, 0, 16.7, 0), "car_ambulance")
 	put.call(h, "barrier_a", -9.0, 16.2, 12)
 	put.call(h, "barrier_b", 6.6, 17.0, -8)
 	spot.call(h, "medical", -8.0, 13.8, 0)
