@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dead Six • Handling tests</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--sun:#ffbf3e;--dim:#a7bbcd;--line:#2d3b48}
+body{margin:0;background:#0d151e;color:#f5f8fc;font:15px/1.5 'Segoe UI',Arial,sans-serif}
+main{margin:auto;max-width:1150px;padding:32px clamp(14px,4vw,56px) 48px}
+header,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-bottom:19px;border-bottom:1px solid var(--line)}
+b{font:italic 900 22px 'Arial Black',Arial,sans-serif;letter-spacing:-1px}
+b:before{content:'';display:inline-block;transform:skewX(-28deg);width:33px;height:19px;background:repeating-linear-gradient(90deg,var(--sun) 0 8px,transparent 8px 12px);margin:0 12px -1px 5px}
+button,a{border-radius:6px;cursor:pointer;background:#253443;color:inherit;text-decoration:none;font:650 14px 'Segoe UI',Arial;padding:10px 16px;border:0}
+a{background:var(--sun);color:#14191f}button:hover,a:hover{filter:brightness(1.14)}
+h1{font-size:clamp(28px,4vw,38px);letter-spacing:-1px;margin:23px 0 0}p{margin:3px 0 18px;color:#bfcedb}
+#status,dt{font-size:12px;color:var(--sun);font-weight:700;letter-spacing:1px;text-transform:uppercase}
+#status{display:block;margin:21px 0 10px}
+section{overflow:auto;border:1px solid var(--line);border-radius:10px;background:#121e29}
+table{font-variant-numeric:tabular-nums;border-collapse:collapse;width:100%;white-space:nowrap;font-size:14px}
+tr>*{padding:8px 14px;border-bottom:1px solid #ffffff0e;text-align:right}
+th{font-weight:650}thead{background:#1e2d3b;color:#cedae6;font-size:13px}
+tbody{border-top:2px solid #344657}
+th:first-child,thead th:nth-child(2){text-align:left}
+th[rowspan]{padding-top:12px;vertical-align:top;font-size:16px}
+td.setup{text-align:left;color:#c2cfdd}
+small{font-size:11px;display:block;color:var(--dim);font-weight:500}
+tr.best td{background:#ffbd3410;color:var(--sun);font-weight:700}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:20px;margin:24px 0}
+dd{margin:5px 0;color:#bfcedb;font-size:14px}
+@media(max-width:900px){tr>*{padding:7px 9px}table{font-size:13px}}
+</style>
+</head>
+<body>
+<main>
+<header><b>DEAD SIX</b><nav><button id="rerun">Run again</button><a href="Drive.html">Drive the cars →</a></nav></header>
+<h1>Handling tests</h1>
+<p>Each run uses the built-in presets on the flat track. Your saved slider changes stay separate.</p>
+<div id="status" role="status">Running tests…</div>
+<section aria-label="Handling results by car and preset" tabindex="0">
+<table>
+<thead><tr>
+<th>Car</th><th>Setup</th><th>0–100<small>seconds</small></th><th>Braking<small>metres</small></th>
+<th>Turn-in<small>deg/s</small></th><th>Peak lean<small>degrees</small></th><th>Rebound<small>degrees</small></th>
+<th>Slalom slip<small>degrees</small></th><th>Recovery<small>seconds</small></th>
+</tr></thead>
+</table>
+</section>
+<dl>
+<div><dt>Straight</dt><dd>Accelerate from rest to 100 km/h, then brake to below 1.8 km/h. Shorter times and distances mean quicker acceleration and braking.</dd></div>
+<div><dt>Steering</dt><dd>At 70 km/h, steer hard right for half a second. Turn-in measures how fast the car rotates after 0.14 s. Lean and rebound measure the largest tilts in each direction.</dd></div>
+<div><dt>Slalom</dt><dd>Enter at 110 km/h and reverse full steering every half second for six seconds. Slip is the widest angle between the car’s heading and its direction of travel.</dd></div>
+<div><dt>Handbrake</dt><dd>At 70 km/h, steer for 0.36 s and tap the handbrake for the last 0.18 s. Release both and apply 28% throttle. Recovery measures how long the car takes to settle.</dd></div>
+</dl>
+<small>Local browser simulation • 20 ms steps • Flat road only • Unity verification pending</small>
+</main>
+<script src="Preview/three.min.js"></script>
+<script src="Preview/settings.js"></script>
+<script src="Preview/physics.js"></script>
+<script>
+'use strict';
+const table=document.querySelector('table'),statusLine=document.querySelector('#status'),rerun=document.querySelector('#rerun');
+function measure(car,tune){
+  const c=new CarSim(car);
+  function step(input){
+    c.step(input,tune);
+    if(!Number.isFinite(c.speed+c.roll+c.slip+c.yawRate+c.pos.z)||c.down!==4)throw Error(car.name+' lost contact or returned invalid data.');
+  }
+  function launch(kmh){
+    c.reset();
+    let n=0;
+    while(c.speed*3.6<kmh&&n<800){step({gas:1});n++}
+    if(c.speed*3.6<kmh)throw Error(car.name+' could not reach test speed.');
+    return n*.02;
+  }
+  const time=launch(100),start=c.pos.z;
+  for(let i=0;i<400&&c.speed>.5;i++)step({gas:-1});
+  if(c.speed>.5)throw Error(car.name+' did not stop.');
+  const distance=c.pos.z-start;
+  let yaw=0,peak=0,rebound=0,slip=0,recovery=0;
+  launch(70);
+  for(let i=0;i<125;i++){
+    step({steer:i<25?1:0});
+    if(i===6)yaw=c.yawRate;
+    peak=Math.max(peak,Math.abs(c.roll));
+    if(i>=25)rebound=Math.max(rebound,-c.roll);
+  }
+  launch(110);
+  for(let i=0;i<300;i++){
+    step({gas:c.speed*3.6<110?1:0,steer:Math.floor(i/25)%2?1:-1});
+    slip=Math.max(slip,Math.abs(c.slip));
+  }
+  launch(70);
+  for(let i=0;i<188;i++){
+    step({steer:i<18?1:0,handbrake:i>=9&&i<18,gas:i<18?0:.28});
+    if(i>=18&&(Math.abs(c.roll)>.25||Math.abs(c.slip)>1||Math.abs(c.yawRate)>2))recovery=(i-17)*.02;
+  }
+  return [time,distance,yaw,peak,rebound,slip,recovery].map((n,i)=>i===6&&n>=3.4?'≥3.40':n.toFixed(2));
+}
+function run(){
+  rerun.disabled=true;
+  statusLine.textContent='Running tests…';
+  for(const body of [...table.tBodies])body.remove();
+  requestAnimationFrame(()=>{try{
+    let count=0;
+    for(const car of DeadSix.cars){
+      const body=table.createTBody();
+      const modes={Stock:DeadSix.stock,Light:DeadSix.light,Test:DeadSix.test,Tuned:DeadSix.tuned[car.id]};
+      for(const [name,tune] of Object.entries(modes)){
+        const values=measure(car,tune);
+        const row=body.insertRow();
+        if(name==='Stock'){
+          const title=document.createElement('th');
+          title.scope='rowgroup';title.rowSpan=4;title.textContent=car.name;
+          const drive=document.createElement('small');drive.textContent=car.front?'AWD':'RWD';title.append(drive);row.append(title);
+        }
+        if(name==='Tuned')row.className='best';
+        const label=row.insertCell();label.className='setup';label.textContent=name;
+        for(const value of values)row.insertCell().textContent=value;
+        count++;
+      }
+    }
+    statusLine.textContent=count+' setups tested · '+(count*4)+' runs complete';
+  }catch(e){statusLine.textContent='Test stopped. '+e.message}
+  finally{rerun.disabled=false}});
+}
+rerun.onclick=run;run();
+</script>
+</body></html>
