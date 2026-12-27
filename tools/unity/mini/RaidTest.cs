@@ -98,7 +98,13 @@ static partial class Program
         Wait(0.1f);
         var clock = Stopwatch.StartNew();
         Click("GO IN");
-        Until("you're in the city", () => (raid = Only<RaidGame>()) && raid.Inside, 120f);
+        Until("you're in the city", () =>
+        {
+            if ((raid = Only<RaidGame>()) && raid.Inside)
+                return true;
+            System.Threading.Thread.Sleep(2);       // the city is read on another thread, and that takes real time
+            return false;
+        }, 120f);
         Console.WriteLine($"in the city after {clock.Elapsed.TotalSeconds:0.0} s, {Only<Player>().transform.position}");
     }
 
@@ -966,8 +972,10 @@ static partial class Program
             Turn(foe.Chest);
             Mouse.current.leftButton.Set(Time.frameCount % 40 < 5);
         };
+        p.guns.endlessMag = true;                               // the shotgun's five shells aren't always enough
         Until("they're down", () => RaidGame.Downed(foe) || !foe.alive, 20f);
         Until("you shot them", () => !foe.alive, 20f);
+        p.guns.endlessMag = false;
         Mini.Between = null;
         Mouse.current.leftButton.Set(false);
         raid.Me.shield = 1e9f;                                  // shooting took it away
@@ -1004,13 +1012,16 @@ static partial class Program
         Wait(0.3f);
     }
 
-    static RaidBot CopNearYou(float far)
+    static RaidBot CopNearYou(float far) => CopNear(raid.Me, far);
+
+    /// <summary>In sight of them.</summary>
+    static RaidBot CopNear(Fighter who, float far)
     {
         var cop = raid.fighters.First(f => f.team == RaidGame.Cops && f.bot && f.alive);
         for (var turn = 0; turn < 360; turn += 20)
         {
-            var at = raid.Me.At + Quaternion.Euler(0, turn, 0) * Vector3.forward * far;
-            if (UnityEngine.AI.NavMesh.SamplePosition(at, out var hit, 1f, -1) && Bot.Clear(hit.position + Vector3.up * 1.5f, raid.Me.At + Vector3.up * 1.3f))
+            var at = who.At + Quaternion.Euler(0, turn, 0) * Vector3.forward * far;
+            if (UnityEngine.AI.NavMesh.SamplePosition(at, out var hit, 1f, -1) && Bot.Clear(hit.position + Vector3.up * 1.5f, who.Chest))
             {
                 cop.body.Place(hit.position, turn + 180f);
                 return (RaidBot)cop.body;
@@ -1121,8 +1132,7 @@ static partial class Program
         Expect(raid.pay >= pay + 2500 && some[0].Is(Raider.Away) && !Boxes.Values.Any(b => b.kind == "body" && b.title.Contains(some[0].name)), $"for the pay of an arrest: {raid.pay - pay}");
         var cop = raid.fighters.First(f => f.team == RaidGame.Cops && f.bot && f.alive);
         cop.shield = 1e9f;
-        UnityEngine.AI.NavMesh.SamplePosition(some[1].At + Vector3.forward * 6f, out var there, 8f, -1);
-        cop.body.Place(there.position, 180f);
+        CopNear(some[1], 5f);
         some[2].bleeds = 1f;
         Until("one bleeds out", () => !some[2].alive, 3f);
         Expect(Boxes.Values.Any(b => b.kind == "body" && b.title.Contains(some[2].name)), "and leaves a body");
@@ -1166,8 +1176,10 @@ static partial class Program
         Expect(raid.fighters.Where(f => f.team == RaidGame.Cops).All(f => !raid.EnemiesOf(f).Contains(raid.Me)), "cops leave you alone");
         typeof(RaidGame).GetMethod("MakeWanted", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { raid.Me, "test" });
         Wait(3.2f);                                             // for a moment after you come in nobody can touch you
-        CopNearYou(7f);
+        var officer = CopNearYou(7f);
+        officer.CalledTo(officer.now.at + (officer.now.at - raid.Me.At).normalized * 60f);      // with their back to you
         Wait(0.5f);
+        Expect(!Inside<bool>(officer, "sees"), "the cop walks away and doesn't see you");
         Press(Key.X);
         Expect(raid.handsUp, "your hands are up");
         Until("a cop arrests you", () => raid.how != "", 30f);
