@@ -4,7 +4,7 @@ What is on the body was traced in Muzz's pictures: t.side(...), t.round(...) and
 import copy, importlib.util, math, os, sys, time
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(1, HERE + "/../vehicles")
-import kinds, parts
+import kinds, parts, finer
 from traced import Trace
 from shape import Mesh, Outline, step
 from shapely.geometry import LineString, Polygon, box as rect
@@ -18,7 +18,7 @@ SIDE, UP = B.SIDE, B.UP
 
 class Car(B.Car):
     def __init__(s, b, h, far):
-        super().__init__(b, h, far); s.nodes = {}; s.doors = []; s.to("Body")
+        super().__init__(b, h, far); s.m.normals = lambda p=None: (lambda g: g / np.linalg.norm(g, axis=1, keepdims=True))(s.m.grad(s.m.v if p is None else p, .007)); s.nodes = {}; s.doors = []; s.to("Body")
     def to(s, node):
         """Pieces made from now on belong to this part of the car."""
         if node not in s.nodes: s.nodes[node] = Parts(); s.nodes[node].far = s.far; s.nodes[node].single = node != "Body"
@@ -147,7 +147,7 @@ def cabin(c, i, floor, dash, eye, seats, cloth_seat, rear, wheel_r=.185, stalk=(
         x = np.linspace(dash - .2, dash + .5, 700); f = field(x, np.full(700, y), np.full(700, z)); return x[np.argmax(f < 0)]
     sheet(p, f"cluster{i}", (dash + .040, y0, top - .010), turn_y(-.12), .305, .112)
     a, e = .262, .352; z = top - .205; hi, mid, lo = (face(q) for q in (z + e * .47, z, z - e * .47)); T = turn_y(math.atan2(hi - lo, e * .94)); o = np.array([min((hi + lo) / 2, mid) - .004, 0, z]); sheet(p, f"stack{i}", o, T, a, e)
-    for q in (-1, 0, 1): p.lathe([(.020, 0), (.019, .012), (.016, .016), (0, .016)], o + T @ np.array([0, -q * .29 * a, e * (.5 - .575)]), T @ [-1., 0, 0], "black", 20); p.box((-.019, -.0015, -.002), (-.015, .0015, .015), "white", at=o + T @ np.array([0, -q * .29 * a, e * (.5 - .575)]), turn=T)
+    c.gauge = finer.gauge(sys.modules[__name__]); c.rear_z = rear[1]; finer.dash_bits(sys.modules[__name__], c, i, floor, dash, top, y0, face, o, T, a, e, rear)
     for sg in (1, -1):                                                              # an air vent at each end
         o2 = np.array([dash - .004, sg * .60, top - .062]); p.box((-.012, -.062, -.032), (.02, .062, .032), "black", .008, at=o2)
         for z in np.linspace(-.022, .022, 5): p.box((-.016, -.054, -.0025), (-.004, .054, .0025), "plastic", at=o2 + [0, 0, z])
@@ -163,12 +163,12 @@ def cabin(c, i, floor, dash, eye, seats, cloth_seat, rear, wheel_r=.185, stalk=(
     for y, ww in ((y0 + .115, .030), (y0 - .015, .036), (y0 - .125, .024)): q = np.array([dash + .20, y, floor + .15]); p.box((-.006, -ww, -.030), (.006, ww, .030), "rubber", .004, turn=turn_y(.45), at=q); p.tube([q, q + [.05, 0, .10], q + [.045, 0, .24]], .006, "steel", 6)
     # seats
     for sg in (1, -1): seat(p, seats[0], sg * y0, seats[1], cloth_seat)
-    xr, zr = rear; hw = b.w - .20
+    finer.belts(sys.modules[__name__], c, seats, y0, rear[0]); xr, zr = rear; hw = b.w - .20
     def bench(X, Y, Z):
         A = np.abs(Y); a, e = tilt(X, Z, 0, 0, .10); f = rbox(a, A, e, (.05, 0, -.10), (.25, hw, .10), .05); a, e = tilt(X, Z, -.20, 0, -.42); g = rbox(a, A, e, (-.02, 0, .24), (.07, hw, .30), .05); h = np.maximum(.03 - np.abs(f - g), 0); f = np.minimum(f, g) - h * h / .12
         for y in (.0,): f = f + .010 * np.exp(-((A - y) / .014) ** 2)
         f = f + .007 * np.exp(-((A - .30) / .012) ** 2) - .012 * np.exp(-((A - .31) / .16) ** 4) * 0; return keep(np.maximum(f, A - (b.w - .16 - .10 * step((.12 - Z) / .1))), X + xr, Y, Z + zr, .055)
-    solid(p, bench, ((-.62, .34), (-b.w, b.w), (-.22, .62)), lambda m: [((np.abs(m[:, 1]) < .53) & (np.abs(m[:, 1]) > .08), "cloth"), ((np.abs(m[:, 1]) >= .53) | (np.abs(m[:, 1]) <= .08), "grain")], .016, at=(xr, 0, zr))
+    solid(p, bench, ((-.62, .34), (-b.w, b.w), (-.22, .62)), lambda m: [((np.abs(m[:, 1]) < .53) & (np.abs(m[:, 1]) > .08), "cloth"), ((np.abs(m[:, 1]) >= .53) | (np.abs(m[:, 1]) <= .08), "grain")], .016, at=(xr, 0, zr), lines=(.08, .53))
     # the shelf behind it, up to the rear window; and a wall that closes the trunk off
     z = b.belt - .02; xs = np.linspace(xr - .85, xr - .30, 5); p.grid([[(x, y, z) for y in np.linspace(0, within(c, x, z), 5)] for x in xs], "carpet", mirror=True, flip=True); p.grid([[(xr - .30, sg * within(c, xr - .30, q, .05), q) for q in np.linspace(floor, z, 8)] for sg in (-1, 1)], "carpet")
     # mirror, sun visors, light
@@ -181,7 +181,7 @@ def cabin(c, i, floor, dash, eye, seats, cloth_seat, rear, wheel_r=.185, stalk=(
     s = c.to("Steering"); t = np.linspace(0, 2 * math.pi, 49); P = lambda a, h, e: (a, h, e); R = wheel_r                                      # its own numbers: x forward along the column, y left, z up
     s.grid([[P(.0155 * math.sin(e), (R + .0155 * math.cos(e)) * math.sin(k), (R + .0155 * math.cos(e)) * math.cos(k)) for e in np.linspace(0, 2 * math.pi, 13)] for k in t], "grain")
     for k in (math.pi / 2, -math.pi / 2, math.pi): d = np.array([0, math.sin(k), math.cos(k)]); u = np.array([0, d[2], -d[1]]); G = [[np.array([.030 * (1 - q) ** 1.5 + h, 0, 0]) + d * (.035 + (R - .042) * q) + u * e * (.026 - .008 * q) for e, h in ((-1, .003), (-.75, 0), (.75, 0), (1, .003), (.75, .006), (-.75, .006), (-1, .003))] for q in np.linspace(0, 1, 6)]; s.grid(G, "gloss" if i else "grain", flip=True); s.grid(G, "gloss" if i else "grain")
-    s.lathe([(.058, -.022), (.058, .010), (.052, .019), (.034, .024), (0, .026)], (.022, 0, 0), (-1, 0, 0), "grain", 28, flip=False); s.lathe([(.058, 0), (0, 0)], (.044, 0, 0), (1, 0, 0), "black", 28); s.lathe([(.024, .0262), (.024, .0285), (.021, .0290), (0, .0290)], (.022, 0, 0), (-1, 0, 0), "black", 24)
+    s.lathe([(.058, -.022), (.058, .010), (.052, .019), (.034, .024), (0, .026)], (.022, 0, 0), (-1, 0, 0), "grain", 28, flip=False); s.lathe([(.058, 0), (0, 0)], (.044, 0, 0), (1, 0, 0), "black", 28); s.lathe([(.024, .0262), (.024, .0285), (.021, .0290), (0, .0290)], (.022, 0, 0), (-1, 0, 0), "black", 24); finer.wheel_bits(s, R, i)
     # doors: armrest, pull, handle, speaker, pocket, window switch
     for name, o3 in c.doors:
         d = c.to(name); xs, zs = np.array(c.panes[name]).T; zz = zs.min(); e = [q for q in c.panes[name] if q[1] < zz + .085]; e = sorted(e); xs = np.linspace(e[0][0] - .03, e[-1][0] + .03, 14); zs = np.interp(xs, *np.array(e).T); yg = c.hit(np.stack([xs, xs * 0 + 2, zs + .02], 1), (0, -1, 0))[:, 1]
@@ -190,8 +190,8 @@ def cabin(c, i, floor, dash, eye, seats, cloth_seat, rear, wheel_r=.185, stalk=(
         def rest(X, Y, Z): yq = yy(mid, b.belt - .27); f = rbox(X, Y, Z, (mid - .02, yq - .012, b.belt - .27), (long * .33, .052, .030), .024); g = rbox(X, Y, Z, (mid + .10, yq - .02, b.belt - .245), (.075, .020, .018), .012); return np.maximum(f, -g)
         solid(d, rest, ((mid - .5, mid + .5), (b.w - .25, b.w), (b.belt - .33, b.belt - .20)), "grain", .009)
         q = np.array([x1 - .22 if F else x1 - .20, 0, b.belt - .13]); q[1] = yy(q[0], q[2]); d.box((-.05, -.010, -.020), (.05, .012, .020), "black", .006, at=q); d.tube([q + [.03, -.012, 0], q + [-.032, -.020, 0]], [.006, .007], "chrome", 8)
-        if F: q = np.array([x1 - .19, 0, floor + .20]); q[1] = yy(q[0], q[2]) - .002; d.lathe([(.082, 0), (.080, .010), (.072, .012), (.070, .006), (0, .004)], q, (0, -1, 0), "black", 28); d.lathe([(.068, .0065), (0, .0065)], q, (0, -1, 0), "mesh", 20)
-        zc = b.belt - .19; d.grid([[(x, yy(x, z) - .013 - .006 * k, z) for k, z in ((0, zc + .055), (1, zc + .045), (1, zc - .035), (0, zc - .045))] for x in np.linspace(mid - long * .36, mid + long * .20, 7)], "cloth")
+        if F: q = np.array([x1 - .19, 0, floor + .20]); c.speaker = q[0], q[2]; q[1] = yy(q[0], q[2]) - .002; d.lathe([(.075, .0065), (0, .0085)], q, (0, -1, 0), "mesh", 36)
+        finer.door_card(sys.modules[__name__], c, d, name, mid, long, yy, F, i)
     c.to("Body")
 
 
@@ -216,12 +216,29 @@ def sym(pts):
 
 FACE = lambda q, n: (q[:, 0] > 1.2) & (n[:, 0] > .10)
 BACK = lambda q, n: (q[:, 0] < -1.2) & (n[:, 0] < -.10)
+def clean(c, limit, where):
+    """Cuts the body along the line where it turns away from the front (normal x = limit(points)), so a piece can end there without teeth."""
+    if not c.far: c.m.cut(lambda v: np.where(where(v), c.m.normals(v)[:, 0] - limit(v), -1))
+
+
+def tidy(m, least=2.6e-4):
+    """Crumbs of a label (a bit of gap or seal cut off by a corner) take on the label around them."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    F = len(m.f); e = np.sort(np.concatenate([m.f[:, [0, 1]], m.f[:, [1, 2]], m.f[:, [2, 0]]]), 1); t = np.tile(np.arange(F), 3); o = np.lexsort((e[:, 1], e[:, 0])); same = (e[o[1:]] == e[o[:-1]]).all(1); a, b = t[o[:-1][same]], t[o[1:][same]]
+    area = np.linalg.norm(np.cross(m.v[m.f[:, 1]] - m.v[m.f[:, 0]], m.v[m.f[:, 2]] - m.v[m.f[:, 0]]), axis=1) / 2
+    for _ in range(3):
+        k = m.lab[a] == m.lab[b]; n, c = connected_components(coo_matrix((np.ones(k.sum()), (a[k], b[k])), (F, F)), False); small = np.bincount(c, area, n) < least; new = m.lab.copy()
+        i = np.concatenate([a[~k], b[~k]]); j = np.concatenate([b[~k], a[~k]]); ok = small[c[i]] & ~small[c[j]]
+        for g in np.unique(c[i[ok]]): w = m.lab[j[ok & (c[i] == g)]]; new[c == g] = np.bincount(w).argmax()
+        m.lab[:] = new
 from details import falke, hoshi, kaze
 
 
 def build(name, h=.0125, far=False):
     t = time.time(); b = kinds.make(name); c = Car(b, h, far); c.pivot = {}; c.t = Trace(name, b); cut = dict(falke=falke, hoshi=hoshi, kaze=kaze)[name](sys.modules[__name__], c)
     if far: gap_strip(c)
+    else: tidy(c.m)
     B.shade(c); c.finish(*cut); out = {}
     for node, p in c.nodes.items():
         for mat, l in p.of.items():

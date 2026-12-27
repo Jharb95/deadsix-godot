@@ -9,6 +9,7 @@ sys.modules["parts"] = parts.V; sys.path.insert(1, HERE + "/../vehicles")
 _s = importlib.util.spec_from_file_location("vehicle_looks", HERE + "/../vehicles/looks.py"); L = importlib.util.module_from_spec(_s); _s.loader.exec_module(L) ; sys.modules["parts"] = parts
 L.LOOK.update(caliper_red=((150, 10, 14), .32, .1), rim_dark=((74, 76, 80), .34, .7), rim_gray=((118, 121, 126), .28, .85), lip=((226, 228, 230), .34, .55), disc=((120, 118, 116), .32, .95), belt=((24, 24, 26), .8, 0), stitch=((120, 118, 112), .8, 0), vent=((12, 12, 13), .55, 0),
               black=((17, 17, 18), .55, 0), under=((9, 9, 9), .9, 0), red_back=((120, 6, 8), .22, .2), liner=((60, 59, 57), .95, 0), alloy=((190, 192, 195), .22, .95), amber_back=((210, 92, 14), .25, .05))
+L.LOOK.update({"flute": ((176, 184, 192), .16, .35), "red_rib": ((150, 7, 10), .20, .15), "amber_rib": ((214, 92, 12), .22, .05), "clear_rib": ((205, 210, 214), .16, .30), "brass": ((150, 112, 52), .35, .9), "heater": ((92, 52, 30), .5, .3), "knurl": ((30, 30, 32), .5, 0), "smoke_rib": ((74, 77, 82), .22, .6)})
 L.ALPHA.update(glass=120, glass_dark=190, lens_red=60); W = 1024
 FONT = lambda n: L.font(n)
 
@@ -57,16 +58,27 @@ def panel():
     return im.resize((2048, 1024), Image.LANCZOS)
 
 
+def ribs(out):
+    """Fine lines pressed into lamp glass and knobs, drawn over their places in the shared picture."""
+    from parts import TILES
+    im = {n: np.asarray(Image.open(f"{out}/cars_parts_{n}.jpg")).astype(float).copy() for n in ("albedo", "normal")}; T = L.T; yy, xx = np.mgrid[0:T, 0:T] / T; w = lambda q: np.abs((q % 1) * 2 - 1); r = lambda q: np.sqrt(np.clip(1 - w(q) ** 2, 0, 1))
+    how = {"flute": (r(xx * 34) + .25 * r(yy * 9), 1.4, .16), "red_rib": (r(xx * 40) * .7 + r(yy * 40) * .7, 1.0, .30), "amber_rib": (r(xx * 40) * .7 + r(yy * 40) * .7, 1.0, .26), "clear_rib": (r(xx * 40) * .7 + r(yy * 40) * .7, 1.0, .22), "smoke_rib": (r(yy * 22), 1.4, .30), "knurl": (r((xx + yy) * 46), 2.0, .5)}
+    for n, (h, k, dark) in how.items():
+        i = TILES.index(n); b = np.s_[i // 8 * T:(i // 8 + 1) * T, i % 8 * T:(i % 8 + 1) * T]; h = gaussian_filter(h, .8, mode="wrap"); im["normal"][b] = (L.bump(h, k) * .5 + .5) * 255; m = (h - h.min()) / (h.max() - h.min()); im["albedo"][b] *= (1 - dark + dark * 1.35 * m)[..., None]
+    for n, a in im.items(): Image.fromarray(np.clip(a, 0, 255).round().astype(np.uint8)).save(f"{out}/cars_parts_{n}.jpg", quality=92, subsampling=0)
+
+
 def cloths(out):
     n = 512; rng = np.random.default_rng(3); yy, xx = np.mgrid[0:n, 0:n] / n; N = L.noise; u8 = lambda a: Image.fromarray(np.clip(a, 0, 255).round().astype(np.uint8))
     nor = lambda h, k: u8((L.bump(h, k) * .5 + .5) * 255)
     cells = gaussian_filter((np.abs(N(n, (2.6, 1))) < .33).astype(float), .9, mode="wrap"); nor(-cells + .12 * N(n, (1, 1)), .55).save(f"{out}/cars_grain_normal.jpg", quality=92)          # molded plastic and leather: small islands with creases between
     k = 64; a = np.sin(xx * k * 2 * math.pi) * np.cos(yy * k * math.pi) ; b = np.sin(yy * k * 2 * math.pi) * np.cos(xx * k * math.pi); h = np.where(((xx * k).astype(int) + (yy * k).astype(int)) % 2 == 0, np.abs(np.sin(xx * k * math.pi)), np.abs(np.sin(yy * k * math.pi))); nor(h, 1.1).save(f"{out}/cars_cloth_normal.jpg", quality=92)
     c = 200 + 38 * (h - .6) + 10 * N(n, (.7, 1)); u8(np.dstack([c, c, c * 1.01])).save(f"{out}/cars_cloth.jpg", quality=92)
+    a = xx * 14; e = yy * 16; a = a + .5 * (np.floor(e) % 2); u, v = a % 1 - .5, (e % 1 - .5) * .866; q = np.maximum(np.abs(u), np.abs(u) * .5 + np.abs(v) * .866); hole = np.clip((.415 - q) * 40, 0, 1); hole = gaussian_filter(hole, .7, mode="wrap"); nor(gaussian_filter(1 - hole, 1.6, mode="wrap"), 5).save(f"{out}/cars_mesh_normal.jpg", quality=92); u8(np.repeat((4 + 74 * (1 - hole))[..., None], 3, 2)).save(f"{out}/cars_mesh.jpg", quality=92)          # honeycomb
     h = N(n, (1.1, 1), (3, .5)); nor(h, .5).save(f"{out}/cars_carpet_normal.jpg", quality=92); c = 185 + 34 * h; u8(np.dstack([c, c, c])).save(f"{out}/cars_carpet.jpg", quality=92)
 
 
 if __name__ == "__main__":
     out = sys.argv[1]; os.makedirs(out, exist_ok=True); L.plates = lambda o: None; L.make(out)
     for a in ("albedo.jpg", "normal.jpg", "orm.jpg", "glass.png", "glass_orm.png"): os.replace(f"{out}/vehicle_{a}", f"{out}/cars_parts_{a}")
-    cloths(out); panel().save(f"{out}/cars_panel.jpg", quality=93)
+    ribs(out); cloths(out); panel().save(f"{out}/cars_panel.jpg", quality=93)

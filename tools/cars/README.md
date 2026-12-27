@@ -10,7 +10,8 @@ as a few curves, and `fit.py` moves the points of those curves, and the cameras,
 once, while it stays as wide as the real car (`measured/`). On average it is less than 1.5 cm off. `traced.py` turns a spot in a picture
 into the place on the body, so lamps, windows, doors and openings are where the pictures have them (`details.py`).
 
-`build.py` cuts all that into the surface, takes the doors out, lines them, and makes the cabin. `parts.py` has the seats and wheels,
+`build.py` cuts all that into the surface, takes the doors out, lines them, and makes the cabin. `parts.py` has the seats and wheels, `finer.py` the small
+things you see up close (lamp glass, seals, brakes, belts, stitching, door cards, knobs),
 `looks.py` the pictures, `pack.py` (with `lighter.mjs`) the game's files, `draw.py` takes pictures in Blender. Much of it comes from
 `tools/vehicles`, which makes the parked cars.
 
@@ -26,9 +27,10 @@ Then copy `falke.gltf` and `falke.bin` from `out`, and `cars_*` from `/tmp/cars`
 
 ## Good to know
 
-- Near is about 100,000 triangles (two doors) or 120,000 (four), Far about 7,000. Origin on the ground in the middle, front to +z.
+- Near is about 165,000 triangles (two doors) or 200,000 (four), Far about 7,000. LIMIT in `pack.py` sets that. Origin on the ground in the middle, front to +z.
 - Doors, wheels and the steering wheel are parts of their own, for getting in and for driving later.
 - The glass is only there from outside: from the driver's seat you look out through nothing, so the dark tint doesn't get in the way.
+- The brakes are part of the wheels, so the calipers would turn along: give them a node of their own when driving comes.
 - The names are made up and there are no badges.
 - After running `fit.py kaze`, keep the last two points of its `tail` in line with the one before: the pictures don't show them.
 - The sounds of the door come from `tools/make_car_sounds.py`.

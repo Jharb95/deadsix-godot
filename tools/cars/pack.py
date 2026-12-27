@@ -4,7 +4,7 @@ Needs `npm install meshoptimizer`. About 90,000 triangles up close and 6,000 fro
 import json, os, subprocess, sys, tempfile
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
-PIC = ["cars_parts_albedo.jpg", "cars_parts_orm.jpg", "cars_parts_normal.jpg", "cars_parts_glass.png", "cars_parts_glass_orm.png", "cars_panel.jpg", "cars_grain_normal.jpg", "cars_cloth.jpg", "cars_cloth_normal.jpg", "cars_carpet.jpg", "cars_carpet_normal.jpg"]
+PIC = ["cars_parts_albedo.jpg", "cars_parts_orm.jpg", "cars_parts_normal.jpg", "cars_parts_glass.png", "cars_parts_glass_orm.png", "cars_panel.jpg", "cars_grain_normal.jpg", "cars_cloth.jpg", "cars_cloth_normal.jpg", "cars_carpet.jpg", "cars_carpet_normal.jpg", "cars_mesh.jpg", "cars_mesh_normal.jpg"]
 T = lambda n: {"index": PIC.index(n)}
 def plain(name, color, rough, metal=0, pic=None, bumps=None, **k):
     m = {"name": name, "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [*color, 1], "metallicFactor": metal, "roughnessFactor": rough}, **k}
@@ -15,11 +15,19 @@ def materials(kind):
     metal, rough = {"hoshi": (.45, .26)}.get(kind, (.08, .17)); cloth = {"falke": (.10, .10, .105), "hoshi": (.075, .078, .088), "kaze": (.085, .085, .09)}[kind]; roof = {"falke": (.42, .41, .38), "hoshi": (.15, .15, .15), "kaze": (.16, .16, .165)}[kind]
     return {"paint": plain("Paint", (.8, .8, .8), rough, metal), "parts": {"name": "Parts", "doubleSided": True, "pbrMetallicRoughness": {"baseColorTexture": T(PIC[0]), "metallicRoughnessTexture": T(PIC[1])}, "normalTexture": T(PIC[2])},
             "grain": plain("Grain", (.036, .036, .038), .62, bumps="cars_grain_normal.jpg"), "cloth": plain("Cloth", cloth, .92, pic="cars_cloth.jpg", bumps="cars_cloth_normal.jpg"), "carpet": plain("Carpet", (.055, .055, .058), 1, pic="cars_carpet.jpg", bumps="cars_carpet_normal.jpg"),
-            "sky": plain("Headliner", roof, .95, bumps="cars_cloth_normal.jpg"), "panel": plain("Panel", (1, 1, 1), .4, pic="cars_panel.jpg", emissiveTexture=T("cars_panel.jpg"), emissiveFactor=[.45, .45, .45]),
+            "mesh": plain("Mesh", (1, 1, 1), .45, pic="cars_mesh.jpg", bumps="cars_mesh_normal.jpg"), "sky": plain("Headliner", roof, .95, bumps="cars_cloth_normal.jpg"), "panel": plain("Panel", (1, 1, 1), .4, pic="cars_panel.jpg", emissiveTexture=T("cars_panel.jpg"), emissiveFactor=[.45, .45, .45]),
             "glass": {"name": "Glass", "alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorTexture": T(PIC[3]), "metallicRoughnessTexture": T(PIC[4])}}}
 # how many triangles a group may have at most, and how far it may move: (near), (far)
-LIMIT = {"skin": ((34000, .0009), (2600, .06)), "lining": ((3000, .006), None), "frame": ((2500, .002), None), "soft": ((15000, .0016), None), "big": (None, (1500, .02)), "wheel": (None, (1000, .02))}
-DOOR = {"skin": (7000, .0009), "lining": (900, .006), "frame": (1200, .002), "soft": (900, .0016)}
+LIMIT = {"skin": ((38000, .0006), (2600, .06)), "lining": ((3000, .006), None), "frame": ((2500, .002), None), "soft": ((21000, .0012), None), "big": (None, (1500, .02)), "wheel": (None, (1000, .02))}
+DOOR = {"skin": (8000, .0006), "lining": (900, .006), "frame": (1200, .002), "soft": (4200, .0014)}
+
+
+def whole(v, f, least=2e-4):
+    """Leaves out loose crumbs: patches smaller than 2 square centimeters."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    _, i = np.unique(np.round(v, 4), axis=0, return_inverse=True); g = i.ravel()[f]; n = g.max() + 1; c = connected_components(coo_matrix((np.ones(2 * len(g)), (np.r_[g[:, 0], g[:, 1]], np.r_[g[:, 1], g[:, 2]])), (n, n)), False)[1][g[:, 0]]
+    a = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1) / 2; return np.bincount(c, a)[c] > least
 
 
 def lighter(tool, d, far):
@@ -43,6 +51,7 @@ def lighter(tool, d, far):
             q = f[v[f[:, 0], 8] == i]
             if len(q):          # a triangle has to face the way its light does, or it's lit from behind
                 w = v[q]; back = (np.cross(w[:, 1, :3] - w[:, 0, :3], w[:, 2, :3] - w[:, 0, :3]) * w[:, :, 3:6].mean(1)).sum(1) < 0; q = np.where(back[:, None], q[:, ::-1], q)
+            if len(q) and not far and g in ("skin", "lining") and m in ("paint", "sky", "grain"): q = q[whole(v[:, :3], q)]
             if len(q): use, j = np.unique(q, return_inverse=True); out.setdefault((node, m), []).append((v[use], j.reshape(-1, 3)))
     return {k: (np.concatenate([v for v, _ in l]), np.concatenate([f + o for (_, f), o in zip(l, np.cumsum([0] + [len(v) for v, _ in l]))])) for k, l in out.items()}
 
