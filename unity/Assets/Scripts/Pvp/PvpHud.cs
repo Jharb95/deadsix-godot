@@ -229,7 +229,7 @@ namespace DeadSix
                 var name = names[used++];
                 name.enabled = true;
                 name.text = f.name;
-                name.color = game.TeamColor(f.team);
+                name.color = game.NameColor(f);
                 name.rectTransform.anchoredPosition = new Vector2(at.x, at.y) / size;
             }
             for (var i = used; i < names.Count; i++)

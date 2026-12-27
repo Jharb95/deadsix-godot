@@ -371,7 +371,7 @@ def corners(c, eye):
     """Everything you could see from here, for each of the five materials."""
     kind = np.dtype([("pos", "f4", 3), ("normal", "i1", 4), ("color", "u1", 4), ("uv", "f4", 2), ("more", "u1", 4)])
     out = [[] for _ in range(5)]
-    for s, room, group, shadow, m, color in c["things"]:
+    for number, (s, room, group, shadow, m, color) in enumerate(c["things"]):
         if shadow & 2 and c["new cars"]:
             continue
         far = np.linalg.norm(m[:, 3] - eye)
@@ -379,7 +379,7 @@ def corners(c, eye):
             continue
         flip = np.linalg.det(m[:, :3]) < 0
         for sub, look, at, normal, tint, uv, pane, index, stock in c["shapes"][s]:
-            if stock and c["looted"]:
+            if stock and (stock == 1) == c["looted"] or stock > 1 and number % 3 != stock - 2:      # the game goes by the loot's number
                 continue
             a = np.zeros(len(at), kind)
             a["pos"] = at @ m[:, :3].T + m[:, 3]
