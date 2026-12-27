@@ -135,6 +135,8 @@ The buildings themselves are one packed file (`Resources/City/city.bytes`) and c
 | Tab, M, B, H, X | Bag, map, body cam, heal, hands up or (as a cop) "stop, police" (extraction) |
 | Mouse, with the map open | Names of the places on the map. You can keep walking meanwhile |
 | In the bag: right click, double click, X and a click | What you can do with it, equip or send across, drop |
+| In the bag: hold G and point at things | Each goes across, into your bag or out of it |
+| In the bag: drag something onto something else | They change places, also when your bag is full |
 | F3 | Under the frame rate: your graphics card, what the card and the game need for a frame, how many pixels are drawn, memory |
 | F1, or the key above Tab | Debug menu (zombies mode, The Trenches and the home base) |
 | Z, T, X | Send zombies, walking or running, clear them (range) |

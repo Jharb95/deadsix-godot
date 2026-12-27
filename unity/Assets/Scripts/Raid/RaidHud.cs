@@ -539,8 +539,64 @@ namespace DeadSix
 
             public override string Title => box ? box.title : "";
             public override int Size => LootBox.Room;
-            public override IReadOnlyList<Stack> List => box ? box.stacks : (IReadOnlyList<Stack>)Array.Empty<Stack>();
-            public override void Take(int i, int n, string where, int slot) => raid.Take(box, i, n, where, slot);
+            public override IReadOnlyList<Stack> List
+            {
+                get
+                {
+                    if (!box)
+                        return Array.Empty<Stack>();
+                    if (!box.stacks.SequenceEqual(known))
+                        Arrange();
+                    return squares;
+                }
+            }
+
+            public override void Take(int i, int n, string where, int slot)
+            {
+                if (i < List.Count && List[i] is Stack s)
+                    raid.Take(box, box.stacks.IndexOf(s), n, where, slot);
+            }
+
+            // the box itself is a list without gaps. Here everything keeps its square while it's open, so nothing moves under your
+            // mouse when you take something out
+            readonly List<Stack> squares = new List<Stack>();
+            readonly List<int> freed = new List<int>();     // squares something was taken from, the last one at the end
+            List<Stack> known = new List<Stack>();
+
+            void Arrange()
+            {
+                known = box.stacks.ToList();
+                var left = box.stacks.ToList();
+                var old = squares.ToArray();
+                for (var i = 0; i < squares.Count; i++)
+                    squares[i] = null;
+                // with friends the host sends the whole list again, so the same thing isn't always the same object
+                foreach (var same in new Func<Stack, Stack, bool>[] { (a, b) => a == b, (a, b) => a.id == b.id && a.n == b.n && a.mag == b.mag && a.armor == b.armor, (a, b) => a.id == b.id })
+                    for (var i = 0; i < old.Length; i++)
+                    {
+                        if (old[i] == null || squares[i] != null)
+                            continue;
+                        var at = left.FindIndex(s => same(old[i], s));
+                        if (at < 0)
+                            continue;
+                        squares[i] = left[at];
+                        left.RemoveAt(at);
+                    }
+                for (var i = 0; i < old.Length; i++)
+                    if (old[i] != null && squares[i] == null)
+                        freed.Add(i);
+                foreach (var s in left)
+                {
+                    // where the last thing came out: that's this one coming back, or what you gave for it
+                    freed.RemoveAll(i => squares[i] != null);
+                    var free = freed.Count > 0 ? freed[freed.Count - 1] : squares.IndexOf(null);
+                    if (free < 0)
+                        squares.Add(s);
+                    else
+                        squares[free] = s;
+                }
+            }
+
             public override void Give(Stack s, int at) => raid.Give(box, s);
             public override bool Drops => true;
             public override void Drop(Stack s) => raid.Drop(s);
