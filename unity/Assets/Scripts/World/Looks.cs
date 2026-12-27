@@ -89,6 +89,17 @@ namespace DeadSix
             return new Color(0.08f, 0.07f, 0.06f, a * a);
         })));
 
+        /// <summary>A hole in plywood: dark, with light splinters torn up around it.</summary>
+        public static Material WoodHole => Once("wood hole", () => Make("Stain", Color.white, Picture(64, (u, v) =>
+        {
+            var (r, a) = (Mathf.Sqrt(u * u + v * v), Mathf.Atan2(v, u));
+            var ragged = 1f + 0.16f * Mathf.Sin(a * 3f + 1f) + 0.12f * Mathf.Sin(a * 7f + 4f);
+            var hole = Mathf.Clamp01((0.26f * ragged - r) * 14f);
+            var torn = Mathf.Clamp01(((0.62f + 0.28f * Mathf.Sin(a * 11f)) * ragged - r) * 7f);
+            var fibre = 0.75f + 0.25f * Mathf.PerlinNoise(a * 9f + 30f, r * 3f);
+            return Color.Lerp(new Color(0.74f * fibre, 0.56f * fibre, 0.36f * fibre, torn * 0.95f), new Color(0.02f, 0.015f, 0.01f, 1f), hole);
+        })));
+
         /// <summary>One of three splats.</summary>
         public static Material Blood(int which) => Once("blood" + which, () => Make("Stain", Color.white, Picture(64, (u, v) =>
         {

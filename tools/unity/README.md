@@ -22,7 +22,8 @@ The Trenches (the loot city) is a packed file. After changing it in Godot:
 Which shelves can be searched and what each safe needs is at the top of `pack_city.py` (SHELVES, LOCKS). The scene has a
 `LootSpot` for each of them, made by **Dead Six > Build The Trenches again**; changes made by hand in the scene are lost then.
 What lies on a shelf is drawn between `kit.goods = true` and `false` in `tools/city/props.gd`: the game hides that part when the shelf has been
-emptied (`CityMap.ShowGoods`). `draw_city.py --looted` shows every shelf that way.
+emptied (`CityMap.ShowGoods`). What's drawn while `kit.opened` is 0, 1 or 2 is the opposite: it only shows once it's empty, and each thing gets one of the
+three (`_cabinet` in `props.gd`: closed drawers are goods, open ones with papers hanging out are not). In Godot nothing changes. `draw_city.py --looted` shows every shelf that way.
 It also writes the places for the map (`CityMap.Now.places`); their icons are made by `map_icons.py`. A scene that somebody built before
 keeps its own `LootSpot`s: `old_loot.json` is the list from before the rooms were furnished, so the game can move or add only what changed.
 The cars you can own are `Resources/Cars/*.gltf`, made by `tools/cars` (its README says how).
@@ -61,6 +62,7 @@ To see where everything is: `python3 tools/unity/check.py --play /tmp/pics` writ
 Limbs that are shot off: `mini.dll limbs-picture /tmp/pics`. The same for the home base and its screens: `mini.dll raid-picture /tmp/pics`. The city: `python3 tools/unity/draw_city.py`. Big Weld with his animations and his fire: `mini.dll boss-picture /tmp/pics`. Everything on the screen in zombies mode: `mini.dll hud-picture /tmp/pics`. Jabbing a perk, all the way through: `mini.dll inject-picture /tmp/pics m4` (any gun), another soldier
 doing it: `mini.dll inject-outside /tmp/pics`. How the hand holds the injector comes from `tools/soldier/fit_stim.py`.
 The round number's bloody digits are painted by `tools/unity/blood_digits.py`, the red screen edges by `tools/unity/blood_edges.py`.
+The shooting range and its mountains: `mini.dll range-picture /tmp/pics`; how those are made: `tools/range/README.md`.
 `python3 tools/unity/check_shaders.py` finds mistakes in shaders (`--fetch` the first time).
 Light and colors are not Unity's: say so when you show these to anyone.
 

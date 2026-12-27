@@ -26,6 +26,7 @@ namespace UnityEngine
                 shader = m.shader.name,
                 color = C(m.Values.OfType<Color>().Append(m.color).First()),
                 file = picture?.from,
+                edge = m.shader.name.EndsWith("/Mountains") ? m.Values.OfType<Texture2D>().Last().from : null,
                 own = picture is not null && picture.name == "from the model",
                 dots = picture?.from == null && picture?.dots != null ? picture.dots.SelectMany(C).ToArray() : null,
             };
@@ -75,6 +76,7 @@ namespace UnityEngine
             var all = new
             {
                 things, cameras, lights, words, puffs,
+                sky = RenderSettings.skybox?.shader.name,
                 around = C(RenderSettings.ambientMode == Rendering.AmbientMode.Flat ? RenderSettings.ambientLight : RenderSettings.ambientEquatorColor),
                 back = C(RenderSettings.fogColor),
             };
