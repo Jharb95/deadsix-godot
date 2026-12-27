@@ -661,6 +661,54 @@ namespace UnityEngine
                                 m.Invoke(null, null);
         }
 
+        // what the game makes while it runs, and not what comes out of a file or is kept in a scene
+        static readonly List<WeakReference<Object>> made = new List<WeakReference<Object>>();
+        static int files;
+
+        internal static void Made(Object o)
+        {
+            if (files == 0 && !Building)
+                lock (made)
+                    made.Add(new WeakReference<Object>(o));
+        }
+
+        internal static T File<T>(Func<T> read)
+        {
+            files++;
+            try { return read(); }
+            finally { files--; }
+        }
+
+        /// <summary>
+        /// What the editor does when you press Play again: everything the game made is gone, the clock starts over, and whatever
+        /// is static in the game's code stays as it was.
+        /// </summary>
+        public static void PlayAgain(params Assembly[] with)
+        {
+            foreach (var g in Everything.Where(g => g.transform.parent is null).ToArray())
+                g.Kill();
+            Everything.RemoveAll(g => g.gone);
+            foreach (var m in made)
+                if (m.TryGetTarget(out var o))
+                    o.Kill();
+            made.Clear();
+            Doomed.Clear();
+            Time.time = Time.unscaledTime = 0f;
+            Time.timeScale = 1f;
+            Begin(with);
+        }
+
+        /// <summary>Things in the scene that are drawn, or stopped by, with something that's gone.</summary>
+        public static IEnumerable<string> Stale()
+        {
+            static bool Gone(Object o) => !(o is null) && o.gone;
+            foreach (var g in Everything)
+                foreach (var c in g.parts)
+                    if (c is MeshFilter f && Gone(f.sharedMesh) || c is MeshCollider s && Gone(s.sharedMesh) || c is Renderer r && r.sharedMaterials.Any(Gone)
+                        || c is UI.Image i && Gone(i.sprite) || c is UI.RawImage p && Gone(p.texture) || c is UI.Graphic a && Gone(a.material))
+                        yield return $"{c.GetType().Name} of {g.name}";
+        }
+
         static void OpenScene()
         {
             var name = NextScene;

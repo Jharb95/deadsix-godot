@@ -22,8 +22,8 @@ namespace UnityEngine
         public Shader shader { get; set; }
         readonly Dictionary<int, object> kept = new Dictionary<int, object>();
         internal IEnumerable<object> Values => kept.Values;
-        public Material(Shader s) { shader = s; if (!s) throw new ArgumentNullException("shader"); }
-        public Material(Material m) { shader = m.shader; name = m.name; foreach (var k in m.kept) kept[k.Key] = k.Value; }
+        public Material(Shader s) { Mini.Made(this); shader = s; if (!s) throw new ArgumentNullException("shader"); }
+        public Material(Material m) { Mini.Made(this); if (!m) throw new MissingReferenceException("UnityEngine.Material"); shader = m.shader; name = m.name; foreach (var k in m.kept) kept[k.Key] = k.Value; }
         public Color color { get; set; }
         public int renderQueue { get; set; }
         public void SetColor(int id, Color v) => kept[id] = v;
@@ -51,8 +51,9 @@ namespace UnityEngine
     public class Mesh : Object
     {
         internal Vector3[] points = new Vector3[0];
+        public Mesh() => Mini.Made(this);
         public Bounds bounds { get; set; }
-        public Vector3[] vertices { get => points; set => points = value; }
+        public Vector3[] vertices { get => gone ? throw new MissingReferenceException("UnityEngine.Mesh") : points; set => points = value; }
         public Vector3[] normals { get; set; }
         public Vector2[] uv { get => uvs; set => uvs = value; }
         public int[] triangles { get; set; }
@@ -248,14 +249,14 @@ namespace UnityEngine
     public struct Resolution { public RefreshRate refreshRateRatio => default; }
     public static class GUILayout { public static bool Button(string text) => false; }
     public static class GUIUtility { public static string systemCopyBuffer { get; set; } = ""; }
-    public class Texture : Object { public static ulong currentTextureMemory => 1ul << 30; public int width { get; set; } public int height { get; set; } public TextureWrapMode wrapMode { get; set; } public FilterMode filterMode { get; set; } public int anisoLevel { get; set; } public int mipmapCount => 1; public Experimental.Rendering.GraphicsFormat graphicsFormat => 0; }
+    public class Texture : Object { public Texture() => Mini.Made(this); public static ulong currentTextureMemory => 1ul << 30; public int width { get; set; } public int height { get; set; } public TextureWrapMode wrapMode { get; set; } public FilterMode filterMode { get; set; } public int anisoLevel { get; set; } public int mipmapCount => 1; public Experimental.Rendering.GraphicsFormat graphicsFormat => 0; }
     public enum TextureWrapMode { Repeat, Clamp }
     public enum TextureFormat { RGBA32, RGB24 }
     public class Texture2D : Texture
     {
         internal string from;           // the picture's file
         internal Color[] dots;
-        public static Texture2D whiteTexture { get; } = new Texture2D(4, 4);
+        public static Texture2D whiteTexture { get; } = Mini.File(() => new Texture2D(4, 4));
         public Texture2D(int w, int h, TextureFormat f = 0, bool mips = true, bool linear = false) { width = w; height = h; }
         public void SetPixels32(Color32[] c) { if (c.Length != width * height) throw new ArgumentException("not the right number of dots"); dots = Array.ConvertAll(c, d => (Color)d); }
         public void SetPixels(Color[] c) => dots = c;
@@ -275,6 +276,7 @@ namespace UnityEngine
     public class Sprite : Object
     {
         internal Vector4 border;
+        public Sprite() => Mini.Made(this);
         public static Sprite Create(Texture2D t, Rect r, Vector2 pivot, float perUnit, uint extrude, SpriteMeshType mesh, Vector4 border) => new Sprite { name = t.name, border = border };
     }
     public class Font : Object { internal string from; }
@@ -405,7 +407,7 @@ namespace UnityEngine
         {
             var key = typeof(T).Name + path;
             if (!kept.TryGetValue(key, out var o))
-                kept[key] = o = Read(typeof(T), Path.Combine(Folder, path));
+                kept[key] = o = Mini.File(() => Read(typeof(T), Path.Combine(Folder, path)));
             return (T)o;
         }
 
@@ -453,7 +455,7 @@ namespace UnityEngine
             if (typeof(T) == typeof(AudioClip))
                 return Directory.GetFiles(at, "*.wav").Select(f => (T)(Object)new AudioClip { name = Path.GetFileNameWithoutExtension(f) }).ToArray();
             if (typeof(T) == typeof(AnimationClip))
-                return Model.Clips(at + ".gltf").Cast<T>().ToArray();
+                return Mini.File(() => Model.Clips(at + ".gltf").Cast<T>().ToArray());
             throw new NotSupportedException();
         }
 

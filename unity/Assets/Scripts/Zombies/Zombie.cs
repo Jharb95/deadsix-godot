@@ -26,6 +26,10 @@ namespace DeadSix
         // Zombies take turns groaning, so a crowd doesn't turn into a wall of sound: this is when the next one may.
         static float nextVoice;
 
+        /// <summary>In the editor that stays from the last time you pressed Play, but the clock starts at 0 again.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Fresh() => nextVoice = 0f;
+
         /// <summary>Every zombie on the map, dead ones too until they're gone.</summary>
         public static readonly List<Zombie> All = new List<Zombie>();
         /// <summary>Instant Kill is on.</summary>
