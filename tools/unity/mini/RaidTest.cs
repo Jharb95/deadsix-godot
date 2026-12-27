@@ -1783,6 +1783,10 @@ static partial class Program
         at.move.pitch = -6f;
         Wait(0.5f);
         Picture.Write(folder + "/home.json");
+        at.move.Teleport(new Vector3(2.4f, 0.05f, 1.1f), 77f);                                  // the door to the garage, with its sign
+        at.move.pitch = -2f;
+        Wait(0.5f);
+        Picture.Write(folder + "/garage_door.json");
         foreach (var s in new[] { HomeSpot.What.Stash, HomeSpot.What.Trader, HomeSpot.What.Door })
         {
             Home.Use(s);

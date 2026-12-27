@@ -390,10 +390,10 @@ def rack():
         slab(-X + 8, X - 8, -U + 8, U - 8, v - 4, v + 10, "board", 1.0)
 
 
-def door():
+def door(paint=(.050, .080, .070), wear=.9, faded=.35):
     """Steel security door in its frame, 1.0 x 2.1 m: pressed panels, three hinges, lever handle, two deadbolts, a peephole."""
     look("frame", L.painted, (.090, .095, .100), gloss=.48, wear=.8, rust=.6, foot=.25, size=1.0)
-    look("leaf", L.painted, (.050, .080, .070), gloss=.44, wear=.9, rust=.5, foot=.30, size=1.0)
+    look("leaf", L.painted, paint, gloss=.44, wear=wear, rust=.5, foot=.30, size=1.0, faded=faded)
     look("steel", L.aluminium, (.52, .52, .52), rough=.30, foot=.0)
     look("black", L.flat, (.012, .012, .012), rough=.4, foot=.0)
     X, H = 560, 2140
@@ -414,6 +414,22 @@ def door():
     K.lathe([(-34, 15), (-42, 14), (-44, 9), (-40, 0)], "steel", (0, 0, 1540), "u", 28)
     K.cyl(-41.5, -40, 8, "black", (0, 0, 1540), "u", .3, 20)
     slab(-X + 66, X - 66, -40, 24, 0, 9, "steel", 2)
+
+
+def garage_door():
+    """The same door in red, and above it an enamelled steel sign, 1.04 x 0.28 m, screwed to the wall (which starts at u = 20)."""
+    door((.33, .010, .008), wear=1.5, faded=.12)
+    look("enamel", L.painted, (.74, .72, .66), gloss=.24, wear=.8, rust=.9, foot=.0, size=.35, dirt=.6, faded=.15)
+    look("letter", L.painted, (.40, .014, .011), gloss=.24, wear=.7, rust=.4, foot=.0, size=.35, dirt=.5, faded=.2)
+    W, LO, HI = 520, 2215, 2495
+    K.plate(rect(-W, W, LO, HI, 22), 7, "enamel", 2.5, x=-8, axis="u", res=4)
+    K.plate(rect(-W + 14, W - 14, LO + 14, HI - 14, 14), .8, "letter", .2, [rect(-W + 24, W - 24, LO + 24, HI - 24, 8)], x=-11.7, axis="u", res=4)
+    text("GARAGE", 0, (LO + HI) / 2, 250, -11.4, "letter", .5, font=SANS, space=1.04)
+    for x in (-W + 44, W - 44):
+        for v in (LO + 44, HI - 44):
+            K.cyl(-5, 22, 9, "steel", (x, 0, v), "u", .5, 16)              # holds it off the wall
+            K.lathe([(-11.4, 13), (-13, 13), (-13.6, 9), (-16, 7.5), (-17, 4), (-17, 0)], "steel", (x, 0, v), "u", 24)
+            slab(x - 6, x + 6, -17.4, -16.6, v - 1, v + 1, "black", .1)
 
 
 # ------------------------------------------------------------------ pictures of items
