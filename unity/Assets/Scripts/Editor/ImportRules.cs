@@ -22,13 +22,13 @@ namespace DeadSix.Editing
             var bumps = name.EndsWith("_normal") || name.EndsWith("_nor_gl");
             t.textureType = bumps && assetPath.StartsWith("Assets/Range/") ? TextureImporterType.NormalMap : TextureImporterType.Default;
             // roughness, metal and bumps are numbers, not colors
-            t.sRGBTexture = !(bumps || name.EndsWith("_orm") || name.EndsWith("_rough") || name.EndsWith("_detail") || name == "patches");
+            t.sRGBTexture = !(bumps || name.EndsWith("_orm") || name.EndsWith("_rough") || name.EndsWith("_detail") || name.EndsWith("_edge") || name == "patches");
             // the usual settings, said out loud: a .meta file without them would make all of these zero
             t.textureShape = TextureImporterShape.Texture2D;
             t.filterMode = FilterMode.Trilinear;
-            t.wrapMode = TextureWrapMode.Repeat;
+            t.wrapMode = name.StartsWith("everest_") ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;     // pictures side by side
             // the usual kind of compression makes steps in a soft haze over the whole screen
-            t.textureCompression = bumps || name == "blood_edges" ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Compressed;
+            t.textureCompression = bumps || name == "blood_edges" || name.StartsWith("everest_") ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Compressed;
             t.alphaSource = TextureImporterAlphaSource.FromInput;
             t.npotScale = TextureImporterNPOTScale.ToNearest;
             t.mipmapEnabled = true;

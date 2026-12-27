@@ -16,6 +16,12 @@ online), extraction in The Trenches (with computer players), and a shooting rang
 If red lines say that models did not import properly: menu **Dead Six**, **Repair the models and build everything again**, and wait
 until the main menu is on the screen.
 
+## The shooting range
+
+The wooden targets have the health a player has (100), heal like one, and count headshots like one. When it's gone they fall over
+and stand up again after two seconds. When an update brings a new range, Unity builds it by itself the next time you open the
+project, and puts a copy of the old one in `unity/Backups`. Nothing else is touched.
+
 ## Play without Unity
 
 Menu **Dead Six**, **Make the game (an .exe you can double-click)**. The first time takes a while. Then the folder opens: start
