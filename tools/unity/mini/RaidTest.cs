@@ -491,7 +491,7 @@ static partial class Program
     {
         var me = Profile.Me;
         RightClick(Square("primary"));
-        Expect(string.Join(",", Choices()) == "Take off,Put in stash,Cancel", "what you can do with the gun you wear: " + string.Join(",", Choices()));
+        Expect(string.Join(",", Choices()) == "Take off,Put in stash", "what you can do with the gun you wear: " + string.Join(",", Choices()));
         Press(Key.Escape);
         Expect(!ItemMenu.IsOpen && Only<BagScreen>(), "ESC closes only the menu");
         RightClick(Square("primary"));
@@ -546,9 +546,6 @@ static partial class Program
         Mouse.current.position.v += new Vector2(0, 15);
         Mini.Frame(Frame);
         Expect(!ItemMenu.IsOpen, "it's gone when the mouse leaves");
-        RightClick(Square("primary"));
-        Choose("Cancel");
-        Expect(!ItemMenu.IsOpen && Profile.Me.kit.worn[0] != null, "Cancel only closes it");
     }
 
     /// <summary>Rubs over the whole ticket like a hand would.</summary>
