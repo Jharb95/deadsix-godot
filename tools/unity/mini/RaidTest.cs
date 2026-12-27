@@ -470,6 +470,16 @@ static partial class Program
         Wait(0.2f);
         Expect(raid.kit.Everything.Sum(s => s.id == "drill" ? s.n : 0) + Boxes.Values.Where(b => b.kind == "bag").Sum(b => b.stacks.Count(s => s.id == "drill")) == 30, "what doesn't fit lies on the ground");
         Do("Empty my backpack");
+        Do("Empty my pockets");
+        Do("$1,000");
+        Do("$10,000");
+        Expect(raid.kit.Count("cash_bundle") == 11, $"$11,000 in your bag: {raid.kit.Count("cash_bundle")}");
+        Do("Empty my backpack");
+        Do("Empty my pockets");
+        var rich = Profile.Me.cash;
+        Do("+$100,000");
+        Expect(Profile.Me.cash == rich + 100000, "and money at home, from the city");
+        Profile.Me.cash = rich;
         Do("Full armor");
         Expect(p.vitals.vest && p.vitals.armor == Vitals.VestPlates * Vitals.Plate, $"full armor: {p.vitals.armor}");
         Do("God mode");
@@ -490,6 +500,7 @@ static partial class Program
             Do(where);
             Expect((p.transform.position - was).magnitude > 1f && p.transform.position.y > -5f, $"{where}: {p.transform.position}");
         }
+        Spawns(Do);
         Do("Freeze everybody");
         Wait(1f);
         Do("Open every lock");
@@ -512,6 +523,8 @@ static partial class Program
         Wait(0.1f);
         Expect(!menu.Open && Controls.enabled, "ESC too");
         Press(Key.F1);
+        Console.WriteLine($"armor {p.vitals.armor}, health {p.vitals.health}");
+        Do("Full armor");                                       // somebody may have shot at you since
         Do("Leave now");
         Until("you're out", () => raid.how == "left", 2f);
         Expect(!menu.Open && Profile.Me.kit.Count("ticket") + Profile.Me.kit.Count("gold") == 0 && Profile.Me.kit.worn[2].armor == Vitals.VestPlates * Vitals.Plate, "and keep what you have");
@@ -527,6 +540,91 @@ static partial class Program
         Expect(Profile.Me.cash == cash + 10000 && Profile.Me.stash.Any(s => s?.id == "laptop"), "at home it goes in your stash");
         Press(Key.F1);
         Expect(!menu.Open && Controls.enabled, "and closes");
+    }
+
+    static Car[] Spawned => Inside<List<Car>>(raid, "spawned").ToArray();
+    static Fighter[] Extras => raid.fighters.Skip(25).Where(f => f.alive).ToArray();
+
+    /// <summary>Somewhere with room for a car, looking at it.</summary>
+    static void ToTheStreet()
+    {
+        var p = Only<Player>();
+        var room = typeof(RaidGame).GetMethod("RoomForCar", BindingFlags.Instance | BindingFlags.NonPublic);
+        foreach (var spot in CityMap.Now.cops.Concat(CityMap.Now.exits).Concat(CityMap.Now.spawns))
+            for (var yaw = 0f; yaw < 360f; yaw += 45f)
+            {
+                p.move.Teleport(spot.at + Vector3.up * 0.1f, yaw);
+                Mini.Frame(Frame);
+                var ahead = p.transform.position + Quaternion.Euler(0, yaw, 0) * Vector3.forward * 5f;
+                if ((bool)room.Invoke(raid, new object[] { CarKind.Get("hoshi"), ahead, yaw - 90f, null }))
+                    return;
+            }
+        Expect(false, "there's a street with room for a car");
+    }
+
+    /// <summary>Cars, cops and robbers out of the debug menu.</summary>
+    static void Spawns(Action<string> press)
+    {
+        var p = Only<Player>();
+        Expect(raid.fighters.Count == 25, "nobody extra yet");
+        p.vitals.god = true;                                    // the robbers shoot at you
+        foreach (var kind in CarKind.All)
+        {
+            ToTheStreet();
+            var from = p.transform.position;
+            press(kind.name);
+            var car = Spawned.LastOrDefault();
+            Expect(car && car.kind == kind && car.open, $"a {kind.name} you can get in");
+            if (!car)
+                continue;
+            Expect(Vector3.Distance(car.transform.position, from) < 13f && Mathf.Abs(car.transform.position.y - from.y) < 0.5f, $"in front of you, on the ground: {car.transform.position}, you {from}");
+            Expect(car.transform.InverseTransformPoint(from).x < 0.1f, "its driver's side towards you");
+            press(kind.name);
+            var second = Spawned.Last();
+            Expect(second == car || Vector3.Distance(second.transform.position, car.transform.position) > 1.6f, "the next one isn't inside it");
+        }
+        Press(Key.F1);
+        var mine = Spawned[0];
+        AtDoor(mine);
+        Expect(Says(p).StartsWith("Press E to get in"), "at its door: " + Says(p));
+        Press(Key.E);
+        Wait(1.8f);
+        Expect(Car.Mine == mine && p.move.seat, "you're in it");
+        Press(Key.F1);
+        press("Remove these cars");
+        Expect(!Car.Mine && !p.move.seat && Spawned.Length == 0 && UnityEngine.Object.FindObjectsByType<Car>(FindObjectsInactive.Exclude).All(c => !c.open), "gone, and you stand on the street");
+        Expect(p.transform.position.y > -5f, $"not under it: {p.transform.position}");
+
+        ToTheStreet();
+        press("Cops");
+        var cops = Extras;
+        Expect(cops.Length == 3 && cops.All(f => f.team == RaidGame.Cops && f.bot && f.body && f.name.StartsWith("Officer") && Vector3.Distance(f.At, p.transform.position) < 13f), "three cops: " + string.Join(", ", cops.Select(f => f.name + f.At)));
+        press("Robbers");
+        var gang = Extras.Except(cops).ToArray();
+        Expect(gang.Length > 0 && gang.All(f => f.team == RaidGame.Cops + 1 && f.body && !((Raider)f).Is(Raider.Wanted)), $"a gang: {gang.Length}");
+        press("Wanted robbers");
+        var wanted = Extras.Except(cops).Except(gang).ToArray();
+        Expect(wanted.Length > 0 && wanted.All(f => f.team == RaidGame.Cops + 2 && ((Raider)f).Is(Raider.Wanted)), $"a wanted gang of its own: {wanted.Length}");
+        Expect(raid.EnemiesOf(cops[0]).Count == 0 || raid.EnemiesOf(cops[0]).All(f => ((Raider)f).Is(Raider.Wanted)), "cops go after wanted people only");
+        Wait(5f);
+        press("Kill everybody");
+        Wait(1f);
+        Expect(cops.Any(f => !f.alive) && cops.Where(f => !f.alive).All(f => f.backIn >= float.MaxValue), "spawned cops die for good");
+        for (var i = 0; i < 30; i++)
+        {
+            ToTheStreet();
+            press("Robbers");
+        }
+        Expect(raid.fighters.Count <= 65 && raid.fighters.Select(f => f.id).Distinct().Count() == raid.fighters.Count, $"no more than 40 extra: {raid.fighters.Count}");
+        Console.WriteLine($"{Extras.Length} spawned people at once");
+        Wait(5f);
+        press("Remove these people");
+        Expect(Extras.Length == 0 && raid.fighters.Skip(25).All(f => !f.body), "all gone again");
+        Wait(3f);
+        press("Cops");
+        Expect(Extras.Length > 0, "and new ones can come");
+        press("Remove these people");
+        p.vitals.god = false;
     }
 
     static void TicketInTheCity()
@@ -1463,6 +1561,16 @@ static partial class Program
         Expect(Ann().team == 0 && Person("Cop").team == RaidGame.Cops && raid.fighters.Count == 25, "Ann is in your squad, Cop is with the police");
         Meanwhile("Ann has robbed something", () => Ann().Is(Raider.Wanted) && Boxes.Values.Any(b => b.empty && b.lookers.Contains(Ann().id)), 40f);
         Rest(2f);
+        // what the debug menu makes is there for the others too: Ann looks for it when she comes back
+        var place = Only<Player>().transform.position;
+        ToTheStreet();
+        object Ask(string what, params object[] with) => typeof(RaidGame).GetMethod(what, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, with);
+        Ask("SpawnCar", CarKind.All[0]);
+        Ask("SpawnPeople", RaidGame.Cops + 1, false);
+        foreach (var f in Extras)
+            f.shield = 1e9f;
+        Expect(Spawned.Length == 1 && Extras.Length > 0, "a car and robbers");
+        Only<Player>().move.Teleport(place + Vector3.up * 0.1f, 0f);
         // Ann dies, and comes back
         var foe = raid.fighters.First(f => f.bot && f.team == 3);
         Ann().shield = 0f;
@@ -1548,6 +1656,7 @@ static partial class Program
         var inside = Items.Total(b.stacks);
         Press(Key.F);
         Meanwhile("it's yours", () => b.stacks.Count == 0 && b.empty && Items.Total(raid.kit.Everything) == had + inside, 5f);
+        Meanwhile("the host's debug menu made a car and robbers", () => Spawned.Length == 1 && Extras.Any(f => f.team == RaidGame.Cops + 1 && f.body), 20f);
         Press(Key.Tab);
         Meanwhile("somebody shoots you", () => raid.how == "died", 30f);
         Rest(1f);
@@ -1558,6 +1667,7 @@ static partial class Program
         IntoTheCityTogether("squad");
         InTheCity();
         Expect(Boxes.Values.Any(b => b.kind == "body"), "your old body is still there");
+        Expect(Spawned.Length == 1 && raid.fighters.Skip(25).Any(f => f.team == RaidGame.Cops + 1), "and so are the car and the robbers from the debug menu");
         Meanwhile("you see Hanna", () => Vector3.Distance(raid.Me.At, Person("Hanna").At) < 20f, 3f);
         Meanwhile("Hanna is arrested", () => !Person("Hanna").alive, 60f);
         p = Only<Player>();

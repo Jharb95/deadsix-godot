@@ -44,10 +44,28 @@ namespace DeadSix
             _ => Stack.Of(i.id),
         };
 
-        public static void Money(DebugMenu menu)
+        /// <param name="added">called afterwards, for places that don't show how much you have</param>
+        public static void Money(DebugMenu menu, Action added = null)
         {
-            menu.Section("Money at home");
-            menu.Row(("+$10,000", () => Profile.Me.cash += 10000), ("+$100,000", () => Profile.Me.cash += 100000));
+            (string, Action) More(int much) => ($"+{Ui.Money(much)}", () =>
+            {
+                Profile.Me.cash += much;
+                added?.Invoke();
+            });
+            menu.Section(added == null ? "Money at home" : "Money at home  (also buys cars here)");
+            menu.Row(More(10000), More(100000));
+        }
+
+        /// <summary>Cash in your bag. Like any other loot, you lose it if you don't get out.</summary>
+        public static void CashInBag(DebugMenu menu, Action<Stack> give)
+        {
+            (string, Action) Bundles(int thousands) => (Ui.Money(thousands * 1000), () =>
+            {
+                for (var left = thousands; left > 0; left -= DeadSix.Items.Most("cash_bundle"))
+                    give(Stack.Of("cash_bundle", Mathf.Min(left, DeadSix.Items.Most("cash_bundle"))));
+            });
+            menu.Section("Cash in your bag");
+            menu.Row(Bundles(1), Bundles(10), Bundles(50));
         }
     }
 }

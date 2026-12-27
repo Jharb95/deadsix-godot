@@ -22,7 +22,7 @@ namespace DeadSix
     /// the bots, and knows what's in every container, who is wanted, the arrests and the clock.
     ///
     /// This file: who's in the city, coming, leaving and dying. RaidGame.Kit.cs: your things and searching. RaidGame.Law.cs: the
-    /// police and body cams.
+    /// police and body cams. RaidGame.Spawn.cs: what the debug menu adds.
     /// </summary>
     public partial class RaidGame : PvpGame
     {
@@ -100,8 +100,8 @@ namespace DeadSix
 
         // ================================================================= what's different from PvP
         protected override int Slots => Squads * Squad + MostCops;
-        public override int TeamCount => Squads + 1;
-        protected override int TeamOf(int slot) => slot < Cops * Squad ? slot / Squad : Cops;
+        public override int TeamCount => AllTeams;
+        protected override int TeamOf(int slot) => slot >= Slots ? extras[slot - Slots] : slot < Cops * Squad ? slot / Squad : Cops;
         public override string LookOf(Fighter f) => "";
         public override string TeamName(int team) => team == Cops ? "the police" : "a squad";
         protected override Fighter NewFighter() => new Raider { backIn = float.MaxValue };
@@ -116,10 +116,11 @@ namespace DeadSix
 
         protected override string BotName(int slot)
         {
-            if (TeamOf(slot) == Cops)
+            if (slot < Slots && TeamOf(slot) == Cops)
                 return badges[slot - Cops * Squad];
             mixed ??= names.OrderBy(n => Random.value).ToArray();
-            return mixed[nextName++ % mixed.Length];
+            var name = mixed[nextName++ % mixed.Length];
+            return TeamOf(slot) == Cops ? "Officer " + name : name;
         }
 
         protected override void PutBot(int slot)
@@ -154,7 +155,7 @@ namespace DeadSix
         }
 
         /// <summary>The plain soldier in cloth of another color: a stand-in until robbers and cops have soldiers of their own.</summary>
-        public static void Dress(Soldier s, int team) => Looks.Tint(s.Model.gameObject, cloth[Mathf.Clamp(team, 0, cloth.Length - 1)], "Head");
+        public static void Dress(Soldier s, int team) => Looks.Tint(s.Model.gameObject, cloth[team > Cops ? (team - Cops - 1) % Squads : Mathf.Max(team, 0)], "Head");
 
         /// <summary>
         /// Everybody this one would shoot at. Cops only care about wanted people, and squads leave cops alone until one of them
@@ -239,7 +240,7 @@ namespace DeadSix
         protected override List<GameObject> WarmUpThings(Vector3 at)
         {
             var things = new List<GameObject>();
-            for (var t = 0; t < TeamCount; t++)
+            for (var t = 0; t <= Cops; t++)
             {
                 var s = Soldier.Make<Soldier>(0, "", "", false, at + Vector3.right * t, 0f);
                 s.Arm("m4");
@@ -307,6 +308,7 @@ namespace DeadSix
             ListenForLoot();
             ListenForLaw();
             ListenForDown();
+            ListenForSpawns();
         }
 
         // ================================================================= the city: containers and exits (host)
@@ -389,6 +391,7 @@ namespace DeadSix
             m.Put((byte)exits.Count);
             foreach (var e in exits)
                 m.Put(e.title).Put(e.transform.position);
+            PutCars(m);
             return m;
         }
 
@@ -412,6 +415,7 @@ namespace DeadSix
             exits.Clear();
             for (var left = (int)m.Byte(); left > 0; left--)
                 exits.Add(ExitZone.Make(transform, m.Text(), m.Vector()));
+            ReadCars(m);
         }
 
         // ================================================================= what bots ask
@@ -503,6 +507,16 @@ namespace DeadSix
             return Enumerable.Range(0, Squads).Select(BotSlot).Where(s => s >= 0).DefaultIfEmpty(-1).First();
         }
 
+        /// <summary>People don't take over somebody the debug menu made.</summary>
+        protected override int BotSlot(int team)
+        {
+            var best = -1;
+            for (var i = 0; i < Slots && i < fighters.Count; i++)
+                if (fighters[i].bot && fighters[i].team == team && (best < 0 || fighters[i].kills < fighters[best].kills))
+                    best = i;
+            return best;
+        }
+
         /// <summary>Gone without a trace, for bots whose spot is needed.</summary>
         void TakeOut(Fighter f)
         {
@@ -571,7 +585,11 @@ namespace DeadSix
         protected override void BringBack(Fighter f)
         {
             var at = PickPlace(f);
-            var yaw = at.magnitude > 1f ? Mathf.Atan2(-at.x, -at.z) * Mathf.Rad2Deg : Random.value * 360f;     // towards the middle of the city
+            PutAt(f, at, at.magnitude > 1f ? Mathf.Atan2(-at.x, -at.z) * Mathf.Rad2Deg : Random.value * 360f);     // towards the middle of the city
+        }
+
+        void PutAt(Fighter f, Vector3 at, float yaw)
+        {
             f.health = Vitals.Full;
             f.sinceHurt = 99f;
             f.shield = NewShield;
@@ -788,10 +806,12 @@ namespace DeadSix
         /// <summary>Host: when a whole bot squad is gone, another one comes into the city later, all of them together.</summary>
         void CheckSquad(int team)
         {
+            if (team > Cops)
+                return;                             // spawned by the debug menu: nobody takes their place
             if (team == Cops)
             {
                 foreach (var f in Crew(team))
-                    if (f.bot && !f.alive && f.backIn >= float.MaxValue)
+                    if (!Extra(f) && f.bot && !f.alive && f.backIn >= float.MaxValue)
                         f.backIn = copBack[0];          // the spot of a person who went home
                 return;
             }
@@ -981,7 +1001,7 @@ namespace DeadSix
                 SendFootage(by, to);
             if (to.team == Cops)
             {
-                to.backIn = copBack[Mathf.Min(to.falls++, copBack.Length - 1)];
+                to.backIn = Extra(to) ? float.MaxValue : copBack[Mathf.Min(to.falls++, copBack.Length - 1)];
                 if (!to.bot)
                     Net.Send(new Msg("wait").Put(to.backIn), to.id);
             }
