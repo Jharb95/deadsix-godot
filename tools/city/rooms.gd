@@ -143,7 +143,9 @@ func w(x0: float, z0: float, x1: float, z1: float, doors := [], thick := 0.14, m
 		if s - x > 0.01:
 			grp("walls", 0.0 if thick > 0.3 else 130.0)
 			kit.box(m[0], t, Vector3(x, 0, -q), Vector3(s, h, q), m[1], "du")
-			kit.box("oak", t, Vector3(x, 0, -q - 0.014), Vector3(s, 0.1, q + 0.014), Color(0.35, 0.32, 0.3), "d")
+			# the skirting goes around the end of a wall; at a door it stops at the frame
+			kit.box("oak", t, Vector3(x - (0.014 if x == 0.0 else 0.0), 0, -q - 0.014), Vector3(s + (0.014 if s >= long else 0.0), 0.1, q + 0.014), Color(0.35, 0.32, 0.3),
+				"d" + ("" if x == 0.0 else "l") + ("" if s >= long else "r"))
 			kit.solid(t, Vector3(x, 0, -q), Vector3(s, h, q))
 			for side: float in [-q, q]:
 				over.walls.append([t, x, s, 0.0, h, side])
@@ -155,8 +157,9 @@ func w(x0: float, z0: float, x1: float, z1: float, doors := [], thick := 0.14, m
 		kit.box(m[0], t, Vector3(s, dh, -q), Vector3(e2, h, q), m[1], "ulr")
 		kit.solid(t, Vector3(s, dh, -q), Vector3(e2, h, q))
 		var c := Color(0.42, 0.36, 0.30)
-		for k in [] if o[2] == "raw" else [[s, s + 0.05, 0.0, dh], [e2 - 0.05, e2, 0.0, dh], [s, e2, dh - 0.05, dh]]:
+		for k in [] if o[2] == "raw" else [[s, s + 0.05, 0.0, dh - 0.05], [e2 - 0.05, e2, 0.0, dh - 0.05], [s, e2, dh - 0.05, dh]]:
 			kit.box("oak", t, Vector3(k[0], k[2], -q - 0.02), Vector3(k[1], k[3], q + 0.02), c, "d" if k[2] == 0.0 else "")
+		kit.door(t * Transform3D(Basis(), Vector3(0, 0, q)), s, e2, dh, thick)
 		if dh > 1.8:
 			over.doors.append([Transform3D(t.basis, Vector3(t.origin.x, 0, t.origin.z)), s, e2, y, -q - 0.8, q + 0.8])
 		if o[2] == "d":
