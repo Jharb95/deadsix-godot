@@ -69,6 +69,7 @@ namespace DeadSix
             public float damage;
             public bool head, knife;
             public Vector3 dir;
+            public Limb limb;
         }
 
         readonly Dictionary<int, Struck> struck = new Dictionary<int, Struck>();        // what you hit this frame, so a shotgun sends one message and not ten
@@ -210,7 +211,7 @@ namespace DeadSix
             Net.FromHost("match over", (by, m) => MatchOver());
             Net.FromHost("back", (by, m) => Back(m.Int(), m.Int(), m.Vector(), m.Float(), Known(m.Text())));
             Net.FromHost("hurt", (by, m) => Hurt(m.Int(), m.Float(), m.Float(), m.Vector()));
-            Net.FromHost("killed", (by, m) => Killed(m.Int(), m.Int(), m.Text(), m.Bool(), m.Vector()));
+            Net.FromHost("killed", (by, m) => Killed(m.Int(), m.Int(), m.Text(), m.Bool(), m.Vector(), m.Limb()));
             Net.FromHost("line", (by, m) => board.Line(m.Text()));
             Net.FromAnyone("state", (by, m) => Heard(by, by, m));
             Net.FromHost("bots", (by, m) =>
@@ -394,7 +395,7 @@ namespace DeadSix
         protected virtual void AddBody(Fighter f)
         {
             var s = f.body = MakeBody(f, Me == null || AreFoes(f, Me));
-            s.struck = (who, damage, head, knife, dir) => IHit(f, damage, head, knife, dir);
+            s.struck = (who, damage, head, knife, dir, limb) => IHit(f, damage, head, knife, dir, limb);
             s.Arm(f.gun);
             if (s is PvpBot b)
             {
@@ -710,15 +711,15 @@ namespace DeadSix
             ShowShot(b.me, b.now.gun, end);
         }
 
-        public void BotHit(PvpBot b, Fighter who, float damage, bool head, Vector3 at, Vector3 dir)
+        public void BotHit(PvpBot b, Fighter who, float damage, bool head, Vector3 at, Vector3 dir, Limb limb)
         {
             if (who != Me)
                 Fx.Blood(at, dir, head);
-            Deal(b.me, who, damage, head, false, dir);
+            Deal(b.me, who, damage, head, false, dir, limb);
         }
 
         /// <summary>One of your bullets hit someone.</summary>
-        void IHit(Fighter f, float damage, bool head, bool knife, Vector3 dir)
+        void IHit(Fighter f, float damage, bool head, bool knife, Vector3 dir, Limb limb)
         {
             if (Me == null)
                 return;
@@ -726,6 +727,7 @@ namespace DeadSix
                 struck[f.id] = h = new Struck { life = f.life, knife = knife, dir = dir };
             h.damage += damage;
             h.head |= head;
+            h.limb = limb == Limb.None ? h.limb : limb;
         }
 
         void SendHits()
@@ -733,7 +735,7 @@ namespace DeadSix
             if (struck.Count == 0)
                 return;
             foreach (var h in struck)
-                Net.Send(new Msg("hit").Put(h.Key).Put(h.Value.life).Put(h.Value.damage).Put(h.Value.head).Put(h.Value.knife).Put(h.Value.dir), Net.Host1);
+                Net.Send(new Msg("hit").Put(h.Key).Put(h.Value.life).Put(h.Value.damage).Put(h.Value.head).Put(h.Value.knife).Put(h.Value.dir).Put((byte)h.Value.limb), Net.Host1);
             struck.Clear();
         }
 
@@ -743,13 +745,13 @@ namespace DeadSix
             var life = m.Int();
             var by = Find(from);
             if (Net.IsHost && by != null && f != null && f.life == life)
-                Deal(by, f, m.Float(), m.Bool(), m.Bool(), m.Vector());
+                Deal(by, f, m.Float(), m.Bool(), m.Bool(), m.Vector(), m.Limb());
         }
 
         // ================================================================= health and dying (host)
         protected virtual bool CanHurt(Fighter by, Fighter to) => AreFoes(by, to);
 
-        protected virtual void Deal(Fighter by, Fighter to, float damage, bool head, bool knife, Vector3 dir)
+        protected virtual void Deal(Fighter by, Fighter to, float damage, bool head, bool knife, Vector3 dir, Limb limb)
         {
             if (!running || by == null || !to.alive || to.shield > 0f || damage <= 0f || !CanHurt(by, to))
                 return;
@@ -763,8 +765,8 @@ namespace DeadSix
                 return;
             Died(by, to);
             var gun = knife ? "knife" : by == Me ? player.guns.Current.stats.id : by.body ? by.body.now.gun : by.gun;
-            Net.Send(new Msg("killed").Put(by.id).Put(to.id).Put(gun).Put(head).Put(dir));
-            Killed(by.id, to.id, gun, head, dir);
+            Net.Send(new Msg("killed").Put(by.id).Put(to.id).Put(gun).Put(head).Put(dir).Put((byte)limb));
+            Killed(by.id, to.id, gun, head, dir, limb);
             SendRoster();
         }
 
@@ -781,8 +783,8 @@ namespace DeadSix
                 return;
             f.backIn = Respawn;
             f.deaths++;
-            Net.Send(new Msg("killed").Put(id).Put(id).Put("").Put(false).Put(Vector3.down));
-            Killed(id, id, "", false, Vector3.down);
+            Net.Send(new Msg("killed").Put(id).Put(id).Put("").Put(false).Put(Vector3.down).Put((byte)Limb.None));
+            Killed(id, id, "", false, Vector3.down, Limb.None);
             SendRoster();
         }
 
@@ -804,7 +806,7 @@ namespace DeadSix
             player.TakeDamage(damage, from, Find(by));
         }
 
-        protected virtual void Killed(int byId, int id, string gun, bool head, Vector3 dir)
+        protected virtual void Killed(int byId, int id, string gun, bool head, Vector3 dir, Limb limb)
         {
             var by = Find(byId);
             var f = Find(id);
@@ -823,7 +825,7 @@ namespace DeadSix
             }
             else if (f.body)
             {
-                f.body.Fall(dir, head);
+                f.body.Fall(dir, head, limb);
                 f.body = null;
             }
             if (by == Me && by != f)

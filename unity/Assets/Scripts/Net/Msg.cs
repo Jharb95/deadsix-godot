@@ -117,6 +117,12 @@ namespace DeadSix
                 throw new FormatException("the message is too short");
         }
 
+        public Limb Limb()
+        {
+            var v = Byte();
+            return v <= (byte)DeadSix.Limb.ShinR ? (Limb)v : DeadSix.Limb.None;
+        }
+
         public byte Byte()
         {
             Need(1);

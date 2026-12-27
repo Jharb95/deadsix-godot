@@ -38,8 +38,8 @@ func _b(m: String, a: Vector3, b: Vector3, c := Color.WHITE, skip := "") -> void
 	kit.box(m, T, a, b, c, skip)
 
 
-func _s(m: String, a: Vector3, b: Vector3, c := Color.WHITE, r := 0.012) -> void:
-	kit.soft(m, T, a, b, c, r)
+func _s(m: String, a: Vector3, b: Vector3, c := Color.WHITE, r := 0.012, closed := false) -> void:
+	kit.soft(m, T, a, b, c, r, closed)
 
 
 func _r(m: String, a: Vector3, b: Vector3, r0: float, r1 := -1.0, c := Color.WHITE, n := 10) -> void:
@@ -2308,14 +2308,25 @@ func _lived_in() -> void:
 		_wrap("drink_4", Vector3(0, 1.12, 0), 0.13, 0.137, -1, 0, Color.WHITE, 18)
 		_on("hazard", 0.03, 0.3, 0.12, 0.36, 0.1515))
 	_make("copier", [0.32, 1.05, 0.32], func():
-		_s("steel", Vector3(-0.31, 0.04, -0.31), Vector3(0.31, 0.82, 0.29), Color(0.66, 0.66, 0.63), 0.015)
+		var shell := Color(0.66, 0.66, 0.63)
+		_s("steel", Vector3(-0.31, 0.04, -0.31), Vector3(0.31, 0.64, 0.29), shell, 0.015, true)
+		# the slot the copies come out in, open to the front and the left. No two parts may lie in the same plane: that flickers
+		_s("steel", Vector3(-0.31, 0.64, -0.31), Vector3(0.31, 0.843, -0.12), shell, 0.005, true)
+		_s("steel", Vector3(0.2, 0.64, -0.12), Vector3(0.31, 0.843, 0.29), shell, 0.005, true)
+		_b("steel", Vector3(-0.3, 0.63, -0.13), Vector3(0.21, 0.835, -0.112), BLACK, "b")
+		_b("steel", Vector3(0.192, 0.63, -0.12), Vector3(0.21, 0.835, 0.275), BLACK, "r")
+		_s("steel", Vector3(-0.295, 0.63, -0.12), Vector3(0.2, 0.652, 0.27), DARK, 0.006, true)
+		_r("steel", Vector3(0.188, 0.79, -0.05), Vector3(0.188, 0.79, 0.2), 0.009, -1, GREY, 8)     # the roller that pushes them out
+		_b("steel", Vector3(-0.145, 0.645, -0.09), Vector3(0.065, 0.66, 0.207), Color(0.82, 0.82, 0.79), "d")
+		var copy := Transform3D(Basis(Vector3.UP, 0.06), Vector3(-0.045, 0, 0.065))
+		kit.box("steel", copy, Vector3(-0.105, 0.655, -0.1485), Vector3(0.105, 0.664, 0.1485), Color(0.88, 0.88, 0.86), "d")
+		_flat("paper_4", -0.105, -0.1485, 0.105, 0.1485, 0.6655, Color.WHITE, Rect2(0, 0, 1, 1), copy)
 		for i in 3:
 			_s("steel", Vector3(-0.29, 0.07 + i * 0.16, 0.285), Vector3(0.29, 0.22 + i * 0.16, 0.302), Color(0.58, 0.58, 0.56), 0.005)
 			_on("m_drawer", -0.286, 0.074 + i * 0.16, 0.286, 0.216 + i * 0.16, 0.3032, Color(0.8, 0.8, 0.77))
 			_b("steel", Vector3(-0.09, 0.09 + i * 0.16, 0.302), Vector3(0.09, 0.11 + i * 0.16, 0.306), BLACK, "b")
-		_b("steel", Vector3(-0.31, 0.68, 0.05), Vector3(0.24, 0.8, 0.291), BLACK, "b")
-		_s("steel", Vector3(-0.31, 0.84, -0.31), Vector3(0.31, 0.98, 0.24), Color(0.3, 0.31, 0.32), 0.015)
-		kit.soft("steel", Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(0, 0.86, 0.27)), Vector3(-0.15, 0, -0.06), Vector3(0.28, 0.02, 0.1), DARK, 0.006)
+		_s("steel", Vector3(-0.31, 0.84, -0.31), Vector3(0.31, 0.98, 0.24), Color(0.3, 0.31, 0.32), 0.015, true)
+		kit.soft("steel", Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(0, 0.86, 0.27)), Vector3(-0.15, 0, -0.06), Vector3(0.28, 0.02, 0.1), DARK, 0.006, true)
 		var top := Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(0, 0.86, 0.27))
 		_flat("copy", -0.13, -0.045, 0.06, 0.085, 0.0212, Color.WHITE, Rect2(0, 0, 1, 1), top)
 		_flat("pad", 0.08, -0.045, 0.18, 0.085, 0.0212, Color.WHITE, Rect2(0, 0, 1, 1), top))

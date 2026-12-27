@@ -26,8 +26,8 @@ namespace DeadSix
         public SoldierState now;                    // what their computer last said, or what the bot is doing
         public Vector3 Velocity { get; private set; }       // over the ground, in the world
 
-        /// <summary>You hit them. What that does is up to the game: damage, head, knife, and the way the bullet went.</summary>
-        public Action<Soldier, float, bool, bool, Vector3> struck;
+        /// <summary>You hit them. What that does is up to the game: damage, head, knife, the way the bullet went, and the limb it hit.</summary>
+        public Action<Soldier, float, bool, bool, Vector3, Limb> struck;
 
         protected SoldierBody body;
         protected GunModel gun;
@@ -61,8 +61,12 @@ namespace DeadSix
             return s;
         }
 
+        string look;
+        Severed severed;
+
         void Build(string look)
         {
+            this.look = look;
             model = SoldierLooks.Make(look, transform).transform;
             model.localPosition = new Vector3(0, Sole, 0);          // stands on the soles, not on the feet inside the boots
             bones = SoldierLooks.Bones(model);
@@ -106,6 +110,7 @@ namespace DeadSix
                     var p = go.AddComponent<HitPart>();
                     p.owner = this;
                     p.head = parts[i].zone == "head";
+                    p.limb = Limbs.Of(parts[i].bone);
                     shapes.Add(go);
                 }
             }
@@ -120,6 +125,8 @@ namespace DeadSix
         {
             Shootables.All.Remove(this);
             people.Remove(this);
+            if (severed)
+                Destroy(severed.gameObject);
         }
 
         /// <summary>What their computer says now.</summary>
@@ -194,10 +201,10 @@ namespace DeadSix
                 Sfx.ShotAt(with, transform.position + Vector3.up * 1.4f);
         }
 
-        public bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir, bool knife = false)
+        public bool TakeHit(float damage, bool head, Vector3 at, Vector3 dir, bool knife = false, Limb limb = Limb.None)
         {
             Fx.Blood(at, dir, head || knife);
-            struck?.Invoke(this, damage, head, knife, dir);
+            struck?.Invoke(this, damage, head, knife, dir, limb);
             return false;                           // only the host knows whether that killed them
         }
 
@@ -371,7 +378,8 @@ namespace DeadSix
         // ================================================================= dying
         /// <summary>They're dead: they drop where they stand and let go of the gun. The next life is a new soldier.</summary>
         /// <param name="dir">the way the bullet went</param>
-        public void Fall(Vector3 dir, bool head)
+        /// <param name="limb">what that bullet takes off</param>
+        public void Fall(Vector3 dir, bool head, Limb limb = Limb.None)
         {
             if (!Alive)
                 return;
@@ -383,7 +391,11 @@ namespace DeadSix
             DropGun();
             body.Hold(null);
             var side = transform.right * Vector3.Dot(dir, transform.right);
-            RagDoll.Start(model, SoldierLooks.Parts(out var meshes), meshes, bones, rest, Velocity, side * 0.6f, head);
+            var parts = SoldierLooks.Parts(out var meshes);
+            severed = Severed.Off(limb, model, bones, SoldierLooks.Get(look).Files);
+            if (severed)
+                RagDoll.Throw(severed, parts, meshes, rest, Velocity, dir);
+            RagDoll.Start(model, parts, meshes, bones, rest, Velocity, side * 0.6f, head, severed);
         }
 
         void DropGun()
@@ -410,6 +422,8 @@ namespace DeadSix
             if (fallen < lies)
                 return;
             transform.position += Vector3.down * (1.2f / Sinks * dt);
+            if (severed)
+                severed.Sink(1.2f / Sinks * dt);
             if (fallen > lies + Sinks)
                 Destroy(gameObject);
         }
