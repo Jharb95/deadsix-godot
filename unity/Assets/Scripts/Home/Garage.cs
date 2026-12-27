@@ -30,15 +30,15 @@ namespace DeadSix
             g.home = home;
             g.transform.position = place;
             g.Room();
-            g.Door(home.transform, door, -90f, HomeSpot.What.Garage);
-            g.Door(g.transform, new Vector3(-X + 0.02f, 0, Z - 1.1f), 90f, HomeSpot.What.Hideout);
+            g.Door("Raid/garage_door", home.transform, door, -90f, HomeSpot.What.Garage);           // red, with its sign above it
+            g.Door("Raid/door", g.transform, new Vector3(-X + 0.02f, 0, Z - 1.1f), 90f, HomeSpot.What.Hideout);
             g.Park();
             return g;
         }
 
-        void Door(Transform on, Vector3 at, float yaw, HomeSpot.What what)
+        void Door(string model, Transform on, Vector3 at, float yaw, HomeSpot.What what)
         {
-            var d = Instantiate(Resources.Load<GameObject>("Raid/door"), on, false).transform;
+            var d = Instantiate(Resources.Load<GameObject>(model), on, false).transform;
             d.localPosition = at;
             d.localRotation = Quaternion.Euler(0, yaw, 0);
             var spot = new GameObject("Use " + what).AddComponent<HomeSpot>();
