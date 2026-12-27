@@ -161,6 +161,12 @@ def pack(d, b, source, folder, name, what, prefix=""):
     for m in got["meshes"]:
         for p in m["primitives"]:
             p["attributes"].pop("COLOR_1", None)        # only the Godot version uses these
+            if "material" not in p:
+                # glTFast lends every model without a material the same one, and only the first model imported gets to keep it:
+                # the others come in broken ("did not import properly"). The game paints the power-ups gold itself
+                looks = got.setdefault("materials", [])
+                looks.append({"name": name, "pbrMetallicRoughness": {"baseColorFactor": [1, 0.72, 0.25, 1], "roughnessFactor": 0.3}})
+                p["material"] = len(looks) - 1
     json.dump(got, open(out, "w"), separators=(",", ":"))
     seams(out)
     got = json.load(open(out))
