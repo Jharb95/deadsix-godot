@@ -289,6 +289,10 @@ mouse wheel zooms. Press **F** to jump to whatever you have selected.
 - Guns, red dots and scopes: made for DEAD SIX in Blender at real-life size (`tools/guns/`). Real gun names belong to their makers, who have nothing to do with this game
 - Temper Press: made for DEAD SIX in Blender (`tools/press/`)
 - Perk machines, injectors and the boss's welding mask: made for DEAD SIX in Blender (`tools/perks/`)
+- Shooting range (targets, shelter, benches, signs): made for DEAD SIX in Blender (`tools/range/`)
+- Mountains around the shooting range: drawn by script (`tools/range/mountains.py`). The shape: produced using Copernicus WorldDEM-30
+  © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights
+  reserved. Snow and rock: contains modified Copernicus Sentinel data 2019 and 2020
 - Fonts: Oswald (SIL Open Font License), Permanent Marker (Apache 2.0)
 - Gun sounds: recordings of real guns from The Free Firearm Sound Library by Ben Jaszczak, Brian Nelson,
   Kevin Heras and Matthew Nanney (CC0, public domain). Which gun is which: `assets/sounds/guns/CREDITS.md`

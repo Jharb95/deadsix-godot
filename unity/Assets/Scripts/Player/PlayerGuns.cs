@@ -545,13 +545,7 @@ namespace DeadSix
                         return h.point;
                     continue;
                 }
-                var steel = h.collider.GetComponentInParent<SteelTarget>();
-                Fx.Impact(h.point, h.normal, h.collider.transform, steel);
-                if (steel)
-                {
-                    steel.Struck(s.damage);
-                    hit = true;
-                }
+                Fx.Impact(h.point, h.normal, h.collider.transform, false);
                 return h.point;
             }
             return from + dir * Range;
