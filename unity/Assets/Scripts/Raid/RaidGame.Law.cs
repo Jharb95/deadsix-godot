@@ -333,7 +333,7 @@ namespace DeadSix
 
         void GotFootage(Msg m)
         {
-            var team = Mathf.Min(m.Byte(), Cops);
+            var team = Mathf.Min(m.Byte(), TeamCount - 1);
             var list = new List<Route>();
             for (var left = (int)m.Byte(); left > 0; left--)
             {

@@ -79,6 +79,10 @@ namespace DeadSix
                     PutDown(Mine, R(f), Known(guns.Current.stats.id), false);
             }));
 
+            RaidDebug.CashInBag(debug, Get);
+            RaidDebug.Money(debug, () => hud.Say($"You have {Ui.Money(Profile.Me.cash)} at home"));
+            SpawnButtons();
+
             debug.Section("Go to");
             var places = CityMap.Now.places;
             debug.Pick(places.Length, i => places[i].needs, () => goTo, i => goTo = i, "Go", () => Go(OnGround(places[goTo].at), null));
@@ -129,7 +133,6 @@ namespace DeadSix
                 Finish(cop ? "shift" : "left");
             }));
 
-            RaidDebug.Money(debug);
             RaidDebug.Items(debug, Get);
             debug.Section("");
             debug.Row(true, ("Close  (F1)", CloseMenu));
