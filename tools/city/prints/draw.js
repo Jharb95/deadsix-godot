@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const fonts = process.argv[2], root = path.join(__dirname, '../../..'), out = path.join(root, 'assets/city/prints');
 const SIZE = 512, SHARP = 2, GAP = 4;           // one sheet in the game, drawn twice as sharp, room between pictures
 const FONTS = { Anton: 'anton/400', Bebas: 'bebas-neue/400', Pacifico: 'pacifico/400', Lobster: 'lobster/400', Bangers: 'bangers/400', Righteous: 'righteous/400',
-  Sans: 'montserrat/500', Bold: 'montserrat/800', Play: 'playfair-display/700', Oswald: 'oswald/600', Round: 'fredoka/600', Slab: 'alfa-slab-one/400', Type: 'courier-prime/400', Hand: 'caveat/700' };
+  Sans: 'montserrat/500', Bold: 'montserrat/800', Play: 'playfair-display/700', Oswald: 'oswald/600', Round: 'fredoka/600', Slab: 'alfa-slab-one/400', Type: 'courier-prime/400', Hand: 'caveat/700', Fat: 'ultra/400' };
 
 let seed = 1;
 const rnd = (a = 1, b) => { seed = (seed * 16807) % 2147483647; const k = seed / 2147483647; return b === undefined ? k * a : a + k * (b - a); };
@@ -315,6 +315,30 @@ add('sell', 340, 250, 520, 'lit', (w, h) => R(0, 0, w, h, '#1a2028') + R(8, 8, 2
 add('news', 1080, 610, 215, 'lit', (w, h) => back(w, h, '#1c2c5a', '#3a5a9a') + skyline(w, 420, '#142040', 16, 230) + E(330, 260, 86, 108, '#c89a78') + P('M240 220q0 -110 90 -110t90 110q-20 -50 -90 -50t-90 50', '#2a1c14') + P('M130 610q10 -230 200 -230t200 230z', '#24262c') + P('M290 385l40 90l40 -90z', '#fff') + P('M322 400h16l8 80l-16 20l-16 -20z', '#a81c1c') + R(600, 70, 420, 260, '#0c1428', 'stroke="#fff" stroke-width="6"') + skyline(0, 0, '', 0, 0) + G('translate(604 74)', back(412, 252, '#e8803c', '#5a2430') + P('M0 252V170h70v-50h50v80h70v-120h60v120h80v-60h82v112z', '#1a1018')) + R(0, 450, w, 90, '#b8141c') + T('BREAKING', 150, 495, 220, 48, '#fff', 'Anton') + R(290, 450, w - 290, 90, '#f4f4f0') + T('ROBBERIES REPORTED ACROSS THE TRENCHES', 680, 495, 740, 34, '#141414', 'Bold') + R(0, 540, w, 70, '#101418') + small(30, 562, 1000, 1, 24, '#e8e8e0'));
 add('fridge_top', 1120, 300, 210, 'lit', (w, h) => back(w, h, '#1c7ac8', '#0c3a7a') + P('M0 220q280 -110 560 0t560 0V300H0Z', '#fff', 'opacity="0.35"') + T('Ice Cold', 400, 140, 560, 150, '#fff', 'Pacifico') + T('DRINKS', 880, 150, 330, 96, '#ffd83a', 'Bold'));
 add('copy', 320, 220, 420, 'lit', (w, h) => R(0, 0, w, h, '#dce6ee') + R(0, 0, w, 34, '#24506a') + W('Ready to copy', 10, 10, 13, '#fff', 'Sans') + T('1', 70, 110, 34, 76, '#24506a', 'Bold') + ['A4', '100%', 'B/W', '2-sided'].map((t, i) => R(140 + (i % 2) * 88, 50 + Math.floor(i / 2) * 76, 78, 64, '#fff', 'rx="5"') + T(t, 179 + (i % 2) * 88, 82 + Math.floor(i / 2) * 76, 50, 14, '#24506a', 'Bold')).join('') + R(20, 170, 100, 36, '#2c9a4a', 'rx="5"') + T('START', 70, 188, 60, 15, '#fff', 'Bold'));
+
+// The wanted poster on some street lamps: old yellowed paper with a torn, browned edge (wanted.json, props.gd cuts the
+// paper there), and nobody knows who it is.
+add('wanted', 300, 400, 1100, 'card', (w, h) => {
+  const e = JSON.parse(fs.readFileSync(path.join(__dirname, 'wanted.json'))), n = e.left.length - 1, m = e.top.length - 1;
+  const rim = 'M' + [...e.top.map((v, i) => [w * i / m, v]), ...e.right.map((v, i) => [w - v, h * i / n]), ...e.bottom.map((v, i) => [w * i / m, h - v]).reverse(), ...e.left.map((v, i) => [v, h * i / n]).reverse()].map(p => p.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z';
+  const soft = r => { const id = 'g' + ids++; return [`filter="url(#${id})"`, `<filter id="${id}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${r}"/></filter>`]; };
+  const wide = soft(9), tight = soft(2.2), hair = soft(0.5);
+  let s = wide[1] + tight[1] + hair[1] + `<radialGradient id="old" cx="0.5" cy="0.47" r="0.72"><stop offset="0" stop-color="#f1e4c4"/><stop offset="0.55" stop-color="#ead6a8"/><stop offset="1" stop-color="#d0a968"/></radialGradient>` + R(0, 0, w, h, 'url(#old)');
+  s += `<path d="${rim}" fill="none" stroke="#a27c4a" stroke-width="30" opacity="0.55" ${wide[0]}/><path d="${rim}" fill="none" stroke="#7a4a18" stroke-width="7" opacity="0.7" ${tight[0]}/><path d="${rim}" fill="none" stroke="#4a2a0c" stroke-width="1.6" opacity="0.8" ${hair[0]}/>`;
+  for (let i = 0; i < 9; i++) s += E(rnd(w), rnd(h), rnd(8, 34), rnd(6, 24), '#a8752e', `opacity="${rnd(0.06, 0.16).toFixed(2)}" ${wide[0]}`);
+  for (let i = 0; i < 260; i++) s += C(rnd(w), rnd(h), rnd(0.2, 0.9), '#6a4214', `opacity="${rnd(0.1, 0.4).toFixed(2)}"`);
+  const x = 52, y = 98, a = 196, b = 212, ink = '#1b1816';
+  s += T('WANTED', w / 2, 68, 222, 37, ink, 'Fat');
+  s += R(x, y, a, b, '#d9cba6') + `<radialGradient id="wall" cx="0.5" cy="0.38" r="0.75"><stop offset="0" stop-color="#e9dfc3"/><stop offset="1" stop-color="#a99a76"/></radialGradient>` + R(x, y, a, b, 'url(#wall)');
+  // somebody, all black: head, ears, neck and shoulders
+  s += `<clipPath id="in"><rect x="${x}" y="${y}" width="${a}" height="${b}"/></clipPath><g clip-path="url(#in)">` + P('M150 122 C172 122 186 137 187 160 C187.5 166 187 171 186.500 175 C190 174 192.500 178 191.500 184 C190.500 191 187.500 196 183.500 195.500 C181 207 176 216 170 222 L170.500 238 C172 248 184 253 200 258 C222 265 236 275 241 292 L247 322 L53 322 L59 292 C64 275 78 265 100 258 C116 253 128 248 129.500 238 L130 222 C124 216 119 207 116.500 195.500 C112.500 196 109.500 191 108.500 184 C107.500 178 110 174 113.500 175 C113 171 112.500 166 113 160 C114 137 128 122 150 122 Z', '#070707') + '</g>';
+  s += `<rect x="${x}" y="${y}" width="${a}" height="${b}" fill="none" stroke="${ink}" stroke-width="9"/><rect x="${x + 5.500}" y="${y + 5.500}" width="${a - 11}" height="${b - 11}" fill="none" stroke="#0005" stroke-width="2"/><rect x="${x - 4}" y="${y - 4}" width="${a + 8}" height="${b + 8}" fill="none" stroke="#5a544c" stroke-width="0.8"/>`;
+  s += T('REWARD', 92, 341, 88, 17, ink, 'Fat') + T('$1,000,000', 205, 341, 112, 17, ink, 'Fat');
+  // folded once each way, and the ink wore off a little there
+  for (const [u, v, q, r] of [[0, 203, w, 201], [149, 0, 151, h]]) s += L(u, v, q, r, '#fff6dc', 1.1).replace('/>', ' opacity="0.2"/>') + L(u + 0.9, v + 0.9, q + 0.9, r + 0.9, '#6a4214', 0.7).replace('/>', ' opacity="0.4"/>');
+  for (let i = 0; i < 70; i++) { const q = rnd(40, 260), v = rnd(45, 352); s += E(q, v, rnd(0.3, 1.6), rnd(0.2, 0.8), '#e6d3a6', `opacity="${rnd(0.25, 0.7).toFixed(2)}"`); }
+  return s;
+});
 
 // ---------------------------------------------------------------- packing: tallest first, in rows
 (async () => {

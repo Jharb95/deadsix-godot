@@ -6,7 +6,7 @@
     python tools/unity/pack.py seams                        (only mends the seams of the copies that are there, the parked cars too)
 
 Models keep their names, bones and markers. They get fewer triangles (KEEP) and smaller pictures (SIZE).
-Needs numpy, scipy and pillow.
+Needs numpy, scipy, pillow and meshoptimizer.
 """
 import argparse
 import base64
@@ -21,12 +21,14 @@ import numpy as np
 from PIL import Image
 from scipy.spatial import ConvexHull
 
+from pack_city import fewer
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets")
 
-KEEP = {"guns": 0.40, "arms": 0.6, "soldiers": 0.40, "zombies": 0.42, "props": 0.2, "things": 0.3, "map": 1, "raid": 0.35}      # share of the triangles
-OFF = {"props": 0.005, "guns": 0.001, "things": 0.005}      # how far the shape may move, as a share of the model's size. A building must keep all its triangles (KEEP 1): 0.02 of it is half a metre
+KEEP = {"guns": 0.40, "arms": 0.6, "soldiers": 0.40, "zombies": 0.42, "props": 0.1, "things": 0.3, "map": 1, "raid": 0.35}      # share of the triangles
+OFF = {"props": 0.0004, "guns": 0.001, "things": 0.005}      # how far the shape may move, as a share of the model's size. A building must keep all its triangles (KEEP 1): 0.02 of it is half a metre
 SIZE = {"guns": 2048, "arms": 1024, "soldiers": 1024, "zombies": 1024, "props": 1024, "things": 1024, "map": 1024, "raid": 1024}     # most pixels a picture is wide
 
 GUNS = ["jericho", "glock", "mp5", "uzi", "m4", "ak47", "scar", "rpk", "m870", "saiga", "aa12", "svd", "barrett"]
@@ -116,16 +118,38 @@ def pictures(d, b, source, work, size, prefix=""):
         os.remove(raw)
 
 
+def thin(d, b, share, off):
+    """Takes corners away like gltfpack does, but never where the picture would slide over the shape or its seams would melt:
+    that tore the prints on street lights, containers and signs."""
+    whole = bytes(b)
+    for m in d["meshes"]:
+        for p in m["primitives"]:
+            a = p["attributes"]
+            at, normal, uv = (numbers(d, whole, a[k]).astype(np.float32) for k in ("POSITION", "NORMAL", "TEXCOORD_0"))
+            index = numbers(d, whole, p["indices"]).reshape(-1)
+            size = float(np.ptp(at, axis=0).max())
+            left = fewer(at, normal, uv, np.zeros((len(at), 4)), index, len(index) // 3 * share, off * size, 0, 3.0).astype(np.uint32)
+            while len(b) % 4:
+                b.append(0)
+            d["bufferViews"].append({"buffer": 0, "byteOffset": len(b), "byteLength": left.nbytes})
+            b += left.tobytes()
+            d["accessors"].append({"bufferView": len(d["bufferViews"]) - 1, "componentType": 5125, "count": len(left), "type": "SCALAR"})
+            p["indices"] = len(d["accessors"]) - 1
+
+
 def pack(d, b, source, folder, name, what, prefix=""):
     """Simplifies the model and writes it as <folder>/<name>.gltf with its .bin and pictures."""
+    before = sum(d["accessors"][p["indices"]]["count"] // 3 for m in d["meshes"] for p in m["primitives"])
     work = tempfile.mkdtemp()
+    if what == "props":
+        thin(d, b, KEEP[what], OFF[what])
     pictures(d, b, source, work, SIZE[what], prefix)
     d["buffers"] = [{"uri": "m.bin", "byteLength": len(b)}]
     open(os.path.join(work, "m.bin"), "wb").write(b)
     json.dump(d, open(os.path.join(work, "m.gltf"), "w"))
     os.makedirs(folder, exist_ok=True)
     out = os.path.join(folder, name + ".gltf")
-    fewer = ["-si", str(KEEP[what]), "-se", str(OFF.get(what, 0.02))] if KEEP[what] < 1 else []
+    fewer = ["-si", str(KEEP[what]), "-se", str(OFF.get(what, 0.02))] if KEEP[what] < 1 and what != "props" else []
     subprocess.run(["node", ARGS.cli, "-i", os.path.join(work, "m.gltf"), "-o", out, *fewer, "-noq", "-kn", "-km", "-tr"], check=True)
     # -tr leaves the pictures alone, with a path to where they were: bring them along
     got = json.load(open(out))
@@ -140,7 +164,6 @@ def pack(d, b, source, folder, name, what, prefix=""):
     seams(out)
     got = json.load(open(out))
     faces = sum(got["accessors"][p["indices"]]["count"] // 3 for m in got["meshes"] for p in m["primitives"])
-    before = sum(d["accessors"][p["indices"]]["count"] // 3 for m in d["meshes"] for p in m["primitives"])
     print(f"{name}: {before} -> {faces} triangles", flush=True)
     shutil.rmtree(work)
     return got

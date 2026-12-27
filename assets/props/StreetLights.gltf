@@ -3,7 +3,7 @@
   "generator": "Khronos glTF Blender I/O v5.3.43",
   "version": "2.0",
   "extras": {
-   "geometry": "4b4a4aced2f05663d63975f33b948124"
+   "geometry": "ac1e35a555b6b83e9e4ba5fa807feea7"
   }
  },
  "scene": 0,
@@ -98,7 +98,7 @@
   {
    "bufferView": 0,
    "componentType": 5126,
-   "count": 8236,
+   "count": 7140,
    "max": [
     0.1723792403936386,
     6.650000095367432,
@@ -114,45 +114,45 @@
   {
    "bufferView": 1,
    "componentType": 5126,
-   "count": 8236,
+   "count": 7140,
    "type": "VEC3"
   },
   {
    "bufferView": 2,
    "componentType": 5126,
-   "count": 8236,
+   "count": 7140,
    "type": "VEC2"
   },
   {
    "bufferView": 3,
    "componentType": 5123,
-   "count": 26826,
+   "count": 23754,
    "type": "SCALAR"
   }
  ],
  "bufferViews": [
   {
    "buffer": 0,
-   "byteLength": 98832,
+   "byteLength": 85680,
    "byteOffset": 0,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 98832,
-   "byteOffset": 98832,
+   "byteLength": 85680,
+   "byteOffset": 85680,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 65888,
-   "byteOffset": 197664,
+   "byteLength": 57120,
+   "byteOffset": 171360,
    "target": 34962
   },
   {
    "buffer": 0,
-   "byteLength": 53652,
-   "byteOffset": 263552,
+   "byteLength": 47508,
+   "byteOffset": 228480,
    "target": 34963
   }
  ],
@@ -164,7 +164,7 @@
  ],
  "buffers": [
   {
-   "byteLength": 317204,
+   "byteLength": 275988,
    "uri": "StreetLights.bin"
   }
  ]
