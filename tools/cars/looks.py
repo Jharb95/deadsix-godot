@@ -7,7 +7,7 @@ from scipy.ndimage import gaussian_filter
 HERE = os.path.dirname(os.path.abspath(__file__)); import parts                    # adds its row to TILES
 sys.modules["parts"] = parts.V; sys.path.insert(1, HERE + "/../vehicles")
 _s = importlib.util.spec_from_file_location("vehicle_looks", HERE + "/../vehicles/looks.py"); L = importlib.util.module_from_spec(_s); _s.loader.exec_module(L) ; sys.modules["parts"] = parts
-L.LOOK.update(caliper_red=((150, 10, 14), .32, .1), rim_dark=((74, 76, 80), .34, .7), rim_gray=((118, 121, 126), .28, .85), lip=((205, 207, 210), .14, 1), disc=((120, 118, 116), .32, .95), belt=((24, 24, 26), .8, 0), stitch=((120, 118, 112), .8, 0), vent=((12, 12, 13), .55, 0),
+L.LOOK.update(caliper_red=((150, 10, 14), .32, .1), rim_dark=((74, 76, 80), .34, .7), rim_gray=((118, 121, 126), .28, .85), lip=((226, 228, 230), .34, .55), disc=((120, 118, 116), .32, .95), belt=((24, 24, 26), .8, 0), stitch=((120, 118, 112), .8, 0), vent=((12, 12, 13), .55, 0),
               black=((17, 17, 18), .55, 0), under=((9, 9, 9), .9, 0), red_back=((120, 6, 8), .22, .2), liner=((60, 59, 57), .95, 0), alloy=((190, 192, 195), .22, .95), amber_back=((210, 92, 14), .25, .05))
 L.ALPHA.update(glass=120, glass_dark=190, lens_red=60); W = 1024
 FONT = lambda n: L.font(n)

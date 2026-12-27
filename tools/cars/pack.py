@@ -12,7 +12,7 @@ def plain(name, color, rough, metal=0, pic=None, bumps=None, **k):
     if bumps: m["normalTexture"] = T(bumps)
     return m
 def materials(kind):
-    metal, rough = {"hoshi": (.45, .26)}.get(kind, (.08, .17)); cloth = {"falke": (.10, .10, .105), "hoshi": (.075, .078, .088), "kaze": (.085, .085, .09)}[kind]; roof = {"falke": (.42, .41, .38), "hoshi": (.30, .30, .29), "kaze": (.16, .16, .165)}[kind]
+    metal, rough = {"hoshi": (.45, .26)}.get(kind, (.08, .17)); cloth = {"falke": (.10, .10, .105), "hoshi": (.075, .078, .088), "kaze": (.085, .085, .09)}[kind]; roof = {"falke": (.42, .41, .38), "hoshi": (.15, .15, .15), "kaze": (.16, .16, .165)}[kind]
     return {"paint": plain("Paint", (.8, .8, .8), rough, metal), "parts": {"name": "Parts", "doubleSided": True, "pbrMetallicRoughness": {"baseColorTexture": T(PIC[0]), "metallicRoughnessTexture": T(PIC[1])}, "normalTexture": T(PIC[2])},
             "grain": plain("Grain", (.036, .036, .038), .62, bumps="cars_grain_normal.jpg"), "cloth": plain("Cloth", cloth, .92, pic="cars_cloth.jpg", bumps="cars_cloth_normal.jpg"), "carpet": plain("Carpet", (.055, .055, .058), 1, pic="cars_carpet.jpg", bumps="cars_carpet_normal.jpg"),
             "sky": plain("Headliner", roof, .95, bumps="cars_cloth_normal.jpg"), "panel": plain("Panel", (1, 1, 1), .4, pic="cars_panel.jpg", emissiveTexture=T("cars_panel.jpg"), emissiveFactor=[.45, .45, .45]),
