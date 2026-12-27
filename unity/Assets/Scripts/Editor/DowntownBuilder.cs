@@ -24,13 +24,13 @@ namespace DeadSix.Editing
 
         // how map.json is written. Everything in it is in Godot's directions, see Axes
         [Serializable]
-        class City
+        internal class City
         {
             public Thing[] models, boxes, solids, lamps, spots;
         }
 
         [Serializable]
-        class Thing
+        internal class Thing
         {
             public string name, look, what;
             public float[] at, turn, scale, size, points, color;
@@ -42,8 +42,17 @@ namespace DeadSix.Editing
         [InitializeOnLoadMethod]
         static void Corner()
         {
-            EditorSceneManager.sceneOpened += (scene, mode) => Tidy(scene);
-            EditorApplication.delayCall += () => Tidy(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+            EditorSceneManager.sceneOpened += (scene, mode) =>
+            {
+                EditorApplication.delayCall += () => OwnShapes.Renew(scene);        // it saves, and that's not allowed while it's still opening
+                Tidy(scene);
+            };
+            EditorApplication.delayCall += () =>
+            {
+                var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+                OwnShapes.Renew(scene);
+                Tidy(scene);
+            };
         }
 
         static void Tidy(UnityEngine.SceneManagement.Scene scene)
@@ -62,20 +71,23 @@ namespace DeadSix.Editing
                 return;
             CheckModels();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            var city = JsonUtility.FromJson<City>(File.ReadAllText(Map));
+            var city = Read();
             Light();
             Models(city, Group("Models"));
             Boxes(city, Group("Walls and floors"));
-            Solids(city, Group("Solid shapes"));
+            Solids(city, Group(OwnShapes.Before));
+            OwnShapes.Give(city);
             Lamps(city, Group("Lamps"));
             Spots(city);
             Save(scene, ScenePath);
             Debug.Log("Zombies mode is ready. Press Play at the top of the window.");
         }
 
-        static Transform Group(string name) => new GameObject(name).transform;
+        internal static City Read() => JsonUtility.FromJson<City>(File.ReadAllText(Map));
 
-        static Vector3 Three(float[] v) => new Vector3(v[0], v[1], v[2]);
+        internal static Transform Group(string name) => new GameObject(name).transform;
+
+        internal static Vector3 Three(float[] v) => new Vector3(v[0], v[1], v[2]);
 
         static Transform Put(Transform what, Thing t, Transform parent)
         {
@@ -109,17 +121,20 @@ namespace DeadSix.Editing
         }
 
         // ================================================================= the city
-        static void Models(City city, Transform parent)
+        internal static GameObject Model(string name)
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Downtown/Models/{name}.gltf");
+            return model ? model : AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Resources/Props/{name}.gltf");
+        }
+
+        internal static void Models(City city, Transform parent)
         {
             var found = new Dictionary<string, GameObject>();
             foreach (var t in city.models)
             {
                 if (!found.TryGetValue(t.name, out var model))
                 {
-                    model = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Downtown/Models/{t.name}.gltf");
-                    if (!model)
-                        model = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Resources/Props/{t.name}.gltf");
-                    found[t.name] = model;
+                    found[t.name] = model = Model(t.name);
                     if (!model)
                         Debug.LogError($"Downtown needs a model called {t.name}, but it isn't there.");
                 }
@@ -131,7 +146,7 @@ namespace DeadSix.Editing
             }
         }
 
-        static void Boxes(City city, Transform parent)
+        internal static void Boxes(City city, Transform parent)
         {
             var looks = new Dictionary<string, (Material look, float tile)>
             {
@@ -151,8 +166,11 @@ namespace DeadSix.Editing
             }
         }
 
-        /// <summary>What you, the zombies and bullets bump into. Simple shapes you can't see, so it costs little.</summary>
-        static void Solids(City city, Transform parent)
+        /// <summary>
+        /// What you, the zombies and bullets bump into. Simple shapes you can't see, so it costs little. OwnShapes puts them on the
+        /// things they belong to; only the ground and the edge of the map stay here.
+        /// </summary>
+        internal static void Solids(City city, Transform parent)
         {
             foreach (var t in city.solids)
             {

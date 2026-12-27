@@ -51,13 +51,26 @@ namespace UnityEditor
                 return File.Exists(at) ? (T)(Object)new Texture2D(4, 4) { from = Path.GetFullPath(at) } : null;
             return null;
         }
+        public static string GetAssetPath(Object o) => o is Mesh m && m.from != null ? m.from.Substring(m.from.LastIndexOf("/Assets/") + 1).Split('#')[0] : "";
         public static void CreateAsset(Object o, string path) => kept[path] = o;
         public static void ImportAsset(string path, ImportAssetOptions how) { }
         public static void SaveAssets() { }
         public static bool MoveAssetToTrash(string path) { File.Delete(path); return true; }
     }
 
-    public static class PrefabUtility { public static Object InstantiatePrefab(Object o, Transform to = null) => Object.Instantiate((GameObject)o, to, false); }
+    public static class PrefabUtility
+    {
+        static readonly System.Collections.Generic.HashSet<GameObject> made = new System.Collections.Generic.HashSet<GameObject>();
+        public static Object InstantiatePrefab(Object o, Transform to = null) { var g = Object.Instantiate((GameObject)o, to, false); made.Add(g); return g; }
+        public static GameObject Duplicate(GameObject g) { var c = Object.Instantiate(g, g.transform.parent, false); if (made.Contains(g)) made.Add(c); return c; }     // Ctrl+D
+        public static GameObject GetNearestPrefabInstanceRoot(Object o)
+        {
+            for (var t = ((GameObject)o).transform; t; t = t.parent)
+                if (made.Contains(t.gameObject))
+                    return t.gameObject;
+            return null;
+        }
+    }
 }
 
 namespace UnityEditor.SceneManagement

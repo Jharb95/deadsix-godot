@@ -120,8 +120,9 @@ namespace UnityEngine
         }
     }
 
-    public class BoxCollider : Collider
+    public class BoxCollider : Collider, ICopied
     {
+        void ICopied.CopyTo(ICopied to) { var b = (BoxCollider)to; b.center = c; b.size = s; }
         Vector3 c, s = Vector3.one;
         (Vector3, float)[] planes;
         public Vector3 center { get => c; set { c = value; planes = null; Changed(); } }

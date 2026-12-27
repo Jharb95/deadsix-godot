@@ -13,3 +13,5 @@ MemoryCaptures/
 .vs/
 .idea/
 .vscode/
+# how Downtown was before a script changed it, see OwnShapes.cs
+/Backups/
