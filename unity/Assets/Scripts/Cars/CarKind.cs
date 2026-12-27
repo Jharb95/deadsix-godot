@@ -23,7 +23,7 @@ namespace DeadSix
         public float mass, power;               // kilograms, and watts at the engine
         public float front;                     // share of the power that goes to the front wheels
         public float grip = 1.3f, rear = 1f;    // how well the tires hold (1: as much as the car weighs), and how much of that the rear ones do
-        public float droop = 0.10f;             // metres the wheels hang down in the air. The more, the softer the springs
+        public float droop = 0.12f;             // metres the wheels hang down in the air. The more, the softer the springs
         public float topSpeed = 56f;            // metres a second
         public int spokes;                      // how often the wheel looks the same in one turn
 
@@ -33,19 +33,19 @@ namespace DeadSix
             {
                 id = "falke", name = "Falke E3", about = "Boxy two-door from the eighties with wide arches", price = 35000, doors = 2,
                 size = new Vector3(1.68f, 1.37f, 4.345f), under = 0.16f, belt = 0.90f, cabinBack = -1.35f, cabinFront = 0.55f, paint = new Color(0.76f, 0.03f, 0.04f),
-                mass = 1200f, power = 143000f, front = 0f, rear = 0.97f, droop = 0.11f, topSpeed = 58f, spokes = 8,
+                mass = 1200f, power = 150000f, front = 0f, rear = 0.97f, droop = 0.13f, topSpeed = 58f, spokes = 8,
             },
             new CarKind
             {
                 id = "kaze", name = "Kaze S5", about = "Low coupe, made to go sideways", price = 45000, doors = 2,
                 size = new Vector3(1.695f, 1.285f, 4.445f), under = 0.13f, belt = 0.86f, cabinBack = -1.35f, cabinFront = 0.45f, paint = new Color(0.90f, 0.80f, 0.04f),
-                mass = 1240f, power = 184000f, front = 0f, rear = 0.93f, droop = 0.09f, topSpeed = 60f, spokes = 10,
+                mass = 1240f, power = 184000f, front = 0f, rear = 0.93f, droop = 0.11f, topSpeed = 60f, spokes = 10,
             },
             new CarKind
             {
                 id = "hoshi", name = "Hoshi RS9", about = "Four-door rally car with a big wing", price = 60000, doors = 4,
                 size = new Vector3(1.77f, 1.45f, 4.49f), under = 0.14f, belt = 0.95f, cabinBack = -1.35f, cabinFront = 0.65f, paint = new Color(0.10f, 0.105f, 0.115f),
-                mass = 1410f, power = 206000f, front = 0.45f, grip = 1.36f, droop = 0.10f, topSpeed = 62f, spokes = 6,
+                mass = 1410f, power = 206000f, front = 0.45f, grip = 1.36f, droop = 0.12f, topSpeed = 62f, spokes = 6,
             },
         };
 

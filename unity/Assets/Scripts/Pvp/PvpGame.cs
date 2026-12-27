@@ -717,7 +717,7 @@ namespace DeadSix
         }
 
         /// <summary>One of your bullets hit someone.</summary>
-        void IHit(Fighter f, float damage, bool head, bool knife, Vector3 dir, Limb limb)
+        protected void IHit(Fighter f, float damage, bool head, bool knife, Vector3 dir, Limb limb)
         {
             if (Me == null)
                 return;
@@ -747,6 +747,9 @@ namespace DeadSix
         }
 
         // ================================================================= health and dying (host)
+        /// <summary>Somebody in a car can only hurt you with the car.</summary>
+        protected bool Drives(Fighter f) => f == Me ? Car.Mine : f.body && f.body.Sits;
+
         protected virtual bool CanHurt(Fighter by, Fighter to) => AreFoes(by, to);
 
         protected virtual void Deal(Fighter by, Fighter to, float damage, bool head, bool knife, Vector3 dir, Limb limb)
@@ -762,7 +765,7 @@ namespace DeadSix
             if (to.health > 0f)
                 return;
             Died(by, to);
-            var gun = knife ? "knife" : by == Me ? player.guns.Current.stats.id : by.body ? by.body.now.gun : by.gun;
+            var gun = knife ? "knife" : Drives(by) ? "car" : by == Me ? player.guns.Current.stats.id : by.body ? by.body.now.gun : by.gun;
             Net.Send(new Msg("killed").Put(by.id).Put(to.id).Put(gun).Put(head).Put(dir).Put((byte)limb));
             Killed(by.id, to.id, gun, head, dir, limb);
             SendRoster();

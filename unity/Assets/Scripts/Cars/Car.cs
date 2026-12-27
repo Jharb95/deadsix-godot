@@ -14,6 +14,7 @@ namespace DeadSix
     ///     Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR         turn around their axle (x), the front ones also around y
     ///     Brake_FL ..                                    the calipers: they go along with the wheels, but don't roll
     ///     Blur_FL ..                                     what the spokes look like when they turn too fast to see
+    ///     Shade (in Far: ShadeFar)                       the soft shadow under it, which stays on the road
     ///     Steering                                       turns around its own z, the steering column
     ///   Far     the whole car in one light piece
     ///   Driver  where the driver's eyes are
@@ -29,6 +30,9 @@ namespace DeadSix
         const float BlurFrom = 16f, BlurTo = 48f, MostBlur = 0.9f;          // radians a second: the spokes fade into a blur
         const float ExitSpeed = 3f;                     // metres a second: faster, and you stay in
         const float LooksSide = 115f;                   // how far you can turn your head
+
+        /// <summary>The line of keys on the screen while you're in one.</summary>
+        public const string Keys = "W S drive and brake     A D steer     SPACE handbrake     V camera     E get out when you stand still\nIn the air:  W nose down     S nose up     A D roll     SPACE + A D spin";
 
         /// <summary>The car you're sitting in, or null.</summary>
         public static Car Mine { get; private set; }
@@ -73,6 +77,7 @@ namespace DeadSix
 
         readonly List<Door> doors = new List<Door>();
         readonly List<Wheel> wheels = new List<Wheel>();
+        Transform[] shades;
         Transform steering, driver, anchor;             // anchor: where your eyes are now
         Quaternion steeringRest;
         float turned;                                  // degrees of the front wheels, to the right
@@ -119,6 +124,7 @@ namespace DeadSix
             steering = Looks.Part(transform, "Steering");
             steeringRest = steering.localRotation;
             driver = Looks.Part(transform, "Driver");
+            shades = new[] { Looks.Part(transform, "Shade"), Looks.Part(transform, "ShadeFar") };
             Paint(paint);
 
             Transform near = Looks.Part(transform, "Near"), far = Looks.Part(transform, "Far");
@@ -211,6 +217,21 @@ namespace DeadSix
                 w.smear.SetColor(w.smear.HasColor("baseColorFactor") ? "baseColorFactor" : "_BaseColor", new Color(1, 1, 1, blur));
                 if (now.down && now.slides > 4f && Random.value < dt * 26f)
                     Fx.TireSmoke(now.at, Drive.Velocity, Mathf.Clamp01(now.slides / 12f));
+            }
+        }
+
+        /// <summary>The soft shadow lies on the road, however the car leans on its springs. In the air there's none.</summary>
+        void MoveShade()
+        {
+            float left = wheels[0].up + wheels[2].up, right = wheels[1].up + wheels[3].up, front = wheels[0].up + wheels[1].up, rear = wheels[2].up + wheels[3].up;
+            var lean = Mathf.Atan2((right - left) / 2f, wheels[1].at.x - wheels[0].at.x) * Mathf.Rad2Deg;
+            var dive = Mathf.Atan2((front - rear) / 2f, wheels[0].at.z - wheels[2].at.z) * Mathf.Rad2Deg;
+            foreach (var s in shades)
+            {
+                if (s.gameObject.activeSelf != Drive.Down >= 2)
+                    s.gameObject.SetActive(Drive.Down >= 2);
+                s.localPosition = Vector3.up * ((left + right) / 4f);
+                s.localRotation = Quaternion.Euler(-dive, 0, lean);
             }
         }
 
@@ -328,6 +349,9 @@ namespace DeadSix
             p.move.pitch = walk ? pitch : 0f;
         }
 
+        /// <summary>Somebody else turned out to be in it already.</summary>
+        public void ThrowOut() => Leave(false);
+
         /// <summary>Nobody has their hands on it: it rolls out and stops.</summary>
         void LetGo()
         {
@@ -360,7 +384,10 @@ namespace DeadSix
                 return;
             MoveDoors(dt);
             if (Drive)
+            {
                 MoveWheels(dt);
+                MoveShade();
+            }
             if (Mine != this)
                 return;
             if (!player || player.move.seat != anchor)

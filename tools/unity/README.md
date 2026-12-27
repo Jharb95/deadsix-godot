@@ -47,7 +47,8 @@ models, scenes and how it plays can only be checked in Unity.
 
 `python3 tools/unity/check.py --play` runs the real game scripts with a small stand-in for Unity (`mini/`), so mistakes show up
 without the editor: zombies mode (also the map, AI teammates and helping each other up), the range, a PvP match against bots, a hosted match that three others join, the home base, raids alone, with a friend and with a cop, furniture moved in the editor, and zombies mode with two friends. It needs the
-.NET 8 SDK. The stand-in has no joints, so rag dolls fall apart in it.
+.NET 8 SDK. The stand-in has no joints, so rag dolls fall apart in it. Cars do have real physics there: `mini.dll drive` drives all three around and
+prints how fast they are, how they brake, lean, slide and turn in the air (`mini/DriveTest.cs`).
 
 To see where everything is: `python3 tools/unity/check.py --play /tmp/pics` writes down a few moments of a match, and
 `node tools/unity/picture.mjs /tmp/pics FOLDER/node_modules/three` draws them (`npm install three` in FOLDER, and Playwright).

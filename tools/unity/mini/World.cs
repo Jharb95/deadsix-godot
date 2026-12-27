@@ -281,46 +281,95 @@ namespace UnityEngine
         }
     }
 
+    public struct LayerMask { public int value; public static implicit operator int(LayerMask m) => m.value; public static implicit operator LayerMask(int v) => new LayerMask { value = v }; }
+    public enum PhysicsMaterialCombine { Average, Multiply, Minimum, Maximum }
     public class PhysicsMaterial : Object
     {
+        public PhysicsMaterial(string name = "") { this.name = name; }
+        public PhysicsMaterialCombine frictionCombine { get; set; }
         public float dynamicFriction { get; set; }
         public float staticFriction { get; set; }
         public float bounciness { get; set; }
     }
 
-    /// <summary>Falls until it's on the ground. Joints do nothing.</summary>
+    public struct ContactPoint { public Vector3 point { get; internal set; } public Vector3 normal { get; internal set; } public Collider otherCollider { get; internal set; } }
+
+    public class Collision
+    {
+        internal readonly List<ContactPoint> all = new List<ContactPoint>();
+        public int contactCount => all.Count;
+        public ContactPoint GetContact(int i) => all[i];
+        public Vector3 relativeVelocity { get; internal set; }
+        public Collider collider => all[0].otherCollider;
+        public Transform transform => collider.transform;
+        public GameObject gameObject => collider.gameObject;
+    }
+
+    /// <summary>
+    /// Falls until it's on the ground. Joints do nothing. One that was told how hard it is to turn (inertiaTensor), like a car, is a real
+    /// body: forces turn it, and the corners of its boxes bump into things, slide, and tell the scripts.
+    /// </summary>
     public class Rigidbody : Component
     {
-        public bool isKinematic { get; set; }
+        bool still;
+        public bool isKinematic { get => still; set { still = value; if (value) linear = turns = push = twist = Vector3.zero; } }
         public bool useGravity { get; set; } = true;
         public bool detectCollisions { get; set; } = true;
         public float mass { get; set; } = 1f;
         public float linearDamping { get; set; }
         public float angularDamping { get; set; }
-        public float maxAngularVelocity { get; set; }
+        public float maxAngularVelocity { get; set; } = 7f;
         public float maxDepenetrationVelocity { get; set; }
         public int solverIterations { get; set; }
         public int solverVelocityIterations { get; set; }
-        public Vector3 linearVelocity { get; set; }
-        public Vector3 angularVelocity { get; set; }
+        Vector3 linear, turns, push, twist, hard;       // push and twist: the forces since the last step
+        public Vector3 linearVelocity { get => linear; set { Moves(); linear = value; } }
+        public Vector3 angularVelocity { get => turns; set { Moves(); turns = value; } }
+        void Moves() { if (still && Real) Debug.LogError("Setting the speed of a kinematic body, Unity doesn't allow that"); }
         public Vector3 position { get => transform.position; set => transform.position = value; }
         public Quaternion rotation { get => transform.rotation; set => transform.rotation = value; }
-        public Vector3 worldCenterOfMass => transform.position;
+        public Vector3 centerOfMass { get; set; }
+        public Vector3 worldCenterOfMass => transform.position + transform.rotation * centerOfMass;
+        public Vector3 inertiaTensor { get => hard; set => hard = value; }
+        public Quaternion inertiaTensorRotation { get; set; } = Quaternion.identity;
         public CollisionDetectionMode collisionDetectionMode { get; set; }
         public RigidbodyInterpolation interpolation { get; set; }
         public RigidbodyConstraints constraints { get; set; }
-        public void AddForce(Vector3 f, ForceMode how = ForceMode.Force) => linearVelocity += f * (how == ForceMode.Force ? 0.02f / mass : how == ForceMode.Impulse ? 1f / mass : how == ForceMode.Acceleration ? 0.02f : 1f);
-        public void AddTorque(Vector3 f, ForceMode how = ForceMode.Force) { }
-        public void AddForceAtPosition(Vector3 f, Vector3 at, ForceMode how = ForceMode.Force) => AddForce(f, how);
+        public LayerMask excludeLayers { get; set; }
+        internal bool Real => hard != Vector3.zero;
+
+        static float Share(ForceMode how, float mass) => how == ForceMode.Force ? 0.02f / mass : how == ForceMode.Impulse ? 1f / mass : how == ForceMode.Acceleration ? 0.02f : 1f;
+
+        public void AddForce(Vector3 f, ForceMode how = ForceMode.Force)
+        {
+            if (!Real)
+                linear += f * Share(how, mass);
+            else if (!still)
+                push += f * Share(how, mass);
+        }
+
+        public void AddTorque(Vector3 f, ForceMode how = ForceMode.Force)
+        {
+            if (Real && !still)
+                twist += how == ForceMode.Force ? Turn(f) * 0.02f : how == ForceMode.Impulse ? Turn(f) : f * (how == ForceMode.Acceleration ? 0.02f : 1f);
+        }
+
+        public void AddForceAtPosition(Vector3 f, Vector3 at, ForceMode how = ForceMode.Force)
+        {
+            AddForce(f, how);
+            AddTorque(Vector3.Cross(at - worldCenterOfMass, f), how);
+        }
+
+        public Vector3 GetPointVelocity(Vector3 at) => linear + Vector3.Cross(turns, at - worldCenterOfMass);
         public void MovePosition(Vector3 p) => transform.position = p;
-        public bool IsSleeping() => linearVelocity.magnitude < 0.05f;
-        public void Sleep() => linearVelocity = Vector3.zero;
+        public bool IsSleeping() => linear.magnitude < 0.05f;
+        public void Sleep() => linear = Vector3.zero;
 
         internal void Step(float dt)
         {
-            if (isKinematic || dt <= 0f)
+            if (still || Real || dt <= 0f)
                 return;
-            var v = linearVelocity + (useGravity ? Physics.gravity * dt : Vector3.zero);
+            var v = linear + (useGravity ? Physics.gravity * dt : Vector3.zero);
             var p = transform.position;
             if (v.y < 0f && Physics.Raycast(p + Vector3.up * 0.1f, Vector3.down, out var hit, 0.15f - v.y * dt, 1))
             {
@@ -328,7 +377,85 @@ namespace UnityEngine
                 v = Vector3.zero;
             }
             transform.position = p + v * dt;
-            linearVelocity = v;
+            linear = v;
+        }
+
+        /// <summary>How fast this makes it turn.</summary>
+        Vector3 Turn(Vector3 by)
+        {
+            var q = rotation * inertiaTensorRotation;
+            var own = Quaternion.Inverse(q) * by;
+            return q * new Vector3(own.x / hard.x, own.y / hard.y, own.z / hard.z);
+        }
+
+        readonly HashSet<Collider> touching = new HashSet<Collider>();
+
+        internal void RealStep(float dt)
+        {
+            if (still || !Real)
+                return;
+            linear = (linear + push + (useGravity ? Physics.gravity * dt : Vector3.zero)) * (1f - linearDamping * dt);
+            turns = Vector3.ClampMagnitude((turns + twist) * (1f - angularDamping * dt), maxAngularVelocity);
+            push = twist = Vector3.zero;
+
+            const float skin = 0.01f;
+            var middle = worldCenterOfMass;
+            var found = new List<(Vector3 at, Vector3 n, float deep, Collider other, float hold)>();
+            foreach (var box in GetComponents<BoxCollider>())
+                for (var i = 0; i < 27; i++)
+                {
+                    var spot = new Vector3(i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1);
+                    if (i == 13)
+                        continue;
+                    var at = transform.TransformPoint(box.center + Vector3.Scale(box.size * 0.5f, spot));
+                    foreach (var (other, out_) in Physics.Touching(at, skin, this))
+                    {
+                        var hold = box.sharedMaterial?.frictionCombine == PhysicsMaterialCombine.Minimum ? box.sharedMaterial.dynamicFriction : ((box.sharedMaterial?.dynamicFriction ?? 0.6f) + (other.sharedMaterial?.dynamicFriction ?? 0.6f)) / 2f;
+                        found.Add((at, out_.normalized, out_.magnitude - skin, other, hold));
+                    }
+                }
+            var before = found.Select(c => GetPointVelocity(c.at)).ToArray();
+            var given = new float[found.Count];
+            for (var round = 0; round < 10; round++)
+                for (var i = 0; i < found.Count; i++)
+                {
+                    var (at, n, _, _, hold) = found[i];
+                    var arm = at - middle;
+                    float Eases(Vector3 way) => 1f / mass + Vector3.Dot(way, Vector3.Cross(Turn(Vector3.Cross(arm, way)), arm));
+                    void Hit(Vector3 with) { linear += with / mass; turns += Turn(Vector3.Cross(arm, with)); }
+                    var more = Mathf.Max(given[i] - Vector3.Dot(GetPointVelocity(at), n) / Eases(n), 0f) - given[i];
+                    given[i] += more;
+                    Hit(n * more);
+                    var slip = Vector3.ProjectOnPlane(GetPointVelocity(at), n);
+                    if (slip.magnitude > 1e-4f && given[i] > 0f)
+                        Hit(-slip.normalized * Mathf.Min(slip.magnitude / Eases(slip.normalized), hold * given[i] / 10f));
+                }
+            middle += linear * dt;
+            if (found.Count > 0)
+            {
+                var worst = found.OrderByDescending(c => c.deep).First();
+                middle += worst.n * Mathf.Clamp(worst.deep * 0.3f, 0f, 0.1f);
+            }
+            if (turns.magnitude > 1e-6f)
+                rotation = (Quaternion.AngleAxis(turns.magnitude * dt * Mathf.Rad2Deg, turns.normalized) * rotation).normalized;
+            position = middle - rotation * centerOfMass;
+
+            var now = found.Select(c => c.other).Distinct().ToArray();
+            foreach (var other in now)
+            {
+                var c = new Collision();
+                for (var i = 0; i < found.Count; i++)
+                    if (found[i].other == other)
+                    {
+                        if (c.all.Count == 0)
+                            c.relativeVelocity = -before[i];
+                        c.all.Add(new ContactPoint { point = found[i].at, normal = found[i].n, otherCollider = other });
+                    }
+                foreach (var m in GetComponents<MonoBehaviour>())
+                    Mini.Tell(m, touching.Contains(other) ? "OnCollisionStay" : "OnCollisionEnter", c);
+            }
+            touching.Clear();
+            touching.UnionWith(now);
         }
     }
 
@@ -487,6 +614,20 @@ namespace UnityEngine
         public static bool CheckCapsule(Vector3 a, Vector3 b, float r, int mask = ~0) => CheckSphere(a, r, mask) || CheckSphere(b, r, mask) || CheckSphere((a + b) / 2, r, mask);
         public static Collider[] OverlapSphere(Vector3 p, float r, int mask = ~0) => Around(p, r).Where(c => Counts(c, mask) && c.Touches(p, r, out _)).ToArray();
 
+        public static int SphereCastNonAlloc(Vector3 from, float r, Vector3 dir, RaycastHit[] into, float far, int mask, QueryTriggerInteraction t = 0)
+        {
+            var n = 0;
+            dir = dir.normalized;
+            foreach (var c in Around(from + dir * (far * 0.5f), far * 0.5f + r))
+                for (var d = 0f; d <= far && n < into.Length && Counts(c, mask); d += 0.05f)
+                    if (c.Touches(from + dir * d, r, out var push))
+                    {
+                        into[n++] = new RaycastHit { collider = c, distance = d, point = from + dir * d, normal = push.normalized };
+                        break;
+                    }
+            return n;
+        }
+
         public static bool SphereCast(Vector3 from, float r, Vector3 dir, out RaycastHit hit, float far = 100f, int mask = ~0)
         {
             hit = default;
@@ -507,6 +648,21 @@ namespace UnityEngine
             foreach (var r in Mini.Bodies.ToArray())
                 if (!r.gone && r.gameObject.activeInHierarchy)
                     r.Step(dt);
+        }
+
+        /// <summary>One step of the clock that FixedUpdate runs on.</summary>
+        internal static void RealStep(float dt)
+        {
+            foreach (var r in Mini.Bodies.ToArray())
+                if (!r.gone && r.gameObject.activeInHierarchy)
+                    r.RealStep(dt);
+        }
+
+        internal static IEnumerable<(Collider, Vector3)> Touching(Vector3 p, float r, Rigidbody not)
+        {
+            foreach (var c in Around(p, r))
+                if (c is not CharacterController && Counts(c, 1) && c.gameObject != not.gameObject && c.Touches(p, r, out var push))
+                    yield return (c, push);
         }
 
         internal static Vector3 PushOut(Vector3 p, float r, int mask)

@@ -146,7 +146,7 @@ namespace DeadSix
         public void Kill(Fighter by, Fighter who, string gun, bool headshot)
         {
             Color Light(Fighter f) => Color.Lerp(game.TeamColor(f.team), Color.white, 0.15f);
-            var with = gun == "knife" ? "Knife" : WeaponData.Get(PvpGame.Known(gun)).name;
+            var with = gun == "knife" ? "Knife" : gun == "car" ? "Ran over" : WeaponData.Get(PvpGame.Known(gun)).name;
             Line($"{In(Light(by), by.name)}   {In(new Color(0.7f, 0.7f, 0.7f), with + (headshot ? ", headshot" : ""))}   {In(Light(who), who.name)}");
         }
 

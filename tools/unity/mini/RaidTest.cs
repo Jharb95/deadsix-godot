@@ -550,17 +550,62 @@ static partial class Program
     static void ToTheStreet()
     {
         var p = Only<Player>();
-        var room = typeof(RaidGame).GetMethod("RoomForCar", BindingFlags.Instance | BindingFlags.NonPublic);
+        var room = typeof(RaidGame).GetMethod("RoomFor", BindingFlags.Instance | BindingFlags.NonPublic);
         foreach (var spot in CityMap.Now.cops.Concat(CityMap.Now.exits).Concat(CityMap.Now.spawns))
             for (var yaw = 0f; yaw < 360f; yaw += 45f)
             {
                 p.move.Teleport(spot.at + Vector3.up * 0.1f, yaw);
                 Mini.Frame(Frame);
                 var ahead = p.transform.position + Quaternion.Euler(0, yaw, 0) * Vector3.forward * 5f;
-                if ((bool)room.Invoke(raid, new object[] { CarKind.Get("hoshi"), ahead, yaw - 90f, null }))
+                if ((bool)room.Invoke(raid, new object[] { CarKind.Get("hoshi").size, ahead, yaw - 90f, null, 0.08f }))
                     return;
             }
         Expect(false, "there's a street with room for a car");
+    }
+
+    /// <summary>Drive a car the debug menu made, over a ramp and over somebody.</summary>
+    static void DriveInTheCity(Player p, Car car, Action<string> press)
+    {
+        var from = car.transform.position;
+        foreach (var keys in new[] { new[] { Key.W }, new[] { Key.W, Key.D }, new[] { Key.S, Key.A }, new[] { Key.W, Key.A } })
+        {
+            HoldUntil(keys, () => false, 2f);
+            var at = car.transform.position;
+            Expect(!float.IsNaN(at.x + at.y + at.z) && at.y > from.y - 1f && at.y < from.y + 3f && car.transform.up.y > 0.5f, $"driving in the city: {at}, was {from}, up {car.transform.up.y}");
+        }
+        Expect((car.transform.position - from).magnitude > 1f, $"it went somewhere: {(car.transform.position - from).magnitude}");
+        // somebody in the way
+        car.Drive.Place(from, car.transform.rotation);
+        var who = raid.fighters.First(f => f.bot && f.alive && f.body && f.team != raid.Me.team);
+        (who.shield, who.health) = (0f, 100f);
+        ((Raider)who).armor = 0f;
+        car.Drive.Wake();
+        car.Drive.Body.linearVelocity = car.transform.forward * 14f;
+        who.body.now.at = who.body.transform.position = car.transform.position + car.transform.forward * (car.kind.size.z / 2f);
+        for (var i = 0; i < 6; i++)
+            Mini.Frame(Frame);
+        Expect(!who.alive || RaidGame.Downed(who) || who.health < 30f, $"run over at 50 km/h: {who.health}");
+        HoldUntil(new[] { Key.Space }, () => car.Drive.Velocity.magnitude < 1f, 6f);
+        Press(Key.F1);
+        ToTheStreet();
+        Wait(0.2f);
+        Expect(!Car.Mine, "teleported out of it");
+        var ask = typeof(RaidGame).GetMethod("SpawnRamp", BindingFlags.Instance | BindingFlags.NonPublic);
+        press("Jump ramp");                                     // it says so if there's no room: look another way then
+        foreach (var spot in CityMap.Now.cops)
+            for (var yaw = 0f; yaw < 360f && !Only<JumpRamp>(); yaw += 45f)
+            {
+                p.move.Teleport(spot.at + Vector3.up * 0.1f, yaw);
+                Mini.Frame(Frame);
+                ask.Invoke(raid, null);
+            }
+        var ramp = Only<JumpRamp>();
+        Expect(ramp && Vector3.Distance(ramp.transform.position, p.transform.position) < 27f, "a ramp in front of you");
+        Press(Key.F1);
+        AtDoor(car);
+        car.Use(p);
+        Wait(1.8f);
+        Expect(Car.Mine == car, "and in again");
     }
 
     /// <summary>Cars, cops and robbers out of the debug menu.</summary>
@@ -591,9 +636,10 @@ static partial class Program
         Press(Key.E);
         Wait(1.8f);
         Expect(Car.Mine == mine && p.move.seat, "you're in it");
+        DriveInTheCity(p, mine, press);
         Press(Key.F1);
-        press("Remove these cars");
-        Expect(!Car.Mine && !p.move.seat && Spawned.Length == 0 && UnityEngine.Object.FindObjectsByType<Car>(FindObjectsInactive.Exclude).All(c => !c.open), "gone, and you stand on the street");
+        press("Remove these cars and ramps");
+        Expect(!Car.Mine && !p.move.seat && Spawned.Length == 0 && !Only<JumpRamp>() && UnityEngine.Object.FindObjectsByType<Car>(FindObjectsInactive.Exclude).All(c => !c.open), "gone, and you stand on the street");
         Expect(p.transform.position.y > -5f, $"not under it: {p.transform.position}");
 
         ToTheStreet();
@@ -1662,6 +1708,22 @@ static partial class Program
         ToTheStreet();
         object Ask(string what, params object[] with) => typeof(RaidGame).GetMethod(what, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, with);
         Ask("SpawnCar", CarKind.All[0]);
+        // you drive it, and Ann sees that
+        var ride = Spawned[0];
+        ride.GetIn(Only<Player>());
+        Rest(2f);
+        Expect(Car.Mine == ride, "you're in the car");
+        foreach (var key in new[] { Key.W, Key.S, Key.W, Key.S })
+        {
+            Hold(key, true);
+            Rest(1.2f);
+            Hold(key, false);
+        }
+        Hold(Key.Space, true);
+        Meanwhile("it stops", () => ride.Drive.Velocity.magnitude < 1f, 8f);
+        Hold(Key.Space, false);
+        ride.GetOut();
+        Meanwhile("you're out of the car, and it's parked", () => !Car.Mine && ride.Drive.Parked, 8f);
         Ask("SpawnPeople", RaidGame.Cops + 1, false);
         foreach (var f in Extras)
             f.shield = 1e9f;
@@ -1756,6 +1818,10 @@ static partial class Program
         var inside = Items.Total(b.stacks);
         Press(Key.F);
         Meanwhile("it's yours", () => b.stacks.Count == 0 && b.empty && Items.Total(raid.kit.Everything) == had + inside, 5f);
+        Meanwhile("the host's debug menu made a car", () => Spawned.Length == 1, 20f);
+        Meanwhile("Hanna drives it", () => Spawned[0].taken && Spawned[0].Drive.Remote && Spawned[0].Drive.Velocity.magnitude > 3f, 20f);
+        Expect(Person("Hanna").body.Sits && !Person("Hanna").body.Model.gameObject.activeSelf, "and doesn't stand in the middle of it");
+        Meanwhile("she gets out", () => !Spawned[0].taken && !Spawned[0].Drive.Remote && Spawned[0].Drive.Parked, 30f);
         Meanwhile("the host's debug menu made a car and robbers", () => Spawned.Length == 1 && Extras.Any(f => f.team == RaidGame.Cops + 1 && f.body), 20f);
         Press(Key.Tab);
         Meanwhile("somebody shoots you", () => raid.how == "died", 30f);

@@ -310,6 +310,7 @@ namespace DeadSix
             ListenForLaw();
             ListenForDown();
             ListenForSpawns();
+            ListenForCars();
         }
 
         // ================================================================= the city: containers and exits (host)
@@ -647,6 +648,8 @@ namespace DeadSix
             base.Play(dt);
             LegsOnly();
             DebugKeys();
+            Drive(dt);
+            hud.Help(Car.Mine ? Car.Keys : RaidKeys);
             if (Net.IsHost && running)
             {
                 RememberRoutes(dt);
@@ -906,7 +909,7 @@ namespace DeadSix
             Raider a = R(by), b = R(to);
             Blame(a, b);
             b.sinceHurt = 0f;
-            var gun = knife ? "knife" : Holding(by, player);
+            var gun = knife ? "knife" : Drives(by) ? "car" : Holding(by, player);
             if (!b.bot)
             {
                 Net.Send(new Msg("struck").Put(damage).Put(a.At).Put(a.id).Put(gun).Put(head).Put(dir).Put((byte)limb), b.id);     // their computer keeps their health, because it knows their armor
@@ -928,8 +931,8 @@ namespace DeadSix
                 Kill(a, b, gun, head, dir, limb, LootOf(b));
         }
 
-        /// <summary>Known() would turn the knife into a gun.</summary>
-        static new string Known(string gun) => gun == "knife" ? gun : PvpGame.Known(gun);
+        /// <summary>Known() would turn the knife and cars into a gun.</summary>
+        static new string Known(string gun) => gun == "knife" || gun == "car" ? gun : PvpGame.Known(gun);
 
         void IWasHit(float damage, Vector3 from, int by, string gun, bool head, Vector3 dir, Limb limb)
         {
@@ -1190,7 +1193,7 @@ namespace DeadSix
             {
                 var s = SoldierState.Of(player);
                 if (handsUp || downed)
-                    s.doing = downed ? Doing.Crawl : Doing.HandsUp;
+                    s.doing = (downed ? Doing.Crawl : Doing.HandsUp) | s.doing & Doing.Sit;
                 Net.Send(s.Put(new Msg("state").Put(Me.life)), Net.Everyone, Way.Fast);
             }
             if (!Net.IsHost)

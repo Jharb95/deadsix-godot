@@ -2,7 +2,8 @@
    python3 tools/cars/wheels.py unity/Assets/Resources/Cars falke kaze hoshi
 Brake_FL .. Brake_RR: the calipers, taken out of the wheels, because they steer and bounce along but don't roll.
 Blur_FL .. Blur_RR: a disc just outside the spokes with what a turning wheel looks like: at every distance from the axle the colors of the
-wheel, mixed all the way around. The game fades it in with speed (Wheels.cs). Its picture is cars_blur.png, a strip for each car."""
+wheel, mixed all the way around. The game fades it in with speed (Car.cs). Its picture is cars_blur.png, a strip for each car.
+Shade, ShadeFar: the soft shadow under the car, taken out of the body, because it has to stay on the road when the car leans or jumps."""
 import json, os, sys
 import numpy as np
 from PIL import Image
@@ -54,16 +55,47 @@ def blurred(v, u, f, pic, side, rim, S=520):
     return np.array(mix) ** (1 / 2.2), q, np.array(far)
 
 
-def drive_ready(folder, kind):
-    path = f"{folder}/{kind}.gltf"; g = json.load(open(path)); b = bytearray(open(path[:-5] + ".bin", "rb").read()); nodes = g["nodes"]
-    if any(n["name"] == "Blur_FL" for n in nodes): print(kind, "was ready already"); return
-    images = [i["uri"] for i in g["images"]]; pic = np.array(Image.open(f"{folder}/cars_parts_albedo.jpg").convert("RGB")); near = next(n for n in nodes if n["name"] == "Near")
+def tools(g, b):
     def put(a, kind_, target, comp):
         while len(b) % 4: b.append(0)
         g["bufferViews"].append({"buffer": 0, "byteOffset": len(b), "byteLength": a.nbytes, "target": target}); b.extend(a.tobytes()); acc = {"bufferView": len(g["bufferViews"]) - 1, "componentType": comp, "count": a.size if kind_ == "SCALAR" else len(a), "type": kind_}
         if kind_ == "VEC3": acc.update(min=a.min(0).tolist(), max=a.max(0).tolist())
         g["accessors"].append(acc); return len(g["accessors"]) - 1
     def mesh(name, v, n, u, f, mat): return {"name": name, "primitives": [{"attributes": {"POSITION": put(v.astype("<f4"), "VEC3", 34962, 5126), "NORMAL": put(n.astype("<f4"), "VEC3", 34962, 5126), "TEXCOORD_0": put(u.astype("<f4"), "VEC2", 34962, 5126)}, "indices": put(f.ravel().astype("<u2"), "SCALAR", 34963, 5123), "material": mat}]}
+    return put, mesh
+
+
+def save(g, b, path):
+    # leave out what nothing uses any more
+    used = sorted({a for m in g["meshes"] for p in m["primitives"] for a in [*p["attributes"].values(), p["indices"]]}); out = bytearray(); acc, views = [], []; new = {}
+    for i in used:
+        a = dict(g["accessors"][i]); v = dict(g["bufferViews"][a["bufferView"]]); data = b[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]]
+        while len(out) % 4: out.append(0)
+        v["byteOffset"] = len(out); out.extend(data); a["bufferView"] = len(views); views.append(v); new[i] = len(acc); acc.append(a)
+    for m in g["meshes"]:
+        for p in m["primitives"]: p["attributes"] = {k: new[i] for k, i in p["attributes"].items()}; p["indices"] = new[p["indices"]]
+    g["accessors"], g["bufferViews"] = acc, views; g["buffers"][0]["byteLength"] = len(out); json.dump(g, open(path, "w"), separators=(",", ":")); open(path[:-5] + ".bin", "wb").write(out)
+
+
+def shade_apart(folder, kind):
+    path = f"{folder}/{kind}.gltf"; g = json.load(open(path)); b = bytearray(open(path[:-5] + ".bin", "rb").read()); nodes = g["nodes"]
+    if any(n["name"] == "Shade" for n in nodes): return
+    put, mesh = tools(g, b)
+    for body, name, under in (("Body", "Shade", "Near"), ("Far", "ShadeFar", "Far")):
+        m = g["meshes"][next(n for n in nodes if n["name"] == body)["mesh"]]; pr = next(p for p in m["primitives"] if g["materials"][p["material"]]["name"] == "Glass")
+        v, n, u = (read(g, b, pr["attributes"][k]).copy() for k in ("POSITION", "NORMAL", "TEXCOORD_0")); f = read(g, b, pr["indices"]).reshape(-1, 3).astype(int); low = v[f][:, :, 1].max(1) < .03; assert low.sum() == 2
+        use, i = np.unique(f[low], return_inverse=True); g["meshes"].append(mesh(name, v[use], n[use], u[use], i.reshape(-1, 3), pr["material"])); nodes.append({"name": name, "mesh": len(g["meshes"]) - 1}); next(x for x in nodes if x["name"] == under).setdefault("children", []).append(len(nodes) - 1)
+        if low.all(): m["primitives"].remove(pr)
+        else:
+            use, i = np.unique(f[~low], return_inverse=True); m["primitives"][m["primitives"].index(pr)] = mesh(body, v[use], n[use], u[use], i.reshape(-1, 3), pr["material"])["primitives"][0]
+    save(g, b, path); print(kind, "the shadow is a part of its own")
+
+
+def drive_ready(folder, kind):
+    path = f"{folder}/{kind}.gltf"; g = json.load(open(path)); b = bytearray(open(path[:-5] + ".bin", "rb").read()); nodes = g["nodes"]
+    if any(n["name"] == "Blur_FL" for n in nodes): print(kind, "was ready already"); return
+    images = [i["uri"] for i in g["images"]]; pic = np.array(Image.open(f"{folder}/cars_parts_albedo.jpg").convert("RGB")); near = next(n for n in nodes if n["name"] == "Near")
+    put, mesh = tools(g, b)
     def add(name, m, at): g["meshes"].append(m); nodes.append({"name": name, "mesh": len(g["meshes"]) - 1, "translation": at}); near["children"].append(len(nodes) - 1)
     g["images"].append({"uri": "cars_blur.png"}); g["textures"].append({"source": len(images), "sampler": 0}); g["materials"].append({"name": "Blur", "alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorTexture": {"index": len(g["textures"]) - 1}, "metallicFactor": .35, "roughnessFactor": .42}}); strip = STRIPS.index(kind)
     for w in ("FL", "FR", "RL", "RR"):
@@ -85,19 +117,11 @@ def drive_ready(folder, kind):
         print(kind, w, "caliper", own.sum(), "wheel", (~own).sum(), "pushed in", round(push, 3), "blur", len(F), "rim", round(rim, 3), "deep", prof.min().round(3), prof.max().round(3))
         if w == "FL":
             blur = f"{folder}/cars_blur.png"; im = np.array(Image.open(blur).convert("RGBA")) if os.path.exists(blur) else np.zeros((HIGH * len(STRIPS), WIDE, 4), np.uint8); im[strip * HIGH:(strip + 1) * HIGH, :, :3] = np.clip(mix * 255, 0, 255); im[strip * HIGH:(strip + 1) * HIGH, :, 3] = 255; Image.fromarray(im).save(blur)
-    # leave out what nothing uses any more
-    used = sorted({a for m in g["meshes"] for p in m["primitives"] for a in [*p["attributes"].values(), p["indices"]]}); out = bytearray(); acc, views = [], []; new = {}
-    for i in used:
-        a = dict(g["accessors"][i]); v = dict(g["bufferViews"][a["bufferView"]]); data = b[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]]
-        while len(out) % 4: out.append(0)
-        v["byteOffset"] = len(out); out.extend(data); a["bufferView"] = len(views); views.append(v); new[i] = len(acc); acc.append(a)
-    for m in g["meshes"]:
-        for p in m["primitives"]: p["attributes"] = {k: new[i] for k, i in p["attributes"].items()}; p["indices"] = new[p["indices"]]
-    g["accessors"], g["bufferViews"] = acc, views; g["buffers"][0]["byteLength"] = len(out); json.dump(g, open(path, "w"), separators=(",", ":")); open(path[:-5] + ".bin", "wb").write(out)
+    save(g, b, path)
 
 
 SPECS = {"falke": .262 - .058, "kaze": .262 - .012, "hoshi": .250 - .014}          # how far the spokes reach: rim - wide of each car in details.py
 
 
 if __name__ == "__main__":
-    for k in sys.argv[2:]: drive_ready(sys.argv[1], k)
+    for k in sys.argv[2:]: drive_ready(sys.argv[1], k); shade_apart(sys.argv[1], k)

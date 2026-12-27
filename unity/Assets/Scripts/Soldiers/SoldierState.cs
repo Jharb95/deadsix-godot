@@ -7,7 +7,7 @@ namespace DeadSix
     [Flags]
     public enum Doing
     {
-        Aim = 1, InAir = 2, Empty = 4, Reload = 8, Plate = 16, Knife = 32, Sprint = 64, Stab = 128, HandsUp = 256, Inject = 512, QuickHands = 1024, Crawl = 2048,
+        Aim = 1, InAir = 2, Empty = 4, Reload = 8, Plate = 16, Knife = 32, Sprint = 64, Stab = 128, HandsUp = 256, Inject = 512, QuickHands = 1024, Crawl = 2048, Sit = 4096,
     }
 
     /// <summary>Everything others need to know to draw you. Sent about 20 times a second, so it's packed small.</summary>
@@ -40,6 +40,8 @@ namespace DeadSix
                 s.doing |= Doing.InAir;
             if (p.move.sprinting)
                 s.doing |= Doing.Sprint;
+            if (p.move.seat)
+                s.doing |= Doing.Sit;
             return s;
         }
 
