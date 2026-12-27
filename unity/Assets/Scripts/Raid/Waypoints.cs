@@ -7,13 +7,15 @@ namespace DeadSix
     /// <summary>
     /// The squad's waypoints in the city itself, through walls: a pin in the color of whoever placed it, and how far it is. Like
     /// in ROB RUN a pin never leaves the screen. When you look somewhere else it stays on an oval around the middle, with a small
-    /// white arrow that says which way to turn; at the bottom means it's behind you.
+    /// white arrow that says which way to turn; at the bottom means it's behind you. Your own car has a sign that works the same way.
     /// </summary>
     public class Waypoints : MonoBehaviour
     {
         const float Up = 2f;                        // metres above the ground
         const float Oval = 0.37f;                   // half its size, as a share of the screen
         const float Pin = 9f;                       // on a screen 1080 high
+        const float CarSign = 14f;
+        const float AtCar = 5f;                     // metres: here you don't need the sign any more
         const float Line = 20f;
         const float Clear = 70f, Faint = 0.35f;     // this close to the crosshair you can see through it
 
@@ -45,19 +47,25 @@ namespace DeadSix
             if (game.Inside)
                 foreach (var (who, at) in game.Marks)
                     Draw(at, game.MateColor(who), used++);
+            if (game.MyCar && game.Me != null && Vector3.Distance(game.MyCar.transform.position, game.You.transform.position) > AtCar)
+                Draw(game.MyCar.transform.position, game.MateColor(game.Me), used++, true);
             for (var i = used; i < far.Count; i++)
                 far[i].enabled = false;
             marks.SetVerticesDirty();
         }
 
-        void Draw(Vector3 place, Color color, int n)
+        void Draw(Vector3 place, Color color, int n, bool car = false)
         {
             var size = screen.rect.size;
             var on = OnScreen(game.You.view, place + Vector3.up * Up, size, out var turn);
             var alpha = Mathf.Lerp(Faint, 1f, on.magnitude / Clear);
-            marks.Pin(on, Pin, color, alpha);
+            var up = car ? CarSign : Pin * MapMarks.PinHead;            // from the place to the middle of the sign
+            if (car)
+                marks.Car(on + Vector2.up * up, CarSign, color, alpha);
+            else
+                marks.Pin(on, Pin, color, alpha);
             if (turn is Vector2 way)
-                marks.Arrow(on + Vector2.up * Pin * MapMarks.PinHead + way * 32f, Mathf.Atan2(way.x, way.y), 7f, Color.white);
+                marks.Arrow(on + Vector2.up * up + way * 32f, Mathf.Atan2(way.x, way.y), 7f, Color.white);
             if (n == far.Count)
             {
                 var t = hud.Words("Waypoint", 18, TextAnchor.UpperCenter, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(120, 24));
@@ -70,7 +78,7 @@ namespace DeadSix
             to.y = 0f;
             words.enabled = true;
             words.text = $"{to.magnitude:0} m";
-            var light = Color.Lerp(color, Color.white, 0.5f);
+            var light = car ? Color.white : Color.Lerp(color, Color.white, 0.5f);
             words.color = new Color(light.r, light.g, light.b, alpha);
             // below the pin, unless the arrow is there; and below the words of another one in the same direction
             var under = on + new Vector2(0, turn is Vector2 w && w.y < -0.5f ? -22f : -3f);

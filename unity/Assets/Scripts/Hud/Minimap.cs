@@ -181,6 +181,19 @@ namespace DeadSix
             marks.Pin(at, 7f * S, color);
         }
 
+        /// <summary>Your car. Always on the map: further away it's held at the edge, with an arrow that points to it.</summary>
+        public void Car(Vector3 world, Color color)
+        {
+            if (!On(world, out var at))
+            {
+                var way = at.normalized;
+                marks.Arrow(at + way * 11f * S, Mathf.Atan2(way.x, way.y), 7.5f * S, new Color(0, 0, 0, 0.7f));
+                marks.Arrow(at + way * 11f * S, Mathf.Atan2(way.x, way.y), 6f * S, Color.white);
+                at -= way * 5f * S;
+            }
+            marks.Car(at, 10f * S, color);
+        }
+
         /// <summary>A line between two places, such as a route. Only the part near you is drawn.</summary>
         public void Line(Vector3 from, Vector3 to, Color color, float wide = 3f)
         {
@@ -393,6 +406,37 @@ namespace DeadSix
             Drop(middle, size + rim, size * PinHead + rim * 1.6f, dark);
             Drop(middle, size, size * PinHead, new Color(color.r, color.g, color.b, alpha));
             Disc(middle, size * 0.42f, dark);
+        }
+
+        /// <summary>Your car, seen from the front, on a white disc with a ring in your color: the shops have white pictures on colors. size: of the disc, from its middle.</summary>
+        public void Car(Vector2 at, float size, Color color, float alpha = 1f)
+        {
+            var dark = new Color(0f, 0f, 0f, 0.9f * alpha);
+            var fill = new Color(1f, 1f, 1f, alpha);
+            var k = size / 10f;
+            Disc(at, size + Mathf.Max(size * 0.15f, 1.5f), dark);
+            Disc(at, size, new Color(color.r, color.g, color.b, alpha));
+            Disc(at, size * 0.84f, fill);
+            k *= 0.88f;
+            Cabin(at + new Vector2(0, 0.4f) * k, 5f * k, 3.4f * k, 4.6f * k, dark);
+            Cabin(at + new Vector2(0, 1.4f) * k, 3.5f * k, 2.5f * k, 2.5f * k, fill);         // windshield
+            Box(at + new Vector2(0, -1.4f) * k, new Vector2(13f, 4.2f) * k, dark);
+            foreach (var side in new[] { -1f, 1f })
+            {
+                Box(at + new Vector2(side * 4.9f, -4.3f) * k, new Vector2(2.8f, 2.4f) * k, dark);       // tires
+                Disc(at + new Vector2(side * 4.4f, -1.2f) * k, 1.1f * k, fill);                         // lamps
+            }
+        }
+
+        /// <summary>Narrower at the top. wide and top: from the middle to the side.</summary>
+        void Cabin(Vector2 foot, float wide, float top, float high, Color color)
+        {
+            var a = Corner(foot + new Vector2(-wide, 0), color);
+            Corner(foot + new Vector2(-top, high), color);
+            Corner(foot + new Vector2(top, high), color);
+            Corner(foot + new Vector2(wide, 0), color);
+            Face(a, a + 1, a + 2);
+            Face(a, a + 2, a + 3);
         }
 
         /// <summary>A circle that runs out into a point this far below its middle.</summary>
