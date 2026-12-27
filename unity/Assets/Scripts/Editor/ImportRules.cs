@@ -27,7 +27,8 @@ namespace DeadSix.Editing
             t.textureShape = TextureImporterShape.Texture2D;
             t.filterMode = FilterMode.Trilinear;
             t.wrapMode = TextureWrapMode.Repeat;
-            t.textureCompression = bumps ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Compressed;
+            // the usual kind of compression makes steps in a soft haze over the whole screen
+            t.textureCompression = bumps || name == "blood_edges" ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Compressed;
             t.alphaSource = TextureImporterAlphaSource.FromInput;
             t.npotScale = TextureImporterNPOTScale.ToNearest;
             t.mipmapEnabled = true;
