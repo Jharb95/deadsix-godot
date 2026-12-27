@@ -28,6 +28,7 @@ namespace DeadSix
         public Kit kit = new Kit();
         public Stats stats = new Stats();
         public string[] cars = new string[0];       // the ones you own, see CarKind
+        public string car = "?";                    // the one you drive into the city. "": on foot, "?": not chosen yet
         public string role = "squad";               // what you want to be in the city, see RaidGame.SlotFor
         public bool mates = true;                   // two bots in your squad
         public int skill = 1;                       // of the bots, see PvpBot.Skills
@@ -67,6 +68,8 @@ namespace DeadSix
                 p.kit = (p.kit ?? new Kit()).Checked();
                 p.stats ??= new Stats();
                 p.cars = (p.cars ?? new string[0]).Where(id => CarKind.Get(id) != null).Distinct().ToArray();
+                if (p.car != "" && !p.Owns(p.car))
+                    p.car = p.cars.FirstOrDefault() ?? "?";
                 p.skill = Mathf.Clamp(p.skill, 0, PvpBot.Skills.Length - 1);
                 if (!Roles.Contains(p.role))
                     p.role = Roles[0];
@@ -158,6 +161,9 @@ namespace DeadSix
 
         public bool Owns(string car) => cars.Contains(car);
 
+        /// <summary>The car you go into the city with, or null.</summary>
+        public CarKind Drives => Owns(car) ? CarKind.Get(car) : null;
+
         /// <summary>Buys a car, for your garage. Returns why not, or null.</summary>
         public string BuyCar(string id)
         {
@@ -168,6 +174,8 @@ namespace DeadSix
                 return "You can't afford that";
             cash -= kind.price;
             cars = cars.Append(id).ToArray();
+            if (car == "?")
+                car = id;                           // your first
             Save(inRaid);
             return null;
         }

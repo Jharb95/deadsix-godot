@@ -42,6 +42,9 @@ namespace DeadSix
         /// <summary>Somebody else is in it, on another computer.</summary>
         [System.NonSerialized] public bool taken;
 
+        /// <summary>In a raid: who brought it. Nobody else can drive it. "": anybody can.</summary>
+        [System.NonSerialized] public string whose = "";
+
         bool opened;
         /// <summary>You may get in, and drive it.</summary>
         public bool open
@@ -262,19 +265,54 @@ namespace DeadSix
         protected override Vector3 Spot => Handle;
         public override Vector3 Dot => Handle - transform.right * 0.06f;
 
-        public override string Prompt(Player p) => Mine == this ? doing == Doing.Sitting && MayGetOut ? "Press E to get out" : "" : open && !Mine && !taken && transform.up.y > 0.3f ? $"Press E to get in the {kind.name}" : "";
+        public override string Prompt(Player p) => Mine == this ? doing == Doing.Sitting && MayGetOut ? "Press E to get out" : "" : !open || Mine || taken ? "" : whose != "" ? $"This is {whose}'s car" : Fallen ? "Press E to turn it back on its wheels" : $"Press E to get in the {kind.name}";
 
         public override void Use(Player p)
         {
             if (Mine == this)
                 GetOut();
-            else if (open && !Mine && !taken)
+            else if (!open || Mine || taken || whose != "")
+                return;
+            else if (!Fallen)
                 GetIn(p);
+            else if (Drive.Velocity.magnitude < 1f)
+                TurnBack();
+        }
+
+        bool Fallen => transform.up.y < 0.3f;
+
+        /// <summary>From its side or roof back on its wheels, a bit above the ground so it drops onto its springs.</summary>
+        void TurnBack()
+        {
+            var middle = transform.TransformPoint(0, kind.size.y / 2f, 0);
+            Drive.Place(middle + Vector3.up * (0.3f - kind.size.y / 2f), Level);
+            Drive.Wake();
+            Sfx.PlayAt("car_land", middle, -4f);
+        }
+
+        /// <summary>The way it points, seen from above.</summary>
+        Quaternion Level
+        {
+            get
+            {
+                var flat = Mathf.Abs(transform.forward.y) < 0.9f ? transform.forward : transform.up;
+                return Quaternion.LookRotation(new Vector3(flat.x, 0, flat.z));
+            }
+        }
+
+        /// <summary>You're in it from the beginning, without opening a door.</summary>
+        public void StartIn(Player p)
+        {
+            p.move.Teleport(transform.position, transform.eulerAngles.y);
+            GetIn(p, false);
+            anchor.localPosition = driver.localPosition;
+            (p.move.seatLook, p.move.pitch) = (0f, -4f);
+            doing = Doing.Sitting;
         }
 
         bool MayGetOut => Drive.Velocity.magnitude < ExitSpeed && Drive.AirTime < 0.1f;
 
-        public void GetIn(Player p)
+        public void GetIn(Player p, bool throughDoor = true)
         {
             Mine = this;
             player = p;
@@ -290,7 +328,8 @@ namespace DeadSix
             p.move.Sit(anchor, LooksSide);
             (fromYaw, fromPitch) = (p.move.seatLook, p.move.pitch);
             behind = new CarCamera(this, p);
-            OpenDoor(0, true);
+            if (throughDoor)
+                OpenDoor(0, true);
         }
 
         public void GetOut()
@@ -309,8 +348,7 @@ namespace DeadSix
         {
             float side = kind.size.x / 2f + 0.62f, end = kind.size.z / 2f + 0.7f, z = driver.localPosition.z;
             // seen from above: the car may lie on its side or its roof
-            var flat = Mathf.Abs(transform.forward.y) < 0.9f ? transform.forward : transform.up;
-            var turn = Quaternion.LookRotation(new Vector3(flat.x, 0, flat.z));
+            var turn = Level;
             var core = transform.TransformPoint(0, kind.size.y / 2f, 0);
             var feetHigh = core - Vector3.up * (kind.size.y / 2f);
             foreach (var spot in new[] { new Vector3(-side, 0, z - 0.25f), new Vector3(-side, 0, z + 0.9f), new Vector3(-side, 0, z - 1.2f), new Vector3(side, 0, z), new Vector3(0, 0, -end), new Vector3(0, 0, end) })
