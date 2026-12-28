@@ -19,7 +19,7 @@ python3 tools/vehicles/facing.py /tmp/cars/holes.png /tmp/cars/out/car_sedan.glt
 ```
 
 Then copy `car_sedan.gltf` and `car_sedan.bin` from `out`, and `vehicle_*`, `plate_*` and `car_sedan_paint*` from `/tmp/cars`, to the Unity
-folder, and run `python3 tools/unity/pack.py seams`. `python3 tools/unity/draw_city.py` shows them on the street.
+folder, and run `python3 tools/unity/pack.py seams`, then `python3 tools/cars/panes.py`, which makes each window a part of its own for bullets (see `tools/cars`). `python3 tools/unity/draw_city.py` shows them on the street.
 
 ## Good to know
 

@@ -29,6 +29,7 @@ keeps its own `LootSpot`s: `old_loot.json` is the list from before the rooms wer
 The cars you can own are `Resources/Cars/*.gltf`, made by `tools/cars` (its README says how).
 Parked cars are `Resources/City/Cars/{car_sedan,car_hatch,car_suv,car_van,car_ambulance}.gltf`, made by `tools/vehicles`: with a node Near and
 a node Far, a material Paint that gets each car's own color, and a material Plate that gets one of eight number plates.
+After making any car again, `python3 tools/cars/panes.py` cuts its windows out as parts `Pane_0`...: bullets go through those and are stopped by the rest.
 
 Furniture that can be moved in the Unity editor: `pack_city.py` lists every piece at the end of `city.bytes` (`furniture()`; FIXED says what
 stays put), with the things, solid boxes and loot that belong to it. A piece is known by its model and where it first stood. What somebody
