@@ -158,9 +158,7 @@ static partial class Program
         if (!Controls.enabled)
             Click("Got it");
         var p = Only<Player>();
-        GoTo(DoorTo(HomeSpot.What.Garage), 1.2f);
-        Press(Key.E);
-        Wait(0.3f);
+        ThroughRedDoor();
         AtDoor(CarOf("kaze"));
         Press(Key.E);
         Wait(1.6f);
@@ -342,7 +340,7 @@ static partial class Program
         foreach (var s in spots)
         {
             GoTo(s);
-            Expect(Usable.InReach(Only<Player>()) == s || Usable.InReach(Only<Player>()) is HomeSpot, "you can reach " + s.name);
+            Expect(Usable.InReach(Only<Player>()) == s || Usable.InReach(Only<Player>()) is HomeSpot or SwingDoor, "you can reach " + s.name);
         }
         Press(Key.Tab);
         Wait(0.1f);

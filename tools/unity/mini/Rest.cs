@@ -287,7 +287,7 @@ namespace UnityEngine
     public class Font : Object { internal string from; }
     public class TextAsset : Object { public string text { get; internal set; } public byte[] bytes { get; internal set; } }
 
-    public class ReflectionProbe : Behaviour { public int importance { get; set; } public Rendering.ReflectionProbeRefreshMode refreshMode { get; set; } public Rendering.ReflectionProbeTimeSlicingMode timeSlicingMode { get; set; } public Vector3 size { get; set; } public int resolution { get; set; } public bool hdr { get; set; } public int cullingMask { get; set; } public int RenderProbe() => 0; public Rendering.ReflectionProbeMode mode { get; set; } }
+    public class ReflectionProbe : Behaviour { public int importance { get; set; } public Vector3 center { get; set; } public float blendDistance { get; set; } public Rendering.ReflectionProbeRefreshMode refreshMode { get; set; } public Rendering.ReflectionProbeTimeSlicingMode timeSlicingMode { get; set; } public Vector3 size { get; set; } public int resolution { get; set; } public bool hdr { get; set; } public int cullingMask { get; set; } public int RenderProbe() => 0; public Rendering.ReflectionProbeMode mode { get; set; } }
 
     // ---------------------------------------------------------------- sound
     public class AudioClip : Object { public float length => 1f; }
@@ -672,6 +672,7 @@ namespace UnityEngine.Rendering
 namespace UnityEngine.Rendering.Universal
 {
     public enum CameraRenderType { Base, Overlay }
+    public class UniversalAdditionalLightData : MonoBehaviour { }
     public class UniversalAdditionalCameraData : MonoBehaviour
     {
         public bool renderPostProcessing { get; set; }

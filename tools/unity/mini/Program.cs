@@ -22,6 +22,8 @@ static partial class Program
                 DeadSix.Editing.MenuBuilder.Build();
             else if (name == "Range")
                 DeadSix.Editing.RangeBuilder.Build();
+            else if (name == "Home" && oldHome)
+                BuildOldHome();
             else if (name == "Home")
                 DeadSix.Editing.HomeBuilder.Build();
             else if (name == "City" && oldCity)
@@ -64,6 +66,8 @@ static partial class Program
                 case "raid": RaidAlone(); break;
                 case "stash": Stash(); break;
                 case "cars": Cars(); break;
+                case "garage": GarageAdded(); break;
+                case "garage-picture": GaragePictures(args[1]); break;
                 case "body": Body(); break;
                 case "run-picture": RunPictures(args[1]); break;
                 case "body-picture": BodyPictures(args[1]); break;
@@ -103,7 +107,13 @@ static partial class Program
     /// <summary>Writes down everything in a scene, for tools/unity/flicker.py.</summary>
     static void Scene(string scene, string file)
     {
-        UnityEngine.SceneManagement.SceneManager.LoadScene(scene);
+        if (scene == "Home")
+        {
+            HomeWith("falke", "kaze", "hoshi");
+            Only<SwingDoor>().Use(Only<Player>());                      // so both rooms are there
+        }
+        else
+            UnityEngine.SceneManagement.SceneManager.LoadScene(scene);
         Until(scene + " starts", () => Controls.enabled && Only<Player>());
         Wait(0.5f);
         Picture.Write(file, Vector3.up, Vector3.zero);

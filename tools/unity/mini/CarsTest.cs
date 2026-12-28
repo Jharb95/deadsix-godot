@@ -9,7 +9,52 @@ static partial class Program
 {
     static CarForSale ForSale(string id) => UnityEngine.Object.FindObjectsByType<CarForSale>(FindObjectsInactive.Exclude).FirstOrDefault(s => s.car.kind.id == id);
     static Car CarOf(string id) => UnityEngine.Object.FindObjectsByType<Car>(FindObjectsInactive.Exclude).FirstOrDefault(c => c.kind.id == id);
-    static HomeSpot DoorTo(HomeSpot.What what) => UnityEngine.Object.FindObjectsByType<HomeSpot>(FindObjectsInactive.Exclude).FirstOrDefault(s => s.what == what);
+
+
+
+    /// <summary>Through the red door on your own feet, there or back.</summary>
+    static void ThroughRedDoor()
+    {
+        var p = Only<Player>();
+        var door = Only<SwingDoor>();
+        var garage = Only<Garage>();
+        var way = door.transform.forward * (door.Behind(p.transform.position) ? 1f : -1f);
+        var mid = door.transform.position + door.transform.right * -0.02f - door.transform.forward * 0.3f;
+        p.move.Teleport(mid - way * 1.35f + Vector3.up * 0.05f, 0f);
+        for (var i = 0; i < 2; i++)
+        {
+            Mini.Frame(Frame);
+            Turn(mid + way * 0.3f + Vector3.up * 1.1f);
+        }
+        Expect(Usable.InReach(p) == door, "you can reach the red door");
+        Expect(garage.room.gameObject.activeSelf == door.Behind(p.transform.position) && garage.hideout.gameObject.activeSelf != door.Behind(p.transform.position), "with the door shut only the room you're in is there");
+        Keyboard.current[Key.W].Set(true);
+        Wait(0.7f);
+        Expect(Vector3.Dot(p.transform.position - mid, way) < (door.Behind(p.transform.position) ? 0f : -0.55f), $"a shut door stops you: {p.transform.position}");
+        Press(Key.E);
+        Expect(!door.Shut && Says(p) == "", "it opens");
+        Mini.Frame(Frame);
+        Expect(garage.room.gameObject.activeSelf && garage.hideout.gameObject.activeSelf, "and both rooms are there");
+        Keyboard.current[Key.W].Set(true);
+        var last = p.transform.position;
+        var far = 0f;
+        for (var i = 0; i < 150; i++)
+        {
+            Mini.Frame(Frame);
+            far = Mathf.Max(far, (p.transform.position - last).magnitude);
+            last = p.transform.position;
+            Expect(last.y > -0.05f && last.y < 0.15f, $"the floor goes on: {last}");
+            if (Vector3.Dot(last - mid, way) > 1.5f)
+                break;
+        }
+        Keyboard.current[Key.W].Set(false);
+        Expect(Vector3.Dot(last - mid, way) > 1.4f, $"you walk through it: {last}");
+        Expect(far < 0.2f, $"without a jump: {far}");
+        p.move.Teleport(mid + way * 2.7f + Vector3.up * 0.05f, 0f);
+        Wait(2.4f);
+        Expect(door.Shut, "it falls shut behind you");
+        Expect(garage.room.gameObject.activeSelf == door.Behind(p.transform.position) && garage.hideout.gameObject.activeSelf != door.Behind(p.transform.position), "and the other room is gone");
+    }
 
     /// <summary>Stand at a car's driver's door, looking at its handle.</summary>
     static void AtDoor(Car car)
@@ -63,13 +108,17 @@ static partial class Program
         Wait(0.2f);
         var p = Only<Player>();
         Expect(!CarOf("falke"), "from the hideout the garage isn't there");
-        var spot = DoorTo(HomeSpot.What.Garage);
-        GoTo(spot, 1.2f);
-        Expect(Usable.InReach(p) == spot, "you can reach the door to the garage");
-        var before = p.transform.position;
-        Press(Key.E);
-        Wait(0.3f);
-        Expect(p.transform.position.x > 50f && p.transform.position.y > -0.2f, $"you're in the garage: {p.transform.position}");
+        ThroughRedDoor();
+        Expect(p.transform.position.x > 5.8f && p.transform.position.y > -0.2f, $"you're in the garage: {p.transform.position}");
+        var gates = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude).Where(t => t.name.StartsWith("Roller door")).ToArray();
+        Expect(gates.Length == CarKind.All.Length, "a roller door for every car");
+        foreach (var k in CarKind.All)
+        {
+            var c = CarOf(k.id).transform;
+            var gate = gates.OrderBy(g => (g.position - c.position).magnitude).First().position;
+            var at = c.InverseTransformPoint(gate);
+            Expect(Mathf.Abs(at.x) < 0.05f && at.z > k.size.z / 2f + 0.3f && at.z < k.size.z / 2f + 1f, $"the {k.name}'s front faces its door: {at}");
+        }
         foreach (var k in CarKind.All)
             Expect(ForSale(k.id) && !CarOf(k.id).open, $"the {k.name} is for sale");
 
@@ -124,7 +173,7 @@ static partial class Program
         Expect(!Only<BagScreen>(), "no stash in the car");
         Keyboard.current[Key.D].Set(true);
         Wait(0.6f);
-        Expect(Looks.Part(falke.transform, "Wheel_FL").forward.x > 0.3f, "D turns the front wheels to the right");
+        Expect(falke.transform.InverseTransformDirection(Looks.Part(falke.transform, "Wheel_FL").forward).x > 0.3f, "D turns the front wheels to the right");
         Expect((p.head.position - seat).magnitude < 0.08f, "and you stay where you are");
         Keyboard.current[Key.D].Set(false);
         falke.transform.position += Vector3.forward * 0.5f;
@@ -139,20 +188,15 @@ static partial class Program
         Expect(beside.x < -1.1f && p.transform.position.y > -0.2f && p.transform.position.y < 0.4f, $"next to your door: {beside}");
 
         // back home, and the next time you play
-        GoTo(DoorTo(HomeSpot.What.Hideout), 1.2f);
-        Press(Key.E);
-        Wait(0.2f);
-        Expect((p.transform.position - before).magnitude < 1f, $"back where you came from: {p.transform.position}");
+        ThroughRedDoor();
+        Expect(p.transform.position.x < 5.2f && !CarOf("falke"), $"back in the hideout: {p.transform.position}");
         Profile.Forget();
         StartHome();
         if (!Controls.enabled)
             Click("Got it");
         Expect(Profile.Me.Owns("falke") && !Profile.Me.Owns("kaze"), "you still have it the next time");
         p = Only<Player>();
-        GoTo(DoorTo(HomeSpot.What.Garage), 1.2f);
-        Expect(Usable.InReach(p) is HomeSpot, "the door is there again");
-        Press(Key.E);
-        Wait(0.2f);
+        ThroughRedDoor();
         Expect(CarOf("falke"), "your car is there");
         Expect(CarOf("falke").open && !ForSale("falke") && ForSale("hoshi"), "and it stands in the garage");
 

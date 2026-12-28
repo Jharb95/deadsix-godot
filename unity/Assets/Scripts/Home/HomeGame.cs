@@ -8,13 +8,16 @@ namespace DeadSix
 {
     /// <summary>
     /// Your hideout between raids: the stash, somebody to trade with, and the door to the city. What's yours is in Profile. The
-    /// room is made by Editor/HomeBuilder.cs. Its workbench is for later: that's where building your own base starts.
+    /// room is made by Editor/HomeBuilder.cs, and the garage behind its red door by Editor/GarageBuilder.cs. Its workbench is for later: that's where building your own base starts.
     /// </summary>
     public class HomeGame : GameBase
     {
         const string Keys = "WASD walk     E use     TAB stash     ESC close or pause";
 
         public static HomeGame Now { get; private set; }
+
+        /// <summary>The scene has the garage. Editor/GarageBuilder.cs adds it to the ones from before, and looks for this in the file.</summary>
+        [HideInInspector] public bool hasGarage;
 
         Transform screens, open;
         DoorScreen door;
@@ -32,9 +35,15 @@ namespace DeadSix
 
         protected override IEnumerator Load()
         {
-            garage = Garage.Make(this);                 // here, so it's in the first picture of the reflections
+            garage = FindAnyObjectByType<Garage>();
+            if (garage)
+                garage.Park(this);                      // here, so the cars are in the first picture of the reflections
+            else
+                Debug.LogWarning("The home base has no garage. In Unity: menu Dead Six, Build the garage again.");
             yield break;
         }
+
+        public bool InGarage(Vector3 at) => garage && garage.door.Behind(at);
 
         /// <summary>A line across the screen.</summary>
         public void Tell(string words) => hud.Big("", words, 6f);
@@ -53,7 +62,8 @@ namespace DeadSix
 
         protected override void Begin()
         {
-            garage.Hide();                              // it was there while everything was shown once
+            if (garage)
+                garage.Begin(player);                   // all of it was there while everything was shown once
             Net.GoAlong = MayGo;
             Net.Started += Go;
             Net.NotYet += HostIsHome;
@@ -132,14 +142,6 @@ namespace DeadSix
             if (what == HomeSpot.What.Workbench)
             {
                 hud.Big("", "Keep your scrap, cloth and electronics. You'll build with them here later.", 5f);
-                return;
-            }
-            if (what == HomeSpot.What.Garage || what == HomeSpot.What.Hideout)
-            {
-                if (what == HomeSpot.What.Garage)
-                    garage.Enter(player);
-                else
-                    garage.Exit(player);
                 return;
             }
             Close();
