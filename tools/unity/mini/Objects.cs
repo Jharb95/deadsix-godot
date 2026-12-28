@@ -570,6 +570,7 @@ namespace UnityEngine
     public static class Application
     {
         public static bool isEditor => true;
+        public static bool CanStreamedLevelBeLoaded(string name) => true;
         public delegate void LogCallback(string words, string trace, LogType kind);
         public static event LogCallback logMessageReceived;
         public static bool isBatchMode => true;

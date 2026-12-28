@@ -27,6 +27,7 @@ namespace DeadSix
         public Stack[] stash = new Stack[StashSize];
         public Kit kit = new Kit();
         public Stats stats = new Stats();
+        public int atTable;                         // chips of yours on a table in the casino, see CasinoTable
         public string[] cars = new string[0];       // the ones you own, see CarKind
         public string car = "?";                    // the one you drive into the city. "": on foot, "?": not chosen yet
         public string role = "squad";               // what you want to be in the city, see RaidGame.SlotFor
@@ -73,6 +74,12 @@ namespace DeadSix
                 p.skill = Mathf.Clamp(p.skill, 0, PvpBot.Skills.Length - 1);
                 if (!Roles.Contains(p.role))
                     p.role = Roles[0];
+                if (p.atTable > 0)
+                {
+                    p.cash += p.atTable;
+                    p.news = $"The game closed while you sat at a table. Your {Ui.Money(p.atTable)} in chips is back in your cash.";
+                }
+                p.atTable = 0;
                 if (p.inRaid)
                     p.news = "The game closed in the middle of a raid. You're back with what you brought in, without the loot.";
             }

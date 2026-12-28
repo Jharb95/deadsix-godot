@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace DeadSix
 {
-    /// <summary>The door to The Trenches: who you want to be, and how good the bots are.</summary>
+    /// <summary>The door to The Trenches: who you want to be, and how good the bots are. Or to the motel.</summary>
     public class DoorScreen : MonoBehaviour
     {
         const float Wide = 1180f, Tall = 740f, Half = 550f, Second = Wide - Ui.Edge - Half;
@@ -63,6 +63,11 @@ namespace DeadSix
             Ui.Button(sheet, "GO IN", Wide - Ui.Edge - 300, 630, 300, 80, Style.main, home.GoIn, 34);
             Describe();
             ShowOthers();
+            var motel = Style.Round(MenuScreen.Box(sheet, Second, 350, Half, 260, new Color(1, 1, 1, 0.03f)));
+            motel.raycastTarget = false;
+            Ui.Words(motel.transform, "Or go to the Lucky Six motel", 16, 10, Half - 32, 22, MenuScreen.gold);
+            Ui.Note(motel.transform, "Nobody can shoot or hurt you there. Play poker, blackjack and roulette with your cash. What you carry stays with you.", 16, 56, Half - 32, 84, 19);
+            Ui.Button(motel.transform, "GO TO THE MOTEL", 16, 172, Half - 32, 66, Style.blue, home.GoToMotel, 26);
         }
 
         void Describe()
@@ -84,7 +89,7 @@ namespace DeadSix
         {
             if (others)
                 Destroy(others.gameObject);
-            var group = Style.Round(MenuScreen.Box(sheet, Second, 90, Half, 520, new Color(1, 1, 1, 0.03f)));
+            var group = Style.Round(MenuScreen.Box(sheet, Second, 90, Half, 245, new Color(1, 1, 1, 0.03f)));
             group.raycastTarget = false;
             others = group.transform;
             Ui.Words(others, "Who's in there", 16, 10, 300, 22, MenuScreen.gold);

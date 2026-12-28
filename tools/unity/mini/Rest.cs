@@ -239,9 +239,15 @@ namespace UnityEngine
             var t = Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad) * v.z;
             return new Vector3(v.x / (t * aspect) * 0.5f + 0.5f, v.y / t * 0.5f + 0.5f, v.z);
         }
+        public Ray ScreenPointToRay(Vector3 p)
+        {
+            var t = Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad);
+            return new Ray(transform.position, transform.TransformDirection(new Vector3((p.x / Screen.width * 2f - 1f) * t * aspect, (p.y / Screen.height * 2f - 1f) * t, 1f)));
+        }
         public Vector3 WorldToScreenPoint(Vector3 p) { var v = WorldToViewportPoint(p); return new Vector3(v.x * Screen.width, v.y * Screen.height, v.z); }
     }
 
+    public struct Ray { public Vector3 origin, direction; public Ray(Vector3 o, Vector3 d) => (origin, direction) = (o, d.normalized); }
     public static class Screen { public static Resolution currentResolution => default; public static int width => 1920; public static int height => 1080; }
     public enum CursorLockMode { None, Locked, Confined }
     public static class Cursor { public static CursorLockMode lockState { get; set; } public static bool visible { get; set; } }
@@ -890,6 +896,7 @@ namespace UnityEngine.UI
         public Type type { get; set; }
         public float pixelsPerUnitMultiplier { get; set; } = 1f;
     }
+    public class Mask : MonoBehaviour { public bool showMaskGraphic { get; set; } = true; }
     public class RawImage : Graphic { public Texture texture { get; set; } public Rect uvRect { get; set; } = new Rect(0, 0, 1, 1); }
     public class Text : Graphic
     {
