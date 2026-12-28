@@ -278,22 +278,44 @@ static partial class Program
         const int spins = 7400;
         double time = 0, longest = 0, shortest = 99;
         var studs = 0;
+        int clacks = 0, pockets = 0;
+        double landing = 0, inAir = 0, quickest = 99;
         for (var i = 0; i < spins; i++)
         {
             var b = new RouletteBall { angle = (float)dice.NextDouble() * 6.28f };
             b.Launch(() => (float)dice.NextDouble());
             var t = 0f;
             var stud = false;
+            var was = -1;
+            float left = -1f, air = 0f;
             while (b.pocket < 0)
             {
                 b.Run(1f / 60f);
                 stud |= b.hit > 0f && b.hitStud;
+                // from the ring of numbers inwards it's "landing": how long that takes, how often it clacks, and over how many pockets it goes
+                var r = Mathf.Sqrt(b.at.x * b.at.x + b.at.z * b.at.z);
+                if (left < 0f && r < RouletteBall.Turns)
+                    left = t;
+                if (left >= 0f)
+                {
+                    if (b.hit > 0.15f && !b.hitStud)
+                        clacks++;
+                    var over = (int)Mathf.Repeat(Mathf.Round(Mathf.Repeat(Mathf.Atan2(b.at.z, b.at.x) - b.angle, 6.2832f) / (6.2832f / 37)), 37);
+                    if (over != was && r < RouletteBall.PocketOut + 0.02f)
+                        pockets++;
+                    was = over;
+                    if (b.at.y - RouletteBall.Height(r, out _) > RouletteBall.Ball + 0.004f)
+                        air += 1f / 60f;
+                }
                 b.hit = 0f;
                 t += 1f / 60f;
                 if (t > 60f || float.IsNaN(b.at.x))
                     throw new Exception($"the ball never came to rest: spin {i} at {b.at} {b.speed}");
             }
             studs += stud ? 1 : 0;
+            landing += t - left;
+            inAir += air;
+            quickest = Math.Min(quickest, t - left);
             counts[b.pocket]++;
             time += t;
             longest = Math.Max(longest, t);
@@ -302,6 +324,8 @@ static partial class Program
         var each = spins / 37f;
         var chi = counts.Sum(c => (c - each) * (c - each) / each);
         Console.WriteLine($"roulette: {time / spins:0.0} s a spin ({shortest:0.0} to {longest:0.0}), {studs / (float)spins:0%} hit a stud, most {counts.Max()}, least {counts.Min()} of {each}, chi squared {chi:0.0}");
+        Console.WriteLine($"roulette landing: {landing / spins:0.00} s on the wheel (least {quickest:0.00}), {inAir / spins:0.00} s of it in the air, {clacks / (float)spins:0.0} clacks, over {pockets / (float)spins:0.0} pockets");
+        Expect(landing / spins > 1.3 && pockets / (float)spins > 5f && quickest > 0.5, "the ball hops over a few pockets before it lies still");
         Expect(chi < 68f, "every number is as likely as the others");       // 36 degrees of freedom: a fair wheel stays below that 999 times in 1000
         Expect(shortest > 6f && longest < 40f, "and it takes as long as a real one");
     }

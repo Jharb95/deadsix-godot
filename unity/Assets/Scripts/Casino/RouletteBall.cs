@@ -115,14 +115,14 @@ namespace DeadSix
                 var into = Vector3.Dot(speed, up);
                 if (into < 0f)
                 {
-                    speed -= up * (into * (into < -0.12f ? 1.42f : 1f));
+                    speed -= up * (into * (into < -0.12f ? (r < Turns ? 1.66f : 1.42f) : 1f));
                     Heard(-into * 0.6f, false);
                 }
                 var ground = r < Turns ? along * (spin * r) : Vector3.zero;
                 var slide = speed - ground;
                 slide -= up * Vector3.Dot(slide, up);
                 // a rolling ball loses little on the polished track, a lot in a pocket
-                var drag = r > Turns ? 0.030f + 0.020f * slide.magnitude : r > PocketOut ? 0.9f : 5f;
+                var drag = r > Turns ? 0.030f + 0.020f * slide.magnitude : r > PocketOut ? 0.35f : 1.1f;
                 speed -= slide * Mathf.Min(1f, drag * dt);
                 if (slide.magnitude > 0.0001f)
                     speed -= slide.normalized * Mathf.Min(slide.magnitude, 0.045f * dt);
@@ -204,12 +204,12 @@ namespace DeadSix
             var far = near.magnitude;
             var turning = along * (spin * r);
             if (far < Ball && far > 0.00001f)
-                Bounce(near / far, Ball - far, turning, 0.46f, 0.12f, false);
+                Bounce(near / far, Ball - far, turning, 0.68f, 0.45f, false);
             // at rest between two walls: that's the number
-            if (at.y < WallTop - 0.002f && r > PocketIn && r < PocketOut && (speed - turning).magnitude < 0.10f)
+            if (at.y < WallTop - 0.002f && r > PocketIn && r < PocketOut && (speed - turning).magnitude < 0.06f)
             {
                 still += dt;
-                if (still > 0.25f)
+                if (still > 0.3f)
                 {
                     pocket = (int)Mathf.Repeat(Mathf.Round(a / each), Pockets);
                     lieFrom = a - pocket * each;
@@ -232,7 +232,7 @@ namespace DeadSix
             var into = Vector3.Dot(speed - by, way);
             if (into >= 0f)
                 return;
-            speed -= way * (into * (1f + (into < -0.08f ? springs : 0f)));
+            speed -= way * (into * (1f + (into < -0.08f ? springs : into < -0.02f ? springs * 0.6f : 0f)));
             speed.y += -into * lift;
             Heard(-into, stud);
         }
