@@ -24,6 +24,8 @@ namespace DeadSix
         [HideInInspector] public bool testTrack;
         /// <summary>And the red door's way through the wall is lined, so you can't look past the shut door.</summary>
         [HideInInspector] public bool linedDoorway;
+        /// <summary>And the garage's light comes out of its lamps.</summary>
+        [HideInInspector] public bool tubeLights;
 
         Transform screens, open;
         DoorScreen door;
