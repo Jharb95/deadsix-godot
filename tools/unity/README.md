@@ -90,3 +90,14 @@ loses a limb. Where the cuts are is in `CUTS` there and in `unity/Assets/Scripts
 Four shots into each of the two windows over the bank's sign start them (`Raid/RaidGame.Whale.cs`, `City/Fireworks.cs`). `mini.dll whale-picture FOLDER`
 shoots at the windows and writes down nine moments. Their sounds come from `tools/raid/make_fireworks.py`, which also says which public
 domain recording they were cut from. If the bank's front changes, the places of the windows at the top of `City/BankDoor.cs` have to follow; the test says so.
+
+## Windows that are shot out
+
+The first bullet leaves a hole with cracks, the second brings the pane down (`World/Pane.cs`; the hole, shards and sounds are in `World/Fx.cs`,
+`World/GlassShards.cs` and `Looks.Crack`, and car windows use the same ones from `Cars/CarGlass.cs`). The panes of The Trenches aren't in
+`city.bytes` as such: `CityFile.FindPanes` and `FindWindows` pick every upright sheet of glass out of it when the city loads, take away the thin
+solid box that stood for it and put a `Pane` on the layer `Layers.Glass` there. People and cars bump into that layer, eyes and the bots' sight go
+through, and only bullets ask for it. Left alone: panes in the bank's outside walls (nobody gets into the bank through a window, and the WHALE
+fireworks count shots there), and panes with a wall or a closed floor right behind them. The teller windows' brass frames get their solid boxes
+in `CityFile.FrameOf`. In a raid everybody has the same broken panes (`Raid/RaidGame.Glass.cs`). `mini.dll glass` tries all of it and prints how
+many panes it found; `mini.dll glass-picture FOLDER` writes down the two pictures of a hole. The sounds are cut by `tools/raid/make_glass_sounds.py`.
