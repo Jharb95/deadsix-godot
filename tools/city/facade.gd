@@ -28,9 +28,10 @@ const LOOKS := {
 	"showroom": {"wall": "lacquer", "trim": "steel", "fh": 4.0, "gh": 6.6, "bay": 6.0, "w": 2.4, "h": 1.1, "sill": 4.4, "cornice": "flat",
 		"tints": [Color(0.84, 0.85, 0.85)]},
 }
+const BAR := "JIMMY GEEZ"          # every bar has this name, and its sign is always lit
 const SHOPS := ["CORNER DELI", "LAUNDROMAT", "RIVERSIDE BOOKS", "HAIR & NAILS", "MILL ST. HARDWARE", "NOODLE HOUSE", "SHOE REPAIR", "PIZZERIA", "LIQUOR",
 	"DRY CLEANERS", "TAILOR", "BAKERY", "PHONES & REPAIR", "FLOWERS", "THRIFT STORE", "BARBER", "OPTICIAN", "TAX & NOTARY", "PET SUPPLIES", "BICYCLES",
-	"KEBAB GRILL", "RECORDS", "PAINT & TILE", "TATTOO", "KILN LANE PUB", "CAMERA SHOP", "BUTCHER", "FURNITURE", "TRAVEL AGENCY", "GYM"]
+	"KEBAB GRILL", "RECORDS", "PAINT & TILE", "TATTOO", BAR, "CAMERA SHOP", "BUTCHER", "FURNITURE", "TRAVEL AGENCY", "GYM"]
 const PAINTS := [Color(0.10, 0.20, 0.17), Color(0.22, 0.07, 0.07), Color(0.09, 0.12, 0.20), Color(0.10, 0.10, 0.10), Color(0.38, 0.33, 0.24), Color(0.15, 0.22, 0.26), Color(0.32, 0.17, 0.07)]
 
 var kit: RefCounted
@@ -254,7 +255,10 @@ func shopfront(b: Dictionary, t: Transform3D, x0: float, x1: float, top: float, 
 	kit.soft("steel", t, Vector3(x0 - 0.12, sy, 0.0), Vector3(x1 + 0.12, sy + 0.62, 0.11), paint, 0.02)
 	kit.box("limestone", t, Vector3(x0 - 0.2, sy + 0.62, 0), Vector3(x1 + 0.2, sy + 0.72, 0.2), Color(0.8, 0.8, 0.78), "b")
 	var glows := rng.randf() < 0.4 and light > 0.0
-	kit.words(("glow_warm" if rng.randf() < 0.6 else "glow_white") if glows else "steel", t * Transform3D(Basis(), Vector3((x0 + x1) / 2, sy + 0.31, 0.12)), name, 0.36, 0.02,
+	var made := ("glow_warm" if rng.randf() < 0.6 else "glow_white") if glows else "steel"
+	if name == BAR:                                      # after the dice, so every other shop stays as it was
+		made = "glow_warm"
+	kit.words(made, t * Transform3D(Basis(), Vector3((x0 + x1) / 2, sy + 0.31, 0.12)), name, 0.36, 0.02,
 		Color(0.92, 0.88, 0.76), "Oswald-Bold", wide - 0.5)
 	if rng.randf() < 0.4:
 		var aw: Color = [Color(0.35, 0.09, 0.08), Color(0.08, 0.20, 0.13), Color(0.12, 0.14, 0.24), Color(0.36, 0.30, 0.20)][rng.randi() % 4]
