@@ -80,3 +80,9 @@ The hand positions, reload timings and gun placement are written in Godot's dire
 (`<name>_parts.gltf`, `gore_*` textures). Run it again after `pack.py zombies` or `pack.py soldiers`, or a body changes its looks the moment it
 loses a limb. Where the cuts are is in `CUTS` there and in `unity/Assets/Scripts/World/Limb.cs`: keep them the same. The sounds:
 `python3 tools/make_gore_sounds.py`, then `pack.py sounds`.
+
+## The WHALE fireworks
+
+Four shots into each of the two windows over the bank's sign start them (`Raid/RaidGame.Whale.cs`, `City/Fireworks.cs`). `mini.dll whale-picture FOLDER`
+shoots at the windows and writes down nine moments. Their sounds come from `tools/raid/make_fireworks.py`, which also says which public
+domain recording they were cut from. If the bank's front changes, the places of the windows at the top of `City/BankDoor.cs` have to follow; the test says so.
