@@ -41,7 +41,7 @@ static partial class Program
         Wait(0.2f);
         var p = Only<Player>();
         var floor = 500f;                                       // high above the house, so there's nothing in the way
-        Block(new Vector3(0, floor - 1f, 0), new Vector3(6000f, 2f, 6000f), Quaternion.identity);
+        Block(new Vector3(0, floor - 1f, 0), new Vector3(6000f, 2f, 14000f), Quaternion.identity);
         foreach (var kind in CarKind.All.Where(k => only == null || k.id == only))
         {
             var c = Car.Make(kind, new Vector3(0, floor, 0), 0f, null, true);
@@ -91,7 +91,31 @@ static partial class Program
         Say($"0 to 100 km/h in {t:0.0} s, nose up {squat:0.0} degrees");
         Expect(t > 3.5f && t < 9f, "that's like the real one");
         Expect(Mathf.Abs(At().x) < 1f, $"straight ahead: {At().x}");
-        HoldUntil(new[] { Key.W }, () => false, 25f);
+        if (d.HasTurbo)
+        {
+            Again();
+            var boost = 0f;
+            var off = t;
+            t = HoldUntil(new[] { Key.W, Key.LeftShift }, () => { boost = Mathf.Max(boost, d.Boost); return d.Speed > 100f / 3.6f; });
+            Say($"with the turbo in {t:0.0} s");
+            Expect(boost > 0.95f && t < off - 0.3f && Mathf.Abs(At().x) < 1f, "the turbo makes it faster");
+            Hold(Key.W, true);
+            Hold(Key.LeftShift, true);
+            Mini.Frame(Frame);
+            Expect(Sent(d.Now()).turbo, "and friends hear it");
+            Hold(Key.LeftShift, false);
+            Hold(Key.W, false);
+            Wait(0.1f);
+            Expect(d.Boost == 0f && !Sent(d.Now()).turbo, "let go and it stops");
+        }
+        Again();
+        var spun = 0f;
+        var spinTime = 0f;
+        HoldUntil(new[] { Key.W }, () => { var o = d.wheels[2].spin * d.wheels[2].radius - d.Speed; spun = Mathf.Max(spun, o); spinTime += o > 1f ? Frame : 0f; return false; }, 6f);
+        Say($"pulling away the tires spin up to {spun * 3.6f:0} km/h faster than the road, {spinTime:0.0} s long");
+        Expect(spun < 9f && spinTime < 4f, "and then they hold");
+        Again();
+        HoldUntil(new[] { Key.W }, () => false, 32f);
         Say($"top speed {d.Speed * 3.6f:0} km/h");
         Expect(d.Speed > kindTop(c) * 0.85f && d.Speed < kindTop(c) * 1.02f, "as fast as it should go");
         HoldUntil(new Key[0], () => d.Speed < 27.8f, 60f);

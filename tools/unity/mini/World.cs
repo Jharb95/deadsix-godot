@@ -320,6 +320,7 @@ namespace UnityEngine
         public float angularDamping { get; set; }
         public float maxAngularVelocity { get; set; }
         public float maxDepenetrationVelocity { get; set; } = 7f;
+        public void ResetCenterOfMass() { }
         public int solverIterations { get; set; }
         public int solverVelocityIterations { get; set; }
         Vector3 linear, turns, push, twist, hard;       // push and twist: the forces since the last step

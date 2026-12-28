@@ -87,6 +87,7 @@ namespace DeadSix
         }
 
         public static bool Handbrake => JumpHeld || Pad != null && Pad.rightShoulder.isPressed;
+        public static bool Turbo => Sprint || Legs != null && Legs.rightShiftKey.isPressed || Pad != null && Pad.buttonSouth.isPressed;
         public static bool CarView => Keys != null && Keys.vKey.wasPressedThisFrame || Pad != null && Pad.selectButton.wasPressedThisFrame;
 
         /// <summary>The right stick, for looking around while you drive.</summary>

@@ -33,7 +33,7 @@ namespace DeadSix
         const float LooksSide = 115f;                   // how far you can turn your head
 
         /// <summary>The line of keys on the screen while you're in one.</summary>
-        public const string Keys = "W S drive and brake     A D steer     SPACE handbrake     W + S burnout     V camera     E get out when you stand still\nIn the air:  W nose down     S nose up     A D roll     SPACE + A D spin";
+        public static string Keys => "W S drive and brake     A D steer     SPACE handbrake     W + S burnout     " + (Mine && Mine.Drive && Mine.Drive.HasTurbo ? "SHIFT turbo     " : "") + "V camera     E get out when you stand still\nIn the air:  W nose down     S nose up     A D roll     SPACE + A D spin";
 
         /// <summary>The car you're sitting in, or null.</summary>
         public static Car Mine { get; private set; }
@@ -458,6 +458,7 @@ namespace DeadSix
             Drive.lean = Controls.Lean;
             Drive.steer = Drive.lean.x;
             Drive.handbrake = Controls.Handbrake;
+            Drive.turboRequested = Controls.Turbo;
             if (Controls.CarView)
                 behind.Switch();
         }
