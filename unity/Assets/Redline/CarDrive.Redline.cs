@@ -22,6 +22,8 @@ namespace DeadSix
         {
             Sim = gameObject.AddComponent<Redline.E30>();
             Sim.Initialize();
+            ConfigureRedlineWheels();
+            Sim.TuningApplied += ConfigureRedlineWheels;
             var body = new GameObject("R6 Coachwork");
             body.transform.SetParent(transform, false);
             Coachwork = body.AddComponent<E30Visual>();
@@ -112,6 +114,125 @@ namespace DeadSix
             if (!string.IsNullOrEmpty(prompt)) Say(prompt);
         }
 
+        // The original Falke mesh is hidden on Redline. Use the actual E30
+        // hub coordinates, including any offsets saved in the workshop.
+        void ConfigureRedlineWheels()
+        {
+            var setup = Sim.Tuning;
+            for (int i = 0; i < wheels.Length; i++)
+            {
+                var w = wheels[i];
+                w.rest = Sim.Tires[i].rest;
+                w.radius = setup.radius;
+                w.share = (w.front ? Redline.E30.FrontShare : 1f - Redline.E30.FrontShare) * .5f;
+            }
+            wheelbase = (wheels[0].rest.z + wheels[1].rest.z - wheels[2].rest.z - wheels[3].rest.z) * .5f;
+            if (!OnColliders) BuildColliders();
+            for (int i = 0; i < wheels.Length; i++)
+            {
+                var w = wheels[i];
+                var c = rolls[i];
+                c.transform.localPosition = w.rest + Vector3.up * tune.bump;
+                c.radius = w.radius;
+                var spring = c.suspensionSpring;
+                spring.spring = (w.front ? setup.frontSpring : setup.rearSpring) * Sim.SpringScale;
+                spring.damper = (w.front ? setup.frontDamper : setup.rearDamper) * Sim.DamperScale;
+                c.suspensionSpring = spring;
+            }
+            if (rolls[0].enabled) rolls[0].ResetSprungMasses();
+        }
+
+        void ResetRedlineWheels()
+        {
+            wheelSteer = Turned = loose = 0f;
+            for (int i = 0; i < rolls.Length; i++)
+            {
+                locks[i] = 1f;
+                var c = rolls[i];
+                c.motorTorque = c.brakeTorque = c.steerAngle = c.rotationSpeed = 0f;
+            }
+        }
+
+        float RedlineAssist => Sim.Assist ? Sim.Tuning.assistStrength : 0f;
+
+        // The E30's factory Inspector values map to the Falke's dry slip
+        // curves. Keep the Club tires and saved front/rear tuning relative.
+        float RedlineGrip(bool front)
+        {
+            float axle = front ? Sim.Tuning.frontFriction / E30Tune.StockFront
+                               : Sim.Tuning.rearFriction / E30Tune.StockRear;
+            return Sim.PavementGrip * Sim.TireScale * axle;
+        }
+
+        void ReadRedlineTires(float dt)
+        {
+            ReadWheels();
+            for (int i = 0; i < wheels.Length; i++)
+            {
+                var w = wheels[i];
+                var t = Sim.Tires[i];
+                t.down = w.down;
+                t.contact = w.at;
+                t.normal = w.normal;
+                t.travel = w.up;
+                t.load = w.press;
+                t.grip = w.down ? Sim.PavementGrip : 0f;
+                t.forward = w.along;
+                t.side = w.across;
+                t.previousOmega = t.omega;
+                t.omega = w.spin;
+                t.angleStep = w.spin * dt * Mathf.Rad2Deg;
+                t.angle = Mathf.Repeat(t.angle + t.angleStep, 360f);
+                float slip = w.slides / Mathf.Max(4f, Mathf.Abs(w.along));
+                t.scrub = Mathf.InverseLerp(.12f, .42f, slip) * Mathf.InverseLerp(.7f, 5f, w.slides);
+            }
+        }
+
+        // Anti-roll bars transfer load across an axle without supplying
+        // additional suspension lift. Airborne wheels cannot anchor a bar.
+        void LinkAxle(int left, float stiffness)
+        {
+            var a = wheels[left];
+            var b = wheels[left + 1];
+            if (!a.down || !b.down) return;
+            float force = Mathf.Clamp((a.up - b.up) * stiffness * (Sim.Club ? 1.16f : 1f), -a.press, b.press);
+            var push = (Body.rotation * Vector3.up) * force;
+            Body.AddForceAtPosition(push, a.at);
+            Body.AddForceAtPosition(-push, b.at);
+        }
+
+        void DriveRedlineWheels(float dt, float axleTorque)
+        {
+            var setup = Sim.Tuning;
+            bool pulled = driven && Sim.Handbrake;
+            float moving = TireResponse(dt, pulled);
+            bool resting = Sim.Throttle == 0f && Sim.Brake == 0f && Sim.Speed < .6f;
+            float brake = Sim.Brake;
+            if (pulled && Sim.Input.gas == 0f && Speed > 1f)
+                brake = Mathf.Max(brake, .6f * (1f - Mathf.Abs(Sim.Input.steer)));
+            for (int i = 0; i < wheels.Length; i++)
+            {
+                var w = wheels[i];
+                float weight = w.share * Sim.EffectiveMass * G;
+                float lockAngle = i == 0 ? setup.steerFL : i == 1 ? setup.steerFR :
+                                  i == 2 ? setup.steerRL : setup.steerRR;
+                float toe = Turned * lockAngle / Lock;
+                Sim.Tires[i].toe = toe;
+                float torque = w.front ? 0f : axleTorque * .5f + w.side * Sim.Transfer;
+                float stop = (w.front ? setup.frontBrake : setup.rearBrake) * (Sim.Club ? 1.18f : 1f)
+                    * brake * Mathf.Lerp(1f, locks[i], RedlineAssist);
+                // A nonzero brake command at standstill engages PhysX's
+                // stationary brake. Apply rolling drag only to moving wheels.
+                float rolling = Sim.Weather == 3 ? .029f : Sim.Weather == 2 ? .016f : .0125f;
+                if (Sim.Throttle == 0f && w.down)
+                    stop += weight * w.radius * rolling * Mathf.InverseLerp(.4f, 1.5f, Mathf.Abs(w.along));
+                ApplyWheel(rolls[i], w, toe, torque, stop, weight, pulled, resting, moving,
+                    RedlineGrip(w.front), setup.lateralGrip);
+            }
+            LinkAxle(0, setup.frontAntiRoll);
+            LinkAxle(2, setup.rearAntiRoll);
+        }
+
         void RedlineStep(float dt)
         {
             bool live = driven && (Controls.enabled || Controls.legsOnly);
@@ -124,32 +245,39 @@ namespace DeadSix
             };
             if (live) input.wheel = PhysicalWheel.Read(ref input);
             Sim.Input = input;
-            Sim.Step();
-            Down = 0;
-            for (int i=0; i<4; i++) {
-                var t = Sim.Tires[i];
-                var w = wheels[i];
-                w.down = t.down;
-                if (t.down) Down++;
-                w.at = t.contact;
-                w.normal = t.normal;
-                w.up = t.travel;
-                w.spin = t.omega;
-                w.press = t.load;
-                float along = t.omega * Sim.Tuning.radius - t.forward;
-                w.slides = t.down ? Mathf.Sqrt(t.side*t.side + along*along) : 0f;
+            ReadRedlineTires(dt);
+            var turn = Body.rotation;
+            var velocity = Body.linearVelocity;
+            InTheAir(velocity, dt);
+            Flying = AirTime > .08f && (AirTime > LongUp || !Ground(Body.worldCenterOfMass, Vector3.down, Heavy + HighUp, out _));
+            Burning = live && both && Down >= 2 && Mathf.Abs(Speed) < BurnBelow && !input.hand;
+
+            // Preserve the raw controls between ticks. Physical pedals and
+            // steering are sampled here, independent of the rendering rate.
+            var rawSteer = steer;
+            bool rawHand = handbrake;
+            steer = input.steer;
+            handbrake = driven && input.hand;
+            UpdateHandbrake(dt);
+            float request;
+            if (input.wheel)
+            {
+                wheelSteer = steer;
+                request = Turned = steer * Lock;
             }
-            Turned = Sim.RackDegrees;
+            else request = TurnWheels(Quaternion.Inverse(turn) * velocity, dt);
+            float axleTorque = Sim.StepPowertrain(Turned, request);
+            DriveRedlineWheels(dt, axleTorque);
+            if (driven && Down >= 2 && !Burning) Calm(turn, velocity);
+            if (driven && Down >= 3 && !handbrake && !Burning) TurnIn(turn, velocity);
+            if (!Flying) StayUp(turn);
+            steer = rawSteer;
+            handbrake = rawHand;
             gear = Mathf.Max(0,Sim.Gear-1);
-            RearLocked = Sim.Handbrake;
             Braking = Sim.Brake > .06f || RearLocked;
             Revs = Mathf.InverseLerp(950f,7300f,Sim.Rpm);
             Boost = Sim.Boost;
             Push = Sim.EngineLoad;
-            Burning = both && driven && Sim.Speed < 7 && Down >= 2;
-            var velocity = Body.linearVelocity;
-            InTheAir(velocity,dt);
-            Flying = AirTime > .1f;
             if (driven && Sim.Speed > 1f && Time.frameCount % 5 == 0) WakeOthers();
             Motor.Cockpit = driven && !car.SeenFromBehind;
             if (driven && Recorder.Active) Recorder.Sample(Sim, Dark, Coachwork.Lights);

@@ -6,6 +6,7 @@ namespace Redline
     [System.Serializable]
     public sealed class E30Tune
     {
+        internal const float StockFront=1.065f, StockRear=1.115f;
         [Tooltip("Left front wheel center at rest in local metres.")]
         public Vector3 frontLeft = new Vector3(-.7175f, E30.Radius, 1.428f);
         [Tooltip("Right front wheel center at rest in local metres.")]
@@ -15,10 +16,10 @@ namespace Redline
         [Tooltip("Right rear wheel center at rest in local metres.")]
         public Vector3 rearRight = new Vector3(.7175f, E30.Radius, -1.137f);
 
-        [Range(0f, 48f), Tooltip("Left front steering at full rack input, before Ackermann correction (degrees).")]
-        public float steerFL = 32f;
-        [Range(0f, 48f), Tooltip("Right front steering at full rack input, before Ackermann correction (degrees).")]
-        public float steerFR = 32f;
+        [Range(0f, 48f), Tooltip("Left front steering at full rack input (degrees).")]
+        public float steerFL = 36f;
+        [Range(0f, 48f), Tooltip("Right front steering at full rack input (degrees).")]
+        public float steerFR = 36f;
         [Range(-12f, 12f), Tooltip("Left rear steering at full rack input (degrees). Negative turns against the front wheels.")]
         public float steerRL = 0f;
         [Range(-12f, 12f), Tooltip("Right rear steering at full rack input (degrees). Negative turns against the front wheels.")]
@@ -29,11 +30,11 @@ namespace Redline
         public float peakTorque = 240f;
         [Range(0f, 0.9f), Tooltip("Extra torque at full boost, as a fraction of engine torque.")]
         public float boostGain = 0.6f;
-        [Range(0.55f, 1.5f), Tooltip("Front tire friction coefficient at nominal load on dry tarmac.")]
-        public float frontFriction = 1.065f;
-        [Range(0.55f, 1.5f), Tooltip("Rear tire friction coefficient at nominal load on dry tarmac.")]
-        public float rearFriction = 1.115f;
-        [Range(0.5f, 1.4f), Tooltip("Maximum lateral grip relative to longitudinal grip. A value of 1 gives a circular friction limit.")]
+        [Range(0.55f, 1.5f), Tooltip("Front grip relative to the factory WheelCollider tune at 1.065.")]
+        public float frontFriction = StockFront;
+        [Range(0.55f, 1.5f), Tooltip("Rear grip relative to the factory WheelCollider tune at 1.115.")]
+        public float rearFriction = StockRear;
+        [Range(0.5f, 1.4f), Tooltip("Multiplier for sideways friction on both axles.")]
         public float lateralGrip = 1f;
         [Range(17000f, 65000f), Tooltip("Spring rate at each front wheel (N/m).")]
         public float frontSpring = 32900f;
@@ -81,8 +82,8 @@ namespace Redline
             frontRight=Hub(frontRight,1,true);
             rearLeft=Hub(rearLeft,-1,false);
             rearRight=Hub(rearRight,1,false);
-            steerFL=Limit(steerFL,0f,48f,32f);
-            steerFR=Limit(steerFR,0f,48f,32f);
+            steerFL=Limit(steerFL,0f,48f,36f);
+            steerFR=Limit(steerFR,0f,48f,36f);
             steerRL=Limit(steerRL,-12f,12f,0f);
             steerRR=Limit(steerRR,-12f,12f,0f);
             radius=Limit(radius,0.265f,0.375f,0.31f);

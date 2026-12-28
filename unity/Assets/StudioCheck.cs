@@ -148,16 +148,172 @@ public sealed class StudioCheck : MonoBehaviour
         cam.Render();Snap(caption);
         t.SetPositionAndRotation(pos,turn);cam.fieldOfView=fov;
     }
+    // Look at the actual physics components, including inactive duplicates.
+    // Group them by axle rather than depending on hierarchy or object names.
+    WheelCollider[] E30Wheels(Car car,string phase)
+    {
+        var drive=car.Drive;
+        Vector3 Center(WheelCollider w)=>car.transform.InverseTransformPoint(w.transform.TransformPoint(w.center));
+        var wheels=car.GetComponentsInChildren<WheelCollider>(true)
+            .OrderByDescending(w=>Center(w).z>0).ThenBy(w=>Center(w).x).ToArray();
+        int grounded=wheels.Count(w=>w.enabled && w.isGrounded && w.attachedRigidbody==drive.Sim.Body);
+        Check(drive.OnColliders && wheels.Length==4 && grounded==4 && wheels.Count(w=>Center(w).z>0)==2 &&
+            wheels.All(w=>Mathf.Abs(w.radius-drive.Sim.Tuning.radius)<.001f),
+            $"{phase} WheelColliders={wheels.Length} grounded on E30 body={grounded}");
+        return wheels;
+    }
+
+    // A temporary flat surface clear of Harbor Road's parked vehicles.
+    // No rendered mesh or scene asset. This class only exists in the QA player.
+    GameObject pad;
+    IEnumerator OnPad(Car car)
+    {
+        InputSystem.QueueStateEvent(keys,new KeyboardState());
+        yield return Frames(3);
+        if (!pad) {
+            pad = new GameObject("QA handling surface") { layer = DeadSix.Layers.World };
+            pad.transform.position = new Vector3(0,79.5f,0);
+            pad.AddComponent<BoxCollider>().size = new Vector3(500f,1f,220f);
+        }
+        car.Drive.Place(new Vector3(180f,80.04f,0),Quaternion.Euler(0,-90f,0));
+        car.Drive.Wake();
+        Physics.SyncTransforms();
+        yield return new WaitForSeconds(.75f);
+        Check(car.Drive.Down==4 && car.Drive.Velocity.magnitude<.4f && car.transform.position.y>79,
+            car.Drive.Model+" clear lane ready");
+    }
+
+    float classicTurn;
+    IEnumerator CheckTurn(Car car)
+    {
+        yield return OnPad(car);
+        var drive=car.Drive;
+        var tick=new WaitForFixedUpdate();
+        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W));
+        float end=Time.time+5f;
+        while (drive.Speed<12 && Time.time<end) yield return tick;
+        float entry=drive.Speed;
+        var heading=drive.Body.rotation*Vector3.forward;
+        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W,Key.D));
+        yield return null;
+        end=Time.time+1;
+        while (drive.Turned<1 && Time.time<end) yield return tick;
+        int samples=Mathf.RoundToInt(.3f/Time.fixedDeltaTime);
+        for(int i=0;i<samples;i++) yield return tick;
+        float angle=Vector3.SignedAngle(heading,drive.Body.rotation*Vector3.forward,Vector3.up);
+        float rack=drive.Turned;
+        float speed=drive.Speed;
+        var name=drive.Model;
+        Check(entry>=11.9f && rack>5 && angle>3 && speed>entry*.65f,
+            $"{name} powered turn from {entry:F1} m/s heading={angle:F1} rack={rack:F1} exit={speed:F1} m/s");
+        if (drive.Sim && !drive.Sim.Club) classicTurn=angle;
+        if (!drive.Sim) Check(Mathf.Abs(angle-classicTurn)<Mathf.Max(3f,angle*.3f),
+            $"Classic vs Falke heading change {classicTurn:F1} vs {angle:F1} degrees");
+        InputSystem.QueueStateEvent(keys,new KeyboardState());
+        yield return new WaitForSeconds(.5f);
+        Check(Mathf.Abs(drive.Turned)<3 && Mathf.Abs(drive.Body.angularVelocity.y)<.5f,
+            $"{name} steering centered after corner");
+        yield return KeyDown(Key.F9);
+        yield return new WaitForSeconds(.8f);
+    }
+
+    IEnumerator CheckMovingSwitch(Car car)
+    {
+        var sim=car.Drive.Sim;
+        yield return OnPad(car);
+        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W));
+        yield return new WaitForSeconds(1.7f);
+        float before=sim.Speed;
+        foreach(bool club in new[]{false,true}){
+            if(club){
+                InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W,Key.B));
+                yield return Frames(2);
+                InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W));
+                yield return new WaitForSeconds(.08f);
+            }
+            string model=club?"Club":"Classic";
+            var wheels=E30Wheels(car,model+" rolling");
+            if(wheels.Length!=4)yield break;
+            // Sample a short window so a gear change or traction cut can't hide drive torque.
+            float rear=0,front=0,end=Time.time+.32f;
+            while(Time.time<end){
+                front=Mathf.Max(front,Mathf.Abs(wheels[0].motorTorque)+Mathf.Abs(wheels[1].motorTorque));
+                rear=Mathf.Max(rear,wheels[2].motorTorque+wheels[3].motorTorque);
+                yield return null;
+            }
+            float forward=Vector3.Dot(sim.Body.linearVelocity,car.transform.forward);
+            Check(sim.Club==club && forward>2 && forward>before*.85f && front<.1f && rear>1 && wheels.All(w=>w.rpm>1),
+                $"{model} forward={forward:F1} m/s peak motor torque front={front:F1} rear={rear:F1} Nm");
+            before=sim.Speed;
+        }
+        // Leave the normal screenshot and on-foot sequence in Classic.
+        yield return KeyDown(Key.B);
+        Check(!sim.Club,"moving switch back to Classic");
+    }
+
+    IEnumerator CompareLaunches(Car car)
+    {
+        // Same start position, dry road, fixed number of physics ticks, no Shift.
+        // Start timing on the first throttle tick, independent of render cadence.
+        var sim=car.Drive.Sim;
+        float classicSpeed=0,classicTorque=0;
+        var tick=new WaitForFixedUpdate();
+        foreach(bool club in new[]{false,true}){
+            if(sim.Club!=club)yield return KeyDown(Key.B);
+            yield return OnPad(car);
+            string model=club?"Club":"Classic";
+            var wheels=E30Wheels(car,model+" launch");
+            if(wheels.Length!=4)yield break;
+            Check(sim.Club==club && sim.Weather==0 && sim.Speed<.4f && sim.Assist && !sim.Manual && sim.Gear==1,
+                $"{model} dry launch at {sim.Speed:F2} m/s");
+            var heading=car.transform.forward;
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W));
+            float timeout=Time.fixedTime+1f;
+            while(sim.Throttle<.01f && Time.fixedTime<timeout)yield return tick;
+            float sum=0,peak=0,boost=0;
+            int samples=Mathf.RoundToInt(2.2f/Time.fixedDeltaTime);
+            for(int i=0;i<samples;i++){
+                float torque=wheels[2].motorTorque+wheels[3].motorTorque;
+                sum+=torque;
+                peak=Mathf.Max(peak,torque);
+                boost=Mathf.Max(boost,sim.Boost);
+                if(i+1<samples)yield return tick;
+            }
+            float speed=Vector3.Dot(sim.Body.linearVelocity,heading),mean=sum/samples;
+            Check(speed>2 && mean>0 && sim.Bottle>.999f && (club?boost>.1f:boost<.01f),
+                $"{model} 2.2 s launch {speed*3.6f:F1} km/h, rear torque mean={mean:F0} peak={peak:F0} Nm, boost={boost:F2} gear={sim.Gear}");
+            if(!club){classicSpeed=speed;classicTorque=mean;}
+            else Check(speed>classicSpeed && mean>classicTorque,
+                $"Club turbo advantage {(speed-classicSpeed)*3.6f:F1} km/h and {mean-classicTorque:F0} Nm without nitrous");
+            // Continue on the long flat lane through the first automatic
+            // gear change. Time from throttle application, without nitrous.
+            int elapsed=samples;
+            int maxTicks=Mathf.RoundToInt(12f/Time.fixedDeltaTime);
+            while(sim.Speed<100f/3.6f && elapsed<maxTicks) {yield return tick; elapsed++;}
+            Check(sim.Speed>=100f/3.6f && sim.Gear>=2 && sim.Bottle>.999f && car.Drive.Down==4,
+                $"{model} 100 km/h in {elapsed*Time.fixedDeltaTime:F2} s gear={sim.Gear} speed={sim.Speed*3.6f:F1} km/h");
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.S));
+            yield return new WaitForSeconds(.55f);
+            Check(sim.Speed<25f && wheels.Take(2).All(w=>w.brakeTorque>100f),
+                $"{model} foot brake to {sim.Speed*3.6f:F1} km/h");
+            InputSystem.QueueStateEvent(keys,new KeyboardState());
+            yield return Frames(3);
+        }
+        yield return KeyDown(Key.B);
+        yield return KeyDown(Key.F9);
+        yield return new WaitForSeconds(.8f);
+    }
+
     IEnumerator CheckR6(FreeRoamGame session)
     {
-        deadline=Time.realtimeSinceStartup+105;
+        deadline=Time.realtimeSinceStartup+175;
         var car=session.Vehicle;
         var drive=car.Drive; var sim=drive.Sim;
         Check(sim && drive.Coachwork && drive.Motor && car.GetComponents<Rigidbody>().Length==1,"R6 single shared chassis, engine and body");
         if(!sim)yield break;
         Check(drive.Down==4 && Mathf.Abs(sim.Body.mass-1200)<1 && Mathf.Abs(Time.fixedDeltaTime-.01f)<.0001f &&
             !sim.Club && drive.Coachwork.Lights,"classic suspension "+drive.Down+" mass "+sim.Body.mass+" dt "+Time.fixedDeltaTime);
-        Check(!drive.OnColliders && car.GetComponentsInChildren<WheelCollider>(true).Length==0, "E30 has no duplicate WheelColliders");
+        E30Wheels(car,"Classic spawn");
         Beauty(car,"Classic");
         yield return KeyDown(Key.L);
         Check(!drive.Coachwork.Lights,"lights switched off");
@@ -169,10 +325,21 @@ public sealed class StudioCheck : MonoBehaviour
         Check(sim.Club && Mathf.Abs(sim.Body.mass-1230)<1 && sim.Boost<.02f && !drive.Coachwork.Lights,"Club tune");
         Beauty(car,"DayClub");
         yield return WithUI("ClubDrive");
+        var wheels=E30Wheels(car,"Club");
+        if(wheels.Length!=4)yield break;
+        var dry=wheels.Select(w=>new Vector2(w.forwardFriction.stiffness,w.sidewaysFriction.stiffness)).ToArray();
         foreach (var weather in new[]{"Wet","Rain","Snow","Dry"}) {
             yield return KeyDown(Key.F5,12);
+            yield return new WaitForFixedUpdate();
             int expected=Array.IndexOf(new[]{"Dry","Wet","Rain","Snow"},weather);
             Check(session.Climate.Condition==expected && sim.Weather==expected && (expected==0 || sim.PavementGrip<1),"R6 "+weather+" grip="+sim.PavementGrip);
+            bool matched=true;
+            for(int i=0;i<4;i++){
+                float longitudinal=wheels[i].forwardFriction.stiffness/dry[i].x;
+                float lateral=wheels[i].sidewaysFriction.stiffness/dry[i].y;
+                matched &= Mathf.Abs(longitudinal-sim.PavementGrip)<.02f && Mathf.Abs(lateral-sim.PavementGrip)<.02f;
+            }
+            Check(matched,$"{weather} WheelCollider grip forward={wheels[0].forwardFriction.stiffness:F2} side={wheels[0].sidewaysFriction.stiffness:F2}");
             Snap("Day"+weather);
         }
         yield return KeyDown(Key.T,9);
@@ -185,6 +352,7 @@ public sealed class StudioCheck : MonoBehaviour
         yield return KeyDown(Key.RightBracket);
         Check(sim.Assist && sim.Manual && sim.Gear==1,"manual shift");
         yield return KeyDown(Key.J);
+        yield return OnPad(car);
         yield return KeyDown(Key.F2);
         Check(drive.Recorder.Active,"log start");
         InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W));
@@ -199,17 +367,25 @@ public sealed class StudioCheck : MonoBehaviour
         float speed=sim.Speed;
         yield return new WaitForSeconds(.45f);
         Check(sim.Speed<speed,"lift-off "+speed+" to "+sim.Speed);
+        float grip=wheels[2].sidewaysFriction.stiffness;
         InputSystem.QueueStateEvent(keys,new KeyboardState(Key.A,Key.Space));
-        yield return new WaitForSeconds(.15f);
-        Check(sim.Handbrake && Mathf.Abs(sim.Tires[2].omega)<1f && sim.RackDegrees<0,"handbrake lock and steer "+sim.RackDegrees+" left rear="+sim.Tires[2].omega);
-        InputSystem.QueueStateEvent(keys,new KeyboardState());
-        yield return new WaitForSeconds(.15f);
-        Check(!sim.Handbrake,"handbrake release");
+        yield return new WaitForSeconds(.22f);
+        float lockBrake=Mathf.Min(wheels[2].brakeTorque,wheels[3].brakeTorque);
+        float lockRpm=Mathf.Max(Mathf.Abs(wheels[2].rpm),Mathf.Abs(wheels[3].rpm));
+        Check(sim.Handbrake && sim.Speed>2 && lockBrake>100 && lockRpm<30 && wheels[2].sidewaysFriction.stiffness<grip,
+            $"Club handbrake rear brake={lockBrake:F0} Nm peak rear rpm={lockRpm:F1} grip={wheels[2].sidewaysFriction.stiffness:F2}/{grip:F2}");
+        Check(sim.RackDegrees<0 && wheels[0].steerAngle<-.1f && wheels[1].steerAngle<-.1f,
+            $"Club left steer angles={wheels[0].steerAngle:F1}/{wheels[1].steerAngle:F1} slip={sim.Slip:F1}");
+        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W));
+        yield return new WaitForSeconds(.55f);
+        Check(!sim.Handbrake && wheels.Skip(2).All(w=>w.brakeTorque<lockBrake*.5f && w.rpm>1 && w.sidewaysFriction.stiffness>=grip*.95f),
+            $"Club release rear rpm={wheels[2].rpm:F1}/{wheels[3].rpm:F1} grip={wheels[2].sidewaysFriction.stiffness:F2} slip={sim.Slip:F1}");
         yield return KeyDown(Key.F2);
         Check(!drive.Recorder.Active && string.IsNullOrEmpty(drive.Recorder.LastError),"log saved");
         yield return KeyDown(Key.F9);
         yield return new WaitForSeconds(.8f);
         Check(sim.Club && sim.Bottle>.999f && sim.Speed<.4f && drive.Down==4,"Club reset and refill");
+        E30Wheels(car,"Club reset");
         yield return KeyDown(Key.F1);
         Check(Click("E30 Classic") && !sim.Club,"F1 Classic");
         yield return KeyDown(Key.F1);
@@ -220,6 +396,11 @@ public sealed class StudioCheck : MonoBehaviour
         yield return new WaitForSeconds(.4f);
         Snap("Far");
         for (int i=0;i<3;i++) yield return KeyDown(Key.C);
+        yield return CompareLaunches(car);
+        yield return CheckTurn(car);
+        yield return KeyDown(Key.B);
+        yield return CheckTurn(car);
+        yield return KeyDown(Key.B);
     }
 
     IEnumerator FactoryDrive(Car vehicle)
@@ -313,6 +494,7 @@ public sealed class StudioCheck : MonoBehaviour
         var distance=Vector3.Distance(at,free.Vehicle.transform.position);
         Check(distance>5,"actual drive "+distance.ToString("F1")+" metres");
         Snap("CityDrive");
+        yield return CheckMovingSwitch(free.Vehicle);
         yield return KeyDown(Key.F9,10);
         yield return new WaitForSeconds(.5f);
         yield return KeyDown(Key.E);
@@ -325,7 +507,9 @@ public sealed class StudioCheck : MonoBehaviour
             Check(Click(kind.name) && free.Vehicle.kind.id==kind.id && Car.Mine==free.Vehicle,"F1 select "+kind.name);
             yield return Frames(9);
             yield return FactoryDrive(free.Vehicle);
+            if(kind.id=="falke")yield return CheckTurn(free.Vehicle);
         }
+        if(pad) Destroy(pad);
         Check(Mathf.Abs(Time.fixedDeltaTime-.02f)<.0001f && !free.Vehicle.Drive.Sim,"factory physics restored");
         yield return KeyDown(Key.F1);
         Check(Click("E30 Club") && free.Vehicle.Drive.Sim && free.Vehicle.Drive.Sim.Club,"F1 swap back to Club");
@@ -345,7 +529,8 @@ public sealed class StudioCheck : MonoBehaviour
         yield return new WaitForSeconds(1.05f);
         yield return KeyDown(Key.Escape);
         Check(FindAnyObjectByType<PauseMenu>(),"pause");
-        Check(!free.Vehicle.Drive.OnColliders && free.Vehicle.Drive.Sim && free.Vehicle.Drive.Sim.Club,"Club returns to Redline solver");
+        Check(free.Vehicle.Drive.OnColliders && free.Vehicle.Drive.Sim && free.Vehicle.Drive.Sim.Club,"Club returns with Redline and WheelColliders");
+        if(free.Vehicle.Drive.Sim)E30Wheels(free.Vehicle,"Club after travel");
         yield return AudioPanel(free.Vehicle.Drive);
         yield return WithUI("Pause");
         if(!Click("Main menu")){Check(false,"return button");Loading.Go("Menu");}
