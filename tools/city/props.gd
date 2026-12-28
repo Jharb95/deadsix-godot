@@ -1865,14 +1865,7 @@ func _bank() -> void:
 			var n: int = maxi(high.call(roundi(q[0]), roundi(q[1])), maxi(high.call(floori(q[0]), floori(q[1])), high.call(ceili(q[0]), ceili(q[1]))))
 			_cash(Transform3D(Basis(Vector3.UP, q[2]), Vector3(-0.395 + q[0] * 0.158, 0.12 + n * 0.11, -0.34 + q[1] * 0.068)), 1, n + int(q[1]), Color(0.80, 0.80, 0.71), [true, true, true, true], true)
 		kit.goods = false)
-	_make("atm", [0.35, 1.6, 0.35], func():
-		_s("steel", Vector3(-0.35, 0, -0.35), Vector3(0.35, 1.6, 0.25), Color(0.13, 0.2, 0.32), 0.03)
-		_on("atm", -0.18, 1.12, 0.18, 1.38, 0.2515)
-		_on("atm", -0.34, 1.43, 0.34, 1.57, 0.2515, Color.WHITE, Rect2(0, 0.02, 1, 0.2))
-		_on("m_door", -0.31, 0.06, 0.31, 0.8, 0.2512, Color(0.24, 0.36, 0.56))
-		_s("steel", Vector3(-0.3, 0.85, 0.2), Vector3(0.3, 0.92, 0.38), GREY)
-		_flat("pad", -0.09, 0.22, 0.09, 0.36, 0.9212)
-		_b("steel", Vector3(-0.15, 0.98, 0.25), Vector3(0.15, 1.02, 0.262), BLACK, "b"))
+	_make("atm", [0.3, 1.66, 0.36], _atm)
 	_make("rope_post", [], func():
 		_r("steel", Vector3.ZERO, Vector3(0, 0.04, 0), 0.16, 0.12, Color(0.6, 0.5, 0.28), 16)
 		_r("steel", Vector3(0, 0.04, 0), Vector3(0, 0.95, 0), 0.025, -1, Color(0.6, 0.5, 0.28), 10)
@@ -1880,6 +1873,69 @@ func _bank() -> void:
 		for i in 10:
 			var f := func(k: float) -> Vector3: return Vector3(k * 0.16, 0.9 - 0.24 * (1.0 - pow(k / 5.0 - 1.0, 2.0)), 0)
 			_r("carpet", f.call(float(i)), f.call(float(i + 1)), 0.022, -1, Color(0.28, 0.04, 0.05), 7))
+
+
+## The cash machine, after a free-standing lobby ATM (an NCR SelfServ 22 is 0.49 m wide and 1.54 high) and the one in the reference
+## picture Muzz gave: lit sign on top, a hood around a dark face with the screen leaning back, four keys on each side of it, card
+## reader and receipt slot on the right, the PIN pad on a sloping deck, the cash slot in the lip under it, a locked door below.
+## Every part somebody will use later is a shape of its own. Nothing here shares a plane with anything else.
+func _atm() -> void:
+	var body := Color(0.84, 0.84, 0.81)
+	var face := Color(0.10, 0.17, 0.37)
+	var old := T
+	_s("steel", Vector3(-0.275, 0, -0.34), Vector3(0.275, 0.157, 0.195), Color(0.19, 0.24, 0.33), 0.008)       # the plinth, set back for your toes
+	_s("steel", Vector3(-0.29, 0.16, -0.35), Vector3(0.29, 0.78, 0.22), body, 0.018)                           # the safe
+	_on("m_door", -0.255, 0.19, 0.255, 0.75, 0.2235, body)
+	_r("steel", Vector3(0.2, 0.47, 0.222), Vector3(0.2, 0.47, 0.236), 0.016, -1, LIGHT, 14)                    # its lock
+	_b("steel", Vector3(0.1985, 0.462, 0.236), Vector3(0.2015, 0.478, 0.2368), BLACK, "b")
+	_s("steel", Vector3(-0.2, 0.44, 0.222), Vector3(-0.17, 0.5, 0.24), DARK, 0.006)                            # and handle
+	_on("atm_stickers", -0.245, 0.672, -0.095, 0.737, 0.2265, Color.WHITE, Rect2(0, 0.5, 0.5, 0.5))            # camera notice
+	_on("atm_stickers", 0.095, 0.672, 0.245, 0.737, 0.2265, Color.WHITE, Rect2(0.5, 0.5, 0.5, 0.5))            # who to call
+	_s("steel", Vector3(-0.29, 0.783, -0.35), Vector3(0.29, 0.88, 0.36), body, 0.014)                          # the lip that sticks out
+	_s("steel", Vector3(-0.17, 0.797, 0.358), Vector3(0.17, 0.866, 0.372), LIGHT, 0.006)                       # where the money comes out
+	_b("steel", Vector3(-0.15, 0.812, 0.372), Vector3(0.15, 0.84, 0.3735), BLACK, "b")
+	_b("steel", Vector3(-0.148, 0.822, 0.3735), Vector3(0.148, 0.829, 0.376), DARK, "b")                       # its shutter
+	_b("neon_green", Vector3(-0.15, 0.849, 0.372), Vector3(0.15, 0.855, 0.3738), Color.WHITE, "b")
+	_on("atm_stickers", -0.278, 0.818, -0.188, 0.845, 0.3632, Color.WHITE, Rect2(0.3, 0, 0.3333, 0.2308))      # CASH
+	T = old * Transform3D(Basis(Vector3.RIGHT, 0.44), Vector3(0, 0.88, 0.36))                                # the deck: y = out of it, -z = up its slope
+	_b("steel", Vector3(-0.2645, -0.09, -0.2155), Vector3(0.2645, 0, 0), body, "d")
+	_s("steel", Vector3(-0.078, -0.004, -0.168), Vector3(0.078, 0.006, -0.036), LIGHT, 0.004)                 # PIN pad
+	_flat("atm_keys", -0.066, -0.156, 0.066, -0.048, 0.0092)
+	for x: float in [-1.0, 1.0]:                                                                               # the shield against looks
+		_b("steel", Vector3(x * 0.089 - 0.004, 0.0005, -0.176), Vector3(x * 0.089 + 0.004, 0.034, -0.05), BLACK)
+	_b("steel", Vector3(-0.085, 0.0005, -0.18), Vector3(0.085, 0.034, -0.172), BLACK)
+	_r("steel", Vector3(-0.2, 0, -0.1), Vector3(-0.2, 0.004, -0.1), 0.011, -1, LIGHT, 12)                      # headphones
+	_r("steel", Vector3(-0.2, 0.004, -0.1), Vector3(-0.2, 0.0046, -0.1), 0.004, -1, BLACK, 8)
+	for i in 3:                                                                                                # speaker
+		_b("steel", Vector3(0.15, 0.0005, -0.13 + i * 0.022), Vector3(0.235, 0.0012, -0.12 + i * 0.022), BLACK, "d")
+	T = old
+	_s("steel", Vector3(-0.29, 0.883, -0.35), Vector3(0.29, 1.42, 0.16), body, 0.018)                          # the hood: back, cheeks, brow
+	for x: float in [-1.0, 1.0]:
+		_b("steel", Vector3(minf(x * 0.2885, x * 0.265), 0.883, 0.158), Vector3(maxf(x * 0.2885, x * 0.265), 1.418, 0.25), body, "b")
+	_b("steel", Vector3(-0.265, 1.357, 0.158), Vector3(0.265, 1.418, 0.25), body, "bu")
+	_b("steel", Vector3(-0.265, 0.9, 0.16), Vector3(0.265, 1.357, 0.1635), face, "b")                          # the dark face inside it
+	_b("glow_white", Vector3(-0.2, 1.352, 0.17), Vector3(0.2, 1.3565, 0.24), Color(0.8, 0.85, 1.0), "bu")      # light under the brow
+	_r("steel", Vector3(-0.232, 1.318, 0.1635), Vector3(-0.232, 1.318, 0.172), 0.014, 0.011, BLACK, 12)        # camera
+	_r("steel", Vector3(-0.232, 1.318, 0.172), Vector3(-0.232, 1.318, 0.1735), 0.007, -1, Color(0.1, 0.1, 0.22), 8)
+	T = old * Transform3D(Basis(Vector3.RIGHT, -0.2), Vector3(-0.047, 1.165, 0.168))                         # the screen leans back
+	_s("steel", Vector3(-0.185, -0.125, -0.02), Vector3(0.185, 0.125, 0.03), BLACK, 0.008)
+	_on("atm", -0.14, -0.101, 0.14, 0.101, 0.0335)
+	for x: float in [-1.0, 1.0]:                                                                               # a key beside each choice
+		for y: float in [0.0155, -0.014, -0.0435, -0.073]:
+			_s("steel", Vector3(x * 0.163 - 0.012, y - 0.008, 0.028), Vector3(x * 0.163 + 0.012, y + 0.008, 0.0345), GREY, 0.003)
+	T = old
+	_s("steel", Vector3(0.162, 1.2, 0.161), Vector3(0.254, 1.262, 0.186), LIGHT, 0.006)                        # card reader
+	_b("neon_green", Vector3(0.168, 1.222, 0.186), Vector3(0.248, 1.242, 0.1868), Color.WHITE, "b")
+	_b("steel", Vector3(0.172, 1.2275, 0.1868), Vector3(0.244, 1.2365, 0.1876), BLACK, "b")
+	_on("atm_stickers", 0.163, 1.272, 0.253, 1.337, 0.1668, Color.WHITE, Rect2(0, 0, 0.3, 0.5))
+	_s("steel", Vector3(0.162, 1.075, 0.161), Vector3(0.254, 1.112, 0.18), DARK, 0.005)                        # receipt
+	_b("steel", Vector3(0.172, 1.09, 0.18), Vector3(0.244, 1.097, 0.1808), BLACK, "b")
+	_b("steel", Vector3(0.18, 1.083, 0.1808), Vector3(0.236, 1.0935, 0.1812), Color(0.92, 0.92, 0.88), "b")    # one left hanging out
+	_on("atm_stickers", 0.163, 1.12, 0.253, 1.1445, 0.1668, Color.WHITE, Rect2(0.6333, 0, 0.3667, 0.2308))
+	_on("atm_stickers", -0.15, 0.985, 0.06, 1.02, 0.1668, Color.WHITE, Rect2(0.3, 0.2308, 0.7, 0.2692))        # cards it takes
+	_b("steel", Vector3(-0.2, 1.42, -0.22), Vector3(0.2, 1.443, 0.08), DARK, "d")                              # the sign on top
+	_s("steel", Vector3(-0.275, 1.443, -0.06), Vector3(0.275, 1.66, 0.12), LIGHT, 0.01)
+	_on("atm_sign", -0.257, 1.459, 0.257, 1.644, 0.1232)
 
 
 ## Strapped notes on top of each other, standing on t. straps: how many; from: which ones of the printed ten. open: which sides you can

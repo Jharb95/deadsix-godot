@@ -31,6 +31,9 @@ LOOKS = {
     'amber': C(.22, .075, .015, .08), 'green_glass': C(.02, .10, .035, .08), 'clear_glass': C(.42, .47, .47, .06), 'dark_glass': C(.02, .012, .01, .08), 'blue_glass': C(.03, .12, .24, .08),
     # lit tubes: HubBuilder gives these the project's own glowing materials
     'glow_pink': C(1, .16, .42, .5, glow=(1, .16, .42)), 'glow_red': C(1, .10, .06, .5, glow=(1, .10, .06)), 'glow_blue': C(.10, .55, 1, .5, glow=(.10, .55, 1)), 'glow_warm': C(1, .66, .32, .5, glow=(1, .66, .32)), 'glow_green': C(.15, 1, .40, .5, glow=(.15, 1, .40)),
+    # the cash machine: powder-coated steel, the dark face around its screen, its plinth, the three colored keys, and two small lights (not called glow_, so a scene built before shows them the same)
+    'atm_body': C(.67, .67, .62, .42, .1), 'atm_face': C(.010, .025, .11, .35), 'atm_base': C(.03, .047, .09, .5), 'lit_white': C(.8, .85, 1, .5, glow=(.8, .85, 1.)), 'lit_green': C(.15, 1, .40, .5, glow=(.15, 1, .40)),
+    'key_red': C(.52, .022, .013, .4), 'key_yellow': C(.76, .48, .014, .4), 'key_green': C(.02, .28, .07, .4),
 }
 
 
@@ -580,14 +583,37 @@ def small_things():
         p.flat('labels', (0, 0, -.012), (.52, 1.04), 'z-', paper(i))
         frame(p, (0, 0, 0), (.52, 1.04), 'z-', 'black' if i % 2 else 'walnut_red', .035, .03)
     out.append(m)
-    m = Model('hub_atm'); p = m.part()                                     # front to z-
-    p.box('iron', (0, .70, .06), (.62, 1.40, .50), 1, .02); p.box('black', (0, 1.52, .10), (.62, .28, .42), 1, .02)
-    p.flat('screens', (0, 1.525, -.1105), (.50, .19), 'z-', (.02, .36, .23, .48))
-    with p.push((0, 1.16, -.196), pitch=-14): p.box('black', (0, 0, .02), (.46, .38, .05), 1, .008); p.flat('screens', (0, 0, -.0055), (.40, .32), 'z-', screen(0))
-    p.box('steel', (0, .90, -.24), (.50, .035, .16), 1, .006)
-    for i in range(4):
-        for j in range(3): p.box('white', (-.05 + j * .032, .9205, -.285 + i * .030), (.024, .008, .022), 1, .002)
-    p.box('black', (.19, .9185, -.24), (.09, .004, .02), 1); p.box('steel', (0, .72, -.196), (.36, .06, .02), 1, .006); p.box('black', (0, .72, -.2065), (.28, .02, .002), 1)
+    m = Model('hub_atm'); p = m.part()                                     # front to z-; the same machine as "atm" in tools/city/props.gd
+    def B(look, a, b, bevel=0.):                                           # a box between two corners, in that file's directions (front to z+)
+        a, b = np.array(a, float), np.array(b, float); p.box(look, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -(a[2] + b[2]) / 2), np.abs(b - a), 1, bevel)
+    def here(at, lean): return p.push((at[0], at[1], -.04 - at[2]), pitch=math.degrees(-lean))
+    with p.push((0, 0, -.04)):
+        B('atm_base', (-.275, 0, -.34), (.275, .157, .195), .008); B('atm_body', (-.29, .16, -.35), (.29, .78, .22), .018)
+        B('atm_body', (-.255, .19, .22), (.255, .75, .2235), .003)                                               # the door of the safe, its lock and handle
+        p.tube('steel', [(.2, .47, -.222), (.2, .47, -.236)], .016, 14); B('black', (.1985, .462, .236), (.2015, .478, .2368)); B('iron', (-.2, .44, .222), (-.17, .5, .24), .006)
+        B('atm_body', (-.29, .783, -.35), (.29, .88, .36), .014); B('steel', (-.17, .797, .358), (.17, .866, .372), .006)   # the lip, and where the money comes out
+        B('black', (-.15, .812, .372), (.15, .84, .3735)); B('iron', (-.148, .822, .3735), (.148, .829, .376)); B('lit_green', (-.15, .849, .372), (.15, .855, .3738))
+        B('atm_body', (-.29, .883, -.35), (.29, 1.42, .16), .018)                                                 # the hood: back, cheeks, brow
+        for x in (-1, 1): B('atm_body', (x * .265, .883, .158), (x * .2885, 1.418, .25))
+        B('atm_body', (-.265, 1.357, .158), (.265, 1.418, .25)); B('atm_face', (-.265, .9, .16), (.265, 1.357, .1635)); B('lit_white', (-.2, 1.352, .17), (.2, 1.3565, .24))
+        p.tube('black', [(-.232, 1.318, -.1635), (-.232, 1.318, -.172)], [.014, .011], 12)                         # camera
+        B('steel', (.162, 1.2, .161), (.254, 1.262, .186), .006); B('lit_green', (.168, 1.222, .186), (.248, 1.242, .1868)); B('black', (.172, 1.2275, .1868), (.244, 1.2365, .1876))   # card reader
+        B('iron', (.162, 1.075, .161), (.254, 1.112, .18), .005); B('black', (.172, 1.09, .18), (.244, 1.097, .1808)); B('white', (.18, 1.083, .1808), (.236, 1.0935, .1812))            # receipt
+        B('iron', (-.2, 1.42, -.22), (.2, 1.443, .08)); B('white', (-.275, 1.443, -.06), (.275, 1.66, .12), .01)  # the sign on top
+        p.flat('screens', (0, 1.5515, -.1232), (.514, .185), 'z-', (.02, .36, .23, .48))
+    with here((0, .88, .36), .44):                                         # the deck: y = out of it, +z = up its slope
+        p.box('atm_body', (0, -.045, .10775), (.529, .09, .2155), 1); p.box('steel', (0, .001, .102), (.156, .01, .132), 1, .004)
+        for i in range(4):                                                 # the PIN pad, one key each
+            for j in range(4):
+                look = ('white' if (i < 3 or j == 1) else 'steel') if j < 3 else ('key_red', 'key_yellow', 'key_green', 'iron')[i]
+                p.box(look, (-.049 + j * .0282 + (.003 if j == 3 else 0), .0075, .152 - i * .0246), (.030 if j == 3 else .024, .005, .020), 1, .0015)
+        for x in (-1, 1): p.box('black', (x * .089, .017, .113), (.008, .033, .126), 1)
+        p.box('black', (0, .017, .176), (.17, .033, .008), 1); p.tube('steel', [(-.2, 0, .1), (-.2, .004, .1)], .011, 12)
+        for i in range(3): p.box('black', (.1925, .0008, .125 - i * .022), (.085, .0008, .01), 1)
+    with here((-.047, 1.165, .168), -.2):                                  # the screen leans back, a key beside each choice
+        p.box('black', (0, 0, -.005), (.37, .25, .05), 1, .008); p.flat('screens', (0, 0, -.0335), (.26, .202), 'z-', screen(0))
+        for x in (-1, 1):
+            for y in (.0155, -.014, -.0435, -.073): p.box('steel', (x * .163, y, -.03125), (.024, .016, .0065), 1, .003)
     out.append(m)
     m = Model('hub_terminal'); p = m.part()                                # where your ride waits, front to z-
     p.box('iron', (0, .03, 0), (.42, .06, .34), 1, .01); p.box('iron', (0, .60, .04), (.16, 1.16, .12), 1, .015)
