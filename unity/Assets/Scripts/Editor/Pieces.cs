@@ -34,13 +34,14 @@ namespace DeadSix.Editing
             var menu = all || !File.Exists(MenuBuilder.ScenePath);
             var home = all || !File.Exists(HomeBuilder.ScenePath);
             var city = all || !File.Exists(CityBuilder.ScenePath);
+            var hub = all || !File.Exists(HubBuilder.ScenePath);
             if (!range && !downtown && !menu && !home && !city)
             {
                 // the range from before gets replaced, and nothing else: the other scenes may have been changed by hand
-                // the home base from before stays as it is, and gets its garage
+                // the home base from before stays as it is, and gets its garage. The motel is built if it isn't there
                 var oldRange = RangeBuilder.Old && Models().Where(p => p.Contains("/Range/")).All(Complete);
                 var noGarage = GarageBuilder.Missing && GarageBuilder.DoorIsThere;
-                if ((oldRange || noGarage) && EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                if ((oldRange || noGarage || hub) && EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
                 {
                     var open = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
                     if (oldRange)
@@ -50,6 +51,8 @@ namespace DeadSix.Editing
                     }
                     if (noGarage)
                         Try("The garage", GarageBuilder.AddToHome);
+                    if (hub)
+                        Try("The motel", HubBuilder.Build);
                     AllScenes();
                     EditorSceneManager.OpenScene(File.Exists(open) ? open : MenuBuilder.ScenePath);
                     return;
@@ -71,6 +74,8 @@ namespace DeadSix.Editing
                 Try("The Trenches", CityBuilder.Build);
             if (home)
                 Try("The home base", HomeBuilder.Build);
+            if (hub)
+                Try("The motel", HubBuilder.Build);
             if (menu)
                 Try("The main menu", MenuBuilder.Build);
             AllScenes();
@@ -99,7 +104,7 @@ namespace DeadSix.Editing
         /// </summary>
         public static void AllScenes()
         {
-            var ours = new[] { MenuBuilder.ScenePath, DowntownBuilder.ScenePath, HomeBuilder.ScenePath, CityBuilder.ScenePath, RangeBuilder.ScenePath };
+            var ours = new[] { MenuBuilder.ScenePath, DowntownBuilder.ScenePath, HomeBuilder.ScenePath, CityBuilder.ScenePath, RangeBuilder.ScenePath, HubBuilder.ScenePath };
             var had = EditorBuildSettings.scenes;
             var want = ours.Where(File.Exists).Select(p => new EditorBuildSettingsScene(p, true)).Concat(had.Where(s => !ours.Contains(s.path))).ToArray();
             if (!want.Select(s => s.path).SequenceEqual(had.Select(s => s.path)) || had.Any(s => !s.enabled && ours.Contains(s.path)))

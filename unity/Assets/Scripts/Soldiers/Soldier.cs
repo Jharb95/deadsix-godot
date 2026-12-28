@@ -41,6 +41,8 @@ namespace DeadSix
         public bool atEase;
         /// <summary>The car they sit in. Without one, somebody who sits isn't drawn.</summary>
         [NonSerialized] public Car ride;
+        /// <summary>They sit at a table.</summary>
+        [NonSerialized] public SoldierBody.Chair chair;
         public bool silent;                         // no sounds: for the soldier that shows yourself
         string gunShown = "";
         int levelShown;
@@ -251,7 +253,7 @@ namespace DeadSix
         public bool Crawls => Is(Doing.Crawl);
         /// <summary>In a car.</summary>
         public bool Sits => Is(Doing.Sit);
-        bool NoGun => down || Crawls || Sits || Is(Doing.Bandage);
+        bool NoGun => chair != null || down || Crawls || Sits || Is(Doing.Bandage);
 
         void Travel(float dt)
         {
@@ -274,6 +276,7 @@ namespace DeadSix
             if (!model.gameObject.activeSelf)
                 return;
             Sit(Sits && ride);
+            body.chair = chair;
             body.velocity = new Vector2(-Vector3.Dot(Velocity, transform.right), Vector3.Dot(Velocity, transform.forward));
             body.crouch = crouch;
             body.pitch = now.pitch * Mathf.Deg2Rad;

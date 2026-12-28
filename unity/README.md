@@ -83,6 +83,16 @@ How it drives is in `Scripts/Cars/CarDrive.cs` (springs, tires, engine, turning 
 its springs are). `CarCamera.cs` is what you see, `CarSound.cs` what you hear. The numbers come from GTA 5's Sultan RS and footage of its stunt races.
 In code, `CarForSale.Put(stand, CarKind.Get("falke"))` puts one on anything, such as a stand in a showroom.
 
+### The Lucky Six motel
+
+A place to meet where nobody can shoot or be hurt. At the hideout, walk to the way out, press E and choose **Go to the motel**. The parking terminal in front of the motel takes you home again.
+
+- **Blackjack**, **poker** (no limit Texas hold'em) and **roulette** (one zero), with your own cash at home, never real money. Walk up to a table and press E; Esc gets you up again. The other players are computer players, and the dealers can't be seen.
+- Blackjack is dealt from six decks of 52 cards, as in most casinos, and poker from one. The rules are written down at the top of `Scripts/Casino/Blackjack.cs`, `Holdem.cs` and `Roulette.cs`. The roulette ball really rolls: nothing picks the number beforehand.
+- If the game closes while you sit at a table, chips that weren't in play come back to your cash. A bet in play is lost.
+- The scene is `Assets/Scenes/Hub.unity`. It builds itself the first time the project is opened after the update; after that it's yours to change by hand: menu **Dead Six**, **Open the motel**. **Trader spot 1** to **4** in the hall next to the saloon mark where traders can stand later. **Guest at the bar** is a computer player: move, copy or delete it.
+- The models, pictures and sounds are made by `tools/casino`, see its README.
+
 ### Change the garage and the hideout
 
 Menu **Dead Six**, **Open extraction: the home base**. The garage is under **Garage** in the Hierarchy, on the other side of the wall with the red door:
