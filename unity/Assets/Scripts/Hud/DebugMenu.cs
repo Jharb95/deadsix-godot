@@ -7,8 +7,8 @@ namespace DeadSix
 {
     /// <summary>
     /// A panel with buttons, switches and sliders for testing. F1 or ` (the key above Tab) opens and closes it, and the game
-    /// goes on behind it. Always there when you play in Unity; in a finished copy it's hidden until you press
-    /// Ctrl + Alt + Shift + D (then it stays unlocked on that computer). What's in it is up to the game mode, see ZombiesDebug.
+    /// goes on behind it. It works in Unity and in a finished copy alike. Ctrl + Alt + Shift + D locks it away on that computer,
+    /// and the same keys bring it back. What's in it is up to the game mode, see ZombiesDebug.
     /// </summary>
     public class DebugMenu : MonoBehaviour
     {
@@ -23,7 +23,7 @@ namespace DeadSix
         Action whenUsed;
         Action refresh;
 
-        public static bool Available => Application.isEditor || PlayerPrefs.GetInt("debug_unlocked") == 1;
+        public static bool Available => Application.isEditor || PlayerPrefs.GetInt("debug_unlocked", 1) == 1;
         public static bool KeyPressed => Available && (Controls.Pressed(Key.F1) || Controls.Pressed(Key.Backquote));
 
         public bool Open => gameObject.activeSelf;
@@ -47,13 +47,13 @@ namespace DeadSix
             return m;
         }
 
-        /// <summary>The key combination that shows or hides it in finished copies. Returns what to tell the player, or null.</summary>
+        /// <summary>The key combination that locks it away or brings it back in finished copies. Returns what to tell the player, or null.</summary>
         public static string Unlock()
         {
             var k = Keyboard.current;
             if (k == null || !k.dKey.wasPressedThisFrame || !k.ctrlKey.isPressed || !k.altKey.isPressed || !k.shiftKey.isPressed)
                 return null;
-            var now = PlayerPrefs.GetInt("debug_unlocked") == 1 ? 0 : 1;
+            var now = PlayerPrefs.GetInt("debug_unlocked", 1) == 1 ? 0 : 1;
             PlayerPrefs.SetInt("debug_unlocked", now);
             PlayerPrefs.Save();
             return now == 1 ? "Debug menu unlocked. Press F1 to open it." : "Debug menu locked";
