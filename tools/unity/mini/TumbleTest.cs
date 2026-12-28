@@ -123,6 +123,9 @@ static partial class Program
         Shot("front", new Vector3(3.4f, 1.5f, 5.2f), new Vector3(0, 0.6f, 0.2f), 42f);
         Shot("rear", new Vector3(3.2f, 1.7f, -5.4f), new Vector3(0, 0.6f, -0.2f), 42f);
         Shot("wheel", new Vector3(2.6f, 0.7f, 2.3f), new Vector3(0.7f, 0.4f, 1.35f), 42f);
+        Shot("badge", new Vector3(0.35f, 1.35f, 2.75f), new Vector3(0, 0.75f, 1.95f), 24f);
+        Shot("badge-rear", new Vector3(0.3f, 1.0f, -3.1f), new Vector3(0, 0.84f, -2.1f), 24f);
+        Shot("cap", new Vector3(1.75f, 0.45f, 1.75f), new Vector3(0.8f, 0.31f, 1.43f), 32f);
         Shot("far", new Vector3(3.4f, 1.5f, 5.2f), new Vector3(0, 0.6f, 0.2f), 42f, true);
         c.OpenDoor(0, true);
         Wait(1.5f);

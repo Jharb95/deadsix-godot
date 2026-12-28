@@ -33,7 +33,7 @@ Then copy `falke.gltf` and `falke.bin` from `out`, and `cars_*` from `/tmp/cars`
 - `wheels.py` makes a finished car ready for driving (`pack.py` runs it): the calipers get a node of their own (they don't roll along), each wheel gets a disc
   that looks like its spokes at speed, and the soft shadow under the car is a part of its own, so it can stay on the road.
 - `e30.py` dresses the Falke the way dalbarq1 made it in `tools/handling-lab`: wing, front, lamps, mirrors, exhaust and silver wheels (`pack.py` runs it too). The shapes are in `e30.npz`.
-- The names are made up. The Falke has BMW's badge, from the lab; the other two have none.
+- The names are made up. The Falke's badge is our own: six blue and white wedges for Dead Six, where the lab has BMW's four. The other two have none.
 - After running `fit.py kaze`, keep the last two points of its `tail` in line with the one before: the pictures don't show them.
 - The sounds of the door come from `tools/make_car_sounds.py`, the engine, tires and crashes from `tools/make_engine_sounds.py`.
 

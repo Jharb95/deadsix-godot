@@ -1,7 +1,7 @@
 """The Falke the way dalbarq1 made it in tools/handling-lab: a wing, the front of a BMW M3 with its round lamps, orange and white lamps, red mirrors, ribbed
 rear lamps, a plate, an aerial, the exhaust on the left, and silver wheels with crossed spokes. pack.py runs it by itself; for the car that's in the game:
    python3 tools/cars/e30.py unity/Assets/Resources/Cars
-The shapes are in e30.npz, exactly as his E30Nose.cs, E30Wheels.cs and LabCarArt.cs build them. There they're made while you play; here they're part of the
+The shapes are in e30.npz, exactly as his E30Nose.cs, E30Wheels.cs and LabCarArt.cs build them, but the badge has six wedges instead of BMW's four. There they're made while you play; here they're part of the
 model, so the mirrors open with the doors, the wheels blur at speed and there's a lighter copy for far away. All colors share one small picture."""
 import json, os, sys
 import numpy as np
