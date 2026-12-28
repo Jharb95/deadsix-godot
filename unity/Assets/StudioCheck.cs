@@ -340,6 +340,9 @@ public sealed class StudioCheck : MonoBehaviour
             if(i==5 || i==8)Snap("Road"+i);
         }
         Check(travel==10,"travel endpoints="+travel);
+        // Teleport restarts the seat-to-chase transition. Let the camera
+        // clear the roll cage before freezing the view for the panel capture.
+        yield return new WaitForSeconds(1.05f);
         yield return KeyDown(Key.Escape);
         Check(FindAnyObjectByType<PauseMenu>(),"pause");
         Check(!free.Vehicle.Drive.OnColliders && free.Vehicle.Drive.Sim && free.Vehicle.Drive.Sim.Club,"Club returns to Redline solver");
