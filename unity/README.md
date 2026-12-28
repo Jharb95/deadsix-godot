@@ -49,6 +49,9 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
   safes can hold a **purple** key, purple ones a **gold** key. A drill and a key work once.
 - The **bank** is locked: its side and back doors and its windows never open, and the front doors only give way to **C4**, the rarest
   thing in the city (most raids have none; the F1 menu gives you one). Press E to plant it and get at least 8 metres away: 30 seconds later it blows.
+- Three hidden **escape hatches** lie in back alleys, always in the same places. They aren't on the big map or in the list of exits; the small
+  map shows one once you're within 40 meters. C4 opens it in 5 seconds (stand 8 meters back). After that it stays open for everybody: step in,
+  or press E, and you're out at once with your loot. No alarm, and it doesn't make you wanted. The police can't use it. F1 has a button to jump there.
 - The **bank vault** needs a **bank vault drill** (from the trader, or rarely in tool boxes, on tool shelves and in drilled safes):
   90 seconds. The cash pallets behind the door hold 10 to 25 thousand.
 - A white bar under a drill at work shows how far it is. Only the squad that put the drill on sees it.

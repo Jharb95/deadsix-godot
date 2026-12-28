@@ -83,6 +83,8 @@ static partial class Program
                 case "raid-host": RaidHost(); break;
                 case "raid-join": RaidJoin(args[1], args[2]); break;
                 case "raid-picture": RaidPictures(args[1]); break;
+                case "hatch": HatchAlone(); break;
+                case "hatch-picture": HatchPictures(args[1]); break;
                 case "bank-picture": BankPictures(args[1]); break;
                 case "whale-picture": WhalePictures(args[1]); break;
                 case "raid-ends": RaidEnds(); break;

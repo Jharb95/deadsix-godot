@@ -24,7 +24,7 @@ namespace DeadSix
             var bar = new GameObject("Drill bar").AddComponent<DrillBar>();
             bar.box = box;
             bar.transform.SetParent(box.transform, false);
-            bar.transform.localPosition = new Vector3(size.center.x, size.min.y - Under, size.max.z);
+            bar.transform.localPosition = new Vector3(size.center.x, box.IsHatch ? size.max.y + 0.22f : size.min.y - Under, size.max.z);      // over C4 on the ground
             bar.transform.localScale = Vector3.one * (wide / Wide);
             bar.all = new GameObject("Canvas", typeof(Canvas));
             bar.all.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
@@ -51,7 +51,7 @@ namespace DeadSix
         public bool Shown => all.activeSelf;
 
         /// <summary>How full it is, 0 to 1.</summary>
-        public float Full => Mathf.Clamp01(1f - (box.drilled - Time.time) / Locks.TimeFor(box.needs));
+        public float Full => Mathf.Clamp01(1f - (box.drilled - Time.time) / box.TakesFor);
 
         void LateUpdate()
         {

@@ -44,6 +44,7 @@ namespace DeadSix
         GameObject model, drill, plate;
         DrillBar bar;
         MeshRenderer blink;                     // the light on the C4
+        Hatch hatch;
         float beepIn, sinceBeep;
         float tall = 0.35f, deep, lies;
         bool none;
@@ -64,6 +65,8 @@ namespace DeadSix
                 b.lies = RaidGame.BodyLies;     // the body itself is on the ground already; later only a bag is left
             else
                 b.ShowModel(kind == "bag" ? "duffel" : kind);
+            if (b.IsHatch)
+                b.hatch = Hatch.Make(b.transform);
             if (!b.open && !b.IsDoor)
                 b.ShowLock();
             return b;
@@ -112,12 +115,12 @@ namespace DeadSix
             drill.transform.SetParent(transform, false);
             var front = model ? Looks.Size(model.transform, transform).max.z : 0.25f;
             // it holds itself on the door, with the bit pointing in. On the vault next to the wheel, and C4 right where the two doors meet
-            home = IsVault ? new Vector3(-0.99f, 1.38f, 0f) : IsEntrance ? new Vector3(0f, BankDoor.ChargeHigh, 0f) : new Vector3(0, Mathf.Max(tall * 0.55f, 0.3f), front);
+            home = IsVault ? new Vector3(-0.99f, 1.38f, 0f) : IsEntrance ? new Vector3(0f, BankDoor.ChargeHigh, 0f) : IsHatch ? new Vector3(0f, Hatch.Top, 0f) : new Vector3(0, Mathf.Max(tall * 0.55f, 0.3f), front);
             drill.transform.localPosition = home;
-            drill.transform.localRotation = Quaternion.Euler(90, 0, 0);
-            Model(IsVault ? "Raid/vault_drill" : IsEntrance ? "Raid/c4" : "Raid/drill", drill.transform);
+            drill.transform.localRotation = IsHatch ? Quaternion.Euler(0, 24, 0) : Quaternion.Euler(90, 0, 0);       // C4 lies on a hatch
+            Model(IsVault ? "Raid/vault_drill" : TakesC4 ? "Raid/c4" : "Raid/drill", drill.transform);
             bar = DrillBar.Make(this, drill.transform, IsVault ? 0.56f : 0.34f);
-            if (IsEntrance)
+            if (TakesC4)
             {
                 blink = Looks.Quad("Light", Looks.Glow(new Color(6f, 0.25f, 0.1f)), drill.transform);
                 blink.transform.localPosition = Axes.Flip(new Vector3(0.031f, 0.078f, 0.012f));
@@ -139,6 +142,8 @@ namespace DeadSix
                 CityMap.Now.vault.Open(atOnce);
             if (IsEntrance && !open && CityMap.Now && CityMap.Now.bank)
                 CityMap.Now.bank.Blow(atOnce);
+            if (hatch && !open)
+                hatch.Blow(atOnce);
             open = true;
             drilled = 0f;
             Destroy(drill);
@@ -152,8 +157,15 @@ namespace DeadSix
 
         /// <summary>The bank's front doors, which take C4.</summary>
         public bool IsEntrance => kind == "bank";
-        /// <summary>One of the two: it opens, but there's nothing in it.</summary>
-        public bool IsDoor => IsVault || IsEntrance;
+        /// <summary>A hatch in the ground that takes C4 too: a way out of the city, see Hatch.</summary>
+        public bool IsHatch => kind == "hatch";
+        public bool TakesC4 => IsEntrance || IsHatch;
+
+        /// <summary>One of those: it opens, but there's nothing in it.</summary>
+        public bool IsDoor => IsVault || IsEntrance || IsHatch;
+
+        /// <summary>How long the drill or the fuse takes, in seconds.</summary>
+        public float TakesFor => IsHatch ? Locks.HatchFuse : Locks.TimeFor(needs);
 
         public bool Drilling => drilled > 0f;
         public string Table => Locks.Table(kind, needs);
@@ -185,6 +197,8 @@ namespace DeadSix
             {
                 if (kind == "body" || lies > 0f)
                     return transform.position + Vector3.up * 0.3f;
+                if (IsHatch)
+                    return transform.position + Vector3.up * 0.08f;
                 if (IsVault)                    // the wheel
                     return transform.position + Vector3.up * 1.47f + transform.forward * 0.4f;
                 if (IsEntrance)                 // where the C4 goes
@@ -200,17 +214,17 @@ namespace DeadSix
             }
         }
 
-        public override Vector3 DotSeen => bare ? Dot + transform.forward * 0.08f : new Vector3(Dot.x, transform.position.y + tall + 0.05f, Dot.z);
-        public override bool HasDot => !none && !(IsDoor && open);
+        public override Vector3 DotSeen => IsHatch ? Dot : bare ? Dot + transform.forward * 0.08f : new Vector3(Dot.x, transform.position.y + tall + 0.05f, Dot.z);
+        public override bool HasDot => !none && !(IsDoor && open && !IsHatch);
 
-        protected override Vector3 Spot => transform.position + Vector3.up * Mathf.Clamp(tall * 0.7f, 0.3f, bare ? 1.1f : 0.9f);
+        protected override Vector3 Spot => IsHatch ? Dot : transform.position + Vector3.up * Mathf.Clamp(tall * 0.7f, 0.3f, bare ? 1.1f : 0.9f);
 
         public override string Prompt(Player p) => game.PromptFor(this);
         public override void Use(Player p) => game.Search(this);
 
         void Update()
         {
-            if (drill && IsEntrance)
+            if (drill && TakesC4)
                 Tick();
             else if (drill)
                 drill.transform.localPosition += (Vector3)Random.insideUnitCircle * 0.0006f - Vector3.ClampMagnitude(drill.transform.localPosition - home, 0.002f) * 0.3f;
