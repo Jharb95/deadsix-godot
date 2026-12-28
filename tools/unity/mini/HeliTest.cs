@@ -231,7 +231,7 @@ static partial class Program
         Press(Key.E);
         Until("you hold it", () => raid.Riding, 1f);
         ride = Inside<Helicopter.Rider>(raid, "ride");
-        foreach (var t in new[] { 0.2f, 0.4f, 0.7f, 1.2f, 1.6f, 2.5f, 4f, 7f })
+        foreach (var t in new[] { 0.2f, 0.4f, 0.7f, 1.2f, 1.7f, 2.5f, 4.5f, 6.5f })
         {
             while (ride.t < t)
                 Mini.Frame(Frame);

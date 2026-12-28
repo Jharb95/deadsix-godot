@@ -157,7 +157,7 @@ namespace DeadSix
 
         // ================================================================= you
         Vector3 rideFrom;
-        float rideLook, ridePitch;
+        float rideLook, ridePitch, looked;
         bool pulled;
 
         /// <summary>Your eyes, seen from your soles on the rope.</summary>
@@ -168,7 +168,7 @@ namespace DeadSix
             var to = ride.at + ride.turn * rideEyes;
             // the rope shakes when it takes your weight, and a little all the way up
             var since = ride.t - Helicopter.Lift;
-            var jerk = since > 0f ? Mathf.Exp(-since * 3f) * Mathf.Sin(since * 17f) * 0.035f : 0f;
+            var jerk = since > 0f ? Mathf.Exp(-since * 3f) * Mathf.Sin(since * 17f) * 0.05f : 0f;
             var k = Calc.Smooth(0.05f, 0.6f, ride.t);
             flight.eyes.SetPositionAndRotation(Vector3.Lerp(rideFrom, to, k) + Vector3.up * jerk,
                 Quaternion.Slerp(Quaternion.Euler(0, ride.yaw, 0), ride.turn, k));
@@ -200,16 +200,25 @@ namespace DeadSix
             }
             var t = ride.t;
             player.guns.slung = Mathf.Clamp01(t / Helicopter.Sling);
-            if (t < 0.7f)                                   // you look at your hands on the rope, and after that wherever you want
+            if (t < 0.7f)                                   // you look at your hands on the rope
             {
                 var k = Calc.Smooth(0f, 0.6f, t);
                 player.move.seatLook = Mathf.LerpAngle(rideLook, 0f, k);
                 player.move.pitch = Mathf.Lerp(ridePitch, -5f, k);
+                looked = 0f;
+            }
+            else
+            {
+                // as in The Gulag: up along the rope as it pulls, and down at the city as you fly off. The mouse still turns your head
+                var top = flight.Climb(ride.slot);
+                var look = 32f * Calc.Smooth(Helicopter.Lift - 0.2f, Helicopter.Lift + 0.5f, t) - 58f * Calc.Smooth(top - 0.4f, top + 1.6f, t);
+                player.move.pitch = Mathf.Clamp(player.move.pitch + look - looked, -80f, 80f);
+                looked = look;
             }
             if (!pulled && t > Helicopter.Lift)
             {
                 pulled = true;
-                player.guns.Shake(0.35f, 0.3f);
+                player.guns.Shake(0.5f, 0.35f);
             }
             if (t < flight.RideTime(ride.slot))
                 return;

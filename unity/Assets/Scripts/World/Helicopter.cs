@@ -21,8 +21,8 @@ namespace DeadSix
         public const float Sling = 0.55f;               // the gun is on their back
         public const float Lift = 1.25f;                // it pulls
         const float SwingsIn = 0.5f;                    // they stand in front of it
-        const float Flies = 3.4f;                       // and at the top they fly along this long, before the raid is over for them
-        const float UpSpeed = 3.6f, SpeedsUp = 0.8f;    // metres a second, and how long it takes to get there
+        const float Flies = 5f;                         // and at the top they fly along this long, before the raid is over for them
+        const float UpSpeed = 6.8f, SpeedsUp = 0.45f;   // metres a second, and how long it takes to get there: The Gulag yanks everybody off the ground
 
         public const int Room = 5;                      // people on the rope
         public const float GripHigh = 1.57f;            // between somebody's hands, above their soles
