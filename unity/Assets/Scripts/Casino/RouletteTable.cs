@@ -20,9 +20,34 @@ namespace DeadSix
         protected override string Rules => $"Click the cloth to bet, right click to take it back. At most {Ui.Money(MostInside)} on numbers and {Ui.Money(MostOutside)} on the boxes around them, per spot.";
         protected override float Cloth => 0.92f;
         protected override Vector3 Seat => new Vector3(0.25f, 0, -0.98f);
-        protected override (Vector3, Vector3, float) View => watching
-            ? (new Vector3(WheelX + 0.08f, 1.74f, -0.60f), new Vector3(WheelX + 0.02f, 0.95f, -0.035f), 54f)
-            : (new Vector3(0.44f, 1.86f, -0.78f), new Vector3(0.44f, 0.92f, -0.055f), 58f);
+        protected override (Vector3, Vector3, float) View => !watching
+            ? (new Vector3(0.44f, 1.86f, -0.78f), new Vector3(0.44f, 0.92f, -0.055f), 58f)
+            : Close ? CloseUp
+            : (new Vector3(WheelX + 0.08f, 1.74f, -0.60f), new Vector3(WheelX + 0.02f, 0.95f, -0.035f), 54f);
+
+        /// <summary>The ball has left the track and is about to find its number: your eyes go down to the wheel.</summary>
+        public bool Close => watching && rolled && !ball.Rolls;
+
+        /// <summary>
+        /// From above the wheel, on your side of it, to the ball. While it still jumps around you see the whole ring of numbers; once it
+        /// lies in a pocket there's little more than that pocket and the numbers next to it.
+        /// </summary>
+        (Vector3, Vector3, float) CloseUp
+        {
+            get
+            {
+                var middle = new Vector3(WheelX, Cloth + 0.015f, 0);
+                var lies = ball.pocket >= 0;
+                // the eyes lean a little towards the ball, so it isn't seen from behind the cone when it's on the far side
+                var eye = middle + new Vector3(ball.at.x * 0.45f, lies ? 0.50f : 0.62f, ball.at.z * 0.45f - (lies ? 0.26f : 0.34f));
+                if (!lies)
+                    return (eye, middle + ball.at * 0.7f, 34f);
+                // it rides around with the wheel, and your eyes follow slowly (Follows): look that much ahead, or it's never in the middle
+                var w = ball.spin / Follows;
+                var ahead = Quaternion.Euler(0, -Mathf.Atan(w) * Mathf.Rad2Deg, 0) * ball.at * Mathf.Sqrt(1f + w * w);
+                return (eye, middle + new Vector3(ahead.x, ball.at.y, ahead.z), 19f);
+            }
+        }
         protected override string Stake => OnCloth > 0 ? $"On the cloth: {Ui.Money(OnCloth)}" : "";
 
         /// <summary>Its node "Rotor" turns.</summary>
@@ -37,7 +62,7 @@ namespace DeadSix
         Sfx.Looped rolling;
         ChipPile hint;
         Roulette.Spot over;
-        bool betting, go, watching, spins, inPlay;
+        bool betting, go, watching, spins, inPlay, rolled;
         float left;
         int chip = 25;
 
@@ -105,7 +130,7 @@ namespace DeadSix
 
         protected override void Up()
         {
-            watching = false;
+            watching = rolled = false;
             Clear(hint);
             over = null;
             if (!inPlay)
@@ -272,7 +297,7 @@ namespace DeadSix
             marker.gameObject.SetActive(false);
             yield return Wait(0.7f);
             ball.Launch(() => (float)dice.NextDouble());
-            spins = true;
+            spins = rolled = true;
             while (ball.pocket < 0)
                 yield return null;
             Sound("ball_rest", marble.localPosition);
@@ -288,8 +313,8 @@ namespace DeadSix
                 screen.Say(words);
                 screen.Numbers(last);
             }
-            yield return Wait(1.6f);
-            watching = false;
+            yield return Wait(2.2f);                                  // long enough to read the number from close by
+            watching = rolled = false;
             var spot = Roulette.spots.First(s => s.numbers.Length == 1 && s.numbers[0] == number);
             marker.localPosition = On(LineX + spot.x, TopZ - spot.y) + new Vector3(0, bets.Where(b => b.Key.spot == spot).Select(b => b.Value.pile.GetComponent<MeshFilter>().sharedMesh.bounds.max.y).DefaultIfEmpty(0f).Max(), 0);
             marker.gameObject.SetActive(true);
