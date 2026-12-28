@@ -1455,6 +1455,12 @@ static partial class Program
         Press(Key.E);
         Until("it's planted", () => b.Drilling, 6f);
         Expect(kit.Count("c4") == 0 && raid.PromptFor(b) == "", "that used it up");
+        // its timer counts down with the bar under it
+        var clock = b.GetComponentInChildren<FuseClock>();
+        var says = $"00:{FuseClock.Seconds(b.drilled - Time.time):00}";
+        Expect(clock.Reads == says && b.drilled - Time.time > Locks.FuseTime - 3f, $"the C4 shows what's left: {clock.Reads}, and not {says}");
+        Expect(FuseClock.Seconds(30f) == 30 && FuseClock.Seconds(29.9f) == 30 && FuseClock.Seconds(0.4f) == 1 && FuseClock.Seconds(0f) == 0 && FuseClock.Seconds(-1f) == 0, "30 at first, 0 only as it goes off");
+        Expect(FuseClock.Dots(12.8f) && !FuseClock.Dots(12.3f) && FuseClock.Dots(0f), "the dots blink once a second");
         // you stand back, but not far enough
         var (god, shield) = (p.vitals.god, raid.Me.shield);
         (p.vitals.god, raid.Me.shield) = (false, 0f);

@@ -296,11 +296,50 @@ def things():
             p.save(os.path.join(to, f))
 
 
+def blank_timer(path):
+    """The C4 was modelled with 00:30 on its timer. In Unity the game lights the numbers itself and counts down (FuseClock.cs), so the
+    modelled ones go down into the case, where nobody sees them: they are the only parts that lie as a thin layer on the display."""
+    g = json.load(open(path))
+    a, i = g["accessors"][g["meshes"][0]["primitives"][0]["attributes"]["POSITION"]], g["accessors"][g["meshes"][0]["primitives"][0]["indices"]]
+    va, vi = g["bufferViews"][a["bufferView"]], g["bufferViews"][i["bufferView"]]
+    assert a["componentType"] == 5126 and i["componentType"] == 5123 and va.get("byteStride", 12) == 12, "c4.gltf isn't packed the way it was"
+    name = os.path.join(os.path.dirname(path), g["buffers"][0]["uri"])
+    b = bytearray(open(name, "rb").read())
+    at = va.get("byteOffset", 0) + a.get("byteOffset", 0)
+    P = np.frombuffer(bytes(b), "<f4", a["count"] * 3, at).reshape(-1, 3).copy()
+    I = np.frombuffer(bytes(b), "<u2", i["count"], vi.get("byteOffset", 0) + i.get("byteOffset", 0)).reshape(-1, 3)
+    known = {}
+    same = [known.setdefault(tuple(np.round(p, 5)), len(known)) for p in P]        # corners at one place belong together
+    root = list(range(len(known)))
+
+    def find(x):
+        while root[x] != x:
+            root[x] = root[root[x]]
+            x = root[x]
+        return x
+    for t in I:
+        r = [find(same[k]) for k in t]
+        root[r[1]] = root[r[2]] = r[0]
+    parts = {}
+    for k in range(len(P)):
+        parts.setdefault(find(same[k]), []).append(k)
+    moved = 0
+    for part in parts.values():
+        if P[part, 1].min() > 0.0668 and P[part, 1].max() < 0.0680:
+            P[part, 1] -= 0.003
+            moved += 1
+    assert moved in (0, 11), f"the C4's timer has {moved} parts on its display, and not the 11 of 00:30"        # 0: done before
+    b[at:at + a["count"] * 12] = P.astype("<f4").tobytes()
+    open(name, "wb").write(b)
+
+
 def raid():
     """What you search in the city and what stands around at home, and the pictures of everything you can carry."""
     src, to = os.path.join(GAME, "assets", "raid"), os.path.join(OUT, "Resources", "Raid")
     for name in RAID:
         pack(*read(os.path.join(src, name + ".gltf")), src, to, name, "raid")
+        if name == "c4":
+            blank_timer(os.path.join(to, name + ".gltf"))
         if name == "garage_door":
             runpy.run_path(os.path.join(GAME, "tools", "raid", "door_leaf.py"))["split"](os.path.join(to, name + ".gltf"))
     for f in sorted(os.listdir(os.path.join(src, "icons"))):

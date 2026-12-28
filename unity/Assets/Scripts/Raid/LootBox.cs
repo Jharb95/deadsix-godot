@@ -122,6 +122,7 @@ namespace DeadSix
             bar = DrillBar.Make(this, drill.transform, IsVault ? 0.56f : 0.34f);
             if (TakesC4)
             {
+                FuseClock.Make(this, drill.transform);
                 blink = Looks.Quad("Light", Looks.Glow(new Color(6f, 0.25f, 0.1f)), drill.transform);
                 blink.transform.localPosition = Axes.Flip(new Vector3(0.031f, 0.078f, 0.012f));
                 blink.transform.localRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
