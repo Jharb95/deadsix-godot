@@ -16,6 +16,8 @@ namespace UnityEngine.Rendering.Universal
 {
     public enum CameraRenderType { Base, Overlay }
 
+    public class UniversalAdditionalLightData : MonoBehaviour { }
+
     public class UniversalAdditionalCameraData : MonoBehaviour
     {
         public bool renderPostProcessing { get; set; }

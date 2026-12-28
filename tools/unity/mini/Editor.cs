@@ -17,8 +17,8 @@ namespace UnityEditor
     public static class Selection { public static Object[] objects { get; set; } = new Object[0]; public static GameObject[] gameObjects => objects.OfType<GameObject>().ToArray(); public static GameObject activeGameObject { get; set; } public static Transform activeTransform => activeGameObject ? activeGameObject.transform : null; public static Transform[] GetTransforms(SelectionMode how) => activeGameObject ? new[] { activeGameObject.transform } : new Transform[0]; }
     public class CustomEditor : Attribute { public CustomEditor(Type t) { } }
     public class CanEditMultipleObjects : Attribute { }
-    public class SerializedProperty { }
-    public class SerializedObject { public void Update() { } public void ApplyModifiedProperties() { } public SerializedProperty FindProperty(string name) => null; }
+    public class SerializedProperty { public int intValue; }
+    public class SerializedObject { public SerializedObject() { } public SerializedObject(Object o) { } public void ApplyModifiedPropertiesWithoutUndo() { } public void Update() { } public void ApplyModifiedProperties() { } public SerializedProperty FindProperty(string name) => null; }
     public class Editor { public Object target; public Object[] targets; public SerializedObject serializedObject; public virtual void OnInspectorGUI() { } }
     public class EditorWindow { public static T GetWindow<T>(string title) where T : EditorWindow => null; public void Repaint() { } }
     public enum MessageType { None, Info }

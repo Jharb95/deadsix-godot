@@ -56,7 +56,7 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
 
 ### Cars
 
-At the hideout, the door in the wall across from the way out leads to your garage. Cars are for sale at Harbor City Motors in The Trenches:
+At the hideout, the red door in the wall across from the way out opens into your garage: press E and walk in. It falls shut behind you. Cars are for sale at Harbor City Motors in The Trenches:
 walk up to one, press E, and E again to pay with your money at home. The one you bought then stands in your garage. Press E at the driver's door to get in and drive, and E to get out once you stand still.
 
 The car you sat in last is the one you take into The Trenches; the door also lets you choose another one, or go on foot. You start behind the wheel at the
@@ -82,6 +82,18 @@ Cars don't roll over on curbs: `StayUp` in `CarDrive.cs` pushes them back while 
 How it drives is in `Scripts/Cars/CarDrive.cs` (springs, tires, engine, turning in the air) and, for each car, in `CarKind.cs` (weight, power, grip, how soft
 its springs are). `CarCamera.cs` is what you see, `CarSound.cs` what you hear. The numbers come from GTA 5's Sultan RS and footage of its stunt races.
 In code, `CarForSale.Put(stand, CarKind.Get("falke"))` puts one on anything, such as a stand in a showroom.
+
+### Change the garage and the hideout
+
+Menu **Dead Six**, **Open extraction: the home base**. The garage is under **Garage** in the Hierarchy, on the other side of the wall with the red door:
+
+- **Room** has the walls, lamps, lines and roller doors. Move, copy or delete them like anything else, then **Ctrl+S**.
+- **Parking spot ...** is where each car stands, with its front to the arrow. The cars themselves come when you press Play.
+- New things for the garage belong in **Room**, and for the hideout in **Hideout**: each is only drawn while you can see it, which saves speed.
+
+A home base from before the garage was part of it gets it by itself the first time you open the project after the update. Nothing else in it changes except
+the piece of wall behind the red door, and a copy of how it was goes to `unity/Backups`. **Dead Six**, **Build the garage again** makes the garage new and
+throws away changes to the garage, not to the hideout.
 
 ### Move, add and delete furniture in The Trenches
 

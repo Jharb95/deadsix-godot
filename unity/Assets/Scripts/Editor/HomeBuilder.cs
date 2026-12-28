@@ -8,7 +8,7 @@ namespace DeadSix.Editing
 {
     /// <summary>
     /// Builds the home base for extraction and saves it as Assets/Scenes/Home.unity: one room with your stash, the trader and the
-    /// door to the city. Runs by itself the first time the project is opened, and again from the menu Dead Six. After that it's
+    /// door to the city, and the garage next to it (GarageBuilder). Runs by itself the first time the project is opened, and again from the menu Dead Six. After that it's
     /// a normal scene you can change by hand (building it again throws those changes away).
     /// </summary>
     static class HomeBuilder
@@ -44,6 +44,7 @@ namespace DeadSix.Editing
             game.start = new GameObject("Start").transform;
             game.start.SetParent(game.transform, false);
             game.start.SetPositionAndRotation(new Vector3(-1f, 0, 2f), Quaternion.Euler(0, 160, 0));
+            GarageBuilder.Put(room, game);
             // so there is something to see before you press Play; the game turns it off
             var cam = new GameObject("Preview camera", typeof(Camera)).transform;
             cam.SetPositionAndRotation(new Vector3(-4.4f, 1.9f, 3.3f), Quaternion.Euler(10, 128, 0));

@@ -12,6 +12,7 @@ import argparse
 import base64
 import json
 import os
+import runpy
 import shutil
 import struct
 import subprocess
@@ -300,6 +301,8 @@ def raid():
     src, to = os.path.join(GAME, "assets", "raid"), os.path.join(OUT, "Resources", "Raid")
     for name in RAID:
         pack(*read(os.path.join(src, name + ".gltf")), src, to, name, "raid")
+        if name == "garage_door":
+            runpy.run_path(os.path.join(GAME, "tools", "raid", "door_leaf.py"))["split"](os.path.join(to, name + ".gltf"))
     for f in sorted(os.listdir(os.path.join(src, "icons"))):
         if f.endswith(".png"):
             shutil.copy(os.path.join(src, "icons", f), os.path.join(to, "item_" + f))
