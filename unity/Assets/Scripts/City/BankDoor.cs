@@ -17,6 +17,7 @@ namespace DeadSix
         const float Wide = 2.6f, High = 3f, Thick = 0.1f;               // of the opening
         const float Settled = 2.4f, Shaken = 32f, Falls = 9.8f;         // seconds; metres
         const int Stones = 38;
+        const float WindowAside = 1.66f, WindowHigh = 6.625f, WindowWide = 1.35f, WindowTall = 2.25f, Rim = 0.1f;   // the two over the sign, from tools/city/facade.gd
 
         static readonly Vector3 half = new Vector3(0.64f, 1.48f, 0.03f);    // of one door
 
@@ -95,6 +96,21 @@ namespace DeadSix
         /// <summary>Where you stand to plant it, on the ground in front of the middle, and which way that looks.</summary>
         public Vector3 Place => shut.MultiplyPoint3x4(new Vector3(0f, 0f, 0.008f));
         public float Yaw => turn.eulerAngles.y;
+
+        /// <summary>0, 0, 0 is on the ground in the middle of the doorway, z points to the street and x to the left as you look at the bank.</summary>
+        public Matrix4x4 Front => shut;
+
+        /// <summary>The middle of one of the two windows over the sign. side: -1 is the left one from the street, 1 the right one.</summary>
+        public Vector3 Window(int side) => shut.MultiplyPoint3x4(new Vector3(-side * WindowAside, WindowHigh, 0f));
+
+        /// <summary>Which of those two windows this is in, its frame included: -1, 1, or 0 for neither.</summary>
+        public int WindowAt(Vector3 at)
+        {
+            var p = shut.inverse.MultiplyPoint3x4(at);
+            if (Mathf.Abs(p.z) > 0.35f || Mathf.Abs(p.y - WindowHigh) > WindowTall * 0.5f + Rim || Mathf.Abs(Mathf.Abs(p.x) - WindowAside) > WindowWide * 0.5f + Rim)
+                return 0;
+            return p.x > 0f ? -1 : 1;
+        }
 
         /// <summary>In the bank, upstairs too.</summary>
         public bool Inside(Vector3 at)

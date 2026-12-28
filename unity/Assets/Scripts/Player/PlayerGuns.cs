@@ -82,6 +82,8 @@ namespace DeadSix
         public event Action<bool, bool> Hit;
         /// <summary>A bullet went into someone: was it the head, did it kill, and was it this shot's first in them?</summary>
         public event Action<IShootable, bool, bool, bool> Struck;
+        /// <summary>A bullet stopped here, in a wall, a window or the ground. Once for each pellet.</summary>
+        public event Action<Vector3> Landed;
 
         /// <summary>A shot was fired, once for each pull of the trigger, however many pellets.</summary>
         public event Action<Weapon> Fired;
@@ -565,6 +567,7 @@ namespace DeadSix
                     continue;
                 }
                 Fx.Impact(h.point, h.normal, h.collider.transform, false);
+                Landed?.Invoke(h.point);
                 return h.point;
             }
             return from + dir * Range;

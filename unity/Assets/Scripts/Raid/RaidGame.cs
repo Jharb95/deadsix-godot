@@ -23,7 +23,7 @@ namespace DeadSix
     ///
     /// RaidGame.Marks.cs: the squad's colors and waypoints.
     /// This file: who's in the city, coming, leaving and dying. RaidGame.Kit.cs: your things and searching. RaidGame.Law.cs: the
-    /// police and body cams. RaidGame.Spawn.cs: what the debug menu adds.
+    /// police and body cams. RaidGame.Spawn.cs: what the debug menu adds. RaidGame.Whale.cs: an easter egg at the bank.
     /// </summary>
     public partial class RaidGame : PvpGame
     {
@@ -266,6 +266,7 @@ namespace DeadSix
             player.guns.endlessReserve = false;
             player.guns.Carry(Kit.FreePistol);
             player.guns.Fired += w => Fired(w.id);
+            player.guns.Landed += ShotAtWindow;
             player.guns.TookReserve += (g, n) => kit.Take(Items.AmmoOf[g.stats.id], n);
             player.vitals.alive = false;            // until you're brought in
         }
@@ -319,6 +320,7 @@ namespace DeadSix
             Net.FromAnyone("waypoint", HearMark);
             ListenForSpawns();
             ListenForCars();
+            ListenForWhale();
         }
 
         // ================================================================= the city: containers and exits (host)
