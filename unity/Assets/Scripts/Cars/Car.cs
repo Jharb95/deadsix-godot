@@ -154,6 +154,7 @@ namespace DeadSix
             Solid(clear, kind.belt, -half, half, kind.size.x);
             Solid(kind.under + 0.06f, clear, wheels[2].at.z + wheels[2].radius, wheels[0].at.z - wheels[0].radius, kind.size.x * 0.5f);
             Solid(kind.belt, kind.size.y, kind.cabinBack, kind.cabinFront, kind.size.x * 0.76f);
+            CarGlass.On(gameObject, kind.id, false);        // what those boxes are to a bullet: windows let it through
         }
 
         readonly List<Material> made = new List<Material>();
@@ -196,6 +197,10 @@ namespace DeadSix
         // ================================================================= whoever drives it
         /// <summary>You're in the seat, not on your way through the door.</summary>
         public bool Seated => doing == Doing.Sitting || doing == Doing.GettingIn && (anchor.localPosition - toAt).magnitude < 0.35f || doing == Doing.GettingOut && (anchor.localPosition - fromAt).magnitude < 0.35f;
+
+        /// <summary>The driver's head and chest, for whoever aims at them.</summary>
+        public Vector3 Head => Mine == this && anchor ? anchor.position : driver.position;
+        public Vector3 Chest => Head - transform.up * 0.42f;
 
         /// <summary>You look at it from behind, not from the seat.</summary>
         public bool SeenFromBehind => behind != null && behind.Outside > 0.3f;

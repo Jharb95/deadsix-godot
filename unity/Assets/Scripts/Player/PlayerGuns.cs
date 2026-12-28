@@ -548,6 +548,7 @@ namespace DeadSix
         {
             been.Clear();
             RagDoll last = null;
+            var car = new CarGlass.Pass();
             var at = from;
             for (var gone = 0f; gone < Range;)
             {
@@ -556,7 +557,7 @@ namespace DeadSix
                 var to = from + dir * next;
                 if (ballistics)
                     to += Vector3.down * Ballistics.Drop(s, next);
-                if (Flies(from, at, to, s, ref last, ref hit, ref head, ref killed, out var end))
+                if (Flies(from, at, to, s, ref last, ref car, ref hit, ref head, ref killed, out var end))
                     return end;
                 at = to;
                 gone = next;
@@ -565,7 +566,7 @@ namespace DeadSix
         }
 
         /// <summary>One straight piece of a bullet's way. Returns true if it stops there, and where.</summary>
-        bool Flies(Vector3 gun, Vector3 from, Vector3 to, Weapon s, ref RagDoll last, ref bool hit, ref bool head, ref bool killed, out Vector3 end)
+        bool Flies(Vector3 gun, Vector3 from, Vector3 to, Weapon s, ref RagDoll last, ref CarGlass.Pass car, ref bool hit, ref bool head, ref bool killed, out Vector3 end)
         {
             var dir = (to - from).normalized;
             var count = Physics.RaycastNonAlloc(from, dir, hits, Vector3.Distance(from, to), Layers.Shootable | 1 << Layers.Loose, QueryTriggerInteraction.Ignore);
@@ -573,6 +574,13 @@ namespace DeadSix
             for (var i = 0; i < count; i++)
             {
                 var h = hits[i];
+                if (CarGlass.EndsBefore(ref car, from, dir, h.distance, out var inside))
+                {
+                    // it came in through a window and is stuck in a seat or a door
+                    end = inside.point;
+                    Landed?.Invoke(end);
+                    return true;
+                }
                 end = h.point;
                 var damage = s.damage * (ballistics ? Ballistics.Left(s, Vector3.Distance(gun, h.point)) : 1f);
                 if (h.collider.TryGetComponent<HitPart>(out var part))
@@ -603,8 +611,17 @@ namespace DeadSix
                     }
                     continue;
                 }
-                Fx.Impact(h.point, h.normal, h.collider.transform, false);
+                // a car: through a window it flies on, into the car and maybe out the other side. Its metal stops it
+                if (CarGlass.GoesOn(ref car, h, from, dir, true, out var metal))
+                    continue;
+                Fx.Impact(h.point, h.normal, h.collider.transform, metal);
                 Landed?.Invoke(h.point);
+                return true;
+            }
+            if (CarGlass.EndsBefore(ref car, from, dir, Vector3.Distance(from, to), out var stuck))
+            {
+                end = stuck.point;
+                Landed?.Invoke(end);
                 return true;
             }
             end = to;

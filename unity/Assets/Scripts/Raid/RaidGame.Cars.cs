@@ -39,6 +39,32 @@ namespace DeadSix
             Net.FromHost("car gone", (by, m) => CarGone(m.Byte()));
             Net.FromAnyone("drive", (by, m) => HeDrives(by, m, false));
             Net.FromAnyone("parked", (by, m) => HeDrives(by, m, true));
+            Net.FromAnyone("glass", HearGlass);
+            CarGlass.Broke -= TellGlass;
+            CarGlass.Broke += TellGlass;
+        }
+
+        // ================================================================= broken car windows
+        /// <summary>A bullet on this computer cracked or broke a car window: the others see the same.</summary>
+        void TellGlass(CarGlass glass, int pane, Vector3 at)
+        {
+            var driven = glass.GetComponent<Car>();
+            var number = driven ? spawned.IndexOf(driven) : glass.Number;
+            if (number >= 0)
+                Net.Send(new Msg("glass").Put((bool)driven).Put((ushort)number).Put((byte)pane).Put(at));
+        }
+
+        void HearGlass(int by, Msg m)
+        {
+            var driven = m.Bool();
+            var number = m.Short();
+            var pane = m.Byte();
+            var at = m.Vector();
+            if (by == Net.MyId)
+                return;
+            var glass = !driven ? CarGlass.Parked(number) : number < spawned.Count && spawned[number] ? spawned[number].GetComponent<CarGlass>() : null;
+            if (glass)
+                glass.Break(pane, at, -glass.transform.TransformDirection(at).normalized, false);
         }
 
         static bool IMove(Car c) => Car.Mine == c || !c.Drive.Parked && !c.Drive.Remote;

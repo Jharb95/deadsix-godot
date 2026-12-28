@@ -17,6 +17,7 @@ namespace DeadSix
         public const float GivesUpFor = 16f;
         const float SurrenderRange = 30f;           // metres: somebody who gives up calls out to the cops around them
         const float OrderRange = 22f, CuffRange = 1.6f;     // metres
+        const float CarOrderRange = 45f;            // somebody in a car is told to stop from further away: they're gone in a moment
         const float Late = 150f;                    // this many seconds before the end they go for an exit
         const float Avoids = 11f;                   // metres: other computer players and cops
         const float Hunts = 32f;                    // and people
@@ -157,6 +158,15 @@ namespace DeadSix
             }
         }
 
+        /// <summary>Cops: another one sees a wanted driver over there. Whoever isn't busy runs that way.</summary>
+        public void Chase(Vector3 at)
+        {
+            if (sees || givingUp > 0f || Crawls)
+                return;
+            alarm = at;
+            (waiting, lost) = (0f, ForgetsAfter);
+        }
+
         public void CalledTo(Vector3 at) => alarm = at + new Vector3(Random.Range(-4f, 4f), 0, Random.Range(-4f, 4f));
 
         // ================================================================= in a fight
@@ -204,7 +214,11 @@ namespace DeadSix
             var left = TimeLeft(who);
             if (left < 0f)
                 return true;
-            if (Vector3.Distance(now.at, who.At) > OrderRange)
+            // somebody driving: the whole police hears where they are. And once they've been told to stop, driving off is not listening
+            var rides = who.Ride;
+            if (rides)
+                raid.Radio(who);
+            if (Vector3.Distance(now.at, who.At) > (rides ? CarOrderRange : OrderRange) && !(rides && left < OrderTime))
                 return false;
             if (left == OrderTime)
                 raid.Order(Self, (Raider)who);

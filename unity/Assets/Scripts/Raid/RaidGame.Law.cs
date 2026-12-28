@@ -12,6 +12,7 @@ namespace DeadSix
         const float QuarrelFor = 25f;               // seconds two squads shoot at each other on sight
         const int PayArrest = 2500, PayKill = 600, PayInnocent = -1000;
         const float PayShare = 0.25f;               // of the loot they were carrying
+        const float RadioEvery = 1.5f, RadioReach = 200f;      // seconds, metres: cops telling each other where a wanted driver is
         const float CallStays = 60f;                // seconds an alarm is on a cop's map
 
         // the body cam
@@ -120,6 +121,19 @@ namespace DeadSix
                     b.CalledTo(at);
         }
 
+        float radioed = -99f;
+
+        /// <summary>Host: a cop sees this wanted driver. The other cops within reach come running, on foot.</summary>
+        public void Radio(Fighter who)
+        {
+            if (Time.time - radioed < RadioEvery)
+                return;
+            radioed = Time.time;
+            foreach (var f in Crew(Cops))
+                if (f.alive && f.body is RaidBot b && Vector3.Distance(f.At, who.At) < RadioReach)
+                    b.Chase(who.At);
+        }
+
         IEnumerator Alarm(Vector3 at)
         {
             if (cop && how == "")
@@ -159,7 +173,7 @@ namespace DeadSix
                     continue;
                 var to = f.Chest - eye.position;
                 var facing = Vector3.Dot(to.normalized, eye.forward);
-                if (to.magnitude > 30f || facing <= most || !Bot.Clear(eye.position, f.Chest))
+                if (to.magnitude > 30f || facing <= most || !CarGlass.Sees(eye.position, f.Aim))
                     continue;
                 (most, best) = (facing, f);
             }
@@ -203,6 +217,11 @@ namespace DeadSix
 
         void PutHandsUp(bool up)
         {
+            if (up && Car.Mine)
+            {
+                hud.Big("", "Get out of the car first", 2f);
+                return;
+            }
             if (up && !Mine.Is(Raider.Wanted))
             {
                 hud.Big("", "The police aren't after you", 2f);
