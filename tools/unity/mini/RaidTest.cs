@@ -1010,7 +1010,7 @@ static partial class Program
     static void MapOfPlaces()
     {
         var places = CityMap.Now.places;
-        Expect(places.Length == 38 && places.All(p => Resources.Load<Texture2D>(RaidGame.MapIcon(p))), $"{places.Length} places, each with a picture");
+        Expect(places.Length == 39 && places.All(p => Resources.Load<Texture2D>(RaidGame.MapIcon(p))), $"{places.Length} places, each with a picture");
         Expect(places.Any(p => p.name == "police") && places.Any(p => p.name == "club" && p.needs == "Grandma's strip club") && places.Any(p => p.name == "bank"), "the police, the strip club and the bank");
         var police = places.First(p => p.name == "police");
         Only<Player>().move.Teleport(police.at + new Vector3(0, 0.1f, 0), 0f);

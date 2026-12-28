@@ -70,7 +70,7 @@ float3 Cells(float3 at, float3 n, float3 eye, int room)
         float s = sin(-home.w), k = cos(-home.w);
         p = float3(p.x * k + p.z * s, p.y, p.z * k - p.x * s);
         p = clamp((p - from.xyz) / 0.5, 0.5, _CityRoom[room * 6 + 3].xyz - 0.5) + _CityRoom[room * 6 + 2].xyz;
-        c = SAMPLE_TEXTURE3D_LOD(_CityInside, CITY_ENDS, p / float3(256, 42, 373), 0).rgb;
+        c = SAMPLE_TEXTURE3D_LOD(_CityInside, CITY_ENDS, p / float3(256, 42, 379), 0).rgb;
         c *= c;
         return float3(max(c.r, 0.14), c.gb);            // never pitch dark
     }
