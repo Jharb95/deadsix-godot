@@ -641,9 +641,10 @@ func real_light(at: Vector3, col: Color, power: float, reach: float) -> void:
 # ---------------------------------------------------------------- red zone: the bank
 func bank() -> void:
 	b["windows_down"] = true
+	b["sealed"] = true                # the front door is the only way in, and it takes C4: see City/BankDoor.cs
 	var marble := ["terrazzo", Color(0.86, 0.82, 0.74)]
-	shell({0: [["D", 0.0, 2.6, 3.0], ["W", -14.9, 1.35], ["W", -11.6, 1.35], ["w", -8.3, 1.35], ["W", -5.0, 1.35], ["W", 5.0, 1.35], ["W", 8.3, 1.35], ["w", 11.6, 1.35], ["W", 14.9, 1.35]],
-			2: [["D", -8.0, 1.5]], 1: [["W", -8.5, 1.35], ["W", -5.1, 1.35], ["D", 6.2, 1.5]], 3: [["W", 8.5, 1.35], ["W", 5.1, 1.35]]},
+	shell({0: [["B", 0.0, 2.6, 3.0], ["W", -14.9, 1.35], ["W", -11.6, 1.35], ["w", -8.3, 1.35], ["W", -5.0, 1.35], ["W", 5.0, 1.35], ["W", 8.3, 1.35], ["w", 11.6, 1.35], ["W", 14.9, 1.35]],
+			2: [["L", -8.0, 1.5]], 1: [["W", -8.5, 1.35], ["W", -5.1, 1.35], ["L", 6.2, 1.5]], 3: [["W", 8.5, 1.35], ["W", 5.1, 1.35]]},
 		[[[-17, -3.4, 17, 14] + marble, [-17, -14, 17, -3.4] + ["carpet", Color(0.48, 0.53, 0.61)]], [[-17, -14, 17, 14] + ["carpet", Color(0.53, 0.48, 0.43)]]],
 		[[9.96, -8.3, -1.0, 0, 1]], ["plaster", Color(0.93, 0.88, 0.76)], "", ["plaster", Color(0.95, 0.93, 0.88)])
 	var vault := ["slab", Color(0.72, 0.72, 0.70)]
@@ -767,6 +768,17 @@ func bank() -> void:
 	for q in [[-16, -7], [-6, 6], [7, 16]]:
 		lights(q[0], 0.4, q[1], 13.2, "lamp_panel", 4.6, 0.55)
 	lights(-16, -13, 6, -3.8, "lamp_panel", 5.0, 0.45)
+	# the front door, as it is and as it lies in the hall afterwards. Both are lit by where they are then
+	var hangs := Vector3(0, 0, b["d"] / 2 - facade.DEEP)
+	for s: String in ["l", "r"]:
+		var hinge := Transform3D(Basis(), hangs + Vector3(-1.3 if s == "l" else 1.3, 0, 0))
+		grp("stuff", 62.0)
+		kit.put("bank_door_%s_bent" % s, hinge)
+		var inside: int = kit.room
+		kit.room = -1
+		kit.group(b["name"] + "_doors", 130.0)
+		kit.put("bank_door_" + s, hinge)
+		kit.room = inside
 	letters("FIRST HARBOR BANK", 0, 4.78 - 0.62, 0.14, 0.55, "steel", Color(0.62, 0.50, 0.25))
 	letters("BANK", 15.2, 9.6, 0.5, 0.8, "glow_white", Color.WHITE, 0, "Oswald-Bold", Color(0.05, 0.10, 0.18))
 

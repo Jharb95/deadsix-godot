@@ -21,6 +21,7 @@ namespace DeadSix
         public float drilled;                   // Time.time when the drill is through; 0: there is none
         public int drilledBy = -1;              // the team that put it on
         public RaidGame game;
+        public Fighter planter;                 // host: who put the C4 on
         public List<Stack> stacks = new List<Stack>();
         public bool empty
         {
@@ -42,6 +43,8 @@ namespace DeadSix
 
         GameObject model, drill, plate;
         DrillBar bar;
+        MeshRenderer blink;                     // the light on the C4
+        float beepIn, sinceBeep;
         float tall = 0.35f, deep, lies;
         bool none;
         Vector3? stand, shows;
@@ -61,7 +64,7 @@ namespace DeadSix
                 b.lies = RaidGame.BodyLies;     // the body itself is on the ground already; later only a bag is left
             else
                 b.ShowModel(kind == "bag" ? "duffel" : kind);
-            if (!b.open && !b.IsVault)
+            if (!b.open && !b.IsDoor)
                 b.ShowLock();
             return b;
         }
@@ -98,7 +101,7 @@ namespace DeadSix
             }
         }
 
-        /// <summary>The drill is on it for this many more seconds, put on by this team.</summary>
+        /// <summary>The drill, or the C4, is on it for this many more seconds, put on by this team.</summary>
         public void Drill(float seconds, int team)
         {
             drilledBy = team;
@@ -108,12 +111,22 @@ namespace DeadSix
             drill = new GameObject("Drill");
             drill.transform.SetParent(transform, false);
             var front = model ? Looks.Size(model.transform, transform).max.z : 0.25f;
-            // it holds itself on the door, with the bit pointing in. On the vault next to the wheel
-            home = IsVault ? new Vector3(-0.99f, 1.38f, 0f) : new Vector3(0, Mathf.Max(tall * 0.55f, 0.3f), front);
+            // it holds itself on the door, with the bit pointing in. On the vault next to the wheel, and C4 right where the two doors meet
+            home = IsVault ? new Vector3(-0.99f, 1.38f, 0f) : IsEntrance ? new Vector3(0f, BankDoor.ChargeHigh, 0f) : new Vector3(0, Mathf.Max(tall * 0.55f, 0.3f), front);
             drill.transform.localPosition = home;
             drill.transform.localRotation = Quaternion.Euler(90, 0, 0);
-            Model(IsVault ? "Raid/vault_drill" : "Raid/drill", drill.transform);
+            Model(IsVault ? "Raid/vault_drill" : IsEntrance ? "Raid/c4" : "Raid/drill", drill.transform);
             bar = DrillBar.Make(this, drill.transform, IsVault ? 0.56f : 0.34f);
+            if (IsEntrance)
+            {
+                blink = Looks.Quad("Light", Looks.Glow(new Color(6f, 0.25f, 0.1f)), drill.transform);
+                blink.transform.localPosition = Axes.Flip(new Vector3(0.031f, 0.078f, 0.012f));
+                blink.transform.localRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
+                blink.transform.localScale = Vector3.one * 0.06f;
+                blink.enabled = false;
+                beepIn = 0f;
+                return;
+            }
             var sound = Sfx.Loop(drill, "drill", IsVault ? 0f : -3f, 3f, 70f);
             if (IsVault && sound)
                 sound.pitch = 0.72f;            // a bigger motor
@@ -124,6 +137,8 @@ namespace DeadSix
         {
             if (IsVault && !open && CityMap.Now && CityMap.Now.vault)
                 CityMap.Now.vault.Open(atOnce);
+            if (IsEntrance && !open && CityMap.Now && CityMap.Now.bank)
+                CityMap.Now.bank.Blow(atOnce);
             open = true;
             drilled = 0f;
             Destroy(drill);
@@ -134,6 +149,11 @@ namespace DeadSix
 
         /// <summary>The bank's vault door: there's nothing in it, but a room full of money behind it.</summary>
         public bool IsVault => kind == "vault";
+
+        /// <summary>The bank's front doors, which take C4.</summary>
+        public bool IsEntrance => kind == "bank";
+        /// <summary>One of the two: it opens, but there's nothing in it.</summary>
+        public bool IsDoor => IsVault || IsEntrance;
 
         public bool Drilling => drilled > 0f;
         public string Table => Locks.Table(kind, needs);
@@ -167,6 +187,8 @@ namespace DeadSix
                     return transform.position + Vector3.up * 0.3f;
                 if (IsVault)                    // the wheel
                     return transform.position + Vector3.up * 1.47f + transform.forward * 0.4f;
+                if (IsEntrance)                 // where the C4 goes
+                    return transform.position + Vector3.up * BankDoor.ChargeHigh + transform.forward * 0.05f;
                 if (!bare)                      // tills and drills show it from every side, the others stand against a wall
                     return transform.position + Vector3.up * (tall * 0.55f) + transform.forward * (kind == "register" || TakenWhole ? 0f : deep);
                 if (shows is Vector3 known)
@@ -179,7 +201,7 @@ namespace DeadSix
         }
 
         public override Vector3 DotSeen => bare ? Dot + transform.forward * 0.08f : new Vector3(Dot.x, transform.position.y + tall + 0.05f, Dot.z);
-        public override bool HasDot => !none && !(IsVault && open);
+        public override bool HasDot => !none && !(IsDoor && open);
 
         protected override Vector3 Spot => transform.position + Vector3.up * Mathf.Clamp(tall * 0.7f, 0.3f, bare ? 1.1f : 0.9f);
 
@@ -188,13 +210,29 @@ namespace DeadSix
 
         void Update()
         {
-            if (drill)
+            if (drill && IsEntrance)
+                Tick();
+            else if (drill)
                 drill.transform.localPosition += (Vector3)Random.insideUnitCircle * 0.0006f - Vector3.ClampMagnitude(drill.transform.localPosition - home, 0.002f) * 0.3f;
             if (lies <= 0f)
                 return;
             lies -= Time.deltaTime;
             if (lies <= 0f)
                 ShowModel("duffel");
+        }
+
+        /// <summary>The C4 beeps, faster and faster until it goes off.</summary>
+        void Tick()
+        {
+            beepIn -= Time.deltaTime;
+            blink.enabled = beepIn > 0f && sinceBeep < 0.08f;
+            sinceBeep += Time.deltaTime;
+            if (beepIn > 0f)
+                return;
+            var left = Mathf.Max(drilled - Time.time, 0f);
+            beepIn = left < 1.2f ? 0.09f : Mathf.Lerp(0.16f, 1f, left / 20f);
+            sinceBeep = 0f;
+            Sfx.PlayAt("c4_beep", drill.transform.position, -4f);
         }
 
         /// <summary>Things far away aren't drawn.</summary>

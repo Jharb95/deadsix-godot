@@ -38,6 +38,7 @@ namespace DeadSix
         public CityFile.Mark[] spawns, cops, exits, loot, gone, places;
         public int[] fresh;
         public VaultDoor vault { get; private set; }        // of the bank
+        public BankDoor bank { get; private set; }          // its front door
         public int added;                                   // the last ones of loot came with furniture somebody copied in the editor
 
         readonly List<(Rect square, Vector2 reach, Renderer look)> shown = new List<(Rect, Vector2, Renderer)>();
@@ -133,6 +134,7 @@ namespace DeadSix
             Solids();
             Lamps();
             vault = VaultDoor.Make(file.moving, this);
+            bank = BankDoor.Make(file.moving, this);
             Loading.Step("Parked cars", 0.55f);
             yield return null;
             if (newCars)
@@ -268,8 +270,8 @@ namespace DeadSix
                 shown.Add((new Rect(b.square.x * size, b.square.y * size, size, size), Reach[b.group], r));
         }
 
-        /// <summary>A part that moves by itself.</summary>
-        public Transform ShowMoving(CityFile.Moving m)
+        /// <summary>A part that moves by itself. outside: you can see it from down the street.</summary>
+        public Transform ShowMoving(CityFile.Moving m, bool outside = false)
         {
             var whole = New(m.name).transform;
             whole.SetPositionAndRotation(m.at, m.turn);
@@ -286,7 +288,7 @@ namespace DeadSix
                 r.sharedMaterial = looks[b.kind];
                 r.shadowCastingMode = ShadowCastingMode.Off;            // indoors, where the moon doesn't shine
                 r.lightProbeUsage = LightProbeUsage.Off;
-                shown.Add((new Rect(m.at.x - near, m.at.z - near, near * 2f, near * 2f), Reach[Small], r));
+                shown.Add((new Rect(m.at.x - near, m.at.z - near, near * 2f, near * 2f), Reach[outside ? 1 : Small], r));
             }
             return whole;
         }

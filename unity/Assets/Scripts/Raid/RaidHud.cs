@@ -23,6 +23,7 @@ namespace DeadSix
             ("Go in", "Pack at home, then go into The Trenches with your squad of three. Everybody else in there is after the same loot."),
             ("Loot", "A small white dot shows what you can search when you're close to it: press E. Tab opens your bag, and M the map. Click on the map to place a waypoint: your squad sees it in your color, in the city too. Click it again and it's gone."),
             ("Safes", "The small light on a safe shows the key it needs. Green keys lie in drawers, tills and bags, purple keys in green safes, gold keys in purple ones. An orange light needs a drill: the trader sells them, and some lie on workbenches. It takes a minute, and everybody hears it."),
+            ("The bank", "Its front doors are always locked, and there's no other way in. Only C4 opens them, and you hardly ever find any. Plant it with E and get well back: it goes off after 30 seconds. The vault inside still takes a bank vault drill."),
             ("Tickets", "You find lottery tickets now and then, not in first aid cabinets. Right click one in your bag to scratch it. A winner is worth money once you get it out."),
             ("Get out", "Stand in the ring at a green smoke exit for 8 seconds. Then everything you carry is yours: use it, or sell it."),
             ("Go down", "Without health you go down on hands and knees. You can crawl, and a squadmate can help you up with E, which takes 7 seconds. After a minute you bleed out. If you're wanted, a cop can arrest you there."),

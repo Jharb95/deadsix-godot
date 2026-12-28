@@ -746,6 +746,67 @@ def vault_drill():
     slab(46.2, 47.0, 46, 92, 380, 530, "ink", .1)
 
 
+def c4():
+    """The charge for the bank's front door: three M112 blocks taped side by side, the way the prologue of GTA 5 sticks one to a vault, with an
+    electronic timer, two blasting caps and their wires. Lies on its back; on a door u is up. Sizes: M112 is 51 x 279 x 38 mm."""
+    look("wrap", L.plastic, (.115, .125, .048), gloss=.42, foot=.0, scuffs=.9, dirt=.45)
+    look("ink", _paper((.70, .56, .10)))
+    look("tape", L.flat, (.016, .016, .018), rough=.62, dirt=.3, foot=.0)
+    look("case", L.plastic, (.028, .029, .032), gloss=.45, foot=.0, scuffs=.8, dirt=.35)
+    look("lcd", L.flat, (.10, .012, .008), rough=.16, dirt=.05, foot=.0)
+    look("digit", lambda n: _metal(n, (.95, .05, .02), .35))
+    look("key", L.plastic, (.22, .23, .24), gloss=.4, foot=.0, scuffs=.4, dirt=.3)
+    look("cap", lambda n: _metal(n, (.70, .70, .71), .24))
+    look("red", L.plastic, (.55, .018, .012), gloss=.5, foot=.0, scuffs=.2, dirt=.1)
+    look("yellow", L.plastic, (.66, .46, .02), gloss=.5, foot=.0, scuffs=.2, dirt=.1)
+    look("blue", L.plastic, (.02, .06, .34), gloss=.5, foot=.0, scuffs=.2, dirt=.1)
+    look("steel", lambda n: _metal(n, (.42, .42, .44), .32))
+    for i in (-1, 0, 1):
+        x = i * 52.5
+        o = slab(x - 25.5, x + 25.5, -139, 139, 1, 38, "wrap", 5, 4)
+        B.subdivide(o, 12)
+        roughen(o, .9, 26, 11 + i)
+        for u in (-139, 139):                                   # the wrapper is folded shut at the ends
+            slab(x - 22, x + 22, u - 1.6, u + 1.6, 10, 30, "wrap", .8)
+        for w, u, z in (("CHARGE", 118, 7.2), ("DEMOLITION", 107, 6.2), ("BLOCK M112", 96, 6.2), ("1 1/4 LB", -100, 6.2), ("COMP C-4", -112, 7.2)):
+            t = text(w, 0, 0, z, 0, "ink", .25, font=SANS)
+            t.data.transform(Matrix.Rotation(math.radians(-90), 4, "X"))      # lying down, read from the front
+            K.move([t], x=x, u=u, v=39.0)
+    for u in (-74, 74):                                         # tape around the three
+        slab(-80.5, 80.5, u - 20, u + 20, .2, 39.6, "tape", 5, 3)
+        slab(-80.9, 80.9, u - 3, u + 17, .1, 40.1, "tape", 5, 3)
+    # the timer
+    slab(-47, 47, -46, 46, 39, 64, "case", 5, 3)
+    slab(-43, 43, 6, 41, 63, 66.5, "case", 2.5, 2)
+    slab(-37, 37, 10, 37, 66, 67.1, "lcd", 1)
+    seg = {"0": "abcdef", "3": "abgcd", ":": ""}
+    def digit(ch, x, u, h):
+        w, t = h * .52, h * .13
+        s = {"a": (0, w, h - t, h), "g": (0, w, h / 2 - t / 2, h / 2 + t / 2), "d": (0, w, 0, t), "f": (0, t, h / 2, h), "e": (0, t, 0, h / 2),
+             "b": (w - t, w, h / 2, h), "c": (w - t, w, 0, h / 2)}
+        for k in seg[ch]:
+            a = s[k]
+            slab(x + a[0] + .3, x + a[1] - .3, u + a[2] + .3, u + a[3] - .3, 67.1, 67.7, "digit", .1)
+    for ch, x in (("0", -31), ("0", -17), ("3", 6), ("0", 20)):
+        digit(ch, x, 14, 19)
+    for u in (19, 28):
+        slab(-1.6, 1.6, u - 1.6, u + 1.6, 67.1, 67.7, "digit", .1)
+    for i in range(4):
+        for j in range(3):
+            slab(-37 + i * 14, -26 + i * 14, -40 + j * 14, -30 + j * 14, 63, 67.5, "key", 1.4, 2)
+    K.cyl(63, 72, 5.2, "red", (31, -12, 0), "v", 1.5, 24)       # the light
+    K.cyl(63, 70, 3.4, "steel", (31, -32, 0), "v", .6, 18)      # the switch
+    K.rod([(31, -32, 69), (33, -27, 81)], 1.9, "steel", res=2)
+    # a cap in each outer block, and the wires
+    for s, a, b in ((-1, "red", "blue"), (1, "yellow", "red")):
+        x = s * 63
+        K.cyl(28, 62, 3.6, "cap", (x, 53, 0), "v", .6, 18)
+        K.cyl(60, 67, 4.2, "steel", (x, 53, 0), "v", .8, 18)
+        for c, d in ((a, -2.2), (b, 2.2)):
+            K.rod([(x + d, 53, 64), (x + d, 55, 84), (s * 60 + d * 2, 38 + d * 3, 92), (s * 58, 18 + d * 3, 74), (s * 45, 12 + d * 3, 54)], 1.5, c, res=8)
+    K.rod([(-30, 45, 54), (-34, 62, 66), (-8, 82, 58), (24, 84, 60), (36, 62, 68), (30, 45, 54)], 1.5, "yellow", res=8)
+
+
 def cash_bundle():
     """Ten straps of a hundred notes each, the way they lie on the pallets in the vault, held by two rubber bands."""
     look("bill", _paper((.33, .37, .28)))
@@ -1025,7 +1086,7 @@ def handcuffs():
 
 CONTAINERS = ["safe", "ammo", "crate", "toolbox", "medical", "register", "duffel"]
 ITEMS = ["cash", "cash_bundle", "gold", "watch", "jewelry", "phone", "laptop", "wallet", "bandage", "medkit", "painkillers", "ammo_9mm", "ammo_556", "ammo_762", "ammo_12g", "ammo_50",
-         "scrap", "electronics", "cloth", "water", "food", "bag_small", "bag_large", "handcuffs", "key_green", "key_purple", "key_gold", "drill", "vault_drill", "liquor", "medicine"]
+         "scrap", "electronics", "cloth", "water", "food", "bag_small", "bag_large", "handcuffs", "key_green", "key_purple", "key_gold", "drill", "vault_drill", "c4", "liquor", "medicine"]
 GUNS = ["jericho", "glock", "mp5", "uzi", "m4", "ak47", "scar", "rpk", "m870", "saiga", "aa12", "svd", "barrett"]
 
 

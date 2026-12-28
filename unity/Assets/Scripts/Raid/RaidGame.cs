@@ -255,7 +255,7 @@ namespace DeadSix
                 Dress(s, t);
                 things.Add(s.gameObject);
             }
-            foreach (var model in new[] { "ammo", "crate", "duffel", "drill", "medical", "register", "safe", "toolbox", "vault_drill" })
+            foreach (var model in new[] { "ammo", "crate", "duffel", "drill", "medical", "register", "safe", "toolbox", "vault_drill", "c4" })
                 things.Add(Instantiate(Resources.Load<GameObject>("Raid/" + model), at, Quaternion.identity));
             things.Add(ExitZone.Make(transform, "", at).gameObject);
             return things;
@@ -359,6 +359,8 @@ namespace DeadSix
                     NewBox(m.name, m.at, m.yaw, m.rich, !Enum.TryParse<LootSpot.Holds>(m.name, true, out var h) || !LootSpot.HasModel(h), Locks.Named(m.needs), "");
             if (city.vault)
                 NewBox("vault", city.vault.Place, city.vault.Yaw, false, true, LockKind.Vault, "");
+            if (city.bank)
+                NewBox("bank", city.bank.Place, city.bank.Yaw, false, true, LockKind.Blast, "");
             foreach (var e in city.exits.OrderBy(e => Random.value).Take(OpenExits))
                 exits.Add(ExitZone.Make(transform, e.name, OnGround(e.at)));
             var begins = city.spawns.Select(s => OnGround(s.at)).OrderBy(s => Random.value).ToList();
@@ -919,11 +921,16 @@ namespace DeadSix
                 return;
             Raider a = R(by), b = R(to);
             Blame(a, b);
+            Harm(a, b, damage, a.At, knife ? "knife" : Drives(by) ? "car" : Holding(by, player), head, dir, limb);
+        }
+
+        /// <summary>Host. a: null when nobody gets the credit, such as for your own C4. from: where it came from.</summary>
+        void Harm(Raider a, Raider b, float damage, Vector3 from, string gun, bool head, Vector3 dir, Limb limb)
+        {
             b.sinceHurt = 0f;
-            var gun = knife ? "knife" : Drives(by) ? "car" : Holding(by, player);
             if (!b.bot)
             {
-                Net.Send(new Msg("struck").Put(damage).Put(a.At).Put(a.id).Put(gun).Put(head).Put(dir).Put((byte)limb), b.id);     // their computer keeps their health, because it knows their armor
+                Net.Send(new Msg("struck").Put(damage).Put(from).Put(a != null ? a.id : 0).Put(gun).Put(head).Put(dir).Put((byte)limb), b.id);     // their computer keeps their health, because it knows their armor
                 return;
             }
             if (Downed(b))
@@ -932,7 +939,7 @@ namespace DeadSix
             b.armor -= soaked;
             b.health = Mathf.Max(0f, b.health - (damage - soaked));
             var bot = b.body as RaidBot;
-            if (bot)
+            if (bot && a != null)
                 bot.HurtBy(a);
             if (b.health > 0f)
                 return;
@@ -942,8 +949,8 @@ namespace DeadSix
                 Kill(a, b, gun, head, dir, limb, LootOf(b));
         }
 
-        /// <summary>Known() would turn the knife and cars into a gun.</summary>
-        static new string Known(string gun) => gun == "knife" || gun == "car" ? gun : PvpGame.Known(gun);
+        /// <summary>Known() would turn the knife, cars and C4 into a gun.</summary>
+        static new string Known(string gun) => gun == "knife" || gun == "car" || gun == "c4" ? gun : PvpGame.Known(gun);
 
         void IWasHit(float damage, Vector3 from, int by, string gun, bool head, Vector3 dir, Limb limb)
         {
@@ -959,7 +966,7 @@ namespace DeadSix
         {
             if (!Inside)
                 return;
-            lastHitBy = null;
+            (lastHitBy, lastGun) = (null, "knife");
             player.SetHealth(0f, 0f);
         }
 
@@ -967,7 +974,7 @@ namespace DeadSix
         {
             if (how != "" || Me == null || !Me.alive)
                 return;
-            byWhom = lastHitBy != null ? lastHitBy.name : "";
+            byWhom = lastHitBy != null ? lastHitBy.name : lastGun == "c4" ? "C4" : "";
             if (!cop)
             {
                 LeaveEverything();

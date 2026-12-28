@@ -47,6 +47,8 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
 - Robbing makes you wanted. If a cop arrests you, you lose the loot but keep your guns and armor.
 - **Orange** safes need a drill (from the trader): 60 seconds, and everybody hears it. **Green** keys lie in shops and houses. Green
   safes can hold a **purple** key, purple ones a **gold** key. A drill and a key work once.
+- The **bank** is locked: its side and back doors and its windows never open, and the front doors only give way to **C4**, the rarest
+  thing in the city (most raids have none; the F1 menu gives you one). Press E to plant it and get at least 8 metres away: 30 seconds later it blows.
 - The **bank vault** needs a **bank vault drill** (from the trader, or rarely in tool boxes, on tool shelves and in drilled safes):
   90 seconds. The cash pallets behind the door hold 10 to 25 thousand.
 - A white bar under a drill at work shows how far it is. Only the squad that put the drill on sees it.

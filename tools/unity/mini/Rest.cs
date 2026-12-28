@@ -347,7 +347,8 @@ namespace UnityEngine
             return c;
         }
     }
-    public class ParticleSystemRenderer : Renderer { }
+    public enum ParticleSystemRenderMode { Billboard, Stretch }
+    public class ParticleSystemRenderer : Renderer { public ParticleSystemRenderMode renderMode { get; set; } public float velocityScale { get; set; } public float lengthScale { get; set; } }
     [RequireComponent(typeof(ParticleSystemRenderer))]
     public class ParticleSystem : Component
     {
@@ -359,6 +360,8 @@ namespace UnityEngine
         public class ColorOverLifetimeModule { public bool enabled { get; set; } public MinMaxGradient color { get; set; } }
         public struct EmitParams { public Vector3 position { get; set; } public Vector3 velocity { get; set; } public float startSize { get; set; } public float startLifetime { get; set; } public Color32 startColor { get; set; } public float rotation { get; set; } public float angularVelocity { get; set; } }
         public class ForceModule { public bool enabled { get; set; } public ParticleSystemSimulationSpace space { get; set; } public MinMaxCurve x { get; set; } public MinMaxCurve y { get; set; } public MinMaxCurve z { get; set; } }
+        public class LimitModule { public bool enabled { get; set; } public MinMaxCurve limit { get; set; } public float dampen { get; set; } }
+        public LimitModule limitVelocityOverLifetime { get; } = new LimitModule();
         public class SizeModule { public bool enabled { get; set; } public MinMaxCurve size { get; set; } }
         public ForceModule forceOverLifetime { get; } = new ForceModule();
         public SizeModule sizeOverLifetime { get; } = new SizeModule();
@@ -376,6 +379,16 @@ namespace UnityEngine
                 thrown.Add((p, Time.time));
         }
 
+        /// <summary>How many seconds' worth of its first speed something has flown: Unity takes the dampen part off what is over the limit, 30 times a second.</summary>
+        float Far(float speed, float s)
+        {
+            var l = limitVelocityOverLifetime;
+            if (!l.enabled || speed <= l.limit.a)
+                return s;
+            var k = -30f * Mathf.Log(1f - l.dampen);
+            return (l.limit.a * s + (speed - l.limit.a) * (1f - Mathf.Exp(-k * s)) / k) / speed;
+        }
+
         /// <summary>For Picture: everything that's in the air now.</summary>
         internal IEnumerable<(Vector3 at, float size, float turn, Color color)> Now()
         {
@@ -387,7 +400,7 @@ namespace UnityEngine
                 Color c = p.startColor;
                 if (colorOverLifetime.enabled && colorOverLifetime.color.g != null)
                     c *= colorOverLifetime.color.g.Evaluate(s / p.startLifetime);
-                yield return (p.position + p.velocity * s + Vector3.down * (4.905f * main.gravityModifier.a * s * s),
+                yield return (p.position + p.velocity * Far(p.velocity.magnitude, s) + Vector3.down * (4.905f * main.gravityModifier.a * s * s),
                     p.startSize * (sizeOverLifetime.enabled && sizeOverLifetime.size.curve != null ? sizeOverLifetime.size.curve.Evaluate(s / p.startLifetime) : 1f), p.rotation + p.angularVelocity * s, c);
             }
         }

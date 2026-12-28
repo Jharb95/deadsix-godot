@@ -392,6 +392,7 @@ namespace UnityEngine
     public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad, AfterAssembliesLoaded, BeforeSplashScreen, SubsystemRegistration }
     public class RuntimeInitializeOnLoadMethodAttribute : Attribute { public readonly RuntimeInitializeLoadType when; public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType when = 0) => this.when = when; }
 
+    public enum Space { World, Self }
     public class Transform : Component, IEnumerable
     {
         Transform over;
@@ -471,6 +472,7 @@ namespace UnityEngine
         public Vector3 InverseTransformDirection(Vector3 v) => Quaternion.Inverse(rotation) * v;
         public void Rotate(float x, float y, float z) => localRotation *= Quaternion.Euler(x, y, z);
         public void Rotate(Vector3 v) => Rotate(v.x, v.y, v.z);
+        public void Rotate(Vector3 v, Space space) { if (space == Space.World) rotation = Quaternion.Euler(v) * rotation; else Rotate(v); }
         public void Rotate(Vector3 axis, float by) => localRotation *= Quaternion.AngleAxis(by, axis);
         public void Translate(Vector3 v) => position += rotation * v;
         public void LookAt(Vector3 at) => rotation = Quaternion.LookRotation(at - position);
