@@ -944,7 +944,7 @@ namespace DeadSix
                 bot.HurtBy(a);
             if (b.health > 0f)
                 return;
-            if (CanGoDown(b))
+            if (CanGoDown(b) && !IsOnRope(b))           // nobody crawls on a rope: they fall
                 PutDown(a, b, gun, head);
             else
                 Kill(a, b, gun, head, dir, limb, LootOf(b));
@@ -955,7 +955,7 @@ namespace DeadSix
 
         void IWasHit(float damage, Vector3 from, int by, string gun, bool head, Vector3 dir, Limb limb)
         {
-            if (!Inside || Riding)
+            if (!Inside || Riding && flight.Safe(ride))
                 return;
             (lastHitBy, lastGun, lastHead, lastDir, lastLimb) = ((Raider)Find(by), gun, head, dir, limb);
             job = null;
@@ -976,6 +976,7 @@ namespace DeadSix
             if (how != "" || Me == null || !Me.alive)
                 return;
             byWhom = lastHitBy != null ? lastHitBy.name : lastGun == "c4" ? "C4" : "";
+            StopRiding();
             if (!cop)
             {
                 LeaveEverything();
@@ -1039,6 +1040,9 @@ namespace DeadSix
             if (f == null)
                 return;
             f.alive = false;
+            foreach (var e in exits)                    // whoever dies on the rope lets go of it
+                if (e.heli)
+                    e.heli.LetGo(id);
             if (by != null && (Matters(f) || Matters(by)))
                 board.Kill(by, f, gun, head);
             if (f != Me && f.body)

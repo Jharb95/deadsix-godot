@@ -80,4 +80,15 @@ def rope():
     q = np.clip(t - .38, 0, None); x += (t >= .38) * (np.sin(2 * np.pi * 110 * q) * np.exp(-q * 45) * .9 + band(noise(.7), 200, 1500) * np.exp(-q * 60) * .6); save("gun_sling", x, .8)
 
 
-rotor(sys.argv[1]); rope()
+
+def door():
+    t = time(1.75); x = np.zeros(len(t))                      # a cabin door: rollers rumble along the rail, faster and faster, and it slams into its latch
+    roll = smooth(t, .05, .3) * (1 - smooth(t, 1.36, 1.42)); speed = .5 + .5 * smooth(t, .1, 1.3)
+    x += band(noise(1.75), 120, 900) * .5 * roll * speed * (1 + .5 * np.sin(2 * np.pi * np.cumsum(14 + 22 * speed) / RATE))
+    x += band(noise(1.75), 1800, 5200) * .12 * roll * speed
+    for at, f, loud in ((.04, 240, .5), (1.40, 95, 1.), (1.43, 620, .5), (1.47, 1750, .25), (1.56, 2600, .18)):
+        q = np.clip(t - at, 0, None); x += (t >= at) * loud * (np.sin(2 * np.pi * f * q) * np.exp(-q * 34) + band(noise(1.75), f, f * 6) * np.exp(-q * 50) * .7)
+    save("heli_door", x, .8)
+
+
+rotor(sys.argv[1]); rope(); door()

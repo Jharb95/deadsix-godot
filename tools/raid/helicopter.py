@@ -5,8 +5,9 @@ The origin is on the belly, under the rotor's mast.
 
     python3 tools/raid/helicopter.py <work folder> <gltfpack cli.js>
 
-Writes unity/Assets/Resources/Raid/helicopter.*: the nodes Body, Rotor and TailRotor (turned by the game), one material for the metal
-and one for the blades, which are drawn as the blur a camera sees.
+Writes unity/Assets/Resources/Raid/helicopter.*: the nodes Body, Rotor and TailRotor (turned by the game), DoorLeft and DoorRight (open;
+the game slides them SLIDE metres forward to shut them), one material for the metal, one for the doors' glass, and one for the blur a
+camera sees around the turning blades.
 """
 import json, math, os, random, subprocess, sys
 import numpy as np
@@ -23,6 +24,8 @@ MAST = 5.05                                  # metres from the nose to the mast
 HUB, TAIL_HUB = np.array([0, 0, 3.32]), np.array([MAST - 14.62, -.34, 3.12])
 ROTOR, TAIL_ROTOR = 8.18, 1.68               # radius
 DOOR = (4.45, 6.15, .13, 1.52)               # the cabin's door: from, to (metres from the nose), sill, top
+SLIDE = 1.77                                 # how far the doors slide, see Helicopter.Slides in the game
+CONE = math.tan(math.radians(3.5))           # in flight the blades bend upwards
 ROPE = np.array([MAST - 5.3, 1.62, 1.52])    # where the rope hangs. The game reads it from the node "Rope"
 
 # ---------------------------------------------------------------- the skin
@@ -153,9 +156,8 @@ def things(p):
     for s, look in ((1, "lens_red"), (-1, "green")): p.lathe([(.0, .05), (.035, .035), (.045, 0)][::-1], (x(13.98), s * 2.19, .86), (0, s, 0), look, 12)
     p.lathe([(.0, .09), (.045, .07), (.055, 0)][::-1], (x(14.55), 0, 3.30), (0, 0, 1), "red_led", 12)
     p.lathe([(.0, .09), (.05, .07), (.06, 0)][::-1], (x(9.2), 0, .0), (0, 0, -1), "red_led", 12)
-    # the slid open doors, outside against the body, with their rails
+    # the doors' rails
     for s in (1, -1):
-        door(p, x(DOOR[1] + 1.72), x(DOOR[1] + .06), s)
         p.box((x(7.95), s * 1.185, 1.545), (x(4.42), s * 1.235, 1.60), "steel", .01)
         p.box((x(7.95), s * 1.185, .085), (x(4.42), s * 1.225, .125), "steel", .01)
     # the cabin: floor with rings, bench of red webbing across the back, seats in front, quilted walls, a net behind
@@ -184,25 +186,36 @@ def things(p):
     p.lathe([(.05, -.05), (.062, -.03), (.062, .03), (.05, .05), (.03, .05), (.03, -.05), (.05, -.05)], ROPE, (0, 0, 1), "steel", 16)
     # hand holds, hinges and tanks nobody will name but everybody would miss
     for s in (1, -1):
-        for d in (4.36, 6.24): tube(p, [(x(d), s * 1.18, .75), (x(d), s * 1.235, .78), (x(d), s * 1.235, 1.12), (x(d), s * 1.18, 1.15)], .012, "steel", 6)
+        for d in (4.30,): tube(p, [(x(d), s * 1.18, .75), (x(d), s * 1.235, .78), (x(d), s * 1.235, 1.12), (x(d), s * 1.18, 1.15)], .012, "steel", 6)
         for d in (3.02, 4.02): p.box((x(d) - .025, s * 1.165, .50), (x(d) + .025, s * 1.20, .62), "black", .01)
         for i in range(3): p.box((x(8.4 + i * .42), s * float(wide(x(8.4 + i * .42)) - .02), .62), (x(8.16 + i * .42), s * float(wide(x(8.16 + i * .42)) + .012), .92), "black", .01) if i == 1 else None
 
 
-def door(p, a, b, s):
-    """A cabin door with its two windows."""
-    y0, y1 = s * 1.225, s * 1.275
-    p.box((a, y0, .14), (b, y1, 1.53), "paint2", .018)
-    w = (b - a - .30) / 2
-    for i in range(2):
-        q = a + .10 + i * (w + .10)
-        p.box((q - .02, y0 - s * .004, .80), (q + w + .02, y1 + s * .006, 1.42), "rubber", .012)
-        p.box((q, y0 - s * .008, .82), (q + w, y1 + s * .010, 1.40), "glass_solid", .01)
-    p.box((b - .16, y1, .55), (b - .06, y1 + s * .03, .60), "black", .01)
+def door(s):
+    """A cabin door with its two windows, slid open: outside against the body. Returns its metal and its glass."""
+    p, a, b = Parts(), MAST - DOOR[1] - .03 - SLIDE, MAST - DOOR[1] - .03
+    y0, y1 = s * 1.240, s * 1.285
+    w = (b - a - .32) / 2
+    windows = [(a + .11 + i * (w + .10), a + .11 + i * (w + .10) + w) for i in range(2)]
+    z0, z1 = .82, 1.40
+    lo, hi = min(y0, y1), max(y0, y1)
+    p.box((a, lo, .14), (b, hi, z0), "paint2", .012)
+    p.box((a, lo, z1), (b, hi, 1.53), "paint2", .012)
+    for q, k in ((a, windows[0][0]), (windows[0][1], windows[1][0]), (windows[1][1], b)): p.box((q, lo, z0 - .01), (k, hi, z1 + .01), "paint2", .006)
+    glass = []
+    for q, k in windows:
+        for u0, u1, v0, v1 in ((q - .022, k + .022, z0 - .022, z0 + .012), (q - .022, k + .022, z1 - .012, z1 + .022), (q - .022, q + .012, z0, z1), (k - .012, k + .022, z0, z1)):
+            p.box((u0, lo - .006, v0), (u1, hi + .006, v1), "rubber", .004)
+        y = (lo + hi) / 2
+        v = np.array([(q, y, z0), (k, y, z0), (k, y, z1), (q, y, z1)]); glass.append((v, np.tile([0, s, 0.], (4, 1)), np.zeros((4, 2)), np.array([(0, 1, 2), (0, 2, 3)]) if s < 0 else np.array([(0, 2, 1), (0, 3, 2)])))
+    g = [np.concatenate([q[i] for q in glass]) for i in range(3)] + [np.concatenate([q[3] + 4 * i for i, q in enumerate(glass)])]
+    p.box((b - .16, min(y1, y1 + s * .03), .55), (b - .06, max(y1, y1 + s * .03), .60), "black", .01)
+    p.box((a + .10, min(y0, y0 - s * .012), .22), (b - .10, max(y0, y0 - s * .012), .74), "liner", .004)      # padded inside
+    return p, g
 
 
 def rotor(p):
-    """The head: hub, four arms, dampers and the inner part of the blades."""
+    """The head: hub, four arms, dampers, and the blades: 16.4 m across, twisted, bent upwards, with their tips swept back."""
     p.lathe([(.10, -.75), (.11, -.15), (.24, -.12), (.26, .0), (.26, .10), (.17, .14), (.15, .22), (.0, .24)], (0, 0, 0), (0, 0, 1), "steel", 22)
     p.lathe([(.18, -.42), (.36, -.40), (.38, -.36), (.36, -.32), (.18, -.30)], (0, 0, 0), (0, 0, 1), "alloy_dark", 22)
     for i in range(4):
@@ -215,8 +228,11 @@ def rotor(p):
         a = lambda *q: tuple(t @ np.array(q, float))
         tube(p, [a(.22, .20, .03), a(.80, .15, .03)], [.05, .035], "steel", 10)
         tube(p, [a(.30, -.17, -.36), a(.62, -.17, -.02)], .022, "steel", 8)
-        n0 = [(a(1.30 + .0, -.265 * -1, .012), .53, .055, t @ np.array([0, -1., 0]), (0, 0, 1)), (a(1.75, .265, .012), .53, .05, t @ np.array([0, -1., 0]), (0, 0, 1))]
-        airfoil(p, n0, "blade")
+        spans = []
+        for q in (1.30, 1.75, 2.6, 4.0, 5.6, 7.0, 7.65, 8.16):
+            twist = math.radians(9 - 1.9 * q); back = max(0., q - 7.65) * .36
+            spans.append((a(q, .265 - back, .012 + (q - 1.3) * CONE), .53 if q < 7.7 else .46, .055 if q < 2 else .05, t @ np.array([0, -math.cos(twist), -math.sin(twist)]), t @ np.array([0, -math.sin(twist), math.cos(twist)])))
+        airfoil(p, spans, "blade")
 
 
 def tail_rotor(p):
@@ -365,16 +381,24 @@ def gather(p, extra=()):
     return [np.concatenate(q) for q in (V, N, UV, F)]
 
 
-def disc(r, half):
-    s = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)], float); f = np.array([(0, 1, 2), (0, 2, 3)])
-    v = np.concatenate([s * r, np.full((4, 1), .02)], 1); return v, np.tile([0, 0, 1.], (4, 1)), np.stack([(s[:, 0] * .5 + .5) * .5 + half * .5, s[:, 1] * .5 + .5], 1), f
+def disc(r, half, cone=0., n=32):
+    """The blur, as wide as the blades and bent like them."""
+    a = np.arange(n) / n * 2 * math.pi; ring = np.stack([np.cos(a), np.sin(a)], 1) * 1.01
+    s = np.concatenate([[[0, 0]], ring]); f = np.array([(0, 1 + i, 1 + (i + 1) % n) for i in range(n)])
+    v = np.concatenate([s * r, (.02 + np.linalg.norm(s, axis=1) * r * cone)[:, None]], 1)
+    return v, np.tile([0, 0, 1.], (n + 1, 1)), np.stack([(s[:, 0] * .5 + .5) * .5 + half * .5, s[:, 1] * .5 + .5], 1), f
+
+
+def square():
+    s = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)], float); return np.concatenate([s, np.zeros((4, 1))], 1), np.tile([0, 0, 1.], (4, 1)), s * .5 + .5, np.array([(0, 1, 2), (0, 2, 3)])
 
 
 def write(folder, nodes):
     b = bytearray(); looks = [
         {"name": "Helicopter", "doubleSided": True, "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicRoughnessTexture": {"index": 1}}, "normalTexture": {"index": 2}, "occlusionTexture": {"index": 1}},
         {"name": "Blades", "doubleSided": True, "alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorTexture": {"index": 3}, "metallicFactor": 0, "roughnessFactor": .8}},
-        {"name": "Rope", "pbrMetallicRoughness": {"baseColorTexture": {"index": 4}, "metallicFactor": 0, "roughnessFactor": .92}, "normalTexture": {"index": 5}}]
+        {"name": "Rope", "pbrMetallicRoughness": {"baseColorTexture": {"index": 4}, "metallicFactor": 0, "roughnessFactor": .92}, "normalTexture": {"index": 5}},
+        {"name": "Glass", "doubleSided": True, "alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorFactor": [.05, .065, .07, .38], "metallicFactor": 0, "roughnessFactor": .06}}]
     files = ["helicopter_albedo.jpg", "helicopter_orm.jpg", "helicopter_normal.jpg", "helicopter_blades.png", "helicopter_rope.jpg", "helicopter_rope_normal.jpg"]
     g = {"asset": {"version": "2.0", "generator": "tools/raid/helicopter.py"}, "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "accessors": [], "bufferViews": [], "materials": looks,
          "images": [{"uri": i} for i in files], "textures": [{"source": i, "sampler": int(i > 3)} for i in range(6)], "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}, {"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}]}
@@ -408,9 +432,10 @@ def main():
         else: p.add(v - (n * .004 if lab == "glass" else 0), f, n, look=lab, mirror=True)
     skin_ = gather(p, extra); r, t = Parts(), Parts(); rotor(r); tail_rotor(t)
     lean = math.radians(20) / 2                                # the small rotor leans over, as on the real one; its axis points to the right (glTF -x)
-    flat = disc(1, 0); flat = flat[0], flat[1], flat[2] * [2, 1], flat[3]          # only there for its material: the game makes the rope itself
+    flat = square()                                            # only there for its material: the game makes the rope itself
+    doors = [("Door" + n, (0, 0, 0), None, [(gather(q), 0), (g, 3)]) for n, (q, g) in (("Left", door(1)), ("Right", door(-1)))]
     a = np.array([0, 0, math.sin(math.radians(90) / 2 - lean), math.cos(math.radians(90) / 2 - lean)])
-    write(work, [("Body", (0, 0, 0), None, [(skin_, 0)]), ("Rotor", HUB, None, [(gather(r), 0), (disc(ROTOR, 0), 1)]), ("TailRotor", TAIL_HUB, a.tolist(), [(gather(t), 0), (disc(TAIL_ROTOR, 1), 1)]), ("Rope", ROPE, None, [(flat, 2)])])
+    write(work, [("Body", (0, 0, 0), None, [(skin_, 0)]), ("Rotor", HUB, None, [(gather(r), 0), (disc(ROTOR, 0, CONE), 1)]), ("TailRotor", TAIL_HUB, a.tolist(), [(gather(t), 0), (disc(TAIL_ROTOR, 1), 1)]), ("Rope", ROPE, None, [(flat, 2)])] + doors)
     print("triangles before:", len(skin_[3]), len(gather(r)[3]), flush=True)
     here = os.path.join(OUT, "helicopter.gltf")
     subprocess.run(["node", tool, "-i", f"{work}/helicopter.gltf", "-o", here, "-si", "0.2", "-se", "0.002", "-noq", "-kn", "-km", "-tr"], check=True)

@@ -514,7 +514,7 @@ namespace DeadSix
         /// <summary>Host: a body or a bag, on the floor under `at`.</summary>
         void LeaveBox(string kind, Vector3 at, string title, List<Stack> stacks)
         {
-            if (Physics.Raycast(at + Vector3.up, Vector3.down, out var floor, 7f, 1 << Layers.World))
+            if (Physics.Raycast(at + Vector3.up, Vector3.down, out var floor, 80f, 1 << Layers.World))       // from a helicopter's rope it's a long way down
                 at = floor.point;
             var b = NewBox(kind, at, Random.value * 360f, false, false, LockKind.None, title);
             b.rolled = true;

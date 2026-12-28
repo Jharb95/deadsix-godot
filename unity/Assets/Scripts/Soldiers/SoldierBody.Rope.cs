@@ -4,7 +4,8 @@ namespace DeadSix
 {
     /// <summary>
     /// Holding on to the helicopter's rope: the gun goes over the shoulder onto the back, two bare hands close around the rope one above the
-    /// other, and then they hang from it with bent arms and the rope between their legs.
+    /// other, and then they hang from it with bent arms and the rope between their legs. At the top they let go, duck in through the door
+    /// and sit down on the bench, hands on their thighs.
     /// </summary>
     public partial class SoldierBody
     {
@@ -22,11 +23,19 @@ namespace DeadSix
             var jerk = Mathf.Exp(-Mathf.Max(0f, t - Helicopter.Lift) * 2.2f) * hangs;
             var sway = Mathf.Sin(t * 2.1f) * hangs;
             var breath = Mathf.Sin(time * 1.6f);
+            var sits = Calc.Smooth(0f, 0.55f, rope.inside);         // 0..1: from hanging to sitting on the bench
+            var ducks = Mathf.Sin(rope.inside * Mathf.PI);          // under the top of the door
 
             // hips: standing in front of the rope, then hanging, a little behind it
             var pelvis = X(-0.16f * hangs + 0.03f * sway) * Z(0.03f * sway);
             var hip = Vector3.Lerp(new Vector3(0, leg * 0.985f + AnkleHeight, 0.01f), new Vector3(0.012f * sway, leg * 0.985f + AnkleHeight - 0.045f - 0.03f * jerk, 0.045f), hangs);
             chest = X(Mathf.Lerp(0.04f, -0.02f, hangs) + 0.008f * breath) * Y(-0.10f * grip);
+            if (sits > 0f)
+            {
+                pelvis = Quaternion.Slerp(pelvis, X(-0.12f), sits);
+                hip = Vector3.Lerp(hip, new Vector3(0, Helicopter.SeatHigh + HipOver, -0.02f), sits);
+                chest = Quaternion.Slerp(chest, X(0.06f + 0.5f * ducks + 0.008f * breath), sits);
+            }
             var at = hip - pelvis * (HipMiddle - Rest("root"));
             Put("root", pelvis, at);
             for (var s = 0; s < 2; s++)
@@ -44,6 +53,8 @@ namespace DeadSix
 
             // up to the helicopter
             var head = X(-0.30f * Calc.Smooth(0.5f, 1.2f, t) + 0.03f * breath) * Y(0.12f * Mathf.Sin(t * 0.9f) * hangs);
+            if (sits > 0f)
+                head = Quaternion.Slerp(head, Y(0.05f * Mathf.Sin(time * 0.47f)) * X(0.04f + 0.25f * ducks), sits);
             var neck = OnChest(Rest("neck01"));
             var bend = Quaternion.Slerp(chest, head, 0.5f);
             for (var i = 0; i < 3; i++)
@@ -70,7 +81,9 @@ namespace DeadSix
                     way.at += new Vector3(o * 0.07f, 0, 0) * Mathf.Sin(k * Mathf.PI);
                     hand = new Hand(way, Grips.Open(hand.fingers, 1f - Calc.Smooth(0.75f, 1f, k)));
                 }
-                Reach(s, hand, new Vector3(0.75f * o, -1f, -0.15f));
+                if (sits > 0f)                          // they let go, and the hand comes to lie on the thigh
+                    hand = new Hand(Place.Between(hand.wrist, Flat(s, new Vector3(0.15f * o, Helicopter.SeatHigh + 0.20f, 0.26f)), sits), sits < 1f ? Grips.Open(hand.fingers, sits) : straight);
+                Reach(s, hand, new Vector3(0.75f * o, -1f, Mathf.Lerp(-0.15f, -0.35f, sits)));
             }
 
             // legs: the rope runs between them, and the boots close on it
@@ -80,7 +93,8 @@ namespace DeadSix
                 var stands = new Vector3(o * 0.13f, AnkleHeight, 0.02f + 0.07f * o);
                 var kick = 0.06f * jerk * Mathf.Sin(t * 9f + s * 2f);
                 var hung = new Vector3(o * 0.062f + 0.02f * sway, 0.24f + 0.02f * o + kick, Helicopter.GripAhead - 0.075f + 0.055f * o);
-                Leg(s, pelvis, hip, new FootPose { at = Vector3.Lerp(stands, hung, hangs), heel = Mathf.Lerp(0f, 30f, hangs), yaw = o * Mathf.Lerp(0.15f, 0.05f, hangs) });
+                var bench = new Vector3(0.13f * o, AnkleHeight, s == 0 ? 0.38f : 0.30f);
+                Leg(s, pelvis, hip, new FootPose { at = Vector3.Lerp(Vector3.Lerp(stands, hung, hangs), bench, sits), heel = Mathf.Lerp(0f, 30f, hangs) * (1f - sits), yaw = o * Mathf.Lerp(Mathf.Lerp(0.15f, 0.05f, hangs), 0.2f, sits) });
             }
             foreach (var x in things)
                 x.Value.gameObject.SetActive(false);
