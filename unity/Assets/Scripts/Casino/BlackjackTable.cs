@@ -38,6 +38,7 @@ namespace DeadSix
         Vector3 Shoe => On(0.70f, 0.33f, 0.09f);
         Vector3 Used => On(-0.74f, 0.40f, 0.03f);
         Vector3 Bank => On(0f, 0.46f, 0.02f);
+        Vector3 Pot => On(0f, 0.258f);
 
         Vector3 BetAt(int seat, int hand = 0, int of = 1)
         {
@@ -107,14 +108,18 @@ namespace DeadSix
 
         void Choices()
         {
-            var h = game.Playing(You);
-            var hands = game.seats[You].hands;
-            var which = hands.Count > 1 ? $"Hand {hands.IndexOf(h) + 1} of {hands.Count}: " : "";
-            screen.Say($"{which}{Words(h)} against {(Blackjack.Worth(game.dealer[0]) == 1 ? "an ace" : "a " + Card.Name(game.dealer[0].rank))}", "What do you do?");
+            screen.Say("");         // your cards and the dealer's are on the table: the buttons are the question
             (string, Color, System.Action) Button(string words, Color color, Blackjack.Move move) =>
                 (words, color, game.Can(You, move, Me.cash) ? () => choice = move : null);
-            screen.Row(Button("SPLIT", Style.plain, Blackjack.Move.Split), Button("DOUBLE", Style.plain, Blackjack.Move.Double),
-                Button("STAND", Style.red, Blackjack.Move.Stand), Button("HIT", TableScreen.green, Blackjack.Move.Hit));
+            // SPLIT and DOUBLE are only there when you can: STAND and HIT stay where they are, at the right
+            var row = new List<(string, Color, System.Action)>();
+            if (game.Can(You, Blackjack.Move.Split, Me.cash))
+                row.Add(Button("SPLIT", Style.plain, Blackjack.Move.Split));
+            if (game.Can(You, Blackjack.Move.Double, Me.cash))
+                row.Add(Button("DOUBLE", Style.plain, Blackjack.Move.Double));
+            row.Add(Button("STAND", Style.red, Blackjack.Move.Stand));
+            row.Add(Button("HIT", TableScreen.green, Blackjack.Move.Hit));
+            screen.Row(row.ToArray());
         }
 
         static string Words(Blackjack.Hand h) => h.Natural ? "Blackjack" : (h.Soft && h.Total < 21 ? "soft " : "") + h.Total;
@@ -401,6 +406,8 @@ namespace DeadSix
 
         protected override void Seen(Camera cam, bool mouse)
         {
+            if (played + bet > 0)                                   // what you have riding on this hand: under the dealer's cards, over the lettering
+                Hang(cam, Pot, $"Pot {Ui.Money(played > 0 ? played : bet)}", MenuScreen.gold);
             if (bank.Count > 0)
                 Hang(cam, DealerAt(0) + new Vector3(0.035f * Mathf.Max(1, bank.Count - 1), 0, 0.085f), "Dealer " + (holeUp ? Blackjack.Value(game.dealer, out _) : Blackjack.Value(game.dealer.Take(1), out _)), MenuScreen.gold);
             for (var s = 0; s < 5; s++)

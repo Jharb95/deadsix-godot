@@ -184,6 +184,51 @@ static partial class Program
         Picture.Write($"{folder}/{gun}{look}{steps + 1:00}.json");
     }
 
+    /// <summary>For picture.mjs: putting your hands up for the police, as you see it and as a cop does. Then down again.</summary>
+    static void SurrenderPictures(string folder, string gun)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
+        Until("the range starts", () => Only<Player>());
+        Wait(0.5f);
+        var p = Only<Player>();
+        p.guns.Carry(gun);
+        var s = Soldier.Make<Soldier>(0, "", "", false, p.transform.position + Vector3.forward * 3f, 90f);
+        s.now.gun = gun;
+        Wait(1.5f);
+        var n = 0;
+        void Shoot()
+        {
+            Picture.Write($"{folder}/{gun}_own{n:00}.json");
+            Picture.Write($"{folder}/{gun}_front{n:00}.json", s.Feet + new Vector3(2.6f, 1.45f, 0.5f), s.Feet + Vector3.up * 1.2f);
+            Picture.Write($"{folder}/{gun}_back{n:00}.json", s.Feet + new Vector3(-2.3f, 1.6f, -1.3f), s.Feet + Vector3.up * 1.2f);
+            n++;
+        }
+        Shoot();
+        p.guns.stowed = p.guns.handsUp = true;
+        s.now.doing = Doing.HandsUp;
+        for (var i = 0; i < 9; i++)
+        {
+            Wait(i < 8 ? 0.15f : 3f);
+            Shoot();
+        }
+        var bones = SoldierLooks.Bones(s.Model);
+        var head = bones["head"].position.y;
+        foreach (var side in new[] { ".L", ".R" })
+        {
+            Expect(bones["wrist" + side].position.y > head, $"{gun}: the {side} hand is up beside the head");
+            Expect(bones["finger3-3" + side].position.y > bones["wrist" + side].position.y + 0.08f, $"{gun}: the {side} fingers point up");
+        }
+        Expect(Vector3.Distance(bones["wrist.L"].position, bones["wrist.R"].position) > 0.5f, $"{gun}: the hands are apart");
+        p.guns.stowed = p.guns.handsUp = false;
+        s.now.doing = 0;
+        for (var i = 0; i < 4; i++)
+        {
+            Wait(i < 3 ? 0.25f : 1f);
+            Shoot();
+        }
+        Expect(bones["wrist.R"].position.y < head - 0.2f, $"{gun}: the hands are down on the gun again");
+    }
+
     /// <summary>For picture.mjs: another soldier doing it, from the front.</summary>
     static void BandageOutside(string folder)
     {

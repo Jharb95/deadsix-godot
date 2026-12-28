@@ -119,6 +119,8 @@ namespace DeadSix
 
         Vector3 eye, to;
         float fov;
+        /// <summary>How fast your eyes go where the table wants them.</summary>
+        protected const float Follows = 5f;
 
         /// <summary>For your eyes, after everything else has moved. They go over to wherever the table wants them.</summary>
         public void Look(Camera cam, float dt, bool mouse)
@@ -126,7 +128,7 @@ namespace DeadSix
             var want = View;
             if (fov == 0f)
                 (eye, to, fov) = (transform.InverseTransformPoint(cam.transform.position), transform.InverseTransformPoint(cam.transform.position + cam.transform.forward), cam.fieldOfView);
-            var k = Calc.Toward(5f, dt);
+            var k = Calc.Toward(Follows, dt);
             (eye, to, fov) = (Vector3.Lerp(eye, want.eye, k), Vector3.Lerp(to, want.to, k), Mathf.Lerp(fov, want.fov, k));
             var at = transform.TransformPoint(eye);
             cam.transform.SetPositionAndRotation(at, Quaternion.LookRotation(transform.TransformPoint(to) - at));

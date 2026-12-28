@@ -306,7 +306,7 @@ namespace DeadSix
                 body.Pose();
             if (gun == null)
                 return;
-            gun.root.SetActive(!body.handsUp && !NoGun);
+            gun.root.SetActive(!NoGun);          // with their hands up it's on their back
             var cam = Camera.main;
             gun.ShowFlash(flash > 0f && !body.handsUp && !NoGun, cam ? cam.transform.position : Vector3.zero);
         }

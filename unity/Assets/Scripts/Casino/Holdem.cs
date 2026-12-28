@@ -142,6 +142,9 @@ namespace DeadSix
         public Player Turn => turn < 0 ? null : seats[turn];
         public int ToPay => Math.Min(toCall - Turn.bet, Turn.stack);
 
+        /// <summary>What a call would cost this seat now, whoever's turn it is. Nothing: a check.</summary>
+        public int Owes(int seat) => Math.Min(Math.Max(0, toCall - seats[seat].bet), seats[seat].stack);
+
         /// <summary>The smallest and the biggest bet you can raise to, all your chips on this street counted. False if you can't.</summary>
         public bool Raise(out int least, out int most)
         {
