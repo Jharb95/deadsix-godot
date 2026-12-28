@@ -16,7 +16,7 @@ namespace DeadSix
     /// In raids a car belongs to the computer of whoever drives it. The others get a Report many times a second and move theirs along.
     /// </summary>
     [RequireComponent(typeof(Car))]
-    public class CarDrive : MonoBehaviour
+    public partial class CarDrive : MonoBehaviour
     {
         const float G = 9.81f;
         const float Bump = 0.07f;                       // metres a wheel can go up before it hits the stop
@@ -219,6 +219,7 @@ namespace DeadSix
             Body.inertiaTensor = kind.mass / 12f * new Vector3(Setup.pitch * (s.y * s.y + s.z * s.z), Setup.yaw * (s.x * s.x + s.z * s.z), Setup.roll * (s.x * s.x + s.y * s.y));
             Body.inertiaTensorRotation = Quaternion.identity;
             stockCenter = Body.centerOfMass;
+            BuildColliders();
         }
 
         // ================================================================= standing still, and starting again
@@ -235,6 +236,7 @@ namespace DeadSix
             Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             Body.excludeLayers = 1 << Layers.Body;      // people don't stop a car. Parked, they do bump into it
             Balance();
+            WheelsOn(true);
         }
 
         /// <summary>It stays where it is, and nothing pushes it.</summary>
@@ -256,6 +258,7 @@ namespace DeadSix
             Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;       // the only kind for something that isn't pushed
             Body.isKinematic = true;
             Body.excludeLayers = 0;
+            WheelsOn(false);
         }
 
         /// <summary>Puts it somewhere, standing on its wheels.</summary>
@@ -287,11 +290,15 @@ namespace DeadSix
             Vector3 at = Body.position;
             var turn = Body.rotation;
             Down = 0;
-            foreach (var w in wheels)
-            {
-                Feel(w, at, turn);
-                Down += w.down ? 1 : 0;
-            }
+            var rolling = OnColliders && !remote;
+            if (rolling)
+                ReadWheels();
+            else
+                foreach (var w in wheels)
+                {
+                    Feel(w, at, turn);
+                    Down += w.down ? 1 : 0;
+                }
             if (remote)
             {
                 foreach (var w in wheels)
@@ -305,13 +312,18 @@ namespace DeadSix
             Burning = driven && both && Down >= 2 && Mathf.Abs(Speed) < BurnBelow;
             UpdateHandbrake(dt);
             TurnWheels(Quaternion.Inverse(turn) * velocity, dt);
-            Springs(turn, dt);
-            Tires(turn, dt);
+            if (rolling)
+                Roll(dt);
+            else
+            {
+                Springs(turn, dt);
+                Tires(turn, dt);
+            }
             if (Down >= 2 && (!handbrake || Assisted))
                 Calm(turn, velocity);
             if (driven && Down >= 2 && ((!Assisted && handbrake) || Burning))
                 Swing(turn);
-            if (driven && Down >= 3 && !handbrake && !Burning && Setup.agile > 0f)
+            if (driven && Down >= 3 && !handbrake && !Burning && Agile > 0f)
                 TurnIn(turn, velocity);
             HoldTail(turn, velocity, dt);
             if (!Flying)
@@ -414,7 +426,7 @@ namespace DeadSix
             wheelSteer = Mathf.MoveTowards(wheelSteer, request, dt * (Mathf.Abs(request) < 0.1f || request * wheelSteer < 0f ? 6f : 3.6f) * boost * Setup.hands);
             var fast = Mathf.Max(going.z * going.z, 1f);
             // as much as the tires can use at this speed: at walking pace all of it, on the highway a few degrees
-            var most = Mathf.Min(Lock, Mathf.Atan(wheelbase * (kind.grip * Setup.grip * Setup.corner) * G / fast) * Mathf.Rad2Deg + BestSlide * (handbrake ? (Assisted ? .90f : 1.4f) : Setup.angle));
+            var most = Mathf.Min(Lock, Mathf.Atan(wheelbase * Holds * G / fast) * Mathf.Rad2Deg + BestSlide * (handbrake ? (Assisted ? .90f : 1.4f) : Setup.angle));
             var drift = E30 ? Mathf.Atan2(going.x,Mathf.Max(going.z,2f))*Mathf.Rad2Deg*Mathf.InverseLerp(.5f,5f,going.z)
                             : going.z > 4f ? Mathf.Atan2(going.x, going.z) * Mathf.Rad2Deg : 0f;
             if (Mathf.Abs(drift) > 6f && drift * wheelSteer > 0f)
@@ -523,6 +535,7 @@ namespace DeadSix
         }
 
         bool Assisted => Setup.stability > 0 && driven && !Burning;
+        float Agile => OnColliders ? tune.agile : Setup.agile;
         float cornerGrip = 1f;
 
         void Tires(Quaternion turn, float dt)
@@ -631,7 +644,7 @@ namespace DeadSix
             if(Assisted)
             {
                 var slide=Mathf.Abs(drift);
-                float gain=Setup.stability*Mathf.InverseLerp(1.8f,6f,slide);
+                float gain=(OnColliders ? tune.stability : Setup.stability)*Mathf.InverseLerp(1.8f,6f,slide);
                 damping += gain*Mathf.InverseLerp(5f,10f,going.z);
                 // Relax the ordinary stability damping as the rear wheels lock.
                 damping *= 1f - Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.15f,.75f,HandPressure));
@@ -663,11 +676,11 @@ namespace DeadSix
             var going = Quaternion.Inverse(turn) * velocity;
             if (going.z < 3f)
                 return;
-            var most = kind.grip * Setup.grip * Setup.corner * Setup.nose * G / going.z;
+            var most = Holds * Setup.nose * G / going.z;
             var want = Mathf.Clamp(going.z * Mathf.Tan(Turned * Mathf.Deg2Rad) / wheelbase, -most, most);
             var now = Vector3.Dot(Body.angularVelocity, up);
             var drift = Mathf.Abs(Mathf.Atan2(going.x, going.z)) * Mathf.Rad2Deg;
-            var eager = Setup.agile * Mathf.InverseLerp(3f, 7f, going.z) * (1f - Mathf.InverseLerp(9f, 16f, drift));
+            var eager = Agile * Mathf.InverseLerp(3f, 7f, going.z) * (1f - Mathf.InverseLerp(9f, 16f, drift));
             Body.AddTorque(up * ((want - now) * eager), ForceMode.Acceleration);
         }
 
