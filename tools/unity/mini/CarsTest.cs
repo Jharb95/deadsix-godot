@@ -78,7 +78,7 @@ static partial class Program
         {
             var c = CarOf(k.id);
             var size = Looks.Size(c.transform, Looks.Part(c.transform, "Body"));
-            Expect(Mathf.Abs(size.size.z - 0.56f - k.size.z) < 0.12f && Mathf.Abs(size.size.y - k.size.y) < 0.2f, $"{k.id} is as big as it should be, with the shade around it: {size.size}");
+            Expect(Mathf.Abs(size.size.z - 0.56f - k.size.z) < 0.12f && size.size.y - k.size.y > -0.2f && size.size.y - k.size.y < (k.id == "falke" ? 0.5f : 0.2f), $"{k.id} is as big as it should be, with the shade around it and the aerial on the Falke: {size.size}");
             foreach (var (name, left, front) in new[] { ("Wheel_FL", true, true), ("Wheel_FR", false, true), ("Wheel_RL", true, false), ("Wheel_RR", false, false), ("Door_FL", true, true), ("Door_FR", false, true) })
             {
                 var at = Looks.Part(c.transform, name).localPosition;
