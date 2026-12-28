@@ -365,6 +365,59 @@ static partial class Program
                 shows++;
         }
         Console.WriteLine($"poker: {hands} hands, {raises} raises, bought {bought}");
+        // saying it before your turn: a check or call is played by itself, unless somebody raised in between
+        int played = 0, checked_ = 0, taken = 0, folded = 0;
+        bool Early() => Has("PRE-FOLD") && g.seats[0] != null && !g.seats[0].acted;
+        for (var tries = 0; tries < 400 && (played < 4 || checked_ < 1 || taken < 1 || folded < 2); tries++)
+        {
+            Until("something to choose", () => Early() || Has("FOLD") || Has("$1,000"), 240f);
+            if (Has("$1,000"))
+            {
+                Profile.Me.cash += 1000;
+                Tap("$1,000");
+                continue;
+            }
+            if (Has("FOLD"))
+            {
+                Tap(Has("CHECK") ? "CHECK" : Has("CALL") ? "CALL" : "ALL IN $");
+                continue;
+            }
+            var mine = g.seats[0];
+            var (owed, chips) = (g.Owes(0), mine.stack);
+            Expect(!Has("RAISE") && !Has("FOLD") && Has(owed == 0 ? "PRE-CHECK" : "PRE-CALL " + Ui.Money(owed)), "fold, and check or call what it costs now; no raise");
+            if (tries % 3 == 2)
+            {
+                Tap("PRE-FOLD");
+                Expect(Says("You fold when it's your turn"), "it says what you chose");
+                Tap("PRE-FOLD");
+                Expect(!Says("when it's your turn") && Inside<object>(t, "early").ToString() == "Nothing", "pressing it again takes it back");
+                Tap("PRE-FOLD");
+                Until("your turn, or the end", () => mine.folded || g.turn < 0 || g.over, 240f);
+                if (!mine.folded)
+                    continue;                                       // everybody else folded first
+                Expect(mine.stack == chips && !Has("FOLD") && !Has("PRE-FOLD"), "folded without asking, whatever the others did");
+                folded++;
+                continue;
+            }
+            Tap("PRE-C");
+            Expect(Says(owed == 0 ? "You check when it's your turn" : $"You call {Ui.Money(owed)} when it's your turn"), "it says what you chose");
+            Until("your turn, or the end", () => mine.acted || Has("FOLD") || g.turn < 0 || g.over, 240f);
+            if (mine.acted)
+            {
+                Expect(!mine.folded && mine.stack == chips - owed && !Has("FOLD"), $"played without asking: {chips - mine.stack} of {owed}");
+                played++;
+                checked_ += owed == 0 ? 1 : 0;
+            }
+            else if (Has("FOLD"))
+            {
+                Expect(g.Turn == mine && g.ToPay != owed && mine.stack == chips, $"somebody raised: you're asked, and nothing was paid ({g.ToPay} for {owed})");
+                Expect(!Says("when it's your turn"), "and it's forgotten");
+                taken++;
+                Tap(Has("CALL") ? "CALL" : "ALL IN $");
+            }
+        }
+        Console.WriteLine($"poker: before your turn {played} checks and calls ({checked_} checks), {taken} forgotten after a raise, {folded} folds");
+        Expect(played >= 4 && checked_ >= 1 && taken >= 1 && folded >= 2, "all of it happened");
         // leaving in the middle of a hand folds it
         Profile.Me.cash += 5000;
         for (var tries = 0; !Has("FOLD") && tries < 5; tries++)
