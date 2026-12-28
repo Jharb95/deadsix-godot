@@ -70,6 +70,8 @@ namespace DeadSix
                 stains[i] = Looks.Quad("Stain", Looks.Hole, transform);
                 stains[i].enabled = false;
             }
+            for (var i = 0; i < Looks.Cracks; i++)       // drawn now, so the first shot at a window doesn't have to wait for it
+                Looks.Crack(i);
             flash = new GameObject("Muzzle light").AddComponent<Light>();
             flash.transform.SetParent(transform, false);
             flash.type = LightType.Point;
@@ -333,6 +335,39 @@ namespace DeadSix
                 }
                 yield return null;
             }
+        }
+
+        /// <summary>
+        /// The first bullet through a pane: a hole with cracks around it, a puff of glass dust on both sides, and the sound. It stays on `on`
+        /// (or where it is, without one) until you destroy it. Null if there's nothing to draw it with.
+        /// </summary>
+        public static GameObject GlassCrack(Vector3 at, Vector3 normal, Transform on)
+        {
+            if (!me)
+                return null;
+            var q = Looks.Quad("Crack", Looks.Crack(Random.Range(0, Looks.Cracks)), me.transform);
+            q.transform.SetPositionAndRotation(at + normal * 0.003f, Quaternion.LookRotation(-normal) * Quaternion.Euler(0, 0, Random.value * 360f));
+            q.transform.localScale = Vector3.one * Random.Range(0.42f, 0.6f);
+            if (on)
+                q.transform.SetParent(on, true);
+            foreach (var way in new[] { normal, -normal })
+                Throw(me.dust, at + way * 0.02f, way, 4, 1.6f, 0.07f, new Color(0.92f, 0.96f, 0.96f, 0.5f), 0.35f);
+            Sfx.PlayAt("glass_crack" + Random.Range(1, 4), at, -3f, Random.Range(0.92f, 1.08f));
+            return q.gameObject;
+        }
+
+        /// <summary>
+        /// A pane comes down: shards that fly the way the bullet went, fall, and lie on the ground for a while, and the sound.
+        /// normal: out of the pane, either side. size: how wide and how tall it was. way: where the bullet was going.
+        /// </summary>
+        public static void GlassShatter(Vector3 middle, Vector3 normal, Vector2 size, Vector3 way)
+        {
+            if (!me)
+                return;
+            var along = Vector3.Dot(way, normal) < 0f ? -normal : normal;
+            GlassShards.Throw(me.transform, middle, normal, size, along);
+            Throw(me.dust, middle, along, 16, 3.5f, 0.3f, new Color(0.9f, 0.95f, 0.95f, 0.3f), 0.6f);
+            Sfx.PlayAt("glass_break" + Random.Range(1, 4), middle, 0f, Random.Range(0.94f, 1.06f));
         }
 
         /// <summary>Fire licked this.</summary>

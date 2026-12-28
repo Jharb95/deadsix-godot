@@ -124,6 +124,76 @@ namespace DeadSix
             return new Color(0.35f - r * 0.1f, 0.01f, 0.01f, Mathf.Max(blob, drop) * 0.9f);
         })));
 
+        public const int Cracks = 2;
+
+        /// <summary>
+        /// What one bullet leaves in a pane, half a metre across. After The Slow Mo Guys' film of bullets going through panes: a clean round
+        /// hole, a white ring of crushed glass around it, a dozen cracks running out of it that aren't equally long, and a few short ones
+        /// across from crack to crack. A crack only shows where it catches the light.
+        /// </summary>
+        public static Material Crack(int which) => Once("crack" + which, () =>
+        {
+            var dice = new System.Random(71 + which * 13);
+            float Roll() => (float)dice.NextDouble();
+            const int Rays = 13;
+            const float Hole = 0.042f;
+            float[] angle = new float[Rays], reach = new float[Rays], bend = new float[Rays];
+            for (var i = 0; i < Rays; i++)
+                (angle[i], reach[i], bend[i]) = ((i + Roll() * 0.7f) * Calc.Tau / Rays, 0.28f + 0.68f * Mathf.Pow(Roll(), 1.5f), (Roll() - 0.5f) * 0.3f);
+            Vector2 On(int i, float r)
+            {
+                var a = angle[i] + bend[i] * r / reach[i];
+                return new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+            }
+            var lines = new List<(Vector2 a, Vector2 b, float wide, float thin, float glint)>();
+            for (var i = 0; i < Rays; i++)
+            {
+                const int Pieces = 3;
+                for (var k = 0; k < Pieces; k++)
+                {
+                    float from = Mathf.Lerp(Hole + 0.02f, reach[i], (float)k / Pieces), to = Mathf.Lerp(Hole + 0.02f, reach[i], (k + 1f) / Pieces);
+                    lines.Add((On(i, from), On(i, to), Mathf.Lerp(0.012f, 0.004f, (float)k / Pieces), Mathf.Lerp(0.012f, 0.004f, (k + 1f) / Pieces), Roll() * 6f));
+                }
+            }
+            for (var ring = 0; ring < 3; ring++)
+                for (var i = 0; i < Rays; i++)
+                {
+                    var next = (i + 1) % Rays;
+                    var r = 0.17f + ring * 0.2f;
+                    if (Roll() < 0.5f && reach[i] > r * 1.1f && reach[next] > r * 1.1f)
+                        lines.Add((On(i, r * (0.88f + Roll() * 0.24f)), On(next, r * (0.88f + Roll() * 0.24f)), 0.006f, 0.006f, Roll() * 6f));
+                }
+            float[] wave = { Roll() * 6f, Roll() * 6f, Roll() * 6f };
+            return Make("Stain", Color.white, Picture(256, (u, v) =>
+            {
+                var p = new Vector2(u, v);
+                var r = p.magnitude;
+                var a = Mathf.Atan2(v, u);
+                // the crushed ring, with a ragged outside
+                var rim = 0.085f + 0.02f * Mathf.Sin(a * 5f + wave[0]) + 0.014f * Mathf.Sin(a * 11f + wave[1]) + 0.01f * Mathf.Sin(a * 23f + wave[2]);
+                var most = Mathf.Clamp01((rim - r) / 0.03f) * Mathf.Clamp01((r - Hole) / 0.01f) * 0.92f;
+                if (r > Hole)
+                    foreach (var (from, to, wide, thin, glint) in lines)
+                    {
+                        var along = to - from;
+                        var k = Mathf.Clamp01(Vector2.Dot(p - from, along) / along.sqrMagnitude);
+                        var off = (p - from - along * k).magnitude;
+                        var w = Mathf.Lerp(wide, thin, k);
+                        if (off < w)
+                            most = Mathf.Max(most, (1f - off / w) * (0.4f + 0.6f * (0.5f + 0.5f * Mathf.Sin(k * 5f + glint))));
+                    }
+                return new Color(0.93f, 0.97f, 0.96f, most);
+            }));
+        });
+
+        /// <summary>A piece of a broken pane.</summary>
+        public static Material Shard => Once("shard", () =>
+        {
+            var m = Make("Stain", new Color(0.78f, 0.92f, 0.9f, 0.36f), Texture2D.whiteTexture);
+            m.SetFloat("_Lit", 0.5f);
+            return m;
+        });
+
         /// <summary>A plain material of one color.</summary>
         public static Material Solid(Color color, float metal, float smooth) => Once($"solid {color} {metal} {smooth}", () =>
         {
