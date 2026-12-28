@@ -12,7 +12,7 @@ namespace DeadSix
         static readonly int[] buyIns = { 1000, 2500, 5000 };
 
         protected override string Title => "Poker";
-        protected override string Rules => $"No limit Texas hold'em. Blinds {Ui.Money(Small)} and {Ui.Money(Big)}. Best five of seven cards wins. Leaving folds your hand.";
+        protected override string Rules => $"No limit Texas hold'em. Blinds {Ui.Money(Small)} and {Ui.Money(Big)}. Best five of seven cards wins. Leaving folds your hand. You can choose before your turn.";
         protected override float Cloth => 0.755f;
         protected override Vector3 Seat => places[You].chair;
         protected override (Vector3, Vector3, float) View => (new Vector3(-0.14f, 1.70f, -1.05f), new Vector3(-0.03f, 0.755f, -0.02f), 54f);
@@ -35,6 +35,7 @@ namespace DeadSix
         readonly List<Glide>[] cards = Enumerable.Range(0, 6).Select(_ => new List<Glide>()).ToArray();
         readonly ChipPile[] bets = new ChipPile[6], stacks = new ChipPile[6];
         readonly string[] did = new string[6];
+        string line = "";                                           // what the dealer said last
         readonly List<Glide> board = new List<Glide>();
         ChipPile pot;
         Transform puck;
@@ -42,6 +43,9 @@ namespace DeadSix
         bool gone;                                                  // you left while all in: the hand is played to its end
         int waiting, counted, raise;                                // waiting: chips for the next hand; counted: your chips as Profile knows them
         bool asked, shown;
+        enum Early { Nothing, Fold, Call }
+        Early early;                                                // what you chose before your turn: it's played the moment your turn comes
+        int earlyPays;                                              // and what a call cost when you chose it. If that changes, the choice is gone
 
         Vector3 At(Vector2 p, float up = 0f) => On(p.x, p.y, up);
         Vector3 Dealer => On(0f, 0.40f, 0.03f);
@@ -106,6 +110,7 @@ namespace DeadSix
                 Move(-waiting);
             waiting = 0;
             asked = false;
+            early = Early.Nothing;
             if (me == null)
                 return;
             var allIn = me.AllIn;
@@ -146,7 +151,7 @@ namespace DeadSix
         void Say(string words, string more = "")
         {
             if (Here && !asked)
-                screen.Say(words, more);
+                screen.Say(line = words, more);
         }
 
         /// <summary>Your cards on the screen, and what they make.</summary>
@@ -170,6 +175,7 @@ namespace DeadSix
                     Ask();
             }
             gone = shown = false;
+            early = Early.Nothing;
             if (waiting > 0)
             {
                 me = new Holdem.Player { name = "You", stack = waiting };
@@ -229,10 +235,19 @@ namespace DeadSix
             int before = p.bet, called = game.toCall;
             if (s == You)
             {
-                raise = 0;
-                Choices();
-                while (Here && game.turn == You)
-                    yield return null;
+                var chosen = Here ? early : Early.Nothing;
+                early = Early.Nothing;
+                if (chosen == Early.Fold)
+                    game.Fold();
+                else if (chosen == Early.Call && game.ToPay == earlyPays)
+                    game.Call();
+                else
+                {
+                    raise = 0;
+                    Choices();
+                    while (Here && game.turn == You)
+                        yield return null;
+                }
                 if (Here)
                 {
                     screen.Row();
@@ -242,6 +257,7 @@ namespace DeadSix
             else
             {
                 Say($"{Name(s)} is thinking", game.PotNow > 0 ? $"Pot {Ui.Money(game.PotNow)}" : "");
+                Ahead();
                 yield return Wait(me != null && me.In ? Random.Range(0.7f, 1.8f) : Random.Range(0.35f, 0.8f));
                 if (game.turn != s || game.Left < 2)
                     yield break;                                    // you left, and that ended it
@@ -262,7 +278,39 @@ namespace DeadSix
             if (p.bet > before)
                 Sound(p.stack == 0 ? "chips_push" : "chip" + Random.Range(1, 4), At(places[s].bet));
             ShowCards();
+            Ahead();
             yield return Wait(0.35f);
+        }
+
+        /// <summary>
+        /// While the others play, you can already say what you'll do: fold, or check or call what it costs now. It's played the moment your
+        /// turn comes. Pressing it again takes it back. A check or call is forgotten when somebody bets or raises before that: you never pay
+        /// more than the button said. A fold stays.
+        /// </summary>
+        void Ahead()
+        {
+            if (!Here || asked || game.turn == You)
+                return;
+            if (me == null || gone || !me.In || me.stack == 0 || game.turn < 0 || game.Left < 2)
+            {
+                early = Early.Nothing;                              // the street is over, or you're not in it: nothing to choose
+                screen.Row();
+                return;
+            }
+            var pay = game.Owes(You);
+            if (early == Early.Call && pay != earlyPays)
+                early = Early.Nothing;
+            void Choose(Early what)
+            {
+                early = early == what ? Early.Nothing : what;
+                earlyPays = pay;
+                Ahead();
+            }
+            // in the places of the buttons on your turn, so a click that comes a moment late doesn't do something else
+            screen.Row(("PRE-FOLD", early == Early.Fold ? Style.chosen : Style.red, () => Choose(Early.Fold)),
+                (pay == 0 ? "PRE-CHECK" : "PRE-CALL " + Ui.Money(pay), early == Early.Call ? Style.chosen : Style.plain, () => Choose(Early.Call)),
+                ("RAISE", Style.plain, null));
+            screen.Say(line, early == Early.Fold ? "You fold when it's your turn" : early == Early.Call ? pay == 0 ? "You check when it's your turn" : $"You call {Ui.Money(pay)} when it's your turn" : $"Pot {Ui.Money(game.PotNow)}");
         }
 
         /// <summary>Your cards or somebody's go to the dealer.</summary>
