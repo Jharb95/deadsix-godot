@@ -13,6 +13,7 @@ namespace DeadSix
 
         public const int People = 10;       // raids: everybody you see, so that body cam footage can leave them out
         public const int Ghosts = 11;       // and the soldiers in the footage
+        public const int Glass = 12;        // panes: people and cars bump into them, bullets and eyes go through. See Pane
 
         public const int Shootable = 1 << World | 1 << Hit;
 
