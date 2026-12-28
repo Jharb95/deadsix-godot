@@ -131,7 +131,9 @@ static partial class Program
         Expect(g.button == 0 && g.smallAt == 1 && g.bigAt == 2 && g.turn == 3, "the first to act sits after the big blind");
         Expect(g.seats[1].cards[0].ToString() == "2c" && g.seats[0].cards[1].ToString() == "5d", "the first card goes to the small blind, the last to the button");
         Expect(g.Raise(out var least, out var most) && least == 100 && most == 1000, "at least twice the big blind");
+        Expect(g.Owes(0) == 50 && g.Owes(1) == 25 && g.Owes(2) == 0, "what a call costs each of them, before their turn");
         g.RaiseTo(150);
+        Expect(g.Owes(0) == 150 && g.Owes(2) == 100 && g.Owes(3) == 0, "and after a raise");
         g.Fold();
         g.Fold();
         Expect(g.turn == 2 && g.ToPay == 100 && g.Raise(out least, out _) && least == 250, "a raise by 100: the next one is at least to 250");

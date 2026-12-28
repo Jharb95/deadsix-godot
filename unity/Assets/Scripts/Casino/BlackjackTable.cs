@@ -38,6 +38,7 @@ namespace DeadSix
         Vector3 Shoe => On(0.70f, 0.33f, 0.09f);
         Vector3 Used => On(-0.74f, 0.40f, 0.03f);
         Vector3 Bank => On(0f, 0.46f, 0.02f);
+        Vector3 Pot => On(0f, 0.258f);
 
         Vector3 BetAt(int seat, int hand = 0, int of = 1)
         {
@@ -403,6 +404,8 @@ namespace DeadSix
 
         protected override void Seen(Camera cam, bool mouse)
         {
+            if (played + bet > 0)                                   // what you have riding on this hand: under the dealer's cards, over the lettering
+                Hang(cam, Pot, $"Pot {Ui.Money(played > 0 ? played : bet)}", MenuScreen.gold);
             if (bank.Count > 0)
                 Hang(cam, DealerAt(0) + new Vector3(0.035f * Mathf.Max(1, bank.Count - 1), 0, 0.085f), "Dealer " + (holeUp ? Blackjack.Value(game.dealer, out _) : Blackjack.Value(game.dealer.Take(1), out _)), MenuScreen.gold);
             for (var s = 0; s < 5; s++)
