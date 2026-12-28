@@ -38,7 +38,7 @@ namespace DeadSix
                 id = "falke", name = "Falke E3", about = "Boxy two-door from the eighties with wide arches", price = 35000, doors = 2,
                 size = new Vector3(1.68f, 1.37f, 4.345f), under = 0.16f, belt = 0.90f, cabinBack = -1.35f, cabinFront = 0.55f, paint = new Color32(246, 16, 18, 255),
                 seatBack = -0.17f, seatHigh = 0.485f, floor = 0.235f, dash = 0.50f,
-                mass = 1200f, power = 150000f, front = 0f, rear = 0.97f, droop = 0.13f, topSpeed = 58f, spokes = 15,
+                mass = 1200f, power = 201000f, front = 0f, rear = 0.97f, droop = 0.13f, topSpeed = 67f, spokes = 15,
             },
             new CarKind
             {
