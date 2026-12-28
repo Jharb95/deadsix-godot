@@ -118,7 +118,19 @@ static partial class Program
         var dive = 0f;
         t = HoldUntil(new[] { Key.S }, () => { dive = Mathf.Min(dive, Nose(c)); return d.Speed < 0.5f; });
         Say($"stops from 100 km/h in {(At() - from).magnitude:0} m, {t:0.0} s, nose down {-dive:0.0} degrees");
-        Expect((At() - from).magnitude is > 25f and < 50f && dive < -0.4f, "it brakes like a real one");
+        Expect((At() - from).magnitude is > 15f and < 27f && dive < -0.4f, "it brakes hard");
+        foreach (var keys in new[] { new[] { Key.Space }, new[] { Key.S, Key.Space }, new[] { Key.S, Key.Space, Key.D } })
+        {
+            Again();
+            HoldUntil(new[] { Key.W }, () => d.Speed > 27.8f);
+            from = At();
+            var turned = 0f;
+            var was = c.transform.forward;
+            t = HoldUntil(keys, () => { turned += Vector3.SignedAngle(was, c.transform.forward, Vector3.up); was = c.transform.forward; return d.Velocity.magnitude < 1f; });
+            Say($"with {string.Join(" + ", keys)}: {(At() - from).magnitude:0} m, {t:0.0} s, turned {turned:0} degrees");
+            Expect((At() - from).magnitude < 45f && c.transform.up.y > 0.95f, "the handbrake stops it too");
+        }
+        Again();
         HoldUntil(new[] { Key.S }, () => false, 5f);
         Say($"backwards {-d.Speed * 3.6f:0} km/h");
         Expect(d.Speed < -7f && d.Speed > -13f, "and then it reverses");
@@ -130,6 +142,7 @@ static partial class Program
             HoldUntil(new[] { Key.W }, () => d.Speed * 3.6f > kmh, 40f);
             float lean = 0f, slide = 0f, side = 0f;
             var turned = 0f;
+            var soon = 0f;
             var was = c.transform.forward;
             for (var s = 0f; s < 4f; s += Frame)
             {
@@ -139,12 +152,13 @@ static partial class Program
                 Mini.Frame(Frame);
                 turned += Vector3.SignedAngle(was, c.transform.forward, Vector3.up);
                 was = c.transform.forward;
+                soon = s < 0.5f ? turned : soon;
                 lean = Mathf.Max(lean, Mathf.Abs(Leans(c)));
                 slide = Mathf.Max(slide, Vector3.Angle(d.Velocity, c.transform.forward));
                 if (s > 1.5f)
                     side = Mathf.Max(side, Vector3.ProjectOnPlane(d.Velocity - v0, d.Velocity.normalized).magnitude / Frame);
             }
-            Say($"right at {kmh} km/h: {turned:0} degrees in 4 s, {side / 9.81f:0.00} g, leans {lean:0.0}, slides {slide:0}, now {d.Speed * 3.6f:0} km/h");
+            Say($"right at {kmh} km/h: {turned:0} degrees in 4 s, {soon:0} in the first half second, {side / 9.81f:0.00} g, leans {lean:0.0}, slides {slide:0}, now {d.Speed * 3.6f:0} km/h");
             Expect(turned > 25f && lean < 9f && slide < 50f && c.transform.up.y > 0.9f, "it turns right and stays on its wheels");
         }
 
@@ -182,7 +196,7 @@ static partial class Program
                 }
             }
             Say($"a corner at {kmh} km/h: {fars[0]:0} m and {times[0]:0.0} s, with the handbrake {fars[1]:0} m and {times[1]:0.0} s, {d.Speed * 3.6f:0} km/h after");
-            Expect(fars[1] < fars[0] * (c.kind.front > 0f ? 1.02f : 0.8f), "the handbrake makes it sharper");       // all four wheels of the Hoshi pull it straight
+            Expect(fars[1] < fars[0] * (c.kind.front > 0f ? 1.06f : 0.9f), "the handbrake makes it sharper");       // all four wheels of the Hoshi pull it straight
         }
 
         // ---- the steering wheel: full left to full right

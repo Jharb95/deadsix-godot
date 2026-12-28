@@ -312,6 +312,8 @@ namespace DeadSix
                 Calm(turn, velocity);
             if (driven && Down >= 2 && ((!Assisted && handbrake) || Burning))
                 Swing(turn);
+            if (driven && Down >= 3 && !handbrake && !Burning && Setup.agile > 0f)
+                TurnIn(turn, velocity);
             if (!Flying)
                 StayUp(turn);
             Body.AddForce(-velocity * (speed * 0.40f));                                 // the wind
@@ -412,7 +414,7 @@ namespace DeadSix
             wheelSteer = Mathf.MoveTowards(wheelSteer, request, dt * (Mathf.Abs(request) < 0.1f || request * wheelSteer < 0f ? 6f : 3.6f) * boost);
             var fast = Mathf.Max(going.z * going.z, 1f);
             // as much as the tires can use at this speed: at walking pace all of it, on the highway a few degrees
-            var most = Mathf.Min(Lock, Mathf.Atan(wheelbase * (kind.grip * Setup.grip) * G / fast) * Mathf.Rad2Deg + BestSlide * (handbrake ? (Assisted ? .90f : 1.4f) : 0.75f));
+            var most = Mathf.Min(Lock, Mathf.Atan(wheelbase * (kind.grip * Setup.grip * Setup.corner) * G / fast) * Mathf.Rad2Deg + BestSlide * (handbrake ? (Assisted ? .90f : 1.4f) : 0.75f));
             var drift = E30 ? Mathf.Atan2(going.x,Mathf.Max(going.z,2f))*Mathf.Rad2Deg*Mathf.InverseLerp(.5f,5f,going.z)
                             : going.z > 4f ? Mathf.Atan2(going.x, going.z) * Mathf.Rad2Deg : 0f;
             if (Mathf.Abs(drift) > 6f && drift * wheelSteer > 0f)
@@ -506,6 +508,8 @@ namespace DeadSix
                 brake = Mathf.Abs(gas);                 // the other way: first it has to stop
             else
                 drive = gas;
+            if (driven && handbrake && !Burning && gas <= 0f && speed > 1f)     // pulled straight ahead you want to stop: the front brakes help
+                brake = Mathf.Max(brake, 0.6f * (1f - Mathf.Abs(steer)));
             Braking = driven && (brake > 0f || handbrake || Burning);
             var front = Burning ? 0f : kind.front;      // the brake holds those
             float rolls = 0f, turning = 0f;
@@ -534,13 +538,15 @@ namespace DeadSix
                 var hold = kind.grip * Setup.grip * (w.front ? handbrake && driven ? (Assisted ? 1f : HandGrip) : 1f : kind.rear);
                 if (RearLocked && !w.front)
                 {
-                    LockedRear(w,up,hold,dt);
+                    LockedRear(w,up,hold,brake,dt);
                     continue;
                 }
                 float wheelForce = force*part;
                 if(!w.front && bias!=0f) wheelForce+=w.side*bias;
                 var torque = wheelForce*w.radius;
-                var stop = brake * hold * weight * w.radius * (w.front ? 1.15f : 0.8f) * (1f + Setup.response * 0.08f);
+                var stop = brake * hold * weight * w.radius * (w.front ? 1.15f : 0.8f) * (1f + Setup.response * 0.08f) * Setup.stopping;
+                if (handbrake && w.front)
+                    stop *= 1f - 0.3f * Mathf.Abs(steer);                                         // leave the front tires something to steer with
                 if (drive == 0f)
                     stop += kind.mass * G * 0.05f * part * w.radius;                              // the engine slows it down
                 if (Assisted && handbrake && !w.front)
@@ -550,7 +556,7 @@ namespace DeadSix
                 }
                 else if (!driven || handbrake && !w.front || Burning && w.front)
                     stop += hold * weight * w.radius * 1.8f;
-                Tire(w, turn, up, torque, stop, hold, cornering, sideBoost, dt);
+                Tire(w, turn, up, torque, stop, hold, cornering, sideBoost, brake > 0f ? Mathf.Lerp(1f, Setup.stopping, brake) : 1f, dt);
             }
         }
 
@@ -606,6 +612,24 @@ namespace DeadSix
             Body.AddTorque(up * (-spins * damping), ForceMode.Acceleration);
         }
 
+        /// <summary>
+        /// The nose follows your hands at once instead of waiting for the tires to bring the weight around, into a bend and out of it. It never asks
+        /// for more than the tires can hold, and in a slide it leaves you alone.
+        /// </summary>
+        void TurnIn(Quaternion turn, Vector3 velocity)
+        {
+            var up = turn * Vector3.up;
+            var going = Quaternion.Inverse(turn) * velocity;
+            if (going.z < 3f)
+                return;
+            var most = kind.grip * Setup.grip * Setup.corner * G / going.z;
+            var want = Mathf.Clamp(going.z * Mathf.Tan(Turned * Mathf.Deg2Rad) / wheelbase, -most, most);
+            var now = Vector3.Dot(Body.angularVelocity, up);
+            var drift = Mathf.Abs(Mathf.Atan2(going.x, going.z)) * Mathf.Rad2Deg;
+            var eager = Setup.agile * Mathf.InverseLerp(3f, 7f, going.z) * (1f - Mathf.InverseLerp(9f, 16f, drift));
+            Body.AddTorque(up * ((want - now) * eager), ForceMode.Acceleration);
+        }
+
         /// <summary>The tail comes around, towards the side you steer: with the handbrake while you drive, or in a burnout on the spot.</summary>
         void Swing(Quaternion turn)
         {
@@ -638,7 +662,7 @@ namespace DeadSix
             Body.AddTorque(ahead * Mathf.Clamp(over * Upright - slow * UprightBrake, -60f, 60f), ForceMode.Acceleration);
         }
 
-        void LockedRear(Wheel w, Vector3 up, float friction, float dt)
+        void LockedRear(Wheel w, Vector3 up, float friction, float brake, float dt)
         {
             // Sliding friction opposes the velocity of each individual contact
             // patch. In a turn that includes rotation and lateral body motion.
@@ -649,12 +673,15 @@ namespace DeadSix
             w.slides=velocity.magnitude;
             float load=Mathf.Min(w.press,w.share*kind.mass*G*2.6f);
             float high=Vector3.Dot(Body.worldCenterOfMass-w.at,up)*LeansFrom;
+            // Muzz: the brakes have to bite with the handbrake pulled too. Straight ahead that is, a slide stays a slide.
+            float straight=Mathf.Abs(Vector3.Dot(velocity.normalized,transform.forward));
+            friction*=Setup.corner*Mathf.Lerp(1f,Mathf.Max(1f,Setup.stopping/Setup.corner),brake*straight*straight);
             // Limit the impulse at walking pace to avoid overshooting rest.
             Vector3 resist=Vector3.ClampMagnitude(-velocity*(load/G*.62f/dt),load*friction*.78f);
             Body.AddForceAtPosition(resist,w.at+up*high);
         }
 
-        void Tire(Wheel w, Quaternion turn, Vector3 up, float torque, float stop, float hold, float cornering, float sideBoost, float dt)
+        void Tire(Wheel w, Quaternion turn, Vector3 up, float torque, float stop, float hold, float cornering, float sideBoost, float bite, float dt)
         {
             var heavy = E30 && !w.front ? Mathf.Lerp(.98f,1.8f,clutch) : kind.front > 0f || !w.front ? 1.8f : 1.1f;                                // the engine turns along
             var free = w.spin + torque * dt / heavy;
@@ -683,6 +710,7 @@ namespace DeadSix
             // near straight ahead, under handbrake and at parking speeds.
             if (sideBoost>0f)
                 grip *= 1f + sideBoost * Mathf.InverseLerp(1f,5f,slide);
+            var cling = Burning ? 1f : w.front && handbrake ? Mathf.Lerp(1f, Setup.corner, RearLocked ? 0.5f : 1f) : Mathf.Lerp(1f, Setup.corner, cornerGrip);       // more of it sideways, so it still spins its wheels as before
             var good = slide < peak ? Mathf.Sin(slide / peak * Mathf.PI / 2f) : Mathf.Lerp(1f, Sliding, (slide - peak) / (WorstSlide - peak));
             if (torque != 0f && !handbrake && !Burning)             // a careful foot: only what the bend leaves over, or you'd spin around on every corner
             {
@@ -690,7 +718,7 @@ namespace DeadSix
                 var less = Mathf.Clamp(torque, -left, left);
                 spin += (less - torque) * dt / heavy;
             }
-            var side = Mathf.Min(good * grip, mass * Mathf.Abs(across) * 0.7f / dt) * -Mathf.Sign(across);
+            var side = Mathf.Min(good * grip * cling, mass * Mathf.Abs(across) * 0.7f / dt) * -Mathf.Sign(across);
             var slow = new Vector2(along, across).magnitude < 1.2f;
             if (slow)                                   // standing on a slope, it doesn't creep
                 side = -mass * (across * 0.5f / dt + Vector3.Dot(Physics.gravity, right));
@@ -699,7 +727,7 @@ namespace DeadSix
             var push = heavy * (spin - along / w.radius) / (dt * w.radius);
             if (spin == 0f && can > 0f)                 // locked: the whole car hangs on it
                 push = Mathf.Clamp(-mass * (along * 0.5f / dt + (slow ? Vector3.Dot(Physics.gravity, ahead) : 0f)), -stop / w.radius, stop / w.radius);
-            var both = Mathf.Sqrt(push * push + side * side);
+            var both = new Vector2(push / bite, side / cling).magnitude;
             if (both > grip)
             {
                 var left = grip * (both > grip * 1.25f ? Sliding : 1f) / both;
