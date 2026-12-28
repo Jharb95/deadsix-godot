@@ -66,13 +66,13 @@ In the air you turn the car as in GTA 5: W nose down, S nose up, A and D roll it
 rock it back. Friends see you drive, and you can run enemies over.
 
 **Burnout:** hold W and S (or both triggers) while you stand. The rear tires spin, smoke and leave black stripes; A and D swing the tail around. Let go of S and you
-shoot off. The handbrake (Space) with A or D throws the car around a corner in much less road.
+shoot off. The handbrake (Space) with A or D brings the tail around, more the longer you hold it.
 
-**Turbo:** hold Shift while you drive the Falke (A or cross on a controller). It whistles, blows up to 60% harder and eases off in tight bends. With all the gas the rear tires of the
-Falke and the Kaze spin a little as you pull away.
+**Turbo:** hold Shift while you drive the Falke (A or cross on a controller). It whistles, blows up to 60% harder and eases off in tight bends.
+At the bottom left you see the speed, gear, revs and turbo (`CarDash.cs`).
 
 The tuning is dalbarq1's: `HandlingSetup.cs` has the numbers for each car, worked out in the separate test project `tools/handling-lab/Unity`. That project has its own copy of
-`CarDrive.cs`, so a change made there has to be brought over to the game, and the other way around. `CarEngine.cs` has the real engines and gears of the cars ours look like.
+`CarDrive.cs`, so a change made there has to be brought over to the game, and the other way around.
 
 Cars don't roll over on curbs: `StayUp` in `CarDrive.cs` pushes them back while they're close to the ground. After a real jump you can still land on the roof. Tests:
 `mini.dll tumble` (slides into curbs, corners and blocks at up to 130 km/h) and `mini.dll wild` (a few minutes of bad driving through The Trenches).

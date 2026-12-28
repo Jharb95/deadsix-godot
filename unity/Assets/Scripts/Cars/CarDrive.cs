@@ -27,7 +27,8 @@ namespace DeadSix
         const float LeansFrom = 0.12f;                  // how far up between the road and the middle of the car its tires push
         const float Heavy = 0.44f;                      // metres above the road: the middle of its weight
         const float Backwards = 11f;                    // metres a second
-        static readonly float[] gears = { 0.23f, 0.39f };        // in a burnout: how fast each one goes, as a share of the top speed
+        static readonly float[] gears = { 0.23f, 0.39f, 0.57f, 0.78f, 1f };        // how fast each one goes, as a share of the top speed
+        const float ShiftTime = 0.16f;
 
         // turning in the air: measured in footage of GTA 5, frame by frame. A front flip takes about 2.3 seconds, and a car that keeps
         // rolling goes around once every 1.4 seconds
@@ -77,13 +78,13 @@ namespace DeadSix
             Setup = setup;
             Balance();
         }
+
         void Balance()
         {
-            var setup = Setup;
             // A repeated assignment of the original vector can be a no-op after
             // the collider mass properties update. Reset before applying the fixed centre.
             Body.ResetCenterOfMass();
-            Body.centerOfMass = setup.useAuthoredCenter ? authoredCenter : stockCenter;
+            Body.centerOfMass = Setup.useAuthoredCenter ? authoredCenter : stockCenter;
         }
         public int Gear => gear + 1;
         bool E30 => Setup.e30 && kind.id=="falke";
@@ -91,34 +92,36 @@ namespace DeadSix
         float clutch = 1f;
         float brakeRecovery;
         const float RecoveryTime=.40f;
-        /// <summary>Newtons at the wheels, from what the engine can do at this speed in this gear.</summary>
-        float Engine(float throttle, float roadSpeed, float dt)
+        // European 2.3-litre E30 M3 sport five-speed and final drive.
+        // Engine torque between published anchors is an approximation.
+        static readonly float[] sportGears = {3.72f,2.40f,1.77f,1.26f,1f};
+        const float FinalDrive = 3.25f;
+        float SportEngine(float throttle, float roadSpeed, float dt)
         {
-            var e = kind.engine;
-            float rpmPerRatio = e.final*60f/(2f*Mathf.PI*wheels[2].radius);
-            float road = Mathf.Abs(roadSpeed)*rpmPerRatio;
-            gear = Mathf.Min(gear,e.gears.Length-1);
+            float rpmPerRatio = Mathf.Abs(roadSpeed)*FinalDrive*60f/(2f*Mathf.PI*wheels[2].radius);
+            float rpm = rpmPerRatio*sportGears[gear];
             shifting = Mathf.Max(0f,shifting-dt);
             if (!RearLocked && shifting<=0f && roadSpeed>=0)
             {
-                if (gear<e.gears.Length-1 && road*e.gears[gear]>=e.up && throttle>0f)
+                if (gear<sportGears.Length-1 && rpm>=7030f && throttle>0f)
                 {
                     gear++;
-                    shifting=e.shift;
+                    shifting=.19f;
                 }
-                else if (gear>0 && road*e.gears[gear-1] < (throttle>.5f?5600f:4000f))
+                else if (gear>0 && rpmPerRatio*sportGears[gear-1] < (throttle>.5f?5600f:4000f))
                     gear--;
             }
-            float ratio=e.gears[gear];
-            float rpm=Mathf.Max(road*ratio,Mathf.Lerp(CarEngine.Idle,CarEngine.Launch,Mathf.Clamp01(throttle)));
-            // Tires that spin let the engine race ahead of the road. You hear that; the gears go by the road.
-            float spins=kind.front>0f ? (wheels[0].spin+wheels[1].spin+wheels[2].spin+wheels[3].spin)/4f : (wheels[2].spin+wheels[3].spin)/2f;
-            float races=throttle>0f ? spins*wheels[2].radius*rpmPerRatio*ratio : 0f;
-            Revs=Mathf.Lerp(Revs,Mathf.Clamp01(Mathf.Max(rpm,races)/e.limit),Calc.Toward(14f,dt));
+            float ratio=sportGears[gear];
+            rpm=Mathf.Max(rpmPerRatio*ratio,Mathf.Lerp(950f,3350f,Mathf.Clamp01(throttle)));
+            Revs=Mathf.Lerp(Revs,Mathf.Clamp01(rpm/7300f),Calc.Toward(14f,dt));
             Push=RearLocked || shifting>0f ? 0f : Mathf.Abs(throttle)*clutch;
             if (RearLocked || shifting>0f) return 0f;
             if (throttle<0f) return roadSpeed < -Backwards ? 0f : throttle*kind.mass*4.2f*clutch;
-            return Push*e.Torque(rpm)*ratio*e.final*e.arrives/wheels[2].radius*Mathf.InverseLerp(kind.topSpeed*1.02f,kind.topSpeed*.96f,roadSpeed);
+            // 240 Nm at 4750 rpm and 147 kW at 6750 rpm.
+            float torque=rpm<4750f ? Mathf.Lerp(159f,240f,Mathf.InverseLerp(950f,4750f,rpm))
+                                    : Mathf.Lerp(240f,208f,Mathf.InverseLerp(4750f,6750f,rpm));
+            torque*=1f-Mathf.InverseLerp(7050f,7300f,rpm);
+            return Push*torque*ratio*FinalDrive*.823f/wheels[2].radius;
         }
         public bool turboRequested;
         public bool HasTurbo => kind?.id == "falke" && Setup.turboGain > 0f;
@@ -307,7 +310,7 @@ namespace DeadSix
             Tires(turn, dt);
             if (Down >= 2 && (!handbrake || Assisted))
                 Calm(turn, velocity);
-            if (driven && Down >= 2 && (handbrake && (!Assisted || Setup.handSwing > 0f) || Burning))
+            if (driven && Down >= 2 && ((!Assisted && handbrake) || Burning))
                 Swing(turn);
             if (!Flying)
                 StayUp(turn);
@@ -420,20 +423,27 @@ namespace DeadSix
             Turned = Mathf.MoveTowards(Turned, Mathf.Clamp(wheelSteer * most + caster, -Lock, Lock), dt * 190f * boost);
         }
 
-        /// <summary>A burnout: newtons at the rear wheels, which turn this fast. No pause between the gears, or the tires would grab the road.</summary>
-        float Burn(float rolls, float dt)
+        /// <summary>Newtons at the wheels.</summary>
+        float Engine(float gas, float rolls, float dt)
         {
-            (gear, shifting) = (Mathf.Min(gear, 1), 0f);
+            if (Burning)                                // no pause between the gears, or the tires would grab the road
+                (gear, shifting) = (Mathf.Min(gear, 1), 0f);
             var top = gears[gear] * kind.topSpeed;
-            Revs = Mathf.Lerp(Revs, Mathf.Clamp01(Mathf.Abs(rolls) / top), Calc.Toward(14f, dt));
-            if (rolls > top * 0.96f && gear < 1)
-                gear++;
-            else if (gear > 0 && rolls < gears[gear - 1] * kind.topSpeed * 0.8f)
+            Revs = Mathf.Lerp(Revs, Mathf.Clamp01(Mathf.Abs(rolls) / (gas < 0f && rolls < 1f ? Backwards * 1.4f : top)), Calc.Toward(14f, dt));
+            shifting -= dt;
+            if (shifting <= 0f && rolls > top * 0.96f && gear < (Burning ? 1 : gears.Length - 1) && gas > 0f)
+                (gear, shifting) = (gear + 1, Burning ? 0f : ShiftTime - Setup.response * 0.06f);
+            else if (shifting <= 0f && gear > 0 && rolls < gears[gear - 1] * kind.topSpeed * (gas > 0.5f ? 0.8f : 0.6f))
                 gear--;
-            Push = 1f;
+            Push = shifting > 0f ? 0.1f : Mathf.Abs(gas);
+            if (gas < 0f)
+                return rolls < -Backwards ? 0f : gas * kind.mass * 4.2f;
             if (rolls > top)
                 return 0f;                              // it can't turn any faster
-            return (0.8f + 0.2f * Mathf.Sin(Mathf.Clamp01(rolls / top) * Mathf.PI)) * kind.power * 0.92f / top * 1.3f;
+            var strength = 0.8f + 0.2f * Mathf.Sin(Mathf.Clamp01(rolls / top) * Mathf.PI);
+            var response = Burning ? 0f : Setup.response;
+            var pedal = shifting > 0f ? Push : Push + response * 0.45f * (1f - Push);
+            return gas * pedal * strength * kind.power * 0.92f / top * (1f + response * 0.16f);
         }
 
         // Space is a digital input, so emulate pulling the lever from a light
@@ -508,7 +518,8 @@ namespace DeadSix
             UpdateTurbo(drive, speed, dt);
             // During a slide the driven wheels can read zero at highway speed.
             // Select gears from longitudinal road speed, independent of rear lock.
-            float force = Burning ? Burn(rolls / turning, dt) : Engine(drive, speed, dt);
+            float force = E30 && !Burning ? SportEngine(drive,speed,dt)
+                : Engine(drive, turning > 0f ? rolls / turning : speed, dt) * (Burning ? 1.3f : 1f);
             if (Boost > 0f) force *= 1f + Boost * Setup.turboGain;
             // Limited-slip approximation. Transfer at most 12.5% of axle force
             // from a faster rear wheel to the other without adding drive force.
@@ -537,8 +548,6 @@ namespace DeadSix
                     torque *= .15f*(1f-HandPressure);
                     stop += hold * weight * w.radius * (1.65f*HandPressure);
                 }
-                else if (Assisted && handbrake)
-                    torque *= 1f - HandPressure;        // four driven wheels: the front ones let go too, or they'd pull it straight
                 else if (!driven || handbrake && !w.front || Burning && w.front)
                     stop += hold * weight * w.radius * 1.8f;
                 Tire(w, turn, up, torque, stop, hold, cornering, sideBoost, dt);
@@ -601,7 +610,7 @@ namespace DeadSix
         void Swing(Quaternion turn)
         {
             var up = turn * Vector3.up;
-            var want = wheelSteer * (Burning ? BurnTurn : HandTurn * Mathf.InverseLerp(2f, 8f, Velocity.magnitude) * Mathf.InverseLerp(-0.5f, 0.5f, Vector3.Dot(Velocity.normalized, turn * Vector3.forward)) * (Assisted ? Setup.handSwing * HandPressure : 1f));
+            var want = wheelSteer * (Burning ? BurnTurn : HandTurn * Mathf.InverseLerp(2f, 8f, Velocity.magnitude) * Mathf.InverseLerp(-0.5f, 0.5f, Vector3.Dot(Velocity.normalized, turn * Vector3.forward)));
             var now = Vector3.Dot(Body.angularVelocity, up);
             if (Mathf.Abs(wheelSteer) > 0.1f && (want - now) * want > 0f)
                 Body.AddTorque(up * ((want - now) * HandPush), ForceMode.Acceleration);
@@ -675,18 +684,9 @@ namespace DeadSix
             if (sideBoost>0f)
                 grip *= 1f + sideBoost * Mathf.InverseLerp(1f,5f,slide);
             var good = slide < peak ? Mathf.Sin(slide / peak * Mathf.PI / 2f) : Mathf.Lerp(1f, Sliding, (slide - peak) / (WorstSlide - peak));
-            var spinning = 0f;                          // share of the road's speed the tire is faster, with the gas down
             if (torque != 0f && !handbrake && !Burning)             // a careful foot: only what the bend leaves over, or you'd spin around on every corner
             {
                 var left = Mathf.Sqrt(1f - 0.85f * good * good) * grip * w.radius;
-                var most = Setup.wheelspin * (1f + 0.5f * Boost) * Mathf.InverseLerp(16f, 3f, Mathf.Abs(along)) * (1f - 0.8f * Mathf.InverseLerp(0.2f, 0.85f, Mathf.Abs(steer)));
-                if (driven && torque > 0f && gas > 0f && most > 0.1f)
-                {
-                    // pulling away it may spin a little. The more it does, the less gas it gets, so it settles there instead of screaming away
-                    var faster = Mathf.Max(0f, w.spin * w.radius - along);
-                    spinning = faster / Mathf.Max(Mathf.Abs(along), 4f);
-                    left *= Mathf.Clamp(1f + 0.35f * (1f - faster / most), 0.5f, 1.35f);
-                }
                 var less = Mathf.Clamp(torque, -left, left);
                 spin += (less - torque) * dt / heavy;
             }
@@ -702,8 +702,7 @@ namespace DeadSix
             var both = Mathf.Sqrt(push * push + side * side);
             if (both > grip)
             {
-                // with the gas down it holds a bit less the more it spins. Otherwise it lets go at once
-                var left = grip * (spinning > 0f ? Mathf.Lerp(1f, Sliding, Mathf.InverseLerp(0.3f, 1.2f, spinning)) : both > grip * 1.25f ? Sliding : 1f) / both;
+                var left = grip * (both > grip * 1.25f ? Sliding : 1f) / both;
                 push *= left;
                 side *= left;
             }

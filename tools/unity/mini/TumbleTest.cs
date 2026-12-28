@@ -107,6 +107,39 @@ static partial class Program
         Picture.Write($"{folder}/burnout-2.json", c.transform.TransformPoint(5.5f, 4.2f, 5.5f), c.transform.TransformPoint(0, 0.3f, -0.4f), 55f);
     }
 
+    /// <summary>The Falke on the street of Downtown, from all sides, with a door open and from afar.</summary>
+    static void CarPictures(string folder)
+    {
+        QuietDowntown();
+        var c = Car.Make(CarKind.Get("falke"), new Vector3(0, 0.02f, 0), 0f, null, true);
+        void Shot(string name, Vector3 eye, Vector3 to, float fov, bool far = false)
+        {
+            foreach (var r in Looks.Part(c.transform, "Far").GetComponentsInChildren<Renderer>())
+                r.enabled = far;
+            foreach (var r in Looks.Part(c.transform, "Near").GetComponentsInChildren<Renderer>())
+                r.enabled = !far;
+            Picture.Write($"{folder}/{name}.json", c.transform.TransformPoint(eye), c.transform.TransformPoint(to), fov);
+        }
+        Shot("front", new Vector3(3.4f, 1.5f, 5.2f), new Vector3(0, 0.6f, 0.2f), 42f);
+        Shot("rear", new Vector3(3.2f, 1.7f, -5.4f), new Vector3(0, 0.6f, -0.2f), 42f);
+        Shot("wheel", new Vector3(2.6f, 0.7f, 2.3f), new Vector3(0.7f, 0.4f, 1.35f), 42f);
+        Shot("far", new Vector3(3.4f, 1.5f, 5.2f), new Vector3(0, 0.6f, 0.2f), 42f, true);
+        c.OpenDoor(0, true);
+        Wait(1.5f);
+        Shot("door", new Vector3(-3.6f, 1.6f, 3.9f), new Vector3(-0.4f, 0.6f, 0.3f), 45f);
+        c.OpenDoor(0, false);
+        Wait(1f);
+        c.GetIn(Only<Player>());
+        Wait(2f);
+        HoldUntil(new[] { Key.W, Key.LeftShift }, () => c.Drive.Speed > 6f, 4f);        // there's a barricade ahead
+        Hold(Key.W, true);
+        Hold(Key.LeftShift, true);
+        Mini.Frame(Frame);
+        Picture.Write($"{folder}/dash.json");
+        Hold(Key.W, false);
+        Hold(Key.LeftShift, false);
+    }
+
     /// <summary>Full speed through the city, steering at random and into everything, for a few minutes in each car.</summary>
     static void Wild()
     {

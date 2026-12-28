@@ -68,6 +68,7 @@ static partial class Program
                 case "body-picture": BodyPictures(args[1]); break;
                 case "own-car": OwnCar(); break;
                 case "drive": Drive(args.Length > 1 ? args[1] : null); break;
+                case "car-picture": CarPictures(args[1]); break;
                 case "tumble": Tumble(args.Length > 1 ? args[1] : null); break;
                 case "wild": Wild(); break;
                 case "burnout-picture": BurnoutPictures(args[1]); break;

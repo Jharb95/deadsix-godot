@@ -14,6 +14,7 @@ namespace DeadSix
         Image red, health, dot;
         RawImage edges;                         // blood at the edges of the screen when you're nearly dead
         float nearDeath;
+        CarDash dash;                           // while you drive
         readonly Image[] armor = new Image[Vitals.VestPlates], armorBack = new Image[Vitals.VestPlates];
         float titleLeft;
         Color titleColor;
@@ -75,6 +76,7 @@ namespace DeadSix
             healthLeft = Words("Health left", 24, TextAnchor.LowerLeft, Vector2.zero, new Vector2(312, 27), new Vector2(200, 32));
             prompt = Words("Prompt", 28, TextAnchor.MiddleCenter, middle, new Vector2(0, -190), new Vector2(1400, 40));
             title = Words("Title", 60, TextAnchor.MiddleCenter, middle, new Vector2(0, 300), new Vector2(1700, 80));
+            dash = new CarDash(this);
             under = Words("Under", 28, TextAnchor.MiddleCenter, middle, new Vector2(0, 250), new Vector2(1700, 40));
         }
 
@@ -192,6 +194,7 @@ namespace DeadSix
             healthLeft.text = $"{Mathf.CeilToInt(player.vitals.health)} / {player.vitals.Most:0}";
             red.color = new Color(0.6f, 0f, 0f, 0.35f * player.hurt);
             ShowEdges(Time.deltaTime);
+            dash.Show();
 
             var v = player.vitals;
             for (var i = 0; i < armor.Length; i++)
