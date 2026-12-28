@@ -36,3 +36,6 @@ The casino's sounds (`card1` to `card3`, `card_flip`, `card_shuffle`, `chip1` to
 
 `heli_near` and `heli_far` come from two recordings in the public domain on archive.org: SoundOfAnArmyHelicopterFlyingBy (2010) and HelicopterTakeoff
 (Indianapolis Downtown Heliport, 2019). `rope_drop`, `rope_grab`, `rope_winch`, `gun_sling` and `heli_door` are made by computer. All with `tools/raid/make_helicopter_sounds.py`.
+
+`glass_crack1` to `glass_crack3` and `glass_break1` to `glass_break3` are real glass, cut from a recording in the public domain on archive.org:
+"Nantes, Pays de la Loire, France - Broken bottles and jars" by Toto Godefroy (aporee_73035_85263, Public Domain Mark 1.0). With `tools/raid/make_glass_sounds.py`.

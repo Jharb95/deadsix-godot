@@ -80,6 +80,8 @@ static partial class Program
                 case "run-picture": RunPictures(args[1]); break;
                 case "body-picture": BodyPictures(args[1]); break;
                 case "own-car": OwnCar(); break;
+                case "car-glass": CarWindows(); break;
+                case "car-glass-picture": CarGlassPictures(args[1]); break;
                 case "drive": Drive(args.Length > 1 ? args[1] : null); break;
                 case "tune": Tune(args[1], args.Length > 2 ? args[2] : null); break;
                 case "car-picture": CarPictures(args[1]); break;

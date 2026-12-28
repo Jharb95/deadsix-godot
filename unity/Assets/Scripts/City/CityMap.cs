@@ -424,6 +424,8 @@ namespace DeadSix
                     from = Resources.Load<GameObject>(CarFolder + "car_sedan");
                 var car = Put(Instantiate(from, c.at, Quaternion.Euler(0, c.yaw, 0)));
                 car.name = c.name;
+                if (Application.isPlaying)
+                    CarGlass.On(car, Resources.Load<GameObject>(CarFolder + c.name) ? c.name : "car_sedan", true);
                 foreach (var r in car.GetComponentsInChildren<Renderer>(true))
                 {
                     var all = r.sharedMaterials;
