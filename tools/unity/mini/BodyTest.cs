@@ -118,9 +118,7 @@ static partial class Program
         }
         Keyboard.current[Key.W].Set(false);
 
-        GoTo(DoorTo(HomeSpot.What.Garage), 1.2f);
-        Press(Key.E);
-        Wait(0.3f);
+        ThroughRedDoor();
         foreach (var k in CarKind.All)
         {
             var car = CarOf(k.id);
@@ -260,9 +258,7 @@ static partial class Program
         Run(p, folder, "home-run", 0.42f);
         if (folder.EndsWith("home"))            // only the guns, not the cars
             return;
-        GoTo(DoorTo(HomeSpot.What.Garage), 1.2f);
-        Press(Key.E);
-        Wait(0.3f);
+        ThroughRedDoor();
         foreach (var k in CarKind.All)
         {
             var car = CarOf(k.id);

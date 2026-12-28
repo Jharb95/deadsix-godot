@@ -37,11 +37,19 @@ namespace DeadSix.Editing
             if (!range && !downtown && !menu && !home && !city)
             {
                 // the range from before gets replaced, and nothing else: the other scenes may have been changed by hand
-                if (RangeBuilder.Old && Models().Where(p => p.Contains("/Range/")).All(Complete))
+                // the home base from before stays as it is, and gets its garage
+                var oldRange = RangeBuilder.Old && Models().Where(p => p.Contains("/Range/")).All(Complete);
+                var noGarage = GarageBuilder.Missing && GarageBuilder.DoorIsThere;
+                if ((oldRange || noGarage) && EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
                 {
                     var open = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
-                    RangeBuilder.KeepOld();
-                    Try("The shooting range", RangeBuilder.Build);
+                    if (oldRange)
+                    {
+                        RangeBuilder.KeepOld();
+                        Try("The shooting range", RangeBuilder.Build);
+                    }
+                    if (noGarage)
+                        Try("The garage", GarageBuilder.AddToHome);
                     AllScenes();
                     EditorSceneManager.OpenScene(File.Exists(open) ? open : MenuBuilder.ScenePath);
                     return;
@@ -232,14 +240,16 @@ namespace DeadSix.Editing
             volume.sharedProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/RangeProfile.asset");
         }
 
-        public static Transform Box(Transform parent, string name, Material look, Vector3 at, Vector3 size, float tile)
+        /// <param name="from">see Shapes.Box</param>
+        public static Transform Box(Transform parent, string name, Material look, Vector3 at, Vector3 size, float tile, bool solid = true, Vector3 from = default)
         {
-            var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer), typeof(BoxCollider));
+            var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
             go.transform.SetParent(parent, false);
             go.transform.localPosition = at;
-            go.GetComponent<MeshFilter>().sharedMesh = Shapes.Box(size, tile);
+            go.GetComponent<MeshFilter>().sharedMesh = Shapes.Box(size, tile, from);
             go.GetComponent<MeshRenderer>().sharedMaterial = look;
-            go.GetComponent<BoxCollider>().size = size;
+            if (solid)
+                go.AddComponent<BoxCollider>().size = size;
             return go.transform;
         }
 

@@ -107,7 +107,8 @@ namespace DeadSix
         }
 
         /// <summary>A box whose picture repeats every `tile` metres, so the same material fits any size.</summary>
-        public static Mesh Box(Vector3 size, float tile)
+        /// <param name="from">for a piece of something bigger: where its middle is in that, so that the bricks go on</param>
+        public static Mesh Box(Vector3 size, float tile, Vector3 from = default)
         {
             var points = new List<Vector3>();
             var normals = new List<Vector3>();
@@ -124,7 +125,7 @@ namespace DeadSix
                     var p = Vector3.Scale(n + right * x + up * y, size) * 0.5f;
                     points.Add(p);
                     normals.Add(n);
-                    uvs.Add(new Vector2(Vector3.Dot(p, right), Vector3.Dot(p, up)) / tile);
+                    uvs.Add(new Vector2(Vector3.Dot(p + from, right), Vector3.Dot(p + from, up)) / tile);
                 }
                 faces.AddRange(new[] { at, at + 2, at + 1, at, at + 3, at + 2 });
             }
