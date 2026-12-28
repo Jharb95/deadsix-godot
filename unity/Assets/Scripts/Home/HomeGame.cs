@@ -22,6 +22,8 @@ namespace DeadSix
         [HideInInspector] public bool panelDoors;
         /// <summary>And they open, onto the test track (Editor/TrackBuilder.cs).</summary>
         [HideInInspector] public bool testTrack;
+        /// <summary>And the red door's way through the wall is lined, so you can't look past the shut door.</summary>
+        [HideInInspector] public bool linedDoorway;
 
         Transform screens, open;
         DoorScreen door;

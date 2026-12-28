@@ -29,7 +29,7 @@ namespace DeadSix.Editing
         public static bool Missing => File.Exists(HomeBuilder.ScenePath) && !File.ReadAllText(HomeBuilder.ScenePath).Contains("hasGarage: 1");
 
         /// <summary>There is a garage, but with the plain gray doors it had at first, or without the test track outside.</summary>
-        public static bool Old => File.Exists(HomeBuilder.ScenePath) && File.ReadAllText(HomeBuilder.ScenePath) is string s && s.Contains("hasGarage: 1") && !(s.Contains("panelDoors: 1") && s.Contains("testTrack: 1"));
+        public static bool Old => File.Exists(HomeBuilder.ScenePath) && File.ReadAllText(HomeBuilder.ScenePath) is string s && s.Contains("hasGarage: 1") && !(s.Contains("panelDoors: 1") && s.Contains("testTrack: 1") && s.Contains("linedDoorway: 1"));
 
         /// <summary>The garage doors are imported, with their pictures.</summary>
         public static bool GateIsThere => Imported("Assets/Resources/Raid/gate.gltf");
@@ -71,6 +71,8 @@ namespace DeadSix.Editing
         {
             if (!game.panelDoors)
                 ChangeDoors(game);
+            if (!game.linedDoorway)
+                LineDoorway(game);
             if (!game.testTrack)
                 AddTrack(game);
         }
@@ -119,6 +121,7 @@ namespace DeadSix.Editing
             Bays(garage.room);
             Mirror(t);
             game.hasGarage = game.panelDoors = true;
+            LineDoorway(game);
             AddTrack(game);
         }
 
@@ -212,6 +215,27 @@ namespace DeadSix.Editing
                 all &= found;
             }
             return all;
+        }
+
+        /// <summary>
+        /// Steel around the doorway where it goes through the hideout's wall. That wall isn't there while you're in the garage with the
+        /// door shut, and you'd look past the door's frame at the sky. It hangs on the door, so it goes along when somebody moves that.
+        /// </summary>
+        public static void LineDoorway(HomeGame game)
+        {
+            foreach (var door in Object.FindObjectsByType<SwingDoor>(FindObjectsInactive.Include))
+            {
+                if (door.transform.Find("Doorway") is Transform old)
+                    Object.DestroyImmediate(old.gameObject);
+                var on = Group(door.transform, "Doorway");
+                var steel = Plain("Garage steel", new Color(0.16f, 0.17f, 0.18f), 0.5f, 0.4f);
+                const float thin = 0.004f, from = -0.02f, to = -0.33f;          // the hideout's wall, seen from the door
+                foreach (var side in new[] { -1f, 1f })
+                    Box(on, "Side", steel, new Vector3(side * (Gap - thin / 2f), High / 2f, (from + to) / 2f), new Vector3(thin, High, from - to), 1f, false);
+                Box(on, "Top", steel, new Vector3(0, High - thin / 2f, (from + to) / 2f), new Vector3(Gap * 2 - thin * 2, thin, from - to), 1f, false);
+                Box(on, "Doorstep", steel, new Vector3(0, 0.003f, -0.03f), new Vector3(Gap * 2 - 0.01f, 0.006f, 0.18f), 1f, false);
+            }
+            game.linedDoorway = true;
         }
 
         static SwingDoor Door(Transform garage)
