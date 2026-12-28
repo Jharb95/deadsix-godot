@@ -111,8 +111,15 @@ namespace DeadSix
             screen.Say("");         // your cards and the dealer's are on the table: the buttons are the question
             (string, Color, System.Action) Button(string words, Color color, Blackjack.Move move) =>
                 (words, color, game.Can(You, move, Me.cash) ? () => choice = move : null);
-            screen.Row(Button("SPLIT", Style.plain, Blackjack.Move.Split), Button("DOUBLE", Style.plain, Blackjack.Move.Double),
-                Button("STAND", Style.red, Blackjack.Move.Stand), Button("HIT", TableScreen.green, Blackjack.Move.Hit));
+            // SPLIT and DOUBLE are only there when you can: STAND and HIT stay where they are, at the right
+            var row = new List<(string, Color, System.Action)>();
+            if (game.Can(You, Blackjack.Move.Split, Me.cash))
+                row.Add(Button("SPLIT", Style.plain, Blackjack.Move.Split));
+            if (game.Can(You, Blackjack.Move.Double, Me.cash))
+                row.Add(Button("DOUBLE", Style.plain, Blackjack.Move.Double));
+            row.Add(Button("STAND", Style.red, Blackjack.Move.Stand));
+            row.Add(Button("HIT", TableScreen.green, Blackjack.Move.Hit));
+            screen.Row(row.ToArray());
         }
 
         static string Words(Blackjack.Hand h) => h.Natural ? "Blackjack" : (h.Soft && h.Total < 21 ? "soft " : "") + h.Total;
