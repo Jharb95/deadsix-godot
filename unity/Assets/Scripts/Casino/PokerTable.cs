@@ -73,6 +73,7 @@ namespace DeadSix
         {
             asked = true;
             screen.Hand(null, "");
+            screen.Board(null);
             screen.Say("Buy your chips", Me.cash < buyIns[0] ? $"You need at least {Ui.Money(buyIns[0])}" : "You take what's left of them back when you leave the table");
             screen.Row(buyIns.Select(b => (Ui.Money(b), TableScreen.green, b <= Me.cash ? (System.Action)(() => Buy(b)) : null)).ToArray());
         }
@@ -153,6 +154,7 @@ namespace DeadSix
         {
             if (!Here || asked)
                 return;
+            screen.Board(game.board, game.PotNow);
             var has = me != null && me.In && me.cards.Count == 2;
             screen.Hand(has ? me.cards : null, has && game.board.Count >= 3 ? "You have " + PokerHand.Name(game.Strength(You)) : "");
         }
@@ -290,14 +292,14 @@ namespace DeadSix
                 Choices();
             }, 18);
             var whole = game.PotNow + pay;                          // a raise by the pot: call first, then as much as is in there
-            Ui.Words(side, game.toCall == 0 ? "Your bet" : "Raise to", 480, 18, 120, 18, MenuScreen.dim);
-            Set("-", 590, 14, 56, raise - Big);
-            Ui.Words(side, Ui.Money(raise), 652, 20, 130, 24, MenuScreen.gold, true).alignment = TextAnchor.MiddleCenter;
-            Set("+", 788, 14, 56, raise + Big);
-            Set("MIN", 480, 72, 84, least);
-            Set("HALF POT", 570, 72, 110, game.toCall + whole / 2);
-            Set("POT", 686, 72, 74, game.toCall + whole);
-            Set("ALL IN", 766, 72, 78, most);
+            Ui.Words(side, game.toCall == 0 ? "Your bet" : "Raise to", 286, 18, 120, 18, MenuScreen.dim);
+            Set("-", 396, 14, 56, raise - Big);
+            Ui.Words(side, Ui.Money(raise), 458, 20, 130, 24, MenuScreen.gold, true).alignment = TextAnchor.MiddleCenter;
+            Set("+", 594, 14, 56, raise + Big);
+            Set("MIN", 286, 72, 84, least);
+            Set("HALF POT", 376, 72, 110, game.toCall + whole / 2);
+            Set("POT", 492, 72, 74, game.toCall + whole);
+            Set("ALL IN", 572, 72, 78, most);
         }
 
         /// <summary>What nobody called goes back, and the rest to the middle.</summary>
@@ -411,7 +413,10 @@ namespace DeadSix
             Sweep(board, Dealer);
             pot.Set(0);
             if (Here && !asked)
+            {
                 screen.Hand(null, "");
+                screen.Board(System.Array.Empty<Card>());
+            }
             yield return Wait(0.7f);
         }
 

@@ -116,7 +116,7 @@ namespace DeadSix
             for (var i = 0; i < all.Length; i++)
             {
                 var (words, color, does) = all[i];
-                var b = Ui.Button(row, words, BarWide - 24 - (all.Length - i) * (ButtonWide + 12) + 12, 32, ButtonWide, ButtonTall, does == null ? Style.plain : color, () => does?.Invoke(), 24);
+                var b = Ui.Button(row, words, BarWide - 24 - kept - (all.Length - i) * (ButtonWide + 12) + 12, 32, ButtonWide, ButtonTall, does == null ? Style.plain : color, () => does?.Invoke(), 24);
                 b.GetComponent<Button>().interactable = does != null;
             }
         }
@@ -160,6 +160,36 @@ namespace DeadSix
             Cards(mine, cards, 125, 0, tall);
             if (words != "")
                 Ui.Words(mine, words, 0, -38, 520, 22, MenuScreen.white, true);
+        }
+
+        Transform shared;
+        float kept;                                                 // pixels at the right end of the bar that the buttons leave alone
+        /// <summary>How wide the five cards on the bar are.</summary>
+        public static float BoardWide => 5 * (86f * Felt.CardWide / Felt.CardTall + 5f) - 5f;
+
+        /// <summary>The cards in the middle of a poker table, on the bar to the right of your cash: the flop, the turn and the river, with the pot under them. null: none.</summary>
+        public void Board(IReadOnlyList<Card> cards, int pot = 0)
+        {
+            if (shared)
+                UnityEngine.Object.Destroy(shared.gameObject);
+            shared = null;
+            kept = cards == null ? 0f : BoardWide + 12f;
+            if (cards == null)
+                return;
+            const float tall = 86f, top = 12f, gap = 5f;
+            var wide = tall * Felt.CardWide / Felt.CardTall;
+            var left = BarWide - 24f - (5 * (wide + gap) - gap);    // at the right end of the bar: the buttons are to the left of them
+            shared = Holder("Flop, turn and river");
+            for (var i = 0; i < 5; i++)
+            {
+                var x = left + i * (wide + gap);
+                if (i < cards.Count)
+                    Picture(shared, "hub_cards", Felt.OnPicture(cards[i].Index), x, top, wide, tall, tall * 0.045f);
+                else                                                // its place, until it's dealt
+                    Style.Round(MenuScreen.Box(shared, x, top, wide, tall, new Color(1, 1, 1, 0.06f)), tall * 0.045f).raycastTarget = false;
+            }
+            var words = Ui.Words(shared, "Pot " + Ui.Money(pot), left, top + tall + 5f, BoardWide, 22, MenuScreen.gold, true);
+            words.alignment = TextAnchor.MiddleCenter;
         }
 
         /// <summary>The last numbers of the wheel, the newest at the right.</summary>
