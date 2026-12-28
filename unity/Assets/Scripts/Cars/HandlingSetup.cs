@@ -41,11 +41,10 @@ namespace DeadSix
 
         public static HandlingSetup Tuned(string id) => id switch
         {
-            // Muzz: "replicate the same driving physics as Grand Theft Auto 5". From its Sentinel Classic, the same car (gtacars.net/gta5/sentinel3):
-            // 2.25 g of grip, 1.95 in a slide, brakes that use all of it, a body that leans (roll centers at 0.15 m) and 1.2, 1.1 and 1.4 times the inertia
-            "falke" => new HandlingSetup(2.1f, 2.22f, 0.77f, 0.85f, 1.15f, true, 7f, 6f, 0.12f, 6f, 0f, 0.60f, true,
-                corner: 1.72f, agile: 9.58f, stopping: 2.4f, hands: 1.77f, angle: 0.26f, nose: 0.75f, tail: 24f, hold: 1.35f, pull: 0.35f, swing: 11f, ease: 0.95f,
-                sliding: 0.87f, pitch: 1.2f, yaw: 1.1f, roll: 1.4f),
+            // The Falke stands on Unity's own wheels since Muzz asked for them: its grip, springs, brakes and handbrake are in WheelSetup (CarWheels.cs).
+            // What is left here: how the steering wheel turns, the turbo, and how hard it is to tip and spin (GTA's Sentinel Classic: 1.2, 1.1, 1.4)
+            "falke" => new HandlingSetup(1f, 1f, 1f, 0.85f, 1.15f, true, stability: 5f, turboGain: 0.60f, e30: true,
+                hands: 1.77f, angle: 1f, nose: 0.85f, pitch: 1.2f, yaw: 1.1f, roll: 1.4f),
             "kaze" => new HandlingSetup(3.4f, 2f, 1.11f, 0.63f, 1.20f, true, 6.00f, 6.00f, 0.18f, 7.00f, 1.06f,
                 corner: 1.17f, agile: 7.28f, stopping: 1.37f, hands: 1.65f, angle: 0.39f, nose: 0.75f, tail: 5.00f, hold: 1.14f, pull: 0.59f),
             "hoshi" => new HandlingSetup(3.4f, 2.15f, 1.09f, 0.98f, 1.25f, true, 9.05f, 6.00f, 0.12f, 7.00f, 1.06f,
