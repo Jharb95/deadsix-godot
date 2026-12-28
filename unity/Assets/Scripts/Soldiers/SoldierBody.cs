@@ -445,7 +445,6 @@ namespace DeadSix
             hip.y -= Mathf.Min(drop, 0.3f) * (1f - air) * (1f - crawl);
             var at = hip - pelvis * (HipMiddle - Rest("root"));
             Put("root", pelvis, at);
-            hips = new Place(at, pelvis);
             for (var s = 0; s < 2; s++)
                 Put(pelvisSide[s], pelvis, at + pelvis * From("root", pelvisSide[s]));
 
@@ -495,7 +494,6 @@ namespace DeadSix
 
             Leg(0, pelvis, hip, left);
             Leg(1, pelvis, hip, right);
-            PoseTucked();
         }
 
         Vector3 From(string a, string b) => Rest(b) - Rest(a);
@@ -666,12 +664,15 @@ namespace DeadSix
 
             var wl = new Hand(g * left.wrist, left.fingers);
             var wr = new Hand(g * right.wrist, right.fingers);
-            var oneHand = pistol ? sprint : 0f;             // pistols: run with the gun arm swinging too
+            var oneHand = !pistol ? 0f : atEase ? 1f : sprint;      // pistols: run with the gun arm swinging too
             if (oneHand > 0f)
             {
                 // the gun hand points the barrel ahead and down
-                var held = chest * Pointing(new Vector2(8f, -42f), 0f) * right.wrist.turn;
-                wr.wrist = Place.Between(wr.wrist, new Place(Swing(1, mix, move).at, held), oneHand);
+                var swings = Swing(1, mix, move);
+                var held = (atEase ? PistolAtEase(swings, mix) : chest * Pointing(new Vector2(8f, -42f), 0f)) * right.wrist.turn;
+                wr.wrist = Place.Between(wr.wrist, new Place(swings.at, held), oneHand);
+                if (atEase && sprint > 0f)
+                    wr.wrist = Place.Between(wr.wrist, PistolRuns(right.wrist), sprint);
                 g = wr.wrist * right.wrist.Inverse();
             }
 

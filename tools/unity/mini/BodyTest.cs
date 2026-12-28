@@ -1,4 +1,4 @@
-// Your own body: at the wheel of every car, with its hands going around with the steering wheel, and at home with the gun in its hands or the pistol in its waistband.
+// Your own body: at the wheel of every car, with its hands going around with the steering wheel, and at home with the gun in its hands.
 using System;
 using System.Linq;
 using DeadSix;
@@ -45,7 +45,7 @@ static partial class Program
         return null;
     }
 
-    /// <summary>However you look around or walk: both hands stay on a long gun, and a pistol stays at the right hip.</summary>
+    /// <summary>However you look around or walk or run: both hands stay on a long gun, and the right one on a pistol.</summary>
     static void CarriedGuns(Player p, OwnBody body)
     {
         foreach (var w in WeaponData.All)
@@ -58,34 +58,35 @@ static partial class Program
             var ruler = new GunModel(w, body.Me.Model, 0);      // only to measure
             var offset = -ruler.offset;
             UnityEngine.Object.Destroy(ruler.root);
-            float right = 0f, left = 0f, slid = 0f, hip = 0f;
-            var first = Vector3.zero;
+            float right = 0f, left = 0f, slid = 0f, least = 1f;
             var from = p.move.yaw;
             for (var i = 0; i < 150; i++)
             {
                 p.move.pitch = -44f + 44f * Mathf.Cos(i * 0.13f);
                 p.move.yaw = from + 120f * Mathf.Sin(i * 0.09f);
                 Keyboard.current[Key.W].Set(i > 75);
+                Keyboard.current[Key.LeftShift].Set(i > 110);         // and running
                 Mini.Frame(Frame);
                 Vector3 InGun(string bone) => Axes.Flip(gun.transform.InverseTransformPoint(BoneOf(body.Me, bone).position)) + offset;
+                right = Mathf.Max(right, Vector3.Distance(InGun("wrist.R"), Grips.Get(w.id, "R").wrist.at));
                 if (SoldierBody.LongGun(w.id))
                 {
-                    right = Mathf.Max(right, Vector3.Distance(InGun("wrist.R"), Grips.Get(w.id, "R").wrist.at));
                     var off = InGun("wrist.L") - Grips.Get(w.id, "L").wrist.at;
                     slid = Mathf.Max(slid, off.z);
                     off.z = Mathf.Min(off.z, 0f);
                     left = Mathf.Max(left, off.magnitude);
-                    continue;
                 }
-                var at = BoneOf(body.Me, "root").InverseTransformPoint(gun.transform.position);
-                if (i == 0)
-                    first = at;
-                hip = Mathf.Max(hip, Vector3.Distance(at, first));
+                else if (i <= 110)
+                {
+                    var barrel = (Looks.Part(gun.transform, "Muzzle").position - gun.transform.position).normalized;
+                    least = Mathf.Min(least, -barrel.y);
+                }
             }
             Keyboard.current[Key.W].Set(false);
+            Keyboard.current[Key.LeftShift].Set(false);
             p.move.yaw = from;
-            Debug.Log($"{w.id}: right hand {right * 100f:0.0} cm off, left {left * 100f:0.0} cm off and slid back {slid * 100f:0.0} cm, moved {hip * 100f:0.0} cm at the hip");
-            Expect(right < 0.01f && left < 0.01f && slid < 0.135f && hip < 0.002f, $"{w.id}: it stays where it's carried");
+            Debug.Log($"{w.id}: right hand {right * 100f:0.0} cm off, left {left * 100f:0.0} cm off and slid back {slid * 100f:0.0} cm, the barrel at least {Mathf.Asin(least) * Mathf.Rad2Deg:0} degrees down");
+            Expect(right < 0.01f && left < 0.01f && slid < 0.135f && least > 0.3f, $"{w.id}: it stays where it's carried");
         }
         p.move.pitch = 0f;
         p.guns.Carry("m4");
@@ -159,6 +160,35 @@ static partial class Program
         Expect(UnityEngine.Object.FindObjectsByType<OwnBody>(FindObjectsInactive.Include).Length == 1, "only one body");
     }
 
+    /// <summary>One stride of running, in moments. start: seconds until it's really running.</summary>
+    static void Run(Player p, string folder, string name, float start)
+    {
+        Keyboard.current[Key.W].Set(true);
+        Keyboard.current[Key.LeftShift].Set(true);
+        Wait(start);
+        for (var i = 1; i <= 6; i++)
+        {
+            UnityEngine.Picture.Write($"{folder}/{name}{i}.json");
+            Wait(0.1f);
+        }
+        Keyboard.current[Key.W].Set(false);
+        Keyboard.current[Key.LeftShift].Set(false);
+        Wait(0.5f);
+    }
+
+    /// <summary>Running with a pistol where your hands are the first-person ones: zombies mode.</summary>
+    static void RunPictures(string folder)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
+        Until("zombies mode starts", () => Controls.enabled && Only<Player>());
+        Only<ZombiesGame>().Rounds.hold = true;
+        var p = Only<Player>();
+        p.vitals.god = true;
+        p.guns.Carry("jericho");
+        Wait(1.5f);
+        Run(p, folder, "mode-run", 0.7f);
+    }
+
     static void BodyPictures(string folder)
     {
         HomeWith("falke", "kaze", "hoshi");
@@ -211,6 +241,23 @@ static partial class Program
         Wait(0.35f);
         UnityEngine.Picture.Write($"{folder}/home-walk.json");
         Keyboard.current[Key.W].Set(false);
+        Keyboard.current[Key.W].Set(true);
+        p.move.Teleport(new Vector3(-3.6f, 0.05f, 0f), 95f);
+        p.guns.Carry("jericho");
+        Wait(0.6f);
+        for (var i = 1; i <= 3; i++)
+        {
+            Whole(true);
+            Outside($"home-walks{i}", 1.9f, 1.3f);
+            Wait(0.12f);
+        }
+        Whole(false);
+        Keyboard.current[Key.W].Set(false);
+        Wait(0.5f);
+        p.move.Teleport(new Vector3(-3.6f, 0.05f, 0f), 95f);
+        p.guns.Carry("jericho");
+        Wait(0.5f);
+        Run(p, folder, "home-run", 0.42f);
         if (folder.EndsWith("home"))            // only the guns, not the cars
             return;
         GoTo(DoorTo(HomeSpot.What.Garage), 1.2f);

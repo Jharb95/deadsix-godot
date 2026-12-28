@@ -7,7 +7,7 @@ namespace DeadSix
     /// <summary>You: two cameras (one for the world, one for the gun in your hands), your body, your guns and your health.</summary>
     public class Player : MonoBehaviour, IPrey
     {
-        const float GunFov = 58f;
+        public const float GunFov = 58f;
 
         public PlayerMove move;
         public PlayerGuns guns;

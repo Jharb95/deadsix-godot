@@ -4,8 +4,8 @@ namespace DeadSix
 {
     /// <summary>
     /// At ease, with nobody to shoot at: a long gun is held in both hands, slanted across the chest, stock at the right shoulder and barrel down to the
-    /// left. A pistol is tucked into the waistband on the right hip, grip to the back, and both hands are free. Reference: how soldiers carry a rifle on
-    /// patrol, and strong-side hip carry.
+    /// left. A pistol hangs in the right hand beside the thigh, barrel slanted down and outwards, and the left hand is empty. References: how soldiers carry
+    /// a rifle on patrol, and for the pistol a picture that Muzz picked.
     /// </summary>
     public partial class SoldierBody
     {
@@ -14,39 +14,39 @@ namespace DeadSix
         const float FromBody = 0.30f;               // the barrel end is further from the body, clear of the pouches: metres for each metre
         const float Steep = 46f, Lowest = 0.42f;    // degrees down; and how high above the ground a long barrel ends
         const float EaseRoll = -12f;
+        const float RunLooks = 35f;                 // degrees: running with a pistol it follows your view up and down this far, not into your chest
         static readonly Vector3 lifted = new Vector3(0.02f, 0.085f, 0.20f);
         const float LiftedSteep = 24f;
-        static readonly Vector3 beltAt = new Vector3(-0.168f, 1.068f, -0.035f);     // the right palm would be here
-        const float Cant = 12f;                     // degrees: the grip leans forward, the barrel goes down and back
+        static readonly Vector2 pistolEase = new Vector2(-50f, -66f);       // where its barrel points: degrees left, degrees up
 
-        /// <summary>A long gun is held at ease.</summary>
+        /// <summary>The gun is held at ease.</summary>
         public bool atEase;
         /// <summary>0..1: held up into view. Only for yourself, or you'd have to look straight down to see your gun.</summary>
         public float lift;
         /// <summary>Your eyes, in the model's own space: a gun in view keeps its place under them, whatever the body does below.</summary>
         public Vector3 eyes;
+        /// <summary>And how far they look up, in degrees.</summary>
+        public float eyesUp;
         static readonly Vector3 eyesAt = new Vector3(0, 1.695f, 0.105f);      // where they are standing still; ahead of the neck
-
-        GunModel tucked;
-        Place hips;                     // how the pelvis is turned, and where it is
 
         /// <summary>It has a stock, so it takes both hands.</summary>
         public static bool LongGun(string id) => stocks.ContainsKey(id);
 
-        /// <summary>The pistol in their waistband, or null.</summary>
-        public void Tuck(GunModel g) => tucked = g;
+        /// <summary>The pistol hangs beside the thigh and goes half along with the forearm as it swings: the wrist hardly bends, and the barrel stays down.</summary>
+        Quaternion PistolAtEase(Place swings, Vector3 mix) =>
+            Quaternion.Slerp(Quaternion.identity, swings.turn * Quaternion.Inverse(Swing(1, mix, 0f).turn), 0.5f) * chest * Pointing(pistolEase, 0f);
 
-        /// <summary>It moves with the hips, never with the chest or the view.</summary>
-        void PoseTucked()
+        /// <summary>Your own right hand while you run with a pistol: in your view, the way it is in every mode.</summary>
+        Place PistolRuns(Place palm)
         {
-            if (tucked == null)
-                return;
-            var a = Cant * Mathf.Deg2Rad;
-            var z = new Vector3(0, Mathf.Cos(a), Mathf.Sin(a));               // guns point along -z
-            var top = new Vector3(0, -Mathf.Sin(a), Mathf.Cos(a));
-            var turn = hips.turn * Calc.FromAxes(Vector3.Cross(top, z), top, z);
-            var palm = hips.at + hips.turn * (beltAt - Rest("root"));
-            tucked.Hold(new Place(palm - turn * tucked.palm, turn) * new Place(-tucked.offset, Quaternion.identity));
+            PistolRun.At(phase * Calc.Tau, out var at, out var turned);
+            // the first-person gun has a camera of its own that sees less around it, so here it goes further out and closer to end up in the same place
+            var wider = Mathf.Sqrt(Mathf.Tan(Prefs.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Tan(Player.GunFov * 0.5f * Mathf.Deg2Rad));
+            at = new Vector3(at.x * wider, at.y * wider, at.z / wider);
+            var up = Mathf.Clamp(eyesUp, -RunLooks, RunLooks) * Mathf.Deg2Rad;
+            var held = new Place(eyes, X(-up) * Y(Mathf.PI)) * new Place(at, Calc.Turn(turned)) * new Place(gun.offset, Quaternion.identity) * palm;
+            var from = held.at - OnChest(Rest(upperArm[1]));
+            return held.Moved(-from.normalized * Mathf.Max(0f, from.magnitude - arms[1].arm.Longest * 0.98f - ShoulderGive));
         }
 
         /// <summary>Where the end of the stock is, and how the gun is turned.</summary>
