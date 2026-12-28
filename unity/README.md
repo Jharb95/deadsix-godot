@@ -22,6 +22,12 @@ The wooden targets have the health a player has (100), heal like one, and count 
 and stand up again after two seconds. When an update brings a new range, Unity builds it by itself the next time you open the
 project, and puts a copy of the old one in `unity/Backups`. Nothing else is touched.
 
+## Bullets far away
+
+In PvP, in raids and on the shooting range (not in zombies mode) bullets do less damage the further they fly, and past the distance a gun's sight
+is set for they land under the dot, so aim higher. The distances, bullet speeds and sight settings are at the end of each gun's lines in `Scripts/Guns/WeaponData.cs`; the
+damage that's left and the strength of the drop (`Gravity`) are at the top of `Scripts/Guns/Ballistics.cs`. Computer soldiers lose damage with distance too.
+
 ## Play without Unity
 
 Menu **Dead Six**, **Make the game (an .exe you can double-click)**. The first time takes a while. Then the folder opens: start
