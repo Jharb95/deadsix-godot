@@ -53,6 +53,9 @@ namespace DeadSix
             foreach (var t in GetComponentsInChildren<Transform>())
                 if (t.name == "Rotor")
                     rotor = t;
+            // Unity leaves out the model's only part and puts it on the wheel itself, so there's no "Rotor" there
+            if (!rotor)
+                rotor = wheel;
             marble = Felt.Marble("Ball", transform, RouletteBall.Ball);
             marker = Felt.Disc("Winning number", transform, 0.014f, 0.045f, new Color(0.83f, 0.66f, 0.30f), true);
             marker.gameObject.SetActive(false);
@@ -79,8 +82,11 @@ namespace DeadSix
             rotor.localRotation = Quaternion.Euler(0, -ball.angle * Mathf.Rad2Deg, 0);
             marble.localPosition = middle + ball.at;
             marble.GetComponent<Renderer>().enabled = spins || last.Count > 0;
-            rolling.volume = spins && ball.Rolls ? 0.32f * Mathf.Clamp01(ball.speed.magnitude / 3f) : 0f;
-            rolling.pitch = Mathf.Lerp(0.75f, 1.2f, Mathf.Clamp01(ball.speed.magnitude / 4f));
+            if (rolling)
+            {
+                rolling.volume = spins && ball.Rolls ? 0.32f * Mathf.Clamp01(ball.speed.magnitude / 3f) : 0f;
+                rolling.pitch = Mathf.Lerp(0.75f, 1.2f, Mathf.Clamp01(ball.speed.magnitude / 4f));
+            }
             if (ball.hit > 0.12f)
             {
                 Sound(ball.hitStud ? "ball_hit1" : "ball_hit2", marble.localPosition, Mathf.Lerp(-24f, -6f, Mathf.Clamp01(ball.hit / 1.2f)));

@@ -55,7 +55,14 @@ namespace DeadSix
         {
             player.vitals.god = true;                   // nothing hurts here
             foreach (var t in tables)
-                t.Begin();
+                try
+                {
+                    t.Begin();
+                }
+                catch (System.Exception e)              // one table that can't start doesn't stop the others
+                {
+                    Debug.LogException(e);
+                }
             if (Mine.news != null)
                 hud.Big("", Mine.news, 8f);
             else
