@@ -31,7 +31,11 @@ namespace DeadSixGraphics
         float previousIntensity;
         Camera view;
         UniversalAdditionalCameraData data;
-        bool previousPost;
+        bool previousPost, city;
+        AntialiasingMode oldAA;
+        AntialiasingQuality oldQuality;
+        UniversalAdditionalLightData sunData;
+        SoftShadowQuality oldShadows;
         static readonly Color Warm = new Color(1,.875f,.735f);
 
         void OnEnable()
@@ -47,6 +51,19 @@ namespace DeadSixGraphics
             view = source;
             previousPost = data.renderPostProcessing;
             data.renderPostProcessing = true;
+            city = view.gameObject.scene.name == "City";
+            if (city)
+            {
+                // Edge smoothing without history or projection jitter on the
+                // stacked player and weapon cameras. Preserve custom AA.
+                oldAA = data.antialiasing;
+                oldQuality = data.antialiasingQuality;
+                if (oldAA == AntialiasingMode.None)
+                {
+                    data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                    data.antialiasingQuality = AntialiasingQuality.High;
+                }
+            }
             int mask = data.volumeLayerMask.value;
             int layer = 0;
             while (layer < 32 && ((1 << layer) & mask) == 0) layer++;
@@ -68,6 +85,15 @@ namespace DeadSixGraphics
                 contrast.postExposure.Override(exposure);
                 contrast.contrast.Override(-6f);
                 halo.scatter.Override(.52f);
+                if (city)
+                {
+                    // Only override the sampling pattern. Retain the project's
+                    // occlusion quality and intensity settings.
+                    var ao = profile.Add<ScreenSpaceAmbientOcclusionVolumeOverride>(false);
+                    foreach (var parameter in ao.parameters)
+                        if (parameter is ScreenSpaceAmbientOcclusionNoiseMethodParameter noise)
+                            noise.Override(ScreenSpaceAmbientOcclusionNoiseMethod.InterleavedGradient);
+                }
                 volume.sharedProfile = profile;
                 ApplyEffects();
                 RenderPipelineManager.beginCameraRendering += BeforeCamera;
@@ -86,6 +112,11 @@ namespace DeadSixGraphics
                 sun.intensity = Mathf.Max(.59f, sun.intensity);
                 sun.color = moonlit?new Color(.66f,.79f,1f):Warm;
                 sun.shadows = LightShadows.Soft;
+                if (city && sun.TryGetComponent(out sunData))
+                {
+                    oldShadows = sunData.softShadowQuality;
+                    sunData.softShadowQuality = SoftShadowQuality.High;
+                }
             }
         }
 
@@ -109,6 +140,13 @@ namespace DeadSixGraphics
             RenderPipelineManager.beginCameraRendering -= BeforeCamera;
             RenderPipelineManager.endCameraRendering -= AfterCamera;
             if (data) data.renderPostProcessing = previousPost;
+            if (city && data)
+            {
+                data.antialiasing = oldAA;
+                data.antialiasingQuality = oldQuality;
+            }
+            if (sunData) sunData.softShadowQuality = oldShadows;
+            sunData = null;
             if (volume) { volume.weight=0; volume.enabled=false; Destroy(volume.gameObject); }
             if (profile)
             {

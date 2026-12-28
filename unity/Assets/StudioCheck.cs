@@ -183,6 +183,105 @@ public sealed class StudioCheck : MonoBehaviour
             car.Drive.Model+" clear lane ready");
     }
 
+    // Repeat the identical left-right-left input on the flat QA lane. Sample
+    // actual body rotation every physics tick, independent of camera interpolation.
+    IEnumerator Slalom(Car car, float kmh)
+    {
+        var sim = car.Drive.Sim;
+        yield return OnPad(car);
+        var tick = new WaitForFixedUpdate();
+        InputSystem.QueueStateEvent(keys, new KeyboardState(Key.W));
+        float limit = Time.fixedTime + 19f;
+        float pitch = 0;
+        while (sim.Speed*3.6f < kmh && Time.fixedTime < limit) {
+            yield return tick;
+            pitch = Mathf.Max(pitch, Mathf.Abs(Mathf.Asin((sim.Body.rotation*Vector3.forward).y)*Mathf.Rad2Deg));
+        }
+        float entry = sim.Speed*3.6f;
+        var heading = sim.Body.rotation*Vector3.forward;
+        float lo=0, hi=0, rate=0, settle=0, headingMin=0, headingMax=0;
+        int lifted=0;
+        var driver = car.gameObject.AddComponent<SlalomDriver>();
+        driver.drive = car.Drive;
+        while(driver.step < 230) {
+            yield return tick;
+            float roll = sim.Roll;
+            lo = Mathf.Min(lo,roll);
+            hi = Mathf.Max(hi,roll);
+            rate = Mathf.Max(rate,Mathf.Abs(Vector3.Dot(sim.Body.angularVelocity,sim.Body.rotation*Vector3.forward))*Mathf.Rad2Deg);
+            float yaw = Vector3.SignedAngle(heading,sim.Body.rotation*Vector3.forward,Vector3.up);
+            headingMin = Mathf.Min(headingMin,yaw);
+            headingMax = Mathf.Max(headingMax,yaw);
+            if(driver.step >= 190) settle = Mathf.Max(settle,Mathf.Abs(roll));
+            if(car.Drive.Down<4)lifted++;
+        }
+        driver.enabled=false;
+        Destroy(driver);
+        InputSystem.QueueStateEvent(keys,new KeyboardState());
+        Check(entry>=kmh-.1f && lo<-.1f && hi>.1f && sim.Body.position.y>79 && headingMax-headingMin>3 && lifted==0 && hi-lo<10f && settle<1f,
+            $"{car.Drive.Model} slalom {entry:F1} km/h roll={lo:F2}/{hi:F2} span={hi-lo:F2} rate={rate:F2} settle={settle:F2} pitch={pitch:F2} yaw={headingMax-headingMin:F2} exit={sim.Speed*3.6f:F1} lifted={lifted}");
+        yield return Frames(3);
+    }
+
+    // Measure consecutive world renders in fixed building and road regions.
+    // The car and UI are outside the sample. Freeze the camera for the first
+    // pass. Pan by a fraction of a pixel per frame for the second.
+    IEnumerator Shimmer(FreeRoamGame free)
+    {
+        deadline=Time.realtimeSinceStartup+110;
+        yield return new WaitForSeconds(1.4f);
+        if (free.Climate.Night) yield return KeyDown(Key.T,10);
+        var pos=cam.transform.position;
+        var rotation=cam.transform.rotation;
+        var frame=new Texture2D(target.width,target.height,TextureFormat.RGBA32,false);
+        var previous=new int[2,16000];
+        var older=new int[2,16000];
+        var data=cam.GetUniversalAdditionalCameraData();
+        for (int mode=0;mode<4;mode++) {
+            if(mode>0) yield return KeyDown(Key.F5,10);
+            var ambient=RenderSettings.ambientEquatorColor;
+            float ambientRange=0;
+            for(int pass=0;pass<2;pass++) {
+                double road=0,facade=0;
+                int count=0;
+                for(int step=0;step<14;step++) {
+                    yield return null;
+                    cam.transform.SetPositionAndRotation(pos,rotation*Quaternion.Euler(0,pass*step*.0125f,0));
+                    cam.Render();
+                    var delta=RenderSettings.ambientEquatorColor-ambient;
+                    ambientRange=Mathf.Max(ambientRange,Mathf.Abs(delta.r),Mathf.Abs(delta.g),Mathf.Abs(delta.b));
+                    var rt=RenderTexture.active;
+                    RenderTexture.active=target;
+                    frame.ReadPixels(new Rect(0,0,target.width,target.height),0,0,false);
+                    RenderTexture.active=rt;
+                    var pixels=frame.GetRawTextureData<Color32>();
+                    for(int region=0;region<2;region++) {
+                        int index=0;
+                        int ox=region==0?35:85, oy=region==0?25:530;
+                        for(int y=0;y<150;y+=3)for(int x=0;x<440;x+=3) {
+                            var pixel=pixels[(y+oy)*target.width+ox+x];
+                            int luma=(pixel.r*54+pixel.g*183+pixel.b*19)>>8;
+                            int diff=luma-previous[region,index];
+                            if(pass==1)diff-=previous[region,index]-older[region,index];
+                            if(step>1) {
+                                if(region==0){road+=Mathf.Abs(diff);count++;}
+                                else facade+=Mathf.Abs(diff);
+                            }
+                            older[region,index]=previous[region,index];
+                            previous[region,index++]=luma;
+                        }
+                    }
+                }
+                Debug.Log($"DSFRAME {mode} {(pass==0?"parked":"pan")} road={road/count:F4} buildings={facade/count:F4} ambient={ambientRange:F4} AA={data.antialiasing}");
+            }
+            cam.transform.SetPositionAndRotation(pos,rotation);
+            Check(!free.Climate.Night && free.Climate.Condition==mode && ambientRange<.02f,"frame checks in daylight weather "+mode);
+        }
+        Destroy(frame);
+        yield return KeyDown(Key.F5,10);
+        yield return KeyDown(Key.T,10);
+    }
+
     float classicTurn;
     IEnumerator CheckTurn(Car car)
     {
@@ -306,7 +405,7 @@ public sealed class StudioCheck : MonoBehaviour
 
     IEnumerator CheckR6(FreeRoamGame session)
     {
-        deadline=Time.realtimeSinceStartup+175;
+        deadline=Time.realtimeSinceStartup+220;
         var car=session.Vehicle;
         var drive=car.Drive; var sim=drive.Sim;
         Check(sim && drive.Coachwork && drive.Motor && car.GetComponents<Rigidbody>().Length==1,"R6 single shared chassis, engine and body");
@@ -398,8 +497,12 @@ public sealed class StudioCheck : MonoBehaviour
         for (int i=0;i<3;i++) yield return KeyDown(Key.C);
         yield return CompareLaunches(car);
         yield return CheckTurn(car);
+        yield return Slalom(car,120);
         yield return KeyDown(Key.B);
         yield return CheckTurn(car);
+        yield return Slalom(car,120);
+        yield return KeyDown(Key.F9);
+        yield return new WaitForSeconds(.8f);
         yield return KeyDown(Key.B);
     }
 
@@ -464,6 +567,7 @@ public sealed class StudioCheck : MonoBehaviour
         var free=FindAnyObjectByType<FreeRoamGame>();
         Check(free && free.Ready && free.Vehicle && free.Vehicle.kind==CarKind.Redline && free.Vehicle==Car.Mine && !FindAnyObjectByType<RaidGame>(),"started in E30 without a raid");
         if(!free || !free.Vehicle)yield break;
+        if(args.Contains("-shimmer")) {yield return Shimmer(free);yield break;}
         yield return new WaitForSeconds(1.25f);
         yield return Looks();
         var hud=FindAnyObjectByType<Hud>();
@@ -623,6 +727,20 @@ public sealed class StudioCheck : MonoBehaviour
         if(target){target.Release();Destroy(target);}
         Debug.Log("DSTEST "+(failed?"FAILED":"PASS"));
         Application.Quit(failed?2:0);
+    }
+}
+
+// Apply only the test steering axis immediately before the normal CarDrive
+// physics tick. W, the drivetrain, the tire forces and all assists stay live.
+[DefaultExecutionOrder(-15000)]
+public sealed class SlalomDriver : MonoBehaviour
+{
+    public CarDrive drive;
+    public int step;
+    void FixedUpdate()
+    {
+        drive.steer = step<38 ? -1 : step<110 ? 1 : step<148 ? -1 : 0;
+        step++;
     }
 }
 #endif

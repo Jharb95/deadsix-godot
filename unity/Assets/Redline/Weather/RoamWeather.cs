@@ -27,7 +27,6 @@ namespace DeadSix
         MeshRenderer rain;
         string preset;
         bool bound, custom;
-        float nextAmbient;
 
         public void Bind(Camera view)
         {
@@ -100,7 +99,7 @@ namespace DeadSix
                 ? (storm ? (snowy ? new Color(.32f,.39f,.5f) : new Color(.18f,.23f,.31f)) : twilightFog)
                 : (storm ? new Color(.63f,.7f,.76f) : new Color(.69f,.8f,.94f));
             RenderSettings.fogDensity = storm ? (snowy ? .009f : .0052f) : (Night ? haze : .0021f);
-            nextAmbient = 0;
+            if (city) city.Daylight = !Night;
             if (city && view) city.See(view.transform.position);
         }
 
@@ -111,27 +110,14 @@ namespace DeadSix
             // there is an actual time or storm override in this scene.
             if (preset != null && preset != WorldLook.Label) Apply();
             if (!custom) return;
-            var at = view.transform.position;
-            bool inside = city.file != null && city.file.RoomAt(at, out _) > 0;
             if (rain && Condition >= 2)
             {
+                bool inside = city.file != null && city.file.RoomAt(view.transform.position, out _) > 0;
                 rain.enabled = !inside;
                 var car = Car.Mine;
                 drops.SetMatrix("_LocalCar", car ? car.transform.worldToLocalMatrix : Matrix4x4.identity);
                 drops.SetVector("_CarVelocity", car && car.Drive ? car.Drive.Velocity : Vector3.zero);
                 drops.SetFloat("_Driving", car ? 1 : 0);
-            }
-            // CityMap writes its ambient sample every tenth of a second.
-            // Keep its location-dependent occlusion on the dynamic car.
-            if (!Night && !inside && Time.time >= nextAmbient)
-            {
-                nextAmbient = Time.time + .045f;
-                var light = city.LightAt(at);
-                var fill = Mathf.Clamp01(light.b / .56f);
-                Color daylight = Color.Lerp(light, new Color(.55f,.63f,.76f), fill);
-                RenderSettings.ambientSkyColor = daylight * 1.15f;
-                RenderSettings.ambientEquatorColor = daylight;
-                RenderSettings.ambientGroundColor = daylight * .54f;
             }
         }
 
@@ -174,12 +160,14 @@ namespace DeadSix
         {
             if (!bound) return;
             bound = false;
+            if (city) city.Daylight = false;
             Shader.SetGlobalVector(Sky, Vector4.zero);
             foreach (var (lamp, intensity) in streets)
                 if (lamp) lamp.intensity = intensity;
             streets.Clear();
             if (SceneManager.GetActiveScene() == gameObject.scene && custom)
             {
+                if (!Night && city && view) city.SetAmbient(view.transform.position);
                 RenderSettings.skybox = baseSky;
                 RenderSettings.fogDensity = haze;
                 RenderSettings.fogColor = twilightFog;

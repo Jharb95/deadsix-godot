@@ -207,12 +207,18 @@ namespace DeadSix
             bool pulled = driven && Sim.Handbrake;
             float moving = TireResponse(dt, pulled);
             bool resting = Sim.Throttle == 0f && Sim.Brake == 0f && Sim.Speed < .6f;
+            // At speed a smaller lever between tire forces and the body's
+            // centre of mass reduces roll without changing the slip curves.
+            // Blend gradually from 54 to 90 km/h. Keep low-speed handling.
+            float forceHeight = tune.leansFrom + Mathf.SmoothStep(0f, .08f, Mathf.InverseLerp(15f, 25f, Sim.Speed));
             float brake = Sim.Brake;
             if (pulled && Sim.Input.gas == 0f && Speed > 1f)
                 brake = Mathf.Max(brake, .6f * (1f - Mathf.Abs(Sim.Input.steer)));
             for (int i = 0; i < wheels.Length; i++)
             {
                 var w = wheels[i];
+                if (!Mathf.Approximately(rolls[i].forceAppPointDistance, forceHeight))
+                    rolls[i].forceAppPointDistance = forceHeight;
                 float weight = w.share * Sim.EffectiveMass * G;
                 float lockAngle = i == 0 ? setup.steerFL : i == 1 ? setup.steerFR :
                                   i == 2 ? setup.steerRL : setup.steerRR;

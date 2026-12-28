@@ -25,6 +25,9 @@ Shader "DeadSix/City"
             float _Sides;
         CBUFFER_END
 
+        float _DSGCityFinish;
+        float4 _DSRoamSky; // daylight, snowfall, cloud cover
+        #define DSG_FILTER_CITY_SURFACES 1
         #include "CityLook.hlsl"
 
         struct Attributes
@@ -97,9 +100,6 @@ Shader "DeadSix/City"
 
             // Local graphics switch, bypassed for the flat map camera. City
             // blocks mix walls, furniture and roads in the same draw call.
-            float _DSGCityFinish;
-            // Zero outside local Free Roam. Leave the raid and minimap unmodified.
-            float4 _DSRoamSky; // daylight, snowfall, cloud cover
             TEXTURE2D(_DSGReflection);
             float4x4 _DSGReflectionVP;
             float _DSGReflectionStrength;
@@ -122,6 +122,22 @@ Shader "DeadSix/City"
                 return water*(.30+.70*pool);
             }
 
+            // Broaden highlights when a pixel spans several surface bumps.
+            // The footprint is in world metres, so grazing roads filter sooner
+            // than facing walls. Leave the colour atlas and close detail sharp.
+            void FilterHighlights(inout Surf s, float3 at, float3 geometric)
+            {
+                float3 dx = ddx(at), dy = ddy(at);
+                float footprint = sqrt(max(dot(dx,dx),dot(dy,dy)));
+                float farDetail = smoothstep(.025,.20,footprint);
+                float3 nx = ddx(s.normal), ny = ddy(s.normal);
+                float variance = dot(nx,nx) + dot(ny,ny);
+                float alpha = s.rough * s.rough;
+                float filtered = sqrt(sqrt(alpha * alpha + min(.016, .15 * variance)));
+                s.rough = clamp(filtered, .18 * farDetail, 1.0);
+                s.normal = normalize(lerp(s.normal,geometric,.58 * farDetail));
+            }
+
             float3 RoadMirror(float3 color, InputData p, float rough, float water)
             {
                 float4 q = mul(_DSGReflectionVP,float4(p.positionWS,1));
@@ -131,7 +147,8 @@ Shader "DeadSix/City"
                 float valid = smoothstep(0,.065,min(edge.x,edge.y))*step(.0001,q.w);
                 float g = 1-saturate(dot(p.normalWS,p.viewDirectionWS));
                 float fresnel = .086+.914*g*g*g*g*g;
-                float3 image = SAMPLE_TEXTURE2D_LOD(_DSGReflection,sampler_LinearClamp,saturate(uv),saturate(rough-.05)*12).rgb;
+                // Blend adjacent reflection mips as the wet surface recedes.
+                float3 image = SAMPLE_TEXTURE2D_LOD(_DSGReflection,sampler_TrilinearClamp,saturate(uv),saturate(rough-.05)*12).rgb;
                 return lerp(color,image,saturate(valid*fresnel*water*_DSGReflectionStrength));
             }
 
@@ -193,6 +210,9 @@ Shader "DeadSix/City"
                         water *= 1-snow;
                     }
                 }
+                if (kind == 0 && _CityFlat < .5 && RoomOf(i) == 0 && _DSGCityFinish > .5 &&
+                    (_DSRoamSky.x > 0 || _DSRoamSky.z > 0 || _DSGCityFinish > 1.5))
+                    FilterHighlights(s,i.at,n);
                 bool own = kind == 1 || kind == 4;                      // windows and water work out what they reflect themselves
 
                 // Reflections of the sky only where you can see it. Unity lets one number, 'occlusion', dim both those and the
