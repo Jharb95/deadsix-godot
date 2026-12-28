@@ -150,13 +150,14 @@ public sealed class StudioCheck : MonoBehaviour
     }
     IEnumerator CheckR6(FreeRoamGame session)
     {
-        deadline=Time.realtimeSinceStartup+70;
+        deadline=Time.realtimeSinceStartup+105;
         var car=session.Vehicle;
         var drive=car.Drive; var sim=drive.Sim;
         Check(sim && drive.Coachwork && drive.Motor && car.GetComponents<Rigidbody>().Length==1,"R6 single shared chassis, engine and body");
         if(!sim)yield break;
         Check(drive.Down==4 && Mathf.Abs(sim.Body.mass-1200)<1 && Mathf.Abs(Time.fixedDeltaTime-.01f)<.0001f &&
             !sim.Club && drive.Coachwork.Lights,"classic suspension "+drive.Down+" mass "+sim.Body.mass+" dt "+Time.fixedDeltaTime);
+        Check(!drive.OnColliders && car.GetComponentsInChildren<WheelCollider>(true).Length==0, "E30 has no duplicate WheelColliders");
         Beauty(car,"Classic");
         yield return KeyDown(Key.L);
         Check(!drive.Coachwork.Lights,"lights switched off");
@@ -221,6 +222,60 @@ public sealed class StudioCheck : MonoBehaviour
         for (int i=0;i<3;i++) yield return KeyDown(Key.C);
     }
 
+    IEnumerator FactoryDrive(Car vehicle)
+    {
+        var drive=vehicle.Drive;
+        string id=vehicle.kind.id;
+        bool falke=id=="falke";
+        var wheels=vehicle.GetComponentsInChildren<WheelCollider>(true);
+        Check(!drive.Sim && drive.OnColliders==falke && wheels.Length==(falke?4:0),id+" native wheel count "+wheels.Length);
+        yield return new WaitForSeconds(.8f);
+        Check(drive.Down==4 && wheels.All(w=>w.enabled && w.isGrounded), id+" wheels grounded "+drive.Down);
+        var at=vehicle.transform.position;
+        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W));
+        yield return new WaitForSeconds(1.7f);
+        float metres=Vector3.Distance(at,vehicle.transform.position);
+        Check(metres>1 && drive.Speed>1 && !float.IsNaN(drive.Speed),id+" native drive "+metres.ToString("F1")+" m");
+        if(falke){
+            Check(wheels.Any(w=>Mathf.Abs(w.rpm)>1f),"Falke WheelCollider rotation");
+            Snap("FalkeDrive");
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.A,Key.Space));
+            yield return new WaitForSeconds(.17f);
+            Check(drive.handbrake && wheels.Any(w=>w.brakeTorque>0) && wheels.Any(w=>Mathf.Abs(w.steerAngle)>.1f),"Falke steering and brake torque");
+        }
+        InputSystem.QueueStateEvent(keys,new KeyboardState());
+        yield return Frames(3);
+        yield return KeyDown(Key.F9);
+        yield return new WaitForSeconds(.75f);
+        Check(vehicle==Car.Mine && drive.Down==4 && drive.Velocity.magnitude<1.0f &&
+            wheels.All(w=>w.enabled && w.isGrounded),id+" reset on its wheels");
+    }
+
+    IEnumerator AudioPanel(CarDrive drive)
+    {
+        var pause=FindAnyObjectByType<PauseMenu>();
+        if(!pause)yield break;
+        var names=new[]{"Master","Guns","Sound effects","Zombies","Vehicles","Ambience","Menu"};
+        var sliders=pause.GetComponentsInChildren<Slider>();
+        Check(names.All(n=>sliders.Any(s=>s.name==n)),"master and six audio channels");
+        var labels=pause.GetComponentsInChildren<Text>();
+        Check(labels.Any(t=>t.text=="Graphics") && labels.Any(t=>t.text.Contains("F11")),"Studio display options retained");
+        var channel=sliders.FirstOrDefault(s=>s.name=="Vehicles");
+        if(!channel || !drive.Motor)yield break;
+        var mixer=drive.Motor.GetComponent<AudioSource>();
+        var original=channel.value;
+        var other=Prefs.loud[(int)Sfx.Kind.Guns];
+        channel.value=0;
+        yield return new WaitForSecondsRealtime(.25f);
+        Check(Prefs.loud[(int)Sfx.Kind.Vehicles]==0 && Prefs.loud[(int)Sfx.Kind.Guns]==other &&
+            mixer.volume<.001f,"Vehicles slider mutes E30 without changing guns");
+        channel.value=.5f;
+        yield return new WaitForSecondsRealtime(.25f);
+        Check(Mathf.Abs(mixer.volume-.42f)<.01f,"E30 channel at 50% volume "+mixer.volume);
+        channel.value=original;
+        yield return new WaitForSecondsRealtime(.25f);
+    }
+
     IEnumerator Roam()
     {
         Check(Click("FREE ROAM"),"Free Roam button");
@@ -269,6 +324,7 @@ public sealed class StudioCheck : MonoBehaviour
             yield return KeyDown(Key.F1);
             Check(Click(kind.name) && free.Vehicle.kind.id==kind.id && Car.Mine==free.Vehicle,"F1 select "+kind.name);
             yield return Frames(9);
+            yield return FactoryDrive(free.Vehicle);
         }
         Check(Mathf.Abs(Time.fixedDeltaTime-.02f)<.0001f && !free.Vehicle.Drive.Sim,"factory physics restored");
         yield return KeyDown(Key.F1);
@@ -286,6 +342,8 @@ public sealed class StudioCheck : MonoBehaviour
         Check(travel==10,"travel endpoints="+travel);
         yield return KeyDown(Key.Escape);
         Check(FindAnyObjectByType<PauseMenu>(),"pause");
+        Check(!free.Vehicle.Drive.OnColliders && free.Vehicle.Drive.Sim && free.Vehicle.Drive.Sim.Club,"Club returns to Redline solver");
+        yield return AudioPanel(free.Vehicle.Drive);
         yield return WithUI("Pause");
         if(!Click("Main menu")){Check(false,"return button");Loading.Go("Menu");}
         yield return Ready("Menu","Return");
@@ -325,6 +383,10 @@ public sealed class StudioCheck : MonoBehaviour
                 yield return Looks();
                 yield return Tools();
                 if(mode=="Home"){
+                    var home=FindAnyObjectByType<HomeGame>();
+                    Check(home && home.linedDoorway && home.tubeLights,"updated garage geometry and lights");
+                    var track=FindAnyObjectByType<TestTrack>(FindObjectsInactive.Include);
+                    Check(track && !track.GetComponentsInChildren<Light>(true).Any(l=>l.name=="Moon" && l.gameObject.activeSelf),"legacy track moon removed");
                     var profile=DeadSix.Profile.Me;
                     string held=profile.car;
                     bool owned=profile.Owns("falke");
@@ -335,6 +397,18 @@ public sealed class StudioCheck : MonoBehaviour
                     Check(owned==profile.Owns("falke") && (owned || held==profile.car),"loaner leaves ownership intact");
                     yield return WithUI("GarageE30");
                     if(Car.Mine){yield return KeyDown(Key.E);yield return new WaitForSeconds(1.6f);}
+                }
+                if(mode=="Hub"){
+                    var wheel=FindAnyObjectByType<RouletteTable>();
+                    Check(wheel && wheel.wheel && FindAnyObjectByType<PokerTable>() && FindAnyObjectByType<BlackjackTable>(), "motel tables and roulette wheel");
+                    Check(Smooth.allPixels,"motel full resolution");
+                    if(wheel && wheel.wheel){
+                        var eye=cam.transform;var pos=eye.position;var rot=eye.rotation;
+                        var targetPoint=wheel.wheel.position;
+                        eye.position=targetPoint+new Vector3(.2f,1.1f,.42f);
+                        eye.LookAt(targetPoint);cam.Render();Snap("MotelWheel");
+                        eye.SetPositionAndRotation(pos,rot);
+                    }
                 }
                 if(mode=="raid"){
                     yield return KeyDown(Key.F1,5);

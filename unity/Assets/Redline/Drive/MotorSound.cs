@@ -47,7 +47,8 @@ namespace Redline
         {
             if (!source || !source.isActiveAndEnabled || !carrier) return;
             bool running = car && drive && drive.driven && !drive.Parked;
-            source.volume = Mathf.MoveTowards(source.volume,running ? .84f : 0f,Time.unscaledDeltaTime*6f);
+            float channel = DeadSix.Prefs.loud[(int)DeadSix.Sfx.Kind.Vehicles];
+            source.volume = Mathf.MoveTowards(source.volume,running ? .84f * channel : 0f,Time.unscaledDeltaTime*6f);
             if (!running && source.volume<=0f)
             {
                 if (source.isPlaying) source.Stop();

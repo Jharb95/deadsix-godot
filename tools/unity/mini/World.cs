@@ -675,6 +675,7 @@ namespace UnityEngine
         internal static void RealStep(float dt)
         {
             DollStep?.Invoke(dt);
+            WheelCollider.StepAll(dt);
             foreach (var r in Mini.Bodies.ToArray())
                 if (!r.gone && r.gameObject.activeInHierarchy)
                     r.RealStep(dt);

@@ -22,6 +22,8 @@ LOOKS = {
     'planks': S('planks'), 'planks_dark': {**S('planks'), 'color': (.42, .33, .27)}, 'floor': S('floor'), 'ceiling': {**S('floor'), 'color': (.42, .33, .27)},
     'walnut': S('walnut'), 'walnut_red': {**S('walnut'), 'color': (1., .62, .50)}, 'sand': S('sand'), 'plaster': S('plaster'), 'plaster_dark': {**S('plaster'), 'color': (.55, .50, .47)},
     'leather': S('leather'), 'leather_black': {**S('leather'), 'color': (.20, .20, .22)}, 'leather_red': {**S('leather'), 'color': (1., .32, .30)}, 'velvet': S('velvet'),
+    # the roulette wheel: black metal with a mirror finish and gold, after the picture Muzz chose
+    'black_metal': {'color': (.085, .085, .092), 'metal': 1., 'rough': .16}, 'gold': {'color': (1., .77, .34), 'metal': 1., 'rough': .2},
     'brass': {'color': (.80, .56, .25), 'metal': 1., 'rough': .28}, 'steel': {'color': (.56, .57, .58), 'metal': 1., 'rough': .32}, 'black': C(.022, .022, .024, .45), 'mirror': {'color': (.62, .60, .56), 'metal': 1., 'rough': .06},
     'white': C(.80, .78, .72, .5), 'rubber': C(.03, .03, .03, .85), 'iron': C(.05, .05, .055, .5, .6), 'enamel': C(.035, .12, .075, .25), 'cream': C(.72, .66, .52, .35), 'cactus': C(.09, .19, .08, .8), 'mesa': C(.115, .065, .06, 1.),
     'cloth_roulette': P('roulette', .95), 'cloth_blackjack': P('blackjack', .95), 'cloth_poker': P('poker', .95), 'numbers': P('wheel', .32), 'rug': P('rug', .97), 'labels': P('labels', .55),
@@ -29,6 +31,9 @@ LOOKS = {
     'amber': C(.22, .075, .015, .08), 'green_glass': C(.02, .10, .035, .08), 'clear_glass': C(.42, .47, .47, .06), 'dark_glass': C(.02, .012, .01, .08), 'blue_glass': C(.03, .12, .24, .08),
     # lit tubes: HubBuilder gives these the project's own glowing materials
     'glow_pink': C(1, .16, .42, .5, glow=(1, .16, .42)), 'glow_red': C(1, .10, .06, .5, glow=(1, .10, .06)), 'glow_blue': C(.10, .55, 1, .5, glow=(.10, .55, 1)), 'glow_warm': C(1, .66, .32, .5, glow=(1, .66, .32)), 'glow_green': C(.15, 1, .40, .5, glow=(.15, 1, .40)),
+    # the cash machine: powder-coated steel, the dark face around its screen, its plinth, the three colored keys, and two small lights (not called glow_, so a scene built before shows them the same)
+    'atm_body': C(.67, .67, .62, .42, .1), 'atm_face': C(.010, .025, .11, .35), 'atm_base': C(.03, .047, .09, .5), 'lit_white': C(.8, .85, 1, .5, glow=(.8, .85, 1.)), 'lit_green': C(.15, 1, .40, .5, glow=(.15, 1, .40)),
+    'key_red': C(.52, .022, .013, .4), 'key_yellow': C(.76, .48, .014, .4), 'key_green': C(.02, .28, .07, .4),
 }
 
 
@@ -55,7 +60,7 @@ def pictures():
             if name == 'velvet' and k == 'albedo': im = Image.fromarray((np.asarray(im, float) * (.62, .45, .45)).astype(np.uint8))
             save(im, f'hub_{name}_{k}.jpg', 92 if i == 1 else 88)
     for n in ('chips', 'roulette', 'blackjack', 'poker', 'wheel', 'rug', 'labels', 'screens', 'cards'):
-        save(Image.open(os.path.join(PRINTS, f'hub_{n}.png')).convert('RGB'), f'hub_{n}.jpg', 90)
+        save(Image.open(os.path.join(PRINTS, f'hub_{n}.png')).convert('RGB'), f'hub_{n}.jpg', 92)       # over 88: colors as fine as the picture, or red numbers blur
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -137,9 +142,9 @@ def roulette_table():
     p.box('walnut_red', (0, .30, 0), (1.1, .10, .08), .6, .01)
     # the bowl of the wheel: it stands on the cloth. RouletteBall counts its heights from .015 above the cloth
     c = (WHEEL, Y + .015, 0)
-    p.lathe('walnut', [(.368, .078), (.345, .066), (.300, .0528), (.2555, .0400), (.254, .030)], c, 72, .5, 60)
-    p.lathe('walnut_red', [(.424, -.0155), (.424, .012), (.416, .020), (.416, .092), (.413, .104), (.404, .113), (.392, .114), (.381, .108), (.376, .098), (.374, .086), (.368, .078)], c, 72, .5, 40)
-    p.lathe('brass', [(.3775, .1025), (.3725, .1005), (.3755, .0985)], c, 72, .5, 90)
+    p.lathe('black_metal', [(.368, .078), (.345, .066), (.300, .0528), (.2555, .0400), (.254, .030)], c, 72, .5, 60)
+    p.lathe('black_metal', [(.424, -.0155), (.424, .012), (.416, .020), (.416, .092), (.413, .104), (.404, .113), (.392, .114), (.381, .108), (.376, .098), (.374, .086), (.368, .078)], c, 72, .5, 40)
+    p.lathe('black_metal', [(.3775, .1025), (.3725, .1005), (.3755, .0985)], c, 72, .5, 90)
     for i in range(8):                                                      # diamonds, as RouletteBall.StudPlace
         a = (i + .5) * TAU / 8
         x, z = math.cos(a) * .302, math.sin(a) * .302
@@ -148,8 +153,8 @@ def roulette_table():
         with p.push((c[0] + x, c[1] + .0533, c[2] + z)):
             with p.push(yaw=yaw):
                 q = np.array([[u, .0, v] for u, v in s]); t = np.array([[u * .45, .0095, v * .45] for u, v in s])
-                for k in range(4): p.quad('brass', q[k], q[(k + 1) % 4], t[(k + 1) % 4], t[k])
-                p.quad('brass', t[0], t[1], t[2], t[3])
+                for k in range(4): p.quad('black_metal', q[k], q[(k + 1) % 4], t[(k + 1) % 4], t[k])
+                p.quad('black_metal', t[0], t[1], t[2], t[3])
     # what the dealer has there: the marker for the number that won stands on the cloth in the game, the chips behind the cloth
     return m
 
@@ -160,25 +165,30 @@ WHEEL = -.62
 def roulette_wheel():
     m = Model('hub_roulette_wheel'); p = m.part('Rotor')
     top = lambda q, t: np.stack([.5 - q[:, :1] * np.sin(t) / .52, .5 - q[:, :1] * np.cos(t) / .52], -1)        # the zero lies towards x
-    p.lathe('walnut', [(.150, .0304), (.100, .0482), (.052, .0655)], sides=72, tile=.4)
-    p.lathe('brass', [(.1585, .0098), (.1575, .024), (.153, .031), (.1495, .0306)], sides=72, sharp=60)
+    p.lathe('gold', [(.150, .0304), (.100, .0482), (.052, .0655)], sides=72, tile=.4)
+    p.lathe('gold', [(.1585, .0098), (.1575, .024), (.153, .031), (.1495, .0306)], sides=72, sharp=60)
     p.lathe('numbers', [(.2062, .0080), (.158, .0098)], sides=111, uv=top)
     p.lathe('numbers', [(.2525, .0362), (.2085, .0262)], sides=111, uv=top)
-    p.lathe('brass', [(.2085, .0262), (.2068, .0256), (.2062, .024), (.2062, .0080)], sides=111, sharp=60)
-    p.lathe('brass', [(.2535, .030), (.2538, .0358), (.2525, .0364)], sides=111, sharp=60)
+    p.lathe('gold', [(.2085, .0262), (.2068, .0256), (.2062, .024), (.2062, .0080)], sides=111, sharp=60)
+    p.lathe('gold', [(.2535, .030), (.2538, .0358), (.2525, .0364)], sides=111, sharp=60)
     for i in range(37):                                                     # the walls between the pockets
         a = -math.degrees((i + .5) * TAU / 37)
         with p.push(yaw=a):
             P = [(.156, .024), (.162, .0245), (.200, .0245), (.2064, .0262)]
             t = .0008
-            for s in (-1, 1): p.sheet('brass', np.array([[(x, y, s * t) for x, y in P], [(x, .008, s * t) for x, _ in P]]), N=np.full((2, 4, 3), (0, 0, s)))
-            p.sheet('brass', np.array([[(x, y, -t) for x, y in P], [(x, y, t) for x, y in P]]), N=np.full((2, 4, 3), (0, 1, 0)))
-    p.lathe('brass', [(.056, .062), (.056, .068), (.050, .073), (.030, .078), (.020, .088), (.016, .102), (.018, .112), (.026, .118), (.026, .124), (.018, .130), (.013, .140), (.012, .158), (.017, .166), (.018, .174), (.012, .182), (.0001, .185)], sides=36, sharp=50)
+            for s in (-1, 1): p.sheet('gold', np.array([[(x, y, s * t) for x, y in P], [(x, .008, s * t) for x, _ in P]]), N=np.full((2, 4, 3), (0, 0, s)))
+            p.sheet('gold', np.array([[(x, y, -t) for x, y in P], [(x, y, t) for x, y in P]]), N=np.full((2, 4, 3), (0, 1, 0)))
+            # and a rib up the cone from each of them
+            R = [(.1495, .0306), (.104, .0468)]; h, t = .0022, .0011
+            for s in (-1, 1): p.sheet('gold', np.array([[(x, y + h, s * t) for x, y in R], [(x, y - .001, s * t) for x, y in R]]), N=np.full((2, 2, 3), (0, 0, s)))
+            p.sheet('gold', np.array([[(x, y + h, -t) for x, y in R], [(x, y + h, t) for x, y in R]]), N=np.full((2, 2, 3), (0, 1, 0)))
+            p.sheet('gold', np.array([[(R[1][0], R[1][1] - .001, t), (R[1][0], R[1][1] - .001, -t)], [(R[1][0], R[1][1] + h, t), (R[1][0], R[1][1] + h, -t)]]), N=np.full((2, 2, 3), (-1, 0, 0)))
+    p.lathe('gold', [(.056, .062), (.056, .068), (.050, .073), (.030, .078), (.020, .088), (.016, .102), (.018, .112), (.026, .118), (.026, .124), (.018, .130), (.013, .140), (.012, .158), (.017, .166), (.018, .174), (.012, .182), (.0001, .185)], sides=36, sharp=50)
     for k in range(4):                                                      # the cross the dealer turns it with
         a = k * TAU / 4 + TAU / 8
         x, z = math.cos(a), math.sin(a)
-        p.tube('brass', [(x * .012, .121, z * .012), (x * .05, .123, z * .05), (x * .074, .121, z * .074)], [.0055, .0045, .0045], 10)
-        p.lathe('brass', [(.0001, -.010), (.006, -.0085), (.0095, -.003), (.0095, .003), (.006, .0085), (.0001, .010)], (x * .080, .121, z * .080), 14, sharp=70)
+        p.tube('gold', [(x * .012, .121, z * .012), (x * .05, .123, z * .05), (x * .074, .121, z * .074)], [.0055, .0045, .0045], 10)
+        p.lathe('gold', [(.0001, -.010), (.006, -.0085), (.0095, -.003), (.0095, .003), (.006, .0085), (.0001, .010)], (x * .080, .121, z * .080), 14, sharp=70)
     return m
 
 
@@ -351,6 +361,7 @@ def saloon():
         z = 1.4 + i * 2.8
         p.box('walnut', (0, T - .14, z), (2 * W, .28, .20), .9, .012, 'y+x-x+')
         for s in (-1, 1):
+            if s > 0 and ARCH[0] - .2 < z < ARCH[1] + .2: continue          # no post down through the way into the hall
             p.box('walnut', (s * (W - .07), T / 2 + .35, z), (.14, T - 1.35, .18), .9, .010, 'y+' + ('x+' if s > 0 else 'x-'))
             brace(p, s * W, z)
     for x in (-4.2, 4.2): p.box('walnut', (x, T - .33, D / 2), (.16, .12, D), .9, .008, 'z-z+')
@@ -572,14 +583,37 @@ def small_things():
         p.flat('labels', (0, 0, -.012), (.52, 1.04), 'z-', paper(i))
         frame(p, (0, 0, 0), (.52, 1.04), 'z-', 'black' if i % 2 else 'walnut_red', .035, .03)
     out.append(m)
-    m = Model('hub_atm'); p = m.part()                                     # front to z-
-    p.box('iron', (0, .70, .06), (.62, 1.40, .50), 1, .02); p.box('black', (0, 1.52, .10), (.62, .28, .42), 1, .02)
-    p.flat('screens', (0, 1.525, -.1105), (.50, .19), 'z-', (.02, .36, .23, .48))
-    with p.push((0, 1.16, -.196), pitch=-14): p.box('black', (0, 0, .02), (.46, .38, .05), 1, .008); p.flat('screens', (0, 0, -.0055), (.40, .32), 'z-', screen(0))
-    p.box('steel', (0, .90, -.24), (.50, .035, .16), 1, .006)
-    for i in range(4):
-        for j in range(3): p.box('white', (-.05 + j * .032, .9205, -.285 + i * .030), (.024, .008, .022), 1, .002)
-    p.box('black', (.19, .9185, -.24), (.09, .004, .02), 1); p.box('steel', (0, .72, -.196), (.36, .06, .02), 1, .006); p.box('black', (0, .72, -.2065), (.28, .02, .002), 1)
+    m = Model('hub_atm'); p = m.part()                                     # front to z-; the same machine as "atm" in tools/city/props.gd
+    def B(look, a, b, bevel=0.):                                           # a box between two corners, in that file's directions (front to z+)
+        a, b = np.array(a, float), np.array(b, float); p.box(look, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -(a[2] + b[2]) / 2), np.abs(b - a), 1, bevel)
+    def here(at, lean): return p.push((at[0], at[1], -.04 - at[2]), pitch=math.degrees(-lean))
+    with p.push((0, 0, -.04)):
+        B('atm_base', (-.275, 0, -.34), (.275, .157, .195), .008); B('atm_body', (-.29, .16, -.35), (.29, .78, .22), .018)
+        B('atm_body', (-.255, .19, .22), (.255, .75, .2235), .003)                                               # the door of the safe, its lock and handle
+        p.tube('steel', [(.2, .47, -.222), (.2, .47, -.236)], .016, 14); B('black', (.1985, .462, .236), (.2015, .478, .2368)); B('iron', (-.2, .44, .222), (-.17, .5, .24), .006)
+        B('atm_body', (-.29, .783, -.35), (.29, .88, .36), .014); B('steel', (-.17, .797, .358), (.17, .866, .372), .006)   # the lip, and where the money comes out
+        B('black', (-.15, .812, .372), (.15, .84, .3735)); B('iron', (-.148, .822, .3735), (.148, .829, .376)); B('lit_green', (-.15, .849, .372), (.15, .855, .3738))
+        B('atm_body', (-.29, .883, -.35), (.29, 1.42, .16), .018)                                                 # the hood: back, cheeks, brow
+        for x in (-1, 1): B('atm_body', (x * .265, .883, .158), (x * .2885, 1.418, .25))
+        B('atm_body', (-.265, 1.357, .158), (.265, 1.418, .25)); B('atm_face', (-.265, .9, .16), (.265, 1.357, .1635)); B('lit_white', (-.2, 1.352, .17), (.2, 1.3565, .24))
+        p.tube('black', [(-.232, 1.318, -.1635), (-.232, 1.318, -.172)], [.014, .011], 12)                         # camera
+        B('steel', (.162, 1.2, .161), (.254, 1.262, .186), .006); B('lit_green', (.168, 1.222, .186), (.248, 1.242, .1868)); B('black', (.172, 1.2275, .1868), (.244, 1.2365, .1876))   # card reader
+        B('iron', (.162, 1.075, .161), (.254, 1.112, .18), .005); B('black', (.172, 1.09, .18), (.244, 1.097, .1808)); B('white', (.18, 1.083, .1808), (.236, 1.0935, .1812))            # receipt
+        B('iron', (-.2, 1.42, -.22), (.2, 1.443, .08)); B('white', (-.275, 1.443, -.06), (.275, 1.66, .12), .01)  # the sign on top
+        p.flat('screens', (0, 1.5515, -.1232), (.514, .185), 'z-', (.02, .36, .23, .48))
+    with here((0, .88, .36), .44):                                         # the deck: y = out of it, +z = up its slope
+        p.box('atm_body', (0, -.045, .10775), (.529, .09, .2155), 1); p.box('steel', (0, .001, .102), (.156, .01, .132), 1, .004)
+        for i in range(4):                                                 # the PIN pad, one key each
+            for j in range(4):
+                look = ('white' if (i < 3 or j == 1) else 'steel') if j < 3 else ('key_red', 'key_yellow', 'key_green', 'iron')[i]
+                p.box(look, (-.049 + j * .0282 + (.003 if j == 3 else 0), .0075, .152 - i * .0246), (.030 if j == 3 else .024, .005, .020), 1, .0015)
+        for x in (-1, 1): p.box('black', (x * .089, .017, .113), (.008, .033, .126), 1)
+        p.box('black', (0, .017, .176), (.17, .033, .008), 1); p.tube('steel', [(-.2, 0, .1), (-.2, .004, .1)], .011, 12)
+        for i in range(3): p.box('black', (.1925, .0008, .125 - i * .022), (.085, .0008, .01), 1)
+    with here((-.047, 1.165, .168), -.2):                                  # the screen leans back, a key beside each choice
+        p.box('black', (0, 0, -.005), (.37, .25, .05), 1, .008); p.flat('screens', (0, 0, -.0335), (.26, .202), 'z-', screen(0))
+        for x in (-1, 1):
+            for y in (.0155, -.014, -.0435, -.073): p.box('steel', (x * .163, y, -.03125), (.024, .016, .0065), 1, .003)
     out.append(m)
     m = Model('hub_terminal'); p = m.part()                                # where your ride waits, front to z-
     p.box('iron', (0, .03, 0), (.42, .06, .34), 1, .01); p.box('iron', (0, .60, .04), (.16, 1.16, .12), 1, .015)

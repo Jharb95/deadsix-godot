@@ -52,6 +52,8 @@ namespace DeadSix
         public static float Card { get; private set; }
         public static float Game { get; private set; }
         public static float Scale { get; private set; } = 1f;
+        /// <summary>This place is always drawn with every pixel: at the casino's tables you read cards and numbers, and it's small enough.</summary>
+        public static bool allPixels;
 
         static UniversalRenderPipelineAsset Pipeline => GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
 
@@ -77,7 +79,7 @@ namespace DeadSix
         {
             if (!(Pipeline is UniversalRenderPipelineAsset p))
                 return;
-            p.msaaSampleCount = b.edges;
+            p.msaaSampleCount = allPixels ? 4 : b.edges;         // and with its edges as smooth as they get
             p.mainLightShadowmapResolution = b.shadowMap;
             p.shadowCascadeCount = b.parts;
             p.shadowDistance = Shadows;
@@ -101,7 +103,9 @@ namespace DeadSix
                 if (l.type != LightType.Directional && l.shadows != LightShadows.None)
                     lamps.Add(l);
             Begin();
-            if (Prefs.fewerPixels)
+            if (allPixels)
+                Draw(1f);
+            else if (Prefs.fewerPixels)
                 Draw(Mathf.Min(scale, Now.most));       // what was right for the last place is a better guess than all of them
         }
 
@@ -129,7 +133,9 @@ namespace DeadSix
             var fps = frames / (Every - left);
             (Card, Game) = measured > 0 ? (card / measured, game / measured) : (0f, 0f);
             (left, card, game, frames, measured) = (Every, 0f, 0f, 0f, 0);
-            if (Prefs.fewerPixels && !Loading.On)
+            if (allPixels)
+                Draw(1f);
+            else if (Prefs.fewerPixels && !Loading.On)
                 Draw(Mathf.Min(Better(Scale, Card, fps), Now.most));
         }
 

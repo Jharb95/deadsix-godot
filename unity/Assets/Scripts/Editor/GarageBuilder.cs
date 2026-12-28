@@ -29,7 +29,7 @@ namespace DeadSix.Editing
         public static bool Missing => File.Exists(HomeBuilder.ScenePath) && !File.ReadAllText(HomeBuilder.ScenePath).Contains("hasGarage: 1");
 
         /// <summary>There is a garage, but with the plain gray doors it had at first, or without the test track outside.</summary>
-        public static bool Old => File.Exists(HomeBuilder.ScenePath) && File.ReadAllText(HomeBuilder.ScenePath) is string s && s.Contains("hasGarage: 1") && !(s.Contains("panelDoors: 1") && s.Contains("testTrack: 1"));
+        public static bool Old => File.Exists(HomeBuilder.ScenePath) && File.ReadAllText(HomeBuilder.ScenePath) is string s && s.Contains("hasGarage: 1") && !(s.Contains("panelDoors: 1") && s.Contains("testTrack: 1") && s.Contains("linedDoorway: 1") && s.Contains("tubeLights: 1"));
 
         /// <summary>The garage doors are imported, with their pictures.</summary>
         public static bool GateIsThere => Imported("Assets/Resources/Raid/gate.gltf");
@@ -71,6 +71,10 @@ namespace DeadSix.Editing
         {
             if (!game.panelDoors)
                 ChangeDoors(game);
+            if (!game.linedDoorway)
+                LineDoorway(game);
+            if (!game.tubeLights)
+                MoveLights(game);
             if (!game.testTrack)
                 AddTrack(game);
         }
@@ -118,7 +122,8 @@ namespace DeadSix.Editing
             Room(garage.room, floor, brick);
             Bays(garage.room);
             Mirror(t);
-            game.hasGarage = game.panelDoors = true;
+            game.hasGarage = game.panelDoors = game.tubeLights = true;
+            LineDoorway(game);
             AddTrack(game);
         }
 
@@ -214,6 +219,39 @@ namespace DeadSix.Editing
             return all;
         }
 
+        /// <summary>
+        /// Steel around the doorway where it goes through the hideout's wall. That wall isn't there while you're in the garage with the
+        /// door shut, and you'd look past the door's frame at the sky. It hangs on the door, so it goes along when somebody moves that.
+        /// </summary>
+        public static void LineDoorway(HomeGame game)
+        {
+            foreach (var door in Object.FindObjectsByType<SwingDoor>(FindObjectsInactive.Include))
+            {
+                if (door.transform.Find("Doorway") is Transform old)
+                    Object.DestroyImmediate(old.gameObject);
+                var on = Group(door.transform, "Doorway");
+                var steel = Plain("Garage steel", new Color(0.16f, 0.17f, 0.18f), 0.5f, 0.4f);
+                const float thin = 0.004f, from = -0.02f, to = -0.33f;          // the hideout's wall, seen from the door
+                foreach (var side in new[] { -1f, 1f })
+                    Box(on, "Side", steel, new Vector3(side * (Gap - thin / 2f), High / 2f, (from + to) / 2f), new Vector3(thin, High, from - to), 1f, false);
+                Box(on, "Top", steel, new Vector3(0, High - thin / 2f, (from + to) / 2f), new Vector3(Gap * 2 - thin * 2, thin, from - to), 1f, false);
+                Box(on, "Doorstep", steel, new Vector3(0, 0.003f, -0.03f), new Vector3(Gap * 2 - 0.01f, 0.006f, 0.18f), 1f, false);
+            }
+            game.linedDoorway = true;
+        }
+
+        /// <summary>In the scene that's open: every group of garage lamps gets its light in the lamps. Lamps somebody moved keep their place.</summary>
+        public static void MoveLights(HomeGame game)
+        {
+            foreach (var garage in Object.FindObjectsByType<Garage>(FindObjectsInactive.Include))
+            {
+                var groups = garage.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Lamps ")).ToArray();
+                for (var i = 0; i < groups.Length; i++)
+                    TubeLights(groups[i], i == groups.Length / 2);
+            }
+            game.tubeLights = true;
+        }
+
         static SwingDoor Door(Transform garage)
         {
             var go = (GameObject)PrefabUtility.InstantiatePrefab(Resources.Load<GameObject>("Raid/garage_door"));
@@ -285,22 +323,40 @@ namespace DeadSix.Editing
                     Box(lamp, "Housing", housing, new Vector3(x, -0.05f, -0.5f), new Vector3(0.20f, 0.06f, 3.6f), 1f, false);
                     Box(lamp, "Tube", tube, new Vector3(x, -0.095f, -0.5f), new Vector3(0.13f, 0.03f, 3.5f), 1f, false);
                 }
-                var l = new GameObject("Light").AddComponent<Light>();
-                l.transform.SetParent(lamp, false);
-                l.transform.localPosition = new Vector3(0, -0.45f, 0.4f);
-                l.type = LightType.Point;
-                l.color = new Color(1f, 0.95f, 0.87f);
-                l.intensity = 9f;
-                l.range = 8.5f;
-                l.shadows = i == 1 ? LightShadows.Soft : LightShadows.None;
-                if (i != 1)
-                    continue;
-                // small ones: with the door open the hideout's shadows need their room too
-                var own = new SerializedObject(l.gameObject.AddComponent<UniversalAdditionalLightData>());
-                if (own.FindProperty("m_AdditionalLightsShadowResolutionTier") is SerializedProperty tier)
-                    tier.intValue = 0;
-                own.ApplyModifiedPropertiesWithoutUndo();
+                TubeLights(lamp, i == 1);
             }
+        }
+
+        /// <summary>
+        /// The light of the long lamps in this group comes out of the lamps: two wide beams straight down from every tube. One light in
+        /// the middle of the group would put its bright spot on the ceiling between them.
+        /// </summary>
+        static void TubeLights(Transform lamps, bool shadows)
+        {
+            foreach (var old in lamps.Cast<Transform>().Where(c => c.name == "Light").ToArray())
+                Object.DestroyImmediate(old.gameObject);
+            foreach (var tube in lamps.Cast<Transform>().Where(c => c.name == "Tube").ToArray())
+                foreach (var along in new[] { -0.9f, 0.9f })
+                {
+                    var l = new GameObject("Light").AddComponent<Light>();
+                    l.transform.SetParent(lamps, false);
+                    l.transform.localPosition = tube.localPosition + tube.localRotation * new Vector3(0, -0.03f, along);
+                    l.transform.localRotation = tube.localRotation * Quaternion.Euler(90, 0, 0);
+                    l.type = LightType.Spot;
+                    l.spotAngle = 156f;
+                    l.innerSpotAngle = 100f;
+                    l.color = new Color(1f, 0.95f, 0.87f);
+                    l.intensity = 4f;
+                    l.range = 7.5f;
+                    l.shadows = shadows && along > 0f ? LightShadows.Soft : LightShadows.None;
+                    if (l.shadows == LightShadows.None)
+                        continue;
+                    // small ones: with the door open the hideout's shadows need their room too
+                    var own = new SerializedObject(l.gameObject.AddComponent<UniversalAdditionalLightData>());
+                    if (own.FindProperty("m_AdditionalLightsShadowResolutionTier") is SerializedProperty tier)
+                        tier.intValue = 0;
+                    own.ApplyModifiedPropertiesWithoutUndo();
+                }
         }
 
         /// <summary>

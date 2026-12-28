@@ -7,6 +7,7 @@ namespace DeadSix
     /// Plays sound effects. Sfx.Play("buy") for your own sounds, Sfx.PlayAt("zombie_groan1", position) for sounds that
     /// come from a place in the world, Sfx.Shot("ak47") for your own gun. Every .wav in Resources/Sounds is loaded
     /// once at the start, so nothing has to be fetched in the middle of a fight.
+    /// Every sound is of one Kind, which has its own volume slider in the pause menu (Prefs.loud). Which kind follows from its name, see Of.
     /// </summary>
     public class Sfx : MonoBehaviour
     {
@@ -14,16 +15,74 @@ namespace DeadSix
         const int FarShots = 2;         // and from further away, for everybody else's
         const float SwipeLoudness = 3f; // how loud one swipe is right next to you, in decibels
 
+        /// <summary>What has its own volume slider. Prefs.loud and PauseMenu go by this order.</summary>
+        public enum Kind { Guns, Effects, Zombies, Vehicles, Ambience, Menu }
+        public static readonly int Kinds = System.Enum.GetValues(typeof(Kind)).Length;
+        static readonly string[] samples = { "m4_shot1", "glass_break1", "zombie_groan1", "car_door_shut", "thunder1", "ui_click" };
+
+        /// <summary>A sound that never stops. Its volume is what the game wants; what you hear also follows that kind's slider.</summary>
+        public class Looped
+        {
+            readonly AudioSource source;
+            readonly Kind kind;
+            float loud;
+
+            internal Looped(AudioSource source, Kind kind, float loud)
+            {
+                (this.source, this.kind) = (source, kind);
+                volume = loud;
+            }
+
+            public float volume
+            {
+                get => loud;
+                set
+                {
+                    loud = value;
+                    if (source)
+                        source.volume = value * Prefs.loud[(int)kind];
+                }
+            }
+
+            public float pitch
+            {
+                get => source ? source.pitch : 1f;
+                set
+                {
+                    if (source)
+                        source.pitch = value;
+                }
+            }
+
+            public void Stop()
+            {
+                if (source)
+                    source.Stop();
+            }
+
+            /// <summary>False once the thing it was on is gone.</summary>
+            public static implicit operator bool(Looped l) => l != null && l.source;
+        }
+
         static Sfx me;
+        static readonly List<Looped> loops = new List<Looped>();
         readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
+        readonly Dictionary<AudioClip, Kind> kinds = new Dictionary<AudioClip, Kind>();
+        AudioSource sample;             // heard while the game is paused, for the sliders
+        float sampleAt = -1f;
         AudioSource[] guns, farGuns, flat, placed, swipes;       // guns and swipes get their own, so none is ever skipped
         int nextGun, nextFar, nextSwipe, take;
 
         void Awake()
         {
             me = this;
+            loops.Clear();
             foreach (var c in Resources.LoadAll<AudioClip>("Sounds"))
                 clips[c.name] = c;
+            foreach (var c in clips)
+                kinds[c.Value] = Of(c.Key);
+            sample = Pool("Sample", 1, false)[0];
+            sample.ignoreListenerPause = true;
             guns = Pool("Guns", 16, false);
             farGuns = Pool("Far guns", 24, true);
             foreach (var s in farGuns)
@@ -60,10 +119,56 @@ namespace DeadSix
             return all;
         }
 
+        /// <summary>
+        /// Which slider a sound follows. Guns: everything of a gun that has shots (ak47_shot1, so also ak47_in). The others by how
+        /// their name starts; whatever is left is a sound effect.
+        /// </summary>
+        Kind Of(string sound)
+        {
+            bool Starts(params string[] with)
+            {
+                foreach (var w in with)
+                    if (sound.StartsWith(w))
+                        return true;
+                return false;
+            }
+            var cut = sound.IndexOf('_');
+            if (cut > 0 && clips.ContainsKey(sound.Substring(0, cut) + "_shot1"))
+                return Kind.Guns;
+            if (Starts("zombie_", "boss_", "brute_", "torch_"))
+                return Kind.Zombies;
+            if (Starts("car_", "heli_"))
+                return Kind.Vehicles;
+            if (Starts("ambience_", "thunder"))
+                return Kind.Ambience;
+            if (Starts("ui_") || sound == "buy" || sound == "deny")
+                return Kind.Menu;
+            return Kind.Effects;
+        }
+
+        /// <summary>After a slider moved: sounds that never stop follow it at once.</summary>
+        public static void Refresh()
+        {
+            loops.RemoveAll(l => !l);
+            foreach (var l in loops)
+                l.volume = l.volume;
+        }
+
+        /// <summary>Lets you hear how loud a kind is now, also while the game is paused. No kind: the whole game.</summary>
+        public static void Sample(Kind? kind)
+        {
+            if (!me || Time.unscaledTime < me.sampleAt + 0.25f || !Find(kind.HasValue ? samples[(int)kind.Value] : "buy", out var clip))
+                return;
+            me.sampleAt = Time.unscaledTime;
+            me.sample.clip = clip;
+            me.sample.volume = Calc.Loudness(-4f) * (kind.HasValue ? Prefs.loud[(int)kind.Value] : 1f);
+            me.sample.Play();
+        }
+
         void Sound(AudioSource s, AudioClip clip, float decibels, float pitch)
         {
             s.clip = clip;
-            s.volume = Mathf.Min(Calc.Loudness(decibels), 1f);
+            s.volume = Mathf.Min(Calc.Loudness(decibels), 1f) * Prefs.loud[(int)kinds[clip]];
             s.pitch = pitch;
             s.Play();
         }
@@ -130,13 +235,15 @@ namespace DeadSix
         /// <summary>Stops everything that's sounding, except what Loop started.</summary>
         public static void Quiet()
         {
+            if (!me)
+                return;
             foreach (var pool in new[] { me.guns, me.farGuns, me.flat, me.placed, me.swipes })
                 foreach (var s in pool)
                     s.Stop();
         }
 
         /// <summary>A sound that never stops, on this object. Heard everywhere, or only within `far` metres.</summary>
-        public static AudioSource Loop(GameObject on, string sound, float decibels, float near = 1.6f, float far = 0f)
+        public static Looped Loop(GameObject on, string sound, float decibels, float near = 1.6f, float far = 0f)
         {
             if (!Find(sound, out var clip))
                 return null;
@@ -144,7 +251,6 @@ namespace DeadSix
             s.clip = clip;
             s.loop = true;
             s.dopplerLevel = 0f;
-            s.volume = Calc.Loudness(decibels);
             if (far > 0f)
             {
                 s.spatialBlend = 1f;
@@ -152,8 +258,11 @@ namespace DeadSix
                 s.maxDistance = far;
                 s.rolloffMode = AudioRolloffMode.Linear;
             }
+            loops.RemoveAll(l => !l);
+            var looped = new Looped(s, me.kinds[clip], Calc.Loudness(decibels));
+            loops.Add(looped);
             s.Play();
-            return s;
+            return looped;
         }
 
         /// <summary>

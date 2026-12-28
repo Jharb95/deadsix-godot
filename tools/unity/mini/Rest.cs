@@ -309,6 +309,7 @@ namespace UnityEngine
         public float pitch { get; set; } = 1f;
         public bool loop { get; set; }
         public bool playOnAwake { get; set; }
+        public bool ignoreListenerPause { get; set; }
         public float spatialBlend { get; set; }
         public float minDistance { get; set; }
         public float maxDistance { get; set; }
@@ -659,10 +660,20 @@ namespace UnityEngine
                 }
                 to.sharedMaterials = on.ToArray();
             }
-            var root = new GameObject(Path.GetFileNameWithoutExtension(path));
-            foreach (var g in made)
-                if (g.transform.parent is null)
+            // as Unity's importer does: a model with only one part at the top has no object above it, and that part gets the file's name
+            var tops = made.Where(g => g.transform.parent is null).ToArray();
+            GameObject root;
+            if (tops.Length == 1)
+            {
+                root = tops[0];
+                root.name = Path.GetFileNameWithoutExtension(path);
+            }
+            else
+            {
+                root = new GameObject(Path.GetFileNameWithoutExtension(path));
+                foreach (var g in tops)
                     g.transform.SetParent(root.transform, false);
+            }
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
                 Mini.Everything.Remove(t.gameObject);           // a file, not something in the scene
             return root;

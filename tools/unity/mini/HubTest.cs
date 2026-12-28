@@ -412,6 +412,7 @@ static partial class Program
         At("03-tables", new Vector3(8.2f, 1.75f, 1.2f), new Vector3(-3f, 0.9f, 7f), 66f);
         At("04-bar", new Vector3(0.4f, 1.65f, 7.4f), new Vector3(5f, 1.35f, 12.5f), 64f);
         At("05-hall", new Vector3(9.7f, 1.7f, 6.2f), new Vector3(16f, 1.2f, 8.5f), 72f);
+        At("08-way-to-the-hall", new Vector3(3.5f, 1.7f, 6.25f), new Vector3(9f, 1.6f, 6.25f), 62f);
         At("06-poker-guests", new Vector3(0.2f, 1.6f, 7.0f), new Vector3(-3f, 0.8f, 9.4f), 52f);
         At("07-blackjack-guests", new Vector3(1.9f, 1.6f, 3.0f), new Vector3(4.8f, 0.85f, 4.6f), 56f);
         var b = SitAt<BlackjackTable>();

@@ -40,7 +40,7 @@ namespace DeadSix
         RectTransform card, coin;
         Text score, says;
         Transform buttons;
-        AudioSource scratching;
+        Sfx.Looped scratching;
         Vector2? last;                                  // where the coin was, on the silver
         float shown, loud, shake, sinceIn;
         bool changed, all, mouseHidden;

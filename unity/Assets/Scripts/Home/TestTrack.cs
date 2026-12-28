@@ -19,6 +19,11 @@ namespace DeadSix
         {
             garage = of;
             things = GetComponentsInChildren<KnockOver>(true);
+            // A track from before had a moon with shadows. With it on, the ground, the walls and every window turned purple in
+            // Unity: their materials can't take a light for the whole scene on top of the lamps' shadows indoors
+            foreach (var l in GetComponentsInChildren<Light>(true))
+                if (l.type == LightType.Directional && l.name == "Moon")
+                    l.gameObject.SetActive(false);
             Shader.SetGlobalTexture("_CitySkyPicture", Resources.Load<Texture2D>("City/sky"));      // the sky needs it, see CityLook.hlsl
         }
 

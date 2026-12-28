@@ -77,6 +77,7 @@ namespace DeadSix
             blank.cullingMask = 0;
             blank.clearFlags = CameraClearFlags.SolidColor;
             blank.backgroundColor = Color.black;
+            Smooth.allPixels = AllPixels;
             gameObject.AddComponent<Smooth>();
             Controls.enabled = false;
             AudioListener.pause = false;
@@ -146,6 +147,8 @@ namespace DeadSix
         }
 
         /// <summary>For maps that aren't all in the scene: puts the rest there. Nobody is in it yet, and the screen is black.</summary>
+        /// <summary>Never draw this place with fewer pixels to keep it quick.</summary>
+        protected virtual bool AllPixels => false;
         protected virtual IEnumerator Load() { yield break; }
 
         /// <summary>The part of the world people and zombies can walk in.</summary>

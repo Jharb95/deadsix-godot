@@ -6,14 +6,16 @@ using UnityEngine.UI;
 namespace DeadSix
 {
     /// <summary>
-    /// The pause menu of every mode: go on, the mode's own choices (GameBase.PauseRows), the settings, and leaving. It's made
-    /// when you pause and thrown away when you go on.
+    /// The pause menu of every mode: go on, the mode's own choices (GameBase.PauseRows), the settings, and leaving. Next to it,
+    /// a sheet with the volume of everything and of each kind of sound (Sfx.Kind). It's made when you pause and thrown away when you go on.
     /// </summary>
     public class PauseMenu : MonoBehaviour
     {
         const float Wide = 520f, Edge = 32f, Inside = Wide - 2 * Edge, Tall = 50f, Gap = 8f;
 
-        RectTransform sheet;
+        static readonly string[] kinds = { "Guns", "Sound effects", "Zombies", "Vehicles", "Ambience", "Menu" };      // as Sfx.Kind
+
+        RectTransform sheet, sound;
         float down = Edge;
         Action refresh;
 
@@ -22,7 +24,9 @@ namespace DeadSix
         {
             var canvas = Ui.Canvas("Pause", 30);
             var p = canvas.gameObject.AddComponent<PauseMenu>();
-            p.sheet = (RectTransform)Ui.Sheet(Ui.Dim(canvas, 0.55f), Wide, 100);
+            var dim = Ui.Dim(canvas, 0.55f);
+            p.sheet = (RectTransform)Ui.Sheet(dim, Wide, 100);
+            p.sound = (RectTransform)Ui.Sheet(dim, Wide, 100);
             p.Build(resume, more, leaveWords, leave, quit);
             return p;
         }
@@ -37,7 +41,6 @@ namespace DeadSix
             down += Gap;
             Slide("Mouse speed", 0.02f, 1f, () => Prefs.mouseSpeed, v => Prefs.mouseSpeed = Mathf.Round(v * 100f) / 100f, v => v.ToString("0.00"));
             Slide("Field of view", 60f, 110f, () => Prefs.fieldOfView, v => Prefs.fieldOfView = Mathf.Round(v), v => v.ToString("0"));
-            Slide("Volume", 0f, 1f, () => Prefs.volume, v => AudioListener.volume = Prefs.volume = Mathf.Round(v * 20f) / 20f, v => $"{v * 100f:0}%");
             Pick("Crouch", () => Prefs.holdCrouch ? "Hold" : "Toggle", _ => Prefs.holdCrouch = !Prefs.holdCrouch);
             down += Gap;
             Pick("Graphics", () => WorldLook.Label, WorldLook.Cycle);
@@ -59,7 +62,41 @@ namespace DeadSix
             // Hosted matches can include extra team and join-code controls.
             if (down > 1020f)
                 sheet.localScale = Vector3.one * (1020f / down);
+            Sound();
             Update();
+        }
+
+        /// <summary>The second sheet, to the right of the first: how loud everything is, then each kind of sound on its own.</summary>
+        void Sound()
+        {
+            static float Step(float v) => Mathf.Round(v * 20f) / 20f;
+            static string Percent(float v) => $"{v * 100f:0}%";
+            var (first, firstDown) = (sheet, down);
+            (sheet, down) = (sound, Edge);
+            MenuScreen.Words(sheet, "SOUND", Edge, down, Inside, 44, 32, MenuScreen.white, FontStyle.Bold);
+            Style.Round(MenuScreen.Box(sheet, Edge, down + 50, 64, 5, Style.main), 2.5f);
+            down += 72;
+            Slide("Master", 0f, 1f, () => Prefs.volume, v =>
+            {
+                AudioListener.volume = Prefs.volume = Step(v);
+                Sfx.Sample(null);
+            }, Percent);
+            down += Gap;
+            for (var i = 0; i < kinds.Length; i++)
+            {
+                var kind = i;
+                Slide(kinds[i], 0f, 1f, () => Prefs.loud[kind], v =>
+                {
+                    Prefs.loud[kind] = Step(v);
+                    Sfx.Refresh();
+                    Sfx.Sample((Sfx.Kind)kind);
+                }, Percent);
+            }
+            down += Edge - 4f;
+            sheet.sizeDelta = new Vector2(Wide, down);
+            sheet.anchorMin = sheet.anchorMax = sheet.pivot = new Vector2(0, 0.5f);
+            sheet.anchoredPosition = new Vector2(120 + Wide + 24, 0);
+            (sheet, down) = (first, firstDown);
         }
 
         static void Set(ref bool choice)
