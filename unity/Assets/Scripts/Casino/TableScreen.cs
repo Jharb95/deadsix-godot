@@ -20,6 +20,7 @@ namespace DeadSix
         readonly Transform bar;
         Transform row, chips;
         readonly Text line, small, cash, stake;
+        readonly Image said;                                        // what's behind the dealer's words
 
         public TableScreen(Transform canvas, string name, string rules, Action leave)
         {
@@ -30,7 +31,9 @@ namespace DeadSix
             root = r;
             Ui.Words(root, name, 180, 22, 500, 30, MenuScreen.gold, true);
             Ui.Note(root, rules, 180, 66, 420, 120, 18);
-            Style.Round(MenuScreen.Box(root, 610, 12, 700, 96, new Color(0.02f, 0.025f, 0.03f, 0.62f)), Style.PanelCorner).raycastTarget = false;
+            said = Style.Round(MenuScreen.Box(root, 610, 12, 700, 96, new Color(0.02f, 0.025f, 0.03f, 0.62f)), Style.PanelCorner);
+            said.raycastTarget = false;
+            said.gameObject.SetActive(false);                       // until there's something to say
             line = Ui.Words(root, "", 560, 22, 800, 34, null, true);
             line.alignment = TextAnchor.MiddleCenter;
             small = Ui.Words(root, "", 560, 72, 800, 22, MenuScreen.dim);
@@ -47,6 +50,7 @@ namespace DeadSix
         {
             line.text = words;
             small.text = more;
+            said.gameObject.SetActive(words != "" || more != "");   // no empty box
         }
 
         Transform asked;

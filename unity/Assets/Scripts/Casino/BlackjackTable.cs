@@ -226,7 +226,7 @@ namespace DeadSix
                 yield break;
             var price = Mathf.Min(played / 2, Me.cash);
             insure = null;
-            screen.Say("The dealer shows an ace");
+            screen.Say("");                                         // the ace is on the table
             screen.Ask("Insurance?", $"It costs {Ui.Money(price)} and pays 2 to 1 if the dealer has a blackjack");
             screen.Row(("NO", Style.red, () => insure = false), ("YES", TableScreen.green, price > 0 ? () => insure = true : null));
             while (Here && insure == null)
