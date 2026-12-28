@@ -108,10 +108,7 @@ namespace DeadSix
 
         void Choices()
         {
-            var h = game.Playing(You);
-            var hands = game.seats[You].hands;
-            var which = hands.Count > 1 ? $"Hand {hands.IndexOf(h) + 1} of {hands.Count}: " : "";
-            screen.Say($"{which}{Words(h)} against {(Blackjack.Worth(game.dealer[0]) == 1 ? "an ace" : "a " + Card.Name(game.dealer[0].rank))}", "What do you do?");
+            screen.Say("");         // your cards and the dealer's are on the table: the buttons are the question
             (string, Color, System.Action) Button(string words, Color color, Blackjack.Move move) =>
                 (words, color, game.Can(You, move, Me.cash) ? () => choice = move : null);
             screen.Row(Button("SPLIT", Style.plain, Blackjack.Move.Split), Button("DOUBLE", Style.plain, Blackjack.Move.Double),
