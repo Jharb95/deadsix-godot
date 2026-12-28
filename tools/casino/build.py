@@ -22,6 +22,8 @@ LOOKS = {
     'planks': S('planks'), 'planks_dark': {**S('planks'), 'color': (.42, .33, .27)}, 'floor': S('floor'), 'ceiling': {**S('floor'), 'color': (.42, .33, .27)},
     'walnut': S('walnut'), 'walnut_red': {**S('walnut'), 'color': (1., .62, .50)}, 'sand': S('sand'), 'plaster': S('plaster'), 'plaster_dark': {**S('plaster'), 'color': (.55, .50, .47)},
     'leather': S('leather'), 'leather_black': {**S('leather'), 'color': (.20, .20, .22)}, 'leather_red': {**S('leather'), 'color': (1., .32, .30)}, 'velvet': S('velvet'),
+    # the roulette wheel: black metal with a mirror finish and gold, after the picture Muzz chose
+    'black_metal': {'color': (.085, .085, .092), 'metal': 1., 'rough': .16}, 'gold': {'color': (1., .77, .34), 'metal': 1., 'rough': .2},
     'brass': {'color': (.80, .56, .25), 'metal': 1., 'rough': .28}, 'steel': {'color': (.56, .57, .58), 'metal': 1., 'rough': .32}, 'black': C(.022, .022, .024, .45), 'mirror': {'color': (.62, .60, .56), 'metal': 1., 'rough': .06},
     'white': C(.80, .78, .72, .5), 'rubber': C(.03, .03, .03, .85), 'iron': C(.05, .05, .055, .5, .6), 'enamel': C(.035, .12, .075, .25), 'cream': C(.72, .66, .52, .35), 'cactus': C(.09, .19, .08, .8), 'mesa': C(.115, .065, .06, 1.),
     'cloth_roulette': P('roulette', .95), 'cloth_blackjack': P('blackjack', .95), 'cloth_poker': P('poker', .95), 'numbers': P('wheel', .32), 'rug': P('rug', .97), 'labels': P('labels', .55),
@@ -137,9 +139,9 @@ def roulette_table():
     p.box('walnut_red', (0, .30, 0), (1.1, .10, .08), .6, .01)
     # the bowl of the wheel: it stands on the cloth. RouletteBall counts its heights from .015 above the cloth
     c = (WHEEL, Y + .015, 0)
-    p.lathe('walnut', [(.368, .078), (.345, .066), (.300, .0528), (.2555, .0400), (.254, .030)], c, 72, .5, 60)
-    p.lathe('walnut_red', [(.424, -.0155), (.424, .012), (.416, .020), (.416, .092), (.413, .104), (.404, .113), (.392, .114), (.381, .108), (.376, .098), (.374, .086), (.368, .078)], c, 72, .5, 40)
-    p.lathe('brass', [(.3775, .1025), (.3725, .1005), (.3755, .0985)], c, 72, .5, 90)
+    p.lathe('black_metal', [(.368, .078), (.345, .066), (.300, .0528), (.2555, .0400), (.254, .030)], c, 72, .5, 60)
+    p.lathe('black_metal', [(.424, -.0155), (.424, .012), (.416, .020), (.416, .092), (.413, .104), (.404, .113), (.392, .114), (.381, .108), (.376, .098), (.374, .086), (.368, .078)], c, 72, .5, 40)
+    p.lathe('black_metal', [(.3775, .1025), (.3725, .1005), (.3755, .0985)], c, 72, .5, 90)
     for i in range(8):                                                      # diamonds, as RouletteBall.StudPlace
         a = (i + .5) * TAU / 8
         x, z = math.cos(a) * .302, math.sin(a) * .302
@@ -148,8 +150,8 @@ def roulette_table():
         with p.push((c[0] + x, c[1] + .0533, c[2] + z)):
             with p.push(yaw=yaw):
                 q = np.array([[u, .0, v] for u, v in s]); t = np.array([[u * .45, .0095, v * .45] for u, v in s])
-                for k in range(4): p.quad('brass', q[k], q[(k + 1) % 4], t[(k + 1) % 4], t[k])
-                p.quad('brass', t[0], t[1], t[2], t[3])
+                for k in range(4): p.quad('black_metal', q[k], q[(k + 1) % 4], t[(k + 1) % 4], t[k])
+                p.quad('black_metal', t[0], t[1], t[2], t[3])
     # what the dealer has there: the marker for the number that won stands on the cloth in the game, the chips behind the cloth
     return m
 
@@ -160,25 +162,30 @@ WHEEL = -.62
 def roulette_wheel():
     m = Model('hub_roulette_wheel'); p = m.part('Rotor')
     top = lambda q, t: np.stack([.5 - q[:, :1] * np.sin(t) / .52, .5 - q[:, :1] * np.cos(t) / .52], -1)        # the zero lies towards x
-    p.lathe('walnut', [(.150, .0304), (.100, .0482), (.052, .0655)], sides=72, tile=.4)
-    p.lathe('brass', [(.1585, .0098), (.1575, .024), (.153, .031), (.1495, .0306)], sides=72, sharp=60)
+    p.lathe('gold', [(.150, .0304), (.100, .0482), (.052, .0655)], sides=72, tile=.4)
+    p.lathe('gold', [(.1585, .0098), (.1575, .024), (.153, .031), (.1495, .0306)], sides=72, sharp=60)
     p.lathe('numbers', [(.2062, .0080), (.158, .0098)], sides=111, uv=top)
     p.lathe('numbers', [(.2525, .0362), (.2085, .0262)], sides=111, uv=top)
-    p.lathe('brass', [(.2085, .0262), (.2068, .0256), (.2062, .024), (.2062, .0080)], sides=111, sharp=60)
-    p.lathe('brass', [(.2535, .030), (.2538, .0358), (.2525, .0364)], sides=111, sharp=60)
+    p.lathe('gold', [(.2085, .0262), (.2068, .0256), (.2062, .024), (.2062, .0080)], sides=111, sharp=60)
+    p.lathe('gold', [(.2535, .030), (.2538, .0358), (.2525, .0364)], sides=111, sharp=60)
     for i in range(37):                                                     # the walls between the pockets
         a = -math.degrees((i + .5) * TAU / 37)
         with p.push(yaw=a):
             P = [(.156, .024), (.162, .0245), (.200, .0245), (.2064, .0262)]
             t = .0008
-            for s in (-1, 1): p.sheet('brass', np.array([[(x, y, s * t) for x, y in P], [(x, .008, s * t) for x, _ in P]]), N=np.full((2, 4, 3), (0, 0, s)))
-            p.sheet('brass', np.array([[(x, y, -t) for x, y in P], [(x, y, t) for x, y in P]]), N=np.full((2, 4, 3), (0, 1, 0)))
-    p.lathe('brass', [(.056, .062), (.056, .068), (.050, .073), (.030, .078), (.020, .088), (.016, .102), (.018, .112), (.026, .118), (.026, .124), (.018, .130), (.013, .140), (.012, .158), (.017, .166), (.018, .174), (.012, .182), (.0001, .185)], sides=36, sharp=50)
+            for s in (-1, 1): p.sheet('gold', np.array([[(x, y, s * t) for x, y in P], [(x, .008, s * t) for x, _ in P]]), N=np.full((2, 4, 3), (0, 0, s)))
+            p.sheet('gold', np.array([[(x, y, -t) for x, y in P], [(x, y, t) for x, y in P]]), N=np.full((2, 4, 3), (0, 1, 0)))
+            # and a rib up the cone from each of them
+            R = [(.1495, .0306), (.104, .0468)]; h, t = .0022, .0011
+            for s in (-1, 1): p.sheet('gold', np.array([[(x, y + h, s * t) for x, y in R], [(x, y - .001, s * t) for x, y in R]]), N=np.full((2, 2, 3), (0, 0, s)))
+            p.sheet('gold', np.array([[(x, y + h, -t) for x, y in R], [(x, y + h, t) for x, y in R]]), N=np.full((2, 2, 3), (0, 1, 0)))
+            p.sheet('gold', np.array([[(R[1][0], R[1][1] - .001, t), (R[1][0], R[1][1] - .001, -t)], [(R[1][0], R[1][1] + h, t), (R[1][0], R[1][1] + h, -t)]]), N=np.full((2, 2, 3), (-1, 0, 0)))
+    p.lathe('gold', [(.056, .062), (.056, .068), (.050, .073), (.030, .078), (.020, .088), (.016, .102), (.018, .112), (.026, .118), (.026, .124), (.018, .130), (.013, .140), (.012, .158), (.017, .166), (.018, .174), (.012, .182), (.0001, .185)], sides=36, sharp=50)
     for k in range(4):                                                      # the cross the dealer turns it with
         a = k * TAU / 4 + TAU / 8
         x, z = math.cos(a), math.sin(a)
-        p.tube('brass', [(x * .012, .121, z * .012), (x * .05, .123, z * .05), (x * .074, .121, z * .074)], [.0055, .0045, .0045], 10)
-        p.lathe('brass', [(.0001, -.010), (.006, -.0085), (.0095, -.003), (.0095, .003), (.006, .0085), (.0001, .010)], (x * .080, .121, z * .080), 14, sharp=70)
+        p.tube('gold', [(x * .012, .121, z * .012), (x * .05, .123, z * .05), (x * .074, .121, z * .074)], [.0055, .0045, .0045], 10)
+        p.lathe('gold', [(.0001, -.010), (.006, -.0085), (.0095, -.003), (.0095, .003), (.006, .0085), (.0001, .010)], (x * .080, .121, z * .080), 14, sharp=70)
     return m
 
 
@@ -351,6 +358,7 @@ def saloon():
         z = 1.4 + i * 2.8
         p.box('walnut', (0, T - .14, z), (2 * W, .28, .20), .9, .012, 'y+x-x+')
         for s in (-1, 1):
+            if s > 0 and ARCH[0] - .2 < z < ARCH[1] + .2: continue          # no post down through the way into the hall
             p.box('walnut', (s * (W - .07), T / 2 + .35, z), (.14, T - 1.35, .18), .9, .010, 'y+' + ('x+' if s > 0 else 'x-'))
             brace(p, s * W, z)
     for x in (-4.2, 4.2): p.box('walnut', (x, T - .33, D / 2), (.16, .12, D), .9, .008, 'z-z+')
