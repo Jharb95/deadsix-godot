@@ -194,6 +194,9 @@ static partial class Program
                     continue;
                 }
                 Expect(Cash == before - stake, $"what's in play is out of your cash: {Cash}, {before}, {stake}");
+                foreach (var m in new[] { Blackjack.Move.Split, Blackjack.Move.Double })
+                    Expect(UnityEngine.Object.FindObjectsByType<Button>(FindObjectsInactive.Include).Any(b => b.name.StartsWith(m.ToString().ToUpperInvariant())) == g.Can(2, m, Cash),
+                        $"{m} is only there when you can");
                 var move = g.Advice(2, Cash);
                 if (move is Blackjack.Move.Double or Blackjack.Move.Split)
                     stake += 100;
