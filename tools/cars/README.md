@@ -30,6 +30,9 @@ Then copy `falke.gltf` and `falke.bin` from `out`, and `cars_*` from `/tmp/cars`
 - Near is about 165,000 triangles (two doors) or 200,000 (four), Far about 7,000. LIMIT in `pack.py` sets that. Origin on the ground in the middle, front to +z.
 - Doors, wheels and the steering wheel are parts of their own, for getting in and for driving.
 - The glass is only there from outside: from the driver's seat you look out through nothing, so the dark tint doesn't get in the way.
+- `panes.py` cuts every window out of the glass of all eight cars (these three and the parked ones of the city) as a part of its own, `Pane_0` and so on,
+  and writes where they are to `unity/Assets/Scripts/Cars/CarPanes.cs`. Bullets get into a car through those and nowhere else (`CarGlass.cs`), and a
+  window that's shot out is that part, hidden. Run `python3 tools/cars/panes.py` after making any car again, then `mini.dll car-glass` (see `tools/unity`).
 - `wheels.py` makes a finished car ready for driving (`pack.py` runs it): the calipers get a node of their own (they don't roll along), each wheel gets a disc
   that looks like its spokes at speed, and the soft shadow under the car is a part of its own, so it can stay on the road.
 - `e30.py` dresses the Falke the way dalbarq1 made it in `tools/handling-lab`: wing, front, lamps, mirrors, exhaust and silver wheels (`pack.py` runs it too). The shapes are in `e30.npz`. It first takes off

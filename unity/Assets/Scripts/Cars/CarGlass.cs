@@ -216,7 +216,7 @@ namespace DeadSix
                 Break(way.exit, transform.InverseTransformPoint(from + dir * way.stop), dir, true);
         }
 
-        /// <summary>One bullet through a window, at this place in the car's own space. tell: it happened here, so others have to hear of it.</summary>
+        /// <summary>One bullet through a window, at this place in the car's own space, flying this way in the world. tell: it happened here, so others have to hear of it.</summary>
         public void Break(int pane, Vector3 at, Vector3 going, bool tell)
         {
             if (pane < 0 || pane >= state.Length || state[pane] >= 2)
@@ -224,6 +224,8 @@ namespace DeadSix
             state[pane]++;
             var part = parts[pane] ? parts[pane] : transform;
             var normal = transform.TransformDirection(shape.outward[pane]);
+            if (going == Vector3.zero)
+                going = -normal;                // somebody else's bullet: from outside
             if (Vector3.Dot(normal, going) > 0f)
                 normal = -normal;               // towards whoever shot
             if (state[pane] == 1)

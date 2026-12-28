@@ -209,15 +209,15 @@ namespace DeadSix
                 return true;
             if (raid.CanBeTaken(who))
                 return false;
+            var rides = who.Ride;
+            if (rides)
+                raid.Radio(who);                    // the whole police hears where a wanted driver is
             if (Time.time - who.lastShot < 1.6f || raid.Quarrels(RaidGame.Cops, who.team))
                 orders[who.id] = -1f;
             var left = TimeLeft(who);
             if (left < 0f)
                 return true;
-            // somebody driving: the whole police hears where they are. And once they've been told to stop, driving off is not listening
-            var rides = who.Ride;
-            if (rides)
-                raid.Radio(who);
+            // once somebody driving has been told to stop, driving off is not listening
             if (Vector3.Distance(now.at, who.At) > (rides ? CarOrderRange : OrderRange) && !(rides && left < OrderTime))
                 return false;
             if (left == OrderTime)

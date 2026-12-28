@@ -64,7 +64,7 @@ namespace DeadSix
                 return;
             var glass = !driven ? CarGlass.Parked(number) : number < spawned.Count && spawned[number] ? spawned[number].GetComponent<CarGlass>() : null;
             if (glass)
-                glass.Break(pane, at, -glass.transform.TransformDirection(at).normalized, false);
+                glass.Break(pane, at, Vector3.zero, false);
         }
 
         static bool IMove(Car c) => Car.Mine == c || !c.Drive.Parked && !c.Drive.Remote;
