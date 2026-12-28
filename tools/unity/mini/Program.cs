@@ -69,6 +69,7 @@ static partial class Program
                 case "body-picture": BodyPictures(args[1]); break;
                 case "own-car": OwnCar(); break;
                 case "drive": Drive(args.Length > 1 ? args[1] : null); break;
+                case "tune": Tune(args[1], args.Length > 2 ? args[2] : null); break;
                 case "car-picture": CarPictures(args[1]); break;
                 case "tumble": Tumble(args.Length > 1 ? args[1] : null); break;
                 case "wild": Wild(); break;
@@ -79,6 +80,7 @@ static partial class Program
                 case "raid-join": RaidJoin(args[1], args[2]); break;
                 case "raid-picture": RaidPictures(args[1]); break;
                 case "bank-picture": BankPictures(args[1]); break;
+                case "whale-picture": WhalePictures(args[1]); break;
                 case "raid-ends": RaidEnds(); break;
                 case "raid-apart": RaidApart(); break;
                 case "raid-bots": RaidBots(); break;

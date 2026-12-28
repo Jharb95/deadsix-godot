@@ -272,6 +272,7 @@ static partial class Program
         TakeAll();
         Locked();
         ThroughWalls();
+        WhaleEgg();
         BankFront();
         Vault();
         Things();
@@ -1454,6 +1455,117 @@ static partial class Program
         (p.vitals.god, raid.Me.shield) = (god, shield);
         (kit.pockets, kit.pack, kit.worn[1]) = (pockets, pack, pistol);
         kit.Tell();
+    }
+
+    static readonly FieldInfo windowShots = typeof(RaidGame).GetField("windowShots", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    /// <summary>One pull of the trigger, with the gun in your hands, at this point.</summary>
+    static void ShootAt(Vector3 at)
+    {
+        var gun = Only<Player>().guns.Current;
+        gun.inMag = 5;
+        Turn(at);
+        Mouse.current.rightButton.Set(true);                        // aimed, or it goes anywhere
+        Wait(0.6f);
+        Turn(at);
+        Mouse.current.leftButton.Set(true);
+        Mini.Frame(Frame);
+        Mouse.current.leftButton.Set(false);
+        Wait(gun.stats.pump ? 1.2f : 0.15f);
+        Expect(gun.inMag == 4, $"one shot: {gun.inMag}");
+        Mouse.current.rightButton.Set(false);
+    }
+
+    /// <summary>Four shots into each of the windows over the bank's sign, and nothing else, start the fireworks.</summary>
+    static void WhaleEgg(Action<float> film = null)
+    {
+        var p = Only<Player>();
+        var bank = CityMap.Now.bank;
+        var street = bank.Front.MultiplyVector(Vector3.forward);
+        var god = p.vitals.god;
+        p.vitals.god = true;                                        // somebody may come and shoot at you meanwhile
+        string Shots() => string.Join(" and ", (int[])windowShots.GetValue(raid));
+        void Expected(string shots, string what) => Expect(Shots() == shots && !Fireworks.Now, $"{what}: {Shots()}");
+        p.move.Teleport(bank.Place + street * 13f + Vector3.up * 0.05f, 0f);
+        // where the panes really are
+        foreach (var side in new[] { -1, 1 })
+        {
+            var glass = bank.Window(side);
+            foreach (var (x, y) in new[] { (0f, 0f), (0.6f, 1.05f), (-0.6f, -1.05f), (0.6f, -1.05f), (-0.6f, 1.05f) })
+            {
+                var at = glass + bank.Front.MultiplyVector(new Vector3(x, y, 0f));
+                Expect(Physics.Raycast(at + street * 5f, -street, out var hit, 6f, 1 << Layers.World) && Mathf.Abs(Vector3.Dot(hit.point - glass, street)) < 0.08f, $"there's glass {side} {x} {y}: {hit.point - glass}");
+                Expect(bank.WindowAt(hit.point) == side, "and it counts");
+            }
+            var wall = glass + bank.Front.MultiplyVector(new Vector3(1.2f, 0f, 0f));
+            Expect(Physics.Raycast(wall + street * 5f, -street, out var stone, 6f, 1 << Layers.World) && bank.WindowAt(stone.point) == 0, "the wall next to it doesn't");
+        }
+        var left = bank.Window(-1);
+        Turn(bank.Place + Vector3.up * 6f);
+        Mini.Frame(Frame);
+        Expect(p.view.transform.InverseTransformPoint(left).x < -1f && p.view.transform.InverseTransformPoint(bank.Window(1)).x > 1f, "left is left as you look at it");
+        ShootAt(bank.Place + Vector3.up * 4.4f);
+        Expected("0 and 0", "the sign");
+        for (var i = 1; i <= 4; i++)
+        {
+            ShootAt(left);
+            Expected(i + " and 0", "the left one");
+        }
+        ShootAt(left);
+        Expected("5 and 0", "a fifth doesn't matter");
+        for (var i = 1; i <= 3; i++)
+        {
+            ShootAt(bank.Window(1));
+            Expected("5 and " + i, "the right one");
+        }
+        ShootAt(bank.Window(1));
+        var show = Fireworks.Now;
+        Expect(show && Shots() == "0 and 0", "and there it goes");
+        // no roof is in front of it, from here
+        var from = p.view.transform.position;
+        foreach (var star in Inside<System.Collections.IList>(show, "shells").Cast<object>().Where(s => Inside<float>(s, "life") > 5f).SelectMany(s => ((Array)s.GetType().GetField("stars").GetValue(s)).Cast<object>().Select(x => Inside<Vector3>(s, "middle") + Inside<Vector3>(x, "to"))))
+            Expect(!Physics.Raycast(from, (star - from).normalized, out _, Vector3.Distance(star, from), 1 << Layers.World), $"you can see every star of the word: {star}");
+        ShootAt(left);
+        Expect(Fireworks.Now == show && Shots() == "0 and 0", "shots during the show don't count");
+        var most = 0;
+        for (var t = 0.8f; t < 40f && Fireworks.Now; t += Frame)
+        {
+            film?.Invoke(Inside<float>(show, "t"));
+            Mini.Frame(Frame);
+            if (!Fireworks.Now)
+                break;
+            var sheet = Inside<object>(show, "lights");
+            most = Mathf.Max(most, (int)sheet.GetType().GetField("count", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(sheet));
+        }
+        Console.WriteLine($"fireworks: at most {most} squares at once");
+        Expect(!Fireworks.Now && most > 500 && most < 6000, $"it ends by itself, and there was room for everything: {most}");
+        ShootAt(left);
+        Expected("1 and 0", "afterwards it can be done again");
+        windowShots.SetValue(raid, new int[2]);
+        p.vitals.god = god;
+    }
+
+    /// <summary>Writes down moments of the fireworks as you see them from the street, and says where that is.</summary>
+    static void WhalePictures(string folder)
+    {
+        FreshHome("pictures");
+        StartHome();
+        Click("Got it");
+        GoIntoTheCity();
+        foreach (var f in raid.fighters)
+            f.shield = 1e9f;
+        var bank = CityMap.Now.bank;
+        var eye = bank.Place + bank.Front.MultiplyVector(Vector3.forward) * 13f + Vector3.up * 1.7f;
+        var to = Vector3.zero;
+        var moments = new Queue<float>(new[] { 1.2f, 2.0f, 3.6f, 5.3f, 7.3f, 9.6f, 13.3f, 14.9f, 16.8f });
+        WhaleEgg(t =>
+        {
+            if (moments.Count == 0 || t < moments.Peek())
+                return;
+            to = Inside<Vector3>(Fireworks.Now, "middle") + Vector3.down * 14f;
+            Picture.Write($"{folder}/whale_{moments.Dequeue():00.0}.json", eye, to, 60f);
+        });
+        Console.WriteLine("VIEW " + FormattableString.Invariant($"{eye.x} {eye.y} {eye.z} {Mathf.Atan2(to.x - eye.x, to.z - eye.z) * Mathf.Rad2Deg} {Mathf.Asin((to - eye).normalized.y) * Mathf.Rad2Deg}"));
     }
 
     /// <summary>The bank: the vault is shut, the big drill opens it, you can walk in, and the cash pallets hold 10 to 25 thousand.</summary>
