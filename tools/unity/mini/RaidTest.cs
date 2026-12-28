@@ -762,7 +762,7 @@ static partial class Program
     /// <summary>Drive a car the debug menu made, over a ramp and over somebody.</summary>
     static void DriveInTheCity(Player p, Car car, Action<string> press)
     {
-        var from = car.transform.position;
+        var (from, facing) = (car.transform.position, car.transform.rotation);
         foreach (var keys in new[] { new[] { Key.W }, new[] { Key.W, Key.D }, new[] { Key.S, Key.A }, new[] { Key.W, Key.A } })
         {
             HoldUntil(keys, () => false, 2f);
@@ -771,7 +771,7 @@ static partial class Program
         }
         Expect((car.transform.position - from).magnitude > 1f, $"it went somewhere: {(car.transform.position - from).magnitude}");
         // somebody in the way
-        car.Drive.Place(from, car.transform.rotation);
+        car.Drive.Place(from, facing);                          // as it stood: that way the street is free, wherever it points by now
         var who = raid.fighters.First(f => f.bot && f.alive && f.body && f.team != raid.Me.team);
         (who.shield, who.health) = (0f, 100f);
         ((Raider)who).armor = 0f;

@@ -91,10 +91,16 @@ namespace DeadSix
         float clutch = 1f;
         float brakeRecovery;
         const float RecoveryTime=.40f;
-        // European 2.3-litre E30 M3 sport five-speed and final drive.
-        // Engine torque between published anchors is an approximation.
+        // The Falke's engine is a real tuned E30 M3, since Muzz asked for "its real life counterpart the BMW E30 (not stock, stage 2 or 3)":
+        // "Great White" (fastcar.co.uk/cars/tuned-e30-m3-with-stroker-engine-great-white), an S14 stroked to 2.5 litres with a stage 2 head,
+        // Schrick 284/276 cams and 48 mm throttle bodies. On the rollers it gave 225 hp and 175 lb ft (237 Nm) at the wheels, about 270 hp at
+        // the engine. Its Getrag 265 five-speed is the M3's own, and so is the final drive. Where those peaks lie and the shape between them
+        // are those of such an engine: the article doesn't say.
         static readonly float[] sportGears = {3.72f,2.40f,1.77f,1.26f,1f};
         const float FinalDrive = 3.25f;
+        const float ToWheels = .823f;                   // share of the engine's torque that reaches the road
+        const float PeakTorque = 237f/ToWheels, PeakPower = 225f*745.7f/ToWheels;      // newton metres and watts at the engine
+        const float TorqueAt = 5500f, PowerAt = 7250f, ShiftAt = 7650f, RevLimit = 7950f;
         float SportEngine(float throttle, float roadSpeed, float dt)
         {
             float rpmPerRatio = Mathf.Abs(roadSpeed)*FinalDrive*60f/(2f*Mathf.PI*wheels[2].radius);
@@ -102,25 +108,27 @@ namespace DeadSix
             shifting = Mathf.Max(0f,shifting-dt);
             if (!RearLocked && shifting<=0f && roadSpeed>=0)
             {
-                if (gear<sportGears.Length-1 && rpm>=7030f && throttle>0f)
+                if (gear<sportGears.Length-1 && rpm>=ShiftAt && throttle>0f)
                 {
                     gear++;
                     shifting=.19f;
                 }
-                else if (gear>0 && rpmPerRatio*sportGears[gear-1] < (throttle>.5f?5600f:4000f))
+                else if (gear>0 && rpmPerRatio*sportGears[gear-1] < (throttle>.5f?6100f:4350f))
                     gear--;
             }
             float ratio=sportGears[gear];
-            rpm=Mathf.Max(rpmPerRatio*ratio,Mathf.Lerp(950f,3350f,Mathf.Clamp01(throttle)));
-            Revs=Mathf.Lerp(Revs,Mathf.Clamp01(rpm/7300f),Calc.Toward(14f,dt));
+            rpm=Mathf.Max(rpmPerRatio*ratio,Mathf.Lerp(950f,3650f,Mathf.Clamp01(throttle)));
+            Revs=Mathf.Lerp(Revs,Mathf.Clamp01(rpm/RevLimit),Calc.Toward(14f,dt));
             Push=RearLocked || shifting>0f ? 0f : Mathf.Abs(throttle)*clutch;
             if (RearLocked || shifting>0f) return 0f;
             if (throttle<0f) return roadSpeed < -Backwards ? 0f : throttle*kind.mass*4.2f*clutch;
-            // 240 Nm at 4750 rpm and 147 kW at 6750 rpm.
-            float torque=rpm<4750f ? Mathf.Lerp(159f,240f,Mathf.InverseLerp(950f,4750f,rpm))
-                                    : Mathf.Lerp(240f,208f,Mathf.InverseLerp(4750f,6750f,rpm));
-            torque*=1f-Mathf.InverseLerp(7050f,7300f,rpm);
-            return Push*torque*ratio*FinalDrive*.823f/wheels[2].radius;
+            // long cams: it pulls harder the higher it revs, up to its best at 5500, and holds most of that to the top
+            float atPower=PeakPower/(PowerAt*Mathf.PI/30f);
+            float torque=rpm<TorqueAt ? Mathf.Lerp(PeakTorque*.61f,PeakTorque,Mathf.InverseLerp(950f,TorqueAt,rpm))
+                                      : Mathf.Lerp(PeakTorque,atPower,Mathf.InverseLerp(TorqueAt,PowerAt,rpm));
+            if (rpm>PowerAt) torque=Mathf.Lerp(atPower,atPower*.9f,Mathf.InverseLerp(PowerAt,RevLimit,rpm));
+            torque*=1f-Mathf.InverseLerp(RevLimit-250f,RevLimit,rpm);
+            return Push*torque*ratio*FinalDrive*ToWheels/wheels[2].radius;
         }
         public bool turboRequested;
         public bool HasTurbo => kind?.id == "falke" && Setup.turboGain > 0f;
@@ -323,6 +331,8 @@ namespace DeadSix
                 Calm(turn, velocity);
             if (driven && Down >= 2 && ((!Assisted && handbrake) || Burning))
                 Swing(turn);
+            else if (driven && Down >= 3 && handbrake && OnColliders && tune.handTurn > 0f)
+                Swing(turn, tune.handTurn, tune.handPush);       // on Unity's wheels the tires bring the tail out. This only makes it a little sharper
             if (driven && Down >= 3 && !handbrake && !Burning && Agile > 0f)
                 TurnIn(turn, velocity);
             HoldTail(turn, velocity, dt);
@@ -685,13 +695,13 @@ namespace DeadSix
         }
 
         /// <summary>The tail comes around, towards the side you steer: with the handbrake while you drive, or in a burnout on the spot.</summary>
-        void Swing(Quaternion turn)
+        void Swing(Quaternion turn, float fast = HandTurn, float hard = HandPush)
         {
             var up = turn * Vector3.up;
-            var want = wheelSteer * (Burning ? BurnTurn : HandTurn * Mathf.InverseLerp(2f, 8f, Velocity.magnitude) * Mathf.InverseLerp(-0.5f, 0.5f, Vector3.Dot(Velocity.normalized, turn * Vector3.forward)));
+            var want = wheelSteer * (Burning ? BurnTurn : fast * Mathf.InverseLerp(2f, 8f, Velocity.magnitude) * Mathf.InverseLerp(-0.5f, 0.5f, Vector3.Dot(Velocity.normalized, turn * Vector3.forward)));
             var now = Vector3.Dot(Body.angularVelocity, up);
             if (Mathf.Abs(wheelSteer) > 0.1f && (want - now) * want > 0f)
-                Body.AddTorque(up * ((want - now) * HandPush), ForceMode.Acceleration);
+                Body.AddTorque(up * ((want - now) * hard), ForceMode.Acceleration);
         }
 
         /// <summary>

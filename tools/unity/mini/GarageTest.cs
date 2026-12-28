@@ -194,7 +194,7 @@ static partial class Program
         Keyboard.current[Key.Space].Set(false);
         Expect(car.Drive.Velocity.magnitude < 0.5f && gate.Shut, $"you stop, and behind you it shuts: {car.Drive.Velocity.magnitude}");
         Expect(garage.track.gameObject.activeSelf && garage.room.gameObject.activeSelf, "everything is still there");
-        car.Drive.Place(gate.transform.TransformPoint(0, 0.02f, -60f), Quaternion.Euler(0, 180, 0) * gate.transform.rotation);
+        car.Drive.Place(gate.transform.TransformPoint(0, 0.02f, -85f), Quaternion.Euler(0, 180, 0) * gate.transform.rotation);        // far enough from wherever the cone flew, and looking away
         car.Drive.Wake();
         Wait(7f);
         Expect(!cone.Moved && (cone.transform.position - stood).magnitude < 0.05f, "the cone is back while you don't look");
