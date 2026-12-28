@@ -168,7 +168,7 @@ static partial class Program
         float most = 0f;
         HoldUntil(new[] { Key.D, Key.Space }, () => { most = Mathf.Max(most, Vector3.Angle(d.Velocity, c.transform.forward)); return false; }, 1.2f);
         Say($"handbrake: slides {most:0} degrees");
-        Expect(most > (d.HasTurbo ? 30f : 15f) && c.transform.up.y > 0.95f, "the handbrake makes the tail come around");
+        Expect((d.Setup.tail > 0f ? most is > 6f and < 28f : most > 15f) && c.transform.up.y > 0.95f, "the handbrake brings the tail out a little, and it doesn't slide away");
 
         // ---- how much sharper it turns with the handbrake: until it goes the other way, square to where it went
         foreach (var kmh in new[] { 50f, 80f })

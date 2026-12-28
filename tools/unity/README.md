@@ -58,7 +58,7 @@ without the editor: zombies mode (also the map, AI teammates and helping each ot
 .NET 8 SDK. The stand-in has no joints, so rag dolls fall apart in it, except in `mini.dll dolls FOLDER/node_modules [/tmp/pics]`: that one uses PhysX,
 the physics engine Unity has too (`npm install physx-js-webidl` in FOLDER, `dolls.mjs`), and shows how zombies fall, how far each gun throws them,
 and how bodies on the ground react to bullets and feet. Cars do have real physics there: `mini.dll drive` drives all three around and
-prints how fast they are, how they brake, lean, slide and turn in the air (`mini/DriveTest.cs`).
+prints how fast they are, how they brake, lean, slide and turn in the air (`mini/DriveTest.cs`). `mini.dll tune falke` looks for better steering and brake numbers by itself: it changes one, drives the same test, and keeps what helps (`mini/TuneTest.cs`).
 
 To see where everything is: `python3 tools/unity/check.py --play /tmp/pics` writes down a few moments of a match, and
 `node tools/unity/picture.mjs /tmp/pics FOLDER/node_modules/three` draws them (`npm install three` in FOLDER, and Playwright).
