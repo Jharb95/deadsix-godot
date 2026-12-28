@@ -67,6 +67,16 @@ static partial class Program
     static void Hub(string game)
     {
         ToTheMotel(10000);
+        // from outside you see the outside: the pictures here draw both sides, Unity doesn't. Faces the wrong way round would take room away
+        Mesh Of(Transform t) => t.GetComponent<MeshFilter>().sharedMesh;
+        foreach (var (m, room) in new[] { (Felt.Card(7), 0.0635f * 0.0889f * 0.0004f / 3f /* it has no sides */), (Felt.Chips(8740, true), Felt.Break(8740, true).Sum() * Mathf.PI * 0.0195f * 0.0195f * 0.0033f), (Felt.Chips(175, false), 4 * Mathf.PI * 0.0195f * 0.0195f * 0.0033f),
+            (Of(Felt.Marble("m", null, 0.01f)), Mathf.PI * 4f / 3f * 1e-6f), (Of(Felt.Disc("d", null, 0.02f, 0.01f, Color.white)), Mathf.PI * 4e-6f) })
+        {
+            var (at, all, sum) = (m.vertices, m.triangles, 0f);
+            for (var i = 0; i < all.Length; i += 3)
+                sum += Vector3.Dot(at[all[i]], Vector3.Cross(at[all[i + 1]], at[all[i + 2]])) / 6f;
+            Expect(Mathf.Abs(sum / room - 1f) < 0.08f, $"{m.name} faces out: {sum} of {room}");
+        }
         var p = Only<Player>();
         // safe: the gun is away, and nothing hurts
         Expect(p.guns.stowed, "your gun is put away");
@@ -114,6 +124,18 @@ static partial class Program
         Press(Key.E);
         Until("home again", () => Home && Controls.enabled && Only<Player>());
         Expect(Profile.Me.kit.worn[0]?.id == "m4", "with your gun");
+        // Play a second time in the editor: what was made in code before is gone
+        Mini.PlayAgain(typeof(Program).Assembly);
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Hub");
+        Until("the motel", () => HubGame.Now && Controls.enabled && Only<Player>());
+        Expect(!CasinoTable.Mine, "you sit nowhere");
+        SitAt<BlackjackTable>();
+        Until("your bet", () => Has("Chip 100"), 60f);
+        Tap("Chip 100");
+        Tap("DEAL");
+        Wait(5f);
+        var old = Mini.Stale().ToArray();
+        Expect(old.Length == 0, $"everything is new: {string.Join(", ", old.Distinct().Take(8))}");
     }
 
     static void PlayBlackjack()
