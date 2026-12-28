@@ -68,6 +68,8 @@ static partial class Program
                 case "stash": Stash(); break;
                 case "cars": Cars(); break;
                 case "garage": GarageAdded(); break;
+                case "track": Track(); break;
+                case "track-picture": TrackPictures(args[1]); break;
                 case "garage-picture": GaragePictures(args[1]); break;
                 case "body": Body(); break;
                 case "run-picture": RunPictures(args[1]); break;
@@ -116,6 +118,9 @@ static partial class Program
         {
             HomeWith("falke", "kaze", "hoshi");
             Only<SwingDoor>().Use(Only<Player>());                      // so both rooms are there
+            Mini.Frame(Frame);
+            foreach (var g in UnityEngine.Object.FindObjectsByType<GarageGate>(FindObjectsInactive.Exclude).Take(1))
+                g.Use(Only<Player>());                                  // and the test track
         }
         else
             UnityEngine.SceneManagement.SceneManager.LoadScene(scene);

@@ -838,10 +838,19 @@ namespace DeadSix
         // ================================================================= hitting things
         float touched = -9f, crashed;
 
-        void OnCollisionStay(Collision c) => touched = Time.time;
+        /// <summary>A traffic cone or something else as light as that doesn't dent a car.</summary>
+        static bool Light(Collision c) => c.rigidbody && c.rigidbody.TryGetComponent<KnockOver>(out _);
+
+        void OnCollisionStay(Collision c)
+        {
+            if (!Light(c))
+                touched = Time.time;
+        }
 
         void OnCollisionEnter(Collision c)
         {
+            if (Light(c))
+                return;
             touched = Time.time;
             if (remote || Parked || c.contactCount == 0)
                 return;
