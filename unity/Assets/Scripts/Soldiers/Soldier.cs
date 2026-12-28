@@ -198,8 +198,8 @@ namespace DeadSix
         public Transform Model => model;
 
         public Vector3 Muzzle => gun != null ? gun.muzzle.position : transform.position + Vector3.up * 1.4f;
-        public Vector3 Eye => transform.position + Vector3.up * (Crawls ? 0.62f : Mathf.Lerp(1.6f, 1.05f, crouch));
-        public Vector3 Chest => transform.position + Vector3.up * (Crawls ? 0.5f : Mathf.Lerp(1.25f, 0.8f, crouch));
+        public Vector3 Eye => Sits && ride ? ride.Head : transform.position + Vector3.up * (Crawls ? 0.62f : Mathf.Lerp(1.6f, 1.05f, crouch));
+        public Vector3 Chest => Sits && ride ? ride.Chest : transform.position + Vector3.up * (Crawls ? 0.5f : Mathf.Lerp(1.25f, 0.8f, crouch));
         /// <summary>Where a name goes, above the head.</summary>
         public Vector3 Above => transform.position + Vector3.up * (Crawls ? 1.05f : Mathf.Lerp(2.15f, 1.75f, crouch));
 

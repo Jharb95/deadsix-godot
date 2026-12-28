@@ -58,6 +58,7 @@ namespace DeadSix
         protected override void OnDestroy()
         {
             kit.Changed -= KitChanged;
+            CarGlass.Broke -= TellGlass;
             base.OnDestroy();
         }
 

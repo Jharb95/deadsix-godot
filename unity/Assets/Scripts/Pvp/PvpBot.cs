@@ -108,7 +108,7 @@ namespace DeadSix
                 if (!busy && lost > 2f && mag < stats.mag / 2)
                     StartLoading();
             }
-            var to = sees ? enemy.Chest - Sees : Vector3.zero;
+            var to = sees ? enemy.Aim - Sees : Vector3.zero;
             now.pitch = sees && loading < 0f ? Mathf.Atan2(to.y, Flat(to).magnitude) * Mathf.Rad2Deg : 0f;
             Show(sees ? Doing.Aim : now.speed >= Run * Tuning.Of("player_speed") * 0.99f ? Doing.Sprint : 0);
         }
@@ -122,7 +122,7 @@ namespace DeadSix
                 var far = Vector3.Distance(e.At, now.at);
                 if (e == enemy)
                     far *= 0.6f;                // finish what you started
-                if (far >= near || far > PicksFights(e) || !Notices(e, far) || !Clear(Sees, e.Chest))
+                if (far >= near || far > PicksFights(e) || !Notices(e, far) || !CarGlass.Sees(Sees, e.Aim))
                     continue;
                 near = far;
                 best = e;
@@ -196,7 +196,7 @@ namespace DeadSix
         {
             var good = HowGood;
             if (watched < good.react || cooldown > 0f || !body.ReadyToShoot ||
-                Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, now.yaw)) > 14f || !Clear(Sees, enemy.Chest))
+                Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, now.yaw)) > 14f || !CarGlass.Sees(Sees, enemy.Aim))
                 return;
             if (burst <= 0)
                 burst = stats.auto ? Random.Range(4, 9) : Random.Range(1, 4);
@@ -206,10 +206,13 @@ namespace DeadSix
                 cooldown += good.rest * Random.Range(0.6f, 1.4f);
             mag--;
 
+            // somebody in a car: only their head and shoulders show above the door, so that's what it aims at
             var chest = enemy.Chest;
+            var mark = enemy.Aim;
+            var rides = enemy.Ride;
             var from = Sees;
-            var far = Vector3.Distance(from, chest);
-            var aim = (chest - from).normalized;
+            var far = Vector3.Distance(from, mark);
+            var aim = (mark - from).normalized;
             var miss = good.miss * Mathf.Lerp(1f, good.steady, (watched - good.react) / Settle);
             miss *= 1f + 0.6f * Mathf.Clamp01(enemy.Speed / 7f);        // running targets are harder to hit
             var off = new Vector2(Bell(miss), Bell(miss));
@@ -217,36 +220,49 @@ namespace DeadSix
             var damage = 0f;
             var anyHead = false;
             var limb = Limb.None;
-            var end = chest;
+            Vector3 end = mark, where = mark;
             for (var i = 0; i < stats.pellets; i++)
             {
                 var a = Random.value * Calc.Tau;
                 var o = (off + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (Mathf.Sqrt(Random.value) * stats.aimSpread)) * far;       // metres off at their distance
-                if (i == 0)
-                    end = chest + side * o.x + Vector3.up * o.y;
-                var tall = chest.y - enemy.At.y;                        // crouched people are smaller targets
+                var lands = mark + side * o.x + Vector3.up * o.y;
+                o.y += mark.y - chest.y;                                // from here on measured from the chest
+                var tall = rides ? 1.25f : chest.y - enemy.At.y;        // crouched people are smaller targets
                 var head = Mathf.Abs(o.x) < 0.11f && o.y > tall * 0.26f && o.y < tall * 0.45f;
                 if (!head && (Mathf.Abs(o.x) >= HalfWide || o.y <= -tall * 0.9f || o.y > tall * 0.26f))
+                {
+                    if (i == 0)
+                        end = Behind(from, (lands - from).normalized);
                     continue;
+                }
+                // on its way to them: a car's windows let it through and break, its metal stops it
+                var stopped = CarGlass.Flight(from, lands, true);
+                if (i == 0)
+                    end = stopped.metal ? stopped.point : lands;
+                if (stopped.metal)
+                {
+                    Fx.Impact(stopped.point, stopped.normal, stopped.on, true);
+                    continue;
+                }
+                if (damage <= 0f)
+                    where = lands;
                 damage += stats.damage * Ballistics.Left(stats, far) * (head ? stats.head : 1f);
                 anyHead |= head;
                 var right = enemy.you ? enemy.you.transform.right : enemy.body ? enemy.body.transform.right : side;
                 var part = Limbs.At(side * o.x + Vector3.up * o.y, tall, right, head);
                 limb = part == Limb.None ? limb : part;
             }
-            if (damage <= 0f)
-                end = Behind(from, (end - from).normalized);
             game.BotShot(this, end);
             if (damage > 0f)
-                game.BotHit(this, enemy, damage, anyHead, end, aim, limb);
+                game.BotHit(this, enemy, damage, anyHead, where, aim, limb);
         }
 
         /// <summary>Where a bullet that missed ends up.</summary>
         static Vector3 Behind(Vector3 from, Vector3 dir)
         {
-            if (!Physics.Raycast(from, dir, out var hit, 120f, 1 << Layers.World))
-                return from + dir * 120f;
-            Fx.Impact(hit.point, hit.normal, hit.collider.transform, false);
+            var hit = CarGlass.Flight(from, from + dir * 120f, true);
+            if (hit.hit)
+                Fx.Impact(hit.point, hit.normal, hit.on, hit.metal);
             return hit.point;
         }
     }
