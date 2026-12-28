@@ -309,6 +309,7 @@ namespace UnityEngine
         public float pitch { get; set; } = 1f;
         public bool loop { get; set; }
         public bool playOnAwake { get; set; }
+        public bool ignoreListenerPause { get; set; }
         public float spatialBlend { get; set; }
         public float minDistance { get; set; }
         public float maxDistance { get; set; }

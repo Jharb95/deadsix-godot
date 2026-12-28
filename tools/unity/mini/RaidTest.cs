@@ -285,9 +285,34 @@ static partial class Program
         Press(Key.Escape);
         Expect(!Controls.enabled && Inside<bool>(Only<GameBase>(), "paused"), "ESC with nothing open pauses");
         var sliders = UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Slider>(FindObjectsInactive.Exclude);
-        Expect(sliders.Length == 3, $"three sliders: {sliders.Length}");
+        Expect(sliders.Length == 9, $"two settings and seven volume sliders: {sliders.Length}");
         sliders.First(s => s.name == "Field of view").value = 95f;
         Expect(Prefs.fieldOfView == 95f, "a slider changes the setting");
+        // each kind of sound has its own volume
+        var hum = Sfx.Loop(Only<GameBase>().gameObject, "car_engine_low", 0f);
+        var heard = Only<GameBase>().GetComponents<AudioSource>().Last();
+        sliders.First(s => s.name == "Vehicles").value = 0.5f;
+        Expect(Prefs.loud[(int)Sfx.Kind.Vehicles] == 0.5f && Mathf.Abs(heard.volume - 0.5f) < 0.001f && hum.volume == 1f,
+            $"the Vehicles slider turns a running engine down at once: {heard.volume}");
+        hum.volume = 0.4f;
+        Expect(Mathf.Abs(heard.volume - 0.2f) < 0.001f, $"and what the game sets later too: {heard.volume}");
+        sliders.First(s => s.name == "Guns").value = 0.26f;
+        Expect(Prefs.loud[(int)Sfx.Kind.Guns] == 0.25f && Prefs.loud[(int)Sfx.Kind.Effects] == 1f, "Guns goes in steps of 5% and leaves the others alone");
+        Sfx.Play("ak47_in");
+        Sfx.Play("plate_in");
+        var flat = UnityEngine.Object.FindObjectsByType<AudioSource>(FindObjectsInactive.Exclude).Where(s => s.name == "Flat" && s.clip).ToArray();
+        Expect(flat.Any(s => s.clip.name == "ak47_in" && Mathf.Abs(s.volume - 0.25f) < 0.001f), "a reload is a gun sound");
+        Expect(flat.Any(s => s.clip.name == "plate_in" && s.volume == 1f), "an armor plate is not");
+        sliders.First(s => s.name == "Master").value = 0.5f;
+        Expect(AudioListener.volume == 0.5f, "Master is the volume of everything");
+        Prefs.Save();
+        Expect(PlayerPrefs.GetFloat("volume_vehicles", 1f) == 0.5f && PlayerPrefs.GetFloat("volume_guns", 1f) == 0.25f, "they're remembered");
+        sliders.First(s => s.name == "Vehicles").value = 1f;
+        sliders.First(s => s.name == "Guns").value = 1f;
+        sliders.First(s => s.name == "Master").value = 0.7f;
+        hum.Stop();
+        UnityEngine.Object.Destroy(heard);
+        Prefs.Save();
         Click("Resume");
         Wait(0.1f);
         Expect(Controls.enabled && !Only<PauseMenu>(), "Resume goes on");
