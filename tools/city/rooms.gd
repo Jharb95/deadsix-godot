@@ -384,7 +384,7 @@ const NAMES := {"police": "Police station", "bank": "Ramo's Bank", "hospital": "
 	"construction": "Building site", "club": "Grandma's strip club", "warehouse": "Warehouse", "hotel": "Hotel", "garage": "Parking garage", "autoshop": "Car repair",
 	"minimart": "Gas station", "pharmacy": "Pharmacy", "electronics": "Electronics store", "cafe": "Cafe", "pawnshop": "Pawn shop", "dealership": "Car dealership"}
 const SMALL := [["laundry", "Laundry"], ["grocery", "Grocery store"], ["clothes", "Clothes store"], ["barber", "Barber"], ["books", "Book store"],
-	["hardware", "Hardware store"], ["bar", "Bar"], ["restaurant", "Restaurant"], ["office", "Office"], ["jewelry", "Jewelry store"]]
+	["hardware", "Hardware store"], ["bar", "Jimmy Geez"], ["restaurant", "Restaurant"], ["office", "Office"], ["jewelry", "Jewelry store"]]
 const JEWELER := "house79"          # this one sells jewelry, whatever its turn says
 
 
@@ -1582,7 +1582,7 @@ func small_shop() -> void:
 	places.append([kit.frame, SMALL[kind][0], SMALL[kind][1]])
 	_shop += 1
 	var names := [["WASH & DRY", "COIN LAUNDRY", "LAUNDROMAT"], ["CORNER DELI", "MILL ST. GROCERY", "24H MARKET"], ["THRIFT STORE", "SECOND CHANCE CLOTHES", "TAILOR"], ["BARBER", "HAIR & NAILS", "CLEAN CUTS"],
-		["RIVERSIDE BOOKS", "OLD TOWN BOOKS", "COMICS & BOOKS"], ["KILN LANE HARDWARE", "PAINT & TOOLS", "HARDWARE"], ["THE ANCHOR", "KILN LANE PUB", "O'MALLEYS"], ["NOODLE HOUSE", "PIZZERIA", "GRILL HOUSE"], ["TRAVEL AGENCY", "TAX & NOTARY", "INSURANCE"], ["GOLD & DIAMONDS", "GOLD & DIAMONDS", "GOLD & DIAMONDS"]]
+		["RIVERSIDE BOOKS", "OLD TOWN BOOKS", "COMICS & BOOKS"], ["KILN LANE HARDWARE", "PAINT & TOOLS", "HARDWARE"], [facade.BAR, facade.BAR, facade.BAR], ["NOODLE HOUSE", "PIZZERIA", "GRILL HOUSE"], ["TRAVEL AGENCY", "TAX & NOTARY", "INSURANCE"], ["GOLD & DIAMONDS", "GOLD & DIAMONDS", "GOLD & DIAMONDS"]]
 	var floors := [["floortile", Color(0.74, 0.76, 0.76)], ["floortile", Color(0.72, 0.68, 0.6)], ["oak", Color(0.75, 0.66, 0.58)], ["tiles", Color(0.85, 0.85, 0.85)], ["oldwood", Color(0.7, 0.6, 0.5)], ["garagefloor", Color(0.75, 0.74, 0.7)],
 		["oldwood", Color(0.48, 0.40, 0.34)], ["tiles", Color(0.9, 0.82, 0.74)], ["carpet", Color(0.54, 0.58, 0.61)], ["tiles", Color(0.80, 0.78, 0.75)]]
 	var walls := [["tiles", Color(0.95, 0.97, 0.97)], ["plaster", Color(0.85, 0.84, 0.76)], ["plaster", Color(0.72, 0.70, 0.78)], ["plaster", Color(0.62, 0.74, 0.74)], ["plaster", Color(0.50, 0.56, 0.48)], ["plaster", Color(0.80, 0.78, 0.7)],
