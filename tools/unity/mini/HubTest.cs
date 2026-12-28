@@ -295,6 +295,14 @@ static partial class Program
             Tap("SPIN NOW");
             Mini.Frame(Frame);
             Expect(Profile.Me.atTable == 0, "no more bets");
+            // your eyes go down to the ball when it finds its number
+            Until("the ball lies in a pocket", () => Inside<RouletteBall>(t, "ball").pocket >= 0 && t.Close, 90f);
+            Wait(0.9f);
+            var marble = Inside<Transform>(t, "marble").position;
+            var seen = cam.WorldToScreenPoint(marble);
+            var far = Vector3.Distance(cam.transform.position, marble);
+            Expect(far < 0.75f && cam.fieldOfView < 24f, $"you see the ball from close by: {far:0.00} m, {cam.fieldOfView:0}");
+            Expect(Mathf.Abs(seen.x - 960) < 330 && Mathf.Abs(seen.y - 540) < 190 && seen.z > 0, $"and it's in the middle of the screen: {seen.x:0}, {seen.y:0}");
             Until("the next spin", () => Has("SPIN NOW"), 90f);
             var number = Inside<List<int>>(t, "last")[0];
             var back = mine.Sum(b => Roulette.Pays(b.spot, b.money, number));
