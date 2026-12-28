@@ -144,7 +144,8 @@ namespace DeadSix
         float phase, line, shownPitch, kick, pump = 1f, time;
         bool back;                                  // legs run in reverse
         Vector2 vel;
-        float aim01, sprint01, busy01, air01, move01, raise01 = 1f, giveUp01, crawl01;
+        float aim01, sprint01, busy01, air01, move01, raise01 = 1f, crawl01;
+        float givenUp;                              // seconds into putting their hands up, see SurrenderMoves
 
         /// <param name="look">what they wear, see SoldierLooks</param>
         public SoldierBody(Transform model, string look)
@@ -215,7 +216,7 @@ namespace DeadSix
             Go(ref air01, airborne, dt * 6f);
             Go(ref move01, velocity.magnitude > 0.5f, dt * 6f);
             Go(ref raise01, true, dt * 3.2f);
-            Go(ref giveUp01, handsUp, dt * 3f);
+            givenUp = SurrenderMoves.Next(givenUp, handsUp, dt);
             Go(ref crawl01, crawling, dt * 1.8f);
             var speed = vel.magnitude;
             var angle = Mathf.Atan2(vel.x, vel.y);
@@ -463,9 +464,12 @@ namespace DeadSix
             var sway = Moves.Get(g => g.chest, phase, mix) * (move * steady * Mathf.Deg2Rad);
             var cyaw = Mathf.Lerp(Mathf.Lerp(-0.16f, -0.10f, move), -Mathf.Deg2Rad * side, aim);
             cyaw = Mathf.Lerp(cyaw, 0f, sprint);
+            var gives = SurrenderMoves.Stands(givenUp);         // square to the cop, and the back straight
+            cyaw = Mathf.Lerp(cyaw, 0f, gives);
             cyaw = Mathf.Lerp(cyaw, gun != null && gun.stats.LoadsShells ? ShellsTurn : -0.12f, loading) + line * 0.12f * move * (1f - aim);
             var lean = 0.05f + 0.10f * aim + 0.16f * vel.y / 7f * move + 0.10f * sprint + crouch * Mathf.Lerp(0.20f, 0.36f, move) + 0.05f * loading;
             lean -= shownPitch * Mathf.Lerp(0.25f, 0.42f, aim) - 0.05f * air + 0.05f * kick;
+            lean -= 0.05f * gives * (1f - crouch);
             var tilt = (pistol ? 0f : -0.10f * aim) - line * 0.05f * move * (1f - aim);
             if (pistol)
                 tilt -= lean * Mathf.Sin(cyaw) * aim;               // turned side-on, it still leans towards the target
@@ -484,12 +488,15 @@ namespace DeadSix
             chestAt = at;
 
             // where the gun goes, then the head to its sights, then the arms to the gun
-            var armed = gun != null && !handsUp && crawl <= 0f;
-            var wraps = !armed && bandage >= 0f && !handsUp && crawl <= 0f;
-            var g1 = armed ? PlaceGun(pistol, aim, sprint, loading) : Place.Zero;
+            var up = givenUp > 0f;
+            var armed = gun != null && !up && crawl <= 0f;
+            var wraps = !armed && bandage >= 0f && !up && crawl <= 0f;
+            var g1 = armed || up && gun != null ? PlaceGun(pistol, aim, sprint, loading) : Place.Zero;
             g1 = PoseHead(g1, aim, loading, armed && !pistol);
             if (armed)
                 PoseArms(g1, pistol, sprint, loading, mix);
+            else if (up && gun != null)
+                PoseGivingUp(g1, pistol, mix, move);
             else if (wraps)
                 PoseBandage(mix, move);
             else
@@ -838,19 +845,16 @@ namespace DeadSix
             var o = Out(s);
             var hand = Swing(s, mix, move);
             var pole = chest * new Vector3(0.35f * o, -0.4f, -1f);
-            var up = Calc.Ease(giveUp01);
-            if (up > 0f)
-            {
-                hand = Place.Between(hand, Raised(s), up);
-                pole = Vector3.Lerp(pole, chest * new Vector3(o, -0.7f, -0.25f), up);
-            }
+            var fingers = straight;
+            if (givenUp > 0f)
+                (hand, fingers) = GiveUp(s, new Hand(hand, straight), ref pole, move);
             var crawl = Calc.Ease(crawl01);
             if (crawl > 0f)
             {
                 hand = Place.Between(hand, OnFloor(s, move), crawl);
                 pole = Vector3.Lerp(pole, new Vector3(0.45f * o, 0.1f, -1f), crawl);
             }
-            Reach(s, new Hand(hand, straight), pole);
+            Reach(s, new Hand(hand, fingers), pole);
         }
 
         // ================================================================= on hands and knees
@@ -910,13 +914,52 @@ namespace DeadSix
             return new Place(at, now * Quaternion.Inverse(was) * wrist.turn);
         }
 
-        /// <summary>Hands up: elbows out at shoulder height, open hands beside the head with the palms to the front.</summary>
+        // ================================================================= hands up
+        /// <summary>Hands up: elbows out at shoulder height, open hands beside the head with the palms to the front. Not quite the same on both sides.</summary>
         Place Raised(int s)
         {
-            var rests = arms[s].arm.rests;
-            var fore = (chest * new Vector3(-0.10f * Out(s), 1f, 0.12f)).normalized;
-            var turn = Calc.Arc((rests[4].at - rests[2].at).normalized, fore);
-            return new Place(OnChest(new Vector3(0.36f * Out(s), 1.70f, 0.12f)), turn * rests[4].turn);
+            var o = Out(s);
+            var fingers = chest * new Vector3(0.13f * o, 1f, s == 0 ? 0.10f : 0.16f);
+            var across = chest * new Vector3(-o, 0.04f, 0.22f);
+            return new Place(OnChest(new Vector3(0.36f * o, s == 0 ? 1.70f : 1.685f, 0.12f)), SurrenderMoves.Turn(arms[s], fingers, across));
+        }
+
+        /// <summary>One hand on its way up from where it was, see SurrenderMoves. pole: where the elbow points.</summary>
+        (Place, Quaternion[]) GiveUp(int s, Hand from, ref Vector3 pole, float move)
+        {
+            var pistol = stock == null;
+            var k = SurrenderMoves.Rise(givenUp, s, pistol);
+            var sway = SurrenderMoves.Sway(givenUp, s, pistol, time, move);
+            var to = Raised(s);
+            var hand = Place.Between(from.wrist, to, k);
+            hand.at += chest * new Vector3(sway.x * Out(s), sway.y, sway.z);
+            pole = Vector3.Lerp(pole, chest * new Vector3(Out(s), -0.7f, -0.25f), k);
+            return (hand, Grips.Open(from.fingers, SurrenderMoves.Open(givenUp, s, pistol)));
+        }
+
+        /// <summary>
+        /// With a gun: the left hand lets go and comes up, the right one takes a long gun up over the shoulder, where it slides onto the
+        /// back, or puts a pistol on the hip. Then it comes up too.
+        /// </summary>
+        void PoseGivingUp(Place g, bool pistol, Vector3 mix, float move)
+        {
+            var left = Grips.Get(gunId, "L");
+            var right = Grips.Get(gunId, "R");
+            var away = SurrenderMoves.GunAway(givenUp);
+            // the first bit of the way: from how it was carried to in front of the chest
+            Place Gun(float k) => Place.Between(g, GunOnBack(k), Calc.Smooth(0f, 0.3f, k));
+            var with = Gun(Mathf.Min(away, SurrenderMoves.LetsGo(pistol)));
+            var poleR = chest * new Vector3(-0.62f, -1f, -0.15f);
+            var (wr, fingersR) = GiveUp(1, new Hand(with * right.wrist, right.fingers), ref poleR, move);
+            Reach(1, new Hand(wr, fingersR), poleR);
+            var was = pistol ? new Hand(Swing(0, mix, move), Grips.Open(left.fingers, 0.45f)) : new Hand(g * left.wrist, left.fingers);
+            if (!pistol)
+                was = was.Moved(g.turn * ahead * Mathf.Clamp((Vector3.Distance(Shoulder(0, was.wrist.at), was.wrist.at) - arms[0].arm.Longest * 0.97f) * 1.25f, 0f, HandSlide));
+            var poleL = chest * new Vector3(0.45f, -1f, -0.05f);
+            var (wl, fingersL) = GiveUp(0, was, ref poleL, move);
+            Reach(0, new Hand(wl, fingersL), poleL);
+            gun.MoveParts(Vector3.zero, true, true, 0f, 0f, null);
+            gun.Hold(Gun(away) * new Place(-gun.offset, Quaternion.identity));
         }
 
         // ================================================================= one leg

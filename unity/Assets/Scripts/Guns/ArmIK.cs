@@ -101,6 +101,8 @@ namespace DeadSix
         readonly Transform space;                       // everything is worked out in this space, see Axes
         readonly Transform[] bones = new Transform[5];
         readonly Transform[] fingers = new Transform[Grips.Joints];
+        /// <summary>As the hand was made: from the wrist to the middle finger's knuckle, and from the little finger's knuckle to the first finger's.</summary>
+        public readonly Vector3 fingersTo, knuckles;
 
         public ArmBones(Transform space, Dictionary<string, Transform> all, string side)
         {
@@ -116,6 +118,8 @@ namespace DeadSix
                 arm.fingerRests[i] = Axes.Flip(fingers[i].localRotation);
             }
             arm.Measure();
+            fingersTo = Axes.Read(fingers[6], space).at - arm.rests[4].at;
+            knuckles = Axes.Read(fingers[3], space).at - Axes.Read(fingers[12], space).at;
         }
 
         public void Reach(Vector3 shoulder, Hand hand, Vector3 elbow, bool fixedShoulder = false)

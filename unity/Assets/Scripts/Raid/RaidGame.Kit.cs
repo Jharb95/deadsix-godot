@@ -130,6 +130,7 @@ namespace DeadSix
                 }
             }
             player.guns.stowed = handsUp || downed || job != null;
+            player.guns.handsUp = handsUp;
             player.guns.bandage = job != null && job.bandage ? job.t / job.time : -1f;
             player.move.pace = downed ? (Time.time - downSince > DownFor ? Crawling : 0f) : handsUp ? Slow : job != null ? Busy : 1f;
         }

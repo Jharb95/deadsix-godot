@@ -63,6 +63,9 @@ namespace DeadSix
             set => handsBusy = value;
         }
         bool handsBusy;
+        /// <summary>You give yourself up: both hands come up empty. Whoever lets you sets it; put the gun away too.</summary>
+        public bool handsUp;
+        float givenUp;                                  // seconds into it, see SurrenderMoves
         /// <summary>How far along you are with a bandage, 0..1, or -1. Whoever lets you use one sets it every frame; put the gun away too.</summary>
         public float bandage = -1f;
         /// <summary>0: in your hands, 1: over your shoulder and on your back. Whoever puts it there sets it; put it away too.</summary>
@@ -294,6 +297,7 @@ namespace DeadSix
             if (stowed)
                 PutAway();
             left.Wrap(bandage, dt);
+            givenUp = SurrenderMoves.Next(givenUp, handsUp && stowed && player.alive, dt);
             var g = Current;
             var s = g.stats;
             var step = Controls.NextGun;
@@ -309,7 +313,7 @@ namespace DeadSix
             var hands = player.vitals.Has("hands") ? Perks.Reload : 1f;
             cooldown -= dt;
             flash -= dt;
-            raise = Mathf.MoveTowards(raise, (stowed || left.Wrapping) && onBack <= 0f ? 0f : 1f, dt * 3.2f);
+            raise = Mathf.MoveTowards(raise, (stowed || left.Wrapping || givenUp > 0.3f) && onBack <= 0f ? 0f : 1f, dt * 3.2f);
             pump = Mathf.Min(1f, pump + dt * PumpSpeed * quick);
             bloom = Mathf.MoveTowards(bloom, 0f, dt * 0.12f);
             if (pumpSoundIn > 0f && (pumpSoundIn -= dt) <= 0f)
@@ -327,7 +331,7 @@ namespace DeadSix
                 LoadShells(dt * hands, g);
             else if (reloading)
                 ChangeMag(dt * hands, g);
-            else if (triggerDown && (s.auto || !triggerWas) && cooldown <= 0f && raise > 0.6f && !stowed && !player.move.sprinting && !left.Busy)
+            else if (triggerDown && (s.auto || !triggerWas) && cooldown <= 0f && raise > 0.6f && !stowed && givenUp <= 0f && !player.move.sprinting && !left.Busy)
             {
                 if (g.inMag > 0)
                     Fire(g);
@@ -726,7 +730,7 @@ namespace DeadSix
             var tip = shoveTip.value * ShoveTip * (pistol ? ShoveTipPistol : 1f) * loose;
             var held = new Place(g.heldAt + new Vector3(0, 0, slide), Calc.Turn(g.heldTurn + new Vector3(tip, 0, 0)));
             var model = g.Hold(held);
-            arms.Pose(g, held, model, shown, pump, kick, reloading ? reloadEmpty : g.inMag <= 0, left, swing);
+            arms.Pose(g, held, model, shown, pump, kick, reloading ? reloadEmpty : g.inMag <= 0, left, swing, givenUp, Mathf.Clamp01(move.Speed / PlayerMove.WalkSpeed));
             scope.Show(g, held, aim);
         }
     }
