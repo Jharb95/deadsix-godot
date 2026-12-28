@@ -105,6 +105,7 @@ static partial class Program
         var p = Only<Player>();
         var garage = Only<Garage>();
         Expect(!garage.track.gameObject.activeSelf, "in the hideout there's no track");
+        Expect(!UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include).Any(l => l.type == LightType.Directional && l.gameObject.activeSelf), "and no light for the whole scene: it turns materials purple");
         ThroughRedDoor();
         Expect(!garage.track.gameObject.activeSelf, "and with the garage doors shut neither");
         var gate = GateOf("kaze");

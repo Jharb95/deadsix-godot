@@ -437,14 +437,8 @@ namespace DeadSix.Editing
         static void Lamps()
         {
             var on = Group(track, "Lamps");
-            // the moon as over The Trenches. It's here so that it doesn't shine into the hideout
-            var moon = new GameObject("Moon").AddComponent<Light>();
-            moon.transform.SetParent(on, false);
-            moon.type = LightType.Directional;
-            moon.color = new Color(0.62f, 0.74f, 1f);
-            moon.intensity = 0.32f;
-            moon.shadows = LightShadows.Soft;
-            moon.transform.rotation = Quaternion.Euler(48, 148, 0);
+            // No moon: a light for the whole scene with shadows, on top of the lamps' shadows indoors, is more than the
+            // materials with bumps and the window glass can take in Unity. They turned purple (see TestTrack.Ready)
             var warm = new Color(1f, 0.80f, 0.55f);
             void Street(float x, float z, float yaw)
             {

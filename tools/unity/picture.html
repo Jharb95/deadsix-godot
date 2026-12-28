@@ -75,7 +75,7 @@ window.draw = async (file, w, h) => {
   const scene = new THREE.Scene()
   scene.background = color(d.back)
   scene.environment = around
-  const night = /CitySky/.test(d.sky) && d.lights.some(l => l.type == 'Directional')
+  const night = /CitySky/.test(d.sky)
   const dark = night || d.lights.every(l => l.type == 'Spot')
   scene.environmentIntensity = dark ? 0.12 : 0.45
   for (const l of d.lights) {
