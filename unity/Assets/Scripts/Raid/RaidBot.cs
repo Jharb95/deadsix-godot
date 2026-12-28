@@ -33,6 +33,7 @@ namespace DeadSix
         LootBox box;
         float searching;
         ExitZone wayOut;
+        public ExitZone climbs;                     // its squad goes up this helicopter's rope
         float waiting, rest, cuffing, curious, fleeing;
         Vector3? alarm, beat;                       // cops: where one rings, and where they walk to
         readonly Dictionary<int, float> orders = new Dictionary<int, float>();      // cops: who, and seconds they still have. Below 0: may be shot
@@ -49,6 +50,8 @@ namespace DeadSix
 
         protected override void Think(float dt)
         {
+            if (rope != null)
+                return;                             // it hangs on the helicopter's rope, see Soldier
             if (RaidGame.Downed(me) && raid.running)
             {
                 Crawl(dt);
@@ -255,7 +258,7 @@ namespace DeadSix
                 Patrol(dt);
                 return;
             }
-            if (Helps(dt))
+            if (climbs && Climbs(dt) || Helps(dt))
                 return;
             if (fleeing > 0f)
             {
@@ -296,6 +299,25 @@ namespace DeadSix
             now.yaw += Random.Range(-85f, 85f);
         }
 
+        /// <summary>To the rope, and up. False if it's gone.</summary>
+        bool Climbs(float dt)
+        {
+            if (!climbs.Called || !climbs.heli.Ready)
+            {
+                climbs = null;
+                return false;
+            }
+            var to = climbs.RopeSpot;
+            if (Flat(to - now.at).magnitude > 1f)
+                WalkTo(to, Run, dt);
+            else
+            {
+                now.yaw = YawTo(Flat(to - now.at) + transform.forward * 0.05f);
+                raid.HoldRope(climbs, Self);
+            }
+            return true;
+        }
+
         void Rob(float dt)
         {
             if (!wayOut && (searched >= quota || raid.timeLeft < Late))
@@ -310,8 +332,10 @@ namespace DeadSix
                 }
                 waiting += dt;
                 LookAbout(dt, 1.5f, 4f);
-                if (waiting > ExitZone.Hold)
-                    raid.SquadLeaves(me.team, wayOut);
+                if (!wayOut.Called && waiting > 1f)
+                    raid.CallHeli(wayOut);
+                else if (wayOut.Called && wayOut.heli.Ready)
+                    raid.SquadClimbs(me.team, wayOut);
                 return;
             }
             if (!box)

@@ -40,7 +40,7 @@ namespace DeadSix
                 s.doing |= Doing.InAir;
             if (p.move.sprinting)
                 s.doing |= Doing.Sprint;
-            if (p.move.seat)
+            if (p.move.seat && !p.move.hangs)
                 s.doing |= Doing.Sit;
             return s;
         }

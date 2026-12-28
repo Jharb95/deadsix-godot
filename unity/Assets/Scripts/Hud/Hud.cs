@@ -212,7 +212,7 @@ namespace DeadSix
             message.color = new Color(0.93f, 0.92f, 0.88f, Mathf.Clamp01(messageLeft * 2f));
 
             // the crosshair is as wide as your shots can go
-            var seen = player.alive ? 0.9f * (1f - player.guns.aim) * (player.move.sprinting ? 0.2f : 1f) : 0f;
+            var seen = player.alive && player.guns.slung <= 0f ? 0.9f * (1f - player.guns.aim) * (player.move.sprinting ? 0.2f : 1f) : 0f;
             hitLeft -= Time.deltaTime;
             var gap = 11f + player.guns.Spread * 420f;
             for (var i = 0; i < 4; i++)

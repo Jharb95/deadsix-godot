@@ -78,6 +78,12 @@ namespace DeadSix
             var plane = seat.wheel.turn;
             var rim = seat.wheel.at + plane * new Vector3(Mathf.Sin(a) * seat.rim, Mathf.Cos(a) * seat.rim, 0);
             var up = plane * new Vector3(-Mathf.Cos(a), Mathf.Sin(a), 0) * Out(s);         // along the rim, to the top
+            return Around(s, rim, up);
+        }
+
+        /// <summary>A hand closed around something round, here on it, with the thumb this way.</summary>
+        Hand Around(int s, Vector3 rim, Vector3 up)
+        {
             // the fist that holds the knife: the right thumb is at its -z end, the left one at +z
             var fist = Grips.Get("knife", s == 0 ? "L" : "R");
             var along = s == 0 ? ahead : -ahead;

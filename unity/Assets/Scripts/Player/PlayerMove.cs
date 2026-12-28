@@ -31,6 +31,7 @@ namespace DeadSix
         public float airTime;
         public Transform seat;                  // you're sitting: your eyes are here, see Car
         public float seatLook;                  // how far you've turned your head there, in degrees; 0 is straight ahead
+        public bool hangs;                      // that seat is a rope you're holding on to, see Helicopter
         public float seatSide;                  // and how far you can. 180: all the way around
         float seatYaw;                          // which way the seat faces, seen from above
         public float pace = 1f;                 // how fast you can go now: less with your hands full
@@ -60,6 +61,7 @@ namespace DeadSix
         public void Teleport(Vector3 at, float turn)
         {
             seat = null;
+            hangs = false;
             body.enabled = false;               // or it would pull you back
             player.transform.position = at;
             body.enabled = !flying;
@@ -74,12 +76,23 @@ namespace DeadSix
         public void Sit(Transform at, float side)
         {
             seat = at;
+            hangs = false;
             seatSide = side;
             seatLook = Mathf.DeltaAngle(SeatYaw(), yaw);
             body.enabled = false;
             low = sprinting = false;
             crouch = landDip = 0f;
             StaySeated();
+        }
+
+        /// <summary>The seat moved after you were put in it.</summary>
+        public void Follow()
+        {
+            if (!seat)
+                return;
+            StaySeated();
+            player.transform.rotation = Quaternion.Euler(0, yaw, 0);
+            player.head.SetPositionAndRotation(seat.position, seat.rotation * Quaternion.Euler(-pitch, seatLook, 0));
         }
 
         void StaySeated()

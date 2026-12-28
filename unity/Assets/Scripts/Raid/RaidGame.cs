@@ -65,7 +65,6 @@ namespace DeadSix
         public string byWhom = "";
         public int pay;
         public readonly List<ExitZone> exits = new List<ExitZone>();
-        public float leaving;                       // seconds you've been standing in an exit
 
         readonly Dictionary<int, List<Vector3>> starts = new Dictionary<int, List<Vector3>>();
         readonly List<Vector3> beats = new List<Vector3>();
@@ -258,7 +257,11 @@ namespace DeadSix
             }
             foreach (var model in new[] { "ammo", "crate", "duffel", "drill", "medical", "register", "safe", "toolbox", "vault_drill", "c4", "hatch" })
                 things.Add(Instantiate(Resources.Load<GameObject>("Raid/" + model), at, Quaternion.identity));
-            things.Add(ExitZone.Make(transform, "", at).gameObject);
+            var exit = ExitZone.Make(transform, "", at);
+            things.Add(exit.gameObject);
+            exit.heli = Helicopter.Make(exit);              // hangs right in view, with its rope out
+            exit.heli.Call(Helicopter.RopeDown + 2f, 999f);
+            things.Add(exit.heli.gameObject);
             return things;
         }
 
@@ -322,6 +325,7 @@ namespace DeadSix
             ListenForSpawns();
             ListenForCars();
             ListenForWhale();
+            ListenForHeli();
         }
 
         // ================================================================= the city: containers and exits (host)
@@ -406,7 +410,7 @@ namespace DeadSix
             }
             m.Put((byte)exits.Count);
             foreach (var e in exits)
-                m.Put(e.title).Put(e.transform.position);
+                m.Put(e.title).Put(e.transform.position).Put(e.Called).Put(e.Called ? e.heli.since : 0f).Put(e.Called ? e.heli.leaves : 0f);
             PutCars(m);
             return m;
         }
@@ -427,10 +431,19 @@ namespace DeadSix
                     b.Drill(drilling, team);
             }
             foreach (var e in exits)
+            {
+                if (e.heli)
+                    Destroy(e.heli.gameObject);
                 Destroy(e.gameObject);
+            }
             exits.Clear();
             for (var left = (int)m.Byte(); left > 0; left--)
+            {
                 exits.Add(ExitZone.Make(transform, m.Text(), m.Vector()));
+                var (called, since, leaves) = (m.Bool(), m.Float(), m.Float());
+                if (called)
+                    HeliComes(exits.Count - 1, since, leaves, false);
+            }
             ReadCars(m);
         }
 
@@ -654,7 +667,7 @@ namespace DeadSix
             else if (cop)
                 hud.Big("YOU'RE ON DUTY", "Find wanted people. Press X to order them to stop, then arrest them", 6f, new Color(0.55f, 0.75f, 1f));
             else
-                hud.Big("LOOT THE TRENCHES", "Leave at a green smoke exit before the time runs out", 6f, MenuScreen.gold);
+                hud.Big("LOOT THE TRENCHES", "Walk into green smoke to call a helicopter, before the time runs out", 6f, MenuScreen.gold);
             if (!cop && Profile.Me.Drives is CarKind mine)
                 Net.Send(new Msg("my car").Put(mine.id), Net.Host1);        // the host finds a place for it
         }
@@ -666,14 +679,17 @@ namespace DeadSix
             LegsOnly();
             DebugKeys();
             Drive(dt);
-            hud.Help(Car.Mine ? Car.Keys : RaidKeys);
+            hud.Help(Riding ? "" : Car.Mine ? Car.Keys : RaidKeys);
             if (Net.IsHost && running)
             {
                 RememberRoutes(dt);
                 Drills();
+                BotsFlyOff();
             }
-            var free = Inside && !paused && !menu && job == null && !handsUp && !downed;
-            var thing = free ? Usable.InReach(player) : null;
+            var free = Inside && !paused && !menu && job == null && !handsUp && !downed && !Riding;
+            var thing = free || downed && Inside && !paused && !menu ? Usable.InReach(player) : null;
+            if (downed && !(thing is RopePoint))
+                thing = null;                       // hurt as you are, you can still hold on to the rope
             if (free)
                 dots.Show(thing);
             hud.Prompt(thing ? thing.Prompt(player) : "");
@@ -704,7 +720,7 @@ namespace DeadSix
 
         void Keys()
         {
-            if (downed && !Controls.Pressed(Key.M))
+            if (Riding || downed && !Controls.Pressed(Key.M))
                 return;
             if (Controls.Pressed(Key.Tab))
                 Open(Board.Bag ? null : () => Board.OpenBag(null));
@@ -767,24 +783,6 @@ namespace DeadSix
                     hud.Big($"{s / 60} MINUTE{(s > 60 ? "S" : "")} LEFT", cop ? "Then your shift is over" : "Then the police lock the city down and arrest everybody", 5f, MenuScreen.gold);
         }
 
-        void WatchExits(float dt)
-        {
-            var here = exits.Find(e => e.Holds(player.transform.position));
-            if (!here)
-                wentAway = true;
-            if (!here || handsUp || !wentAway)
-            {
-                leaving = 0f;
-                return;
-            }
-            leaving += dt;
-            if (leaving < ExitZone.Hold)
-                return;
-            byWhom = here.title;
-            Net.Send(new Msg("im out").Put(here.transform.position), Net.Host1);
-            Finish(cop ? "shift" : "left");
-        }
-
         /// <summary>Host: a person got out. Bots of the squad who are close by come along.</summary>
         void SomebodyLeft(int id, Vector3 at)
         {
@@ -795,15 +793,8 @@ namespace DeadSix
             if (f.team == Cops)
                 return;
             foreach (var o in Crew(f.team))
-                if (o.bot && o.alive && o.body && Vector3.Distance(o.At, at) < 15f)
+                if (o.bot && o.alive && o.body && !IsOnRope(o) && Vector3.Distance(o.At, at) < SquadComes)
                     Gone(o);
-        }
-
-        public void SquadLeaves(int team, ExitZone e)
-        {
-            foreach (var f in Crew(team))
-                if (f.bot && f.alive && f.body && Vector3.Distance(f.At, e.transform.position) < 9f)
-                    Gone(f);
         }
 
         void Gone(Fighter f)
@@ -904,6 +895,11 @@ namespace DeadSix
             running = false;
             if (how != "" || Me == null || !Me.alive && !Waiting)
                 return;
+            if (Riding)
+            {
+                GetAway();                          // you're in the air already
+                return;
+            }
             Board.PutTicketAway();
             if (!cop)
                 seized = kit.Confiscate();
@@ -959,7 +955,7 @@ namespace DeadSix
 
         void IWasHit(float damage, Vector3 from, int by, string gun, bool head, Vector3 dir, Limb limb)
         {
-            if (!Inside)
+            if (!Inside || Riding)
                 return;
             (lastHitBy, lastGun, lastHead, lastDir, lastLimb) = ((Raider)Find(by), gun, head, dir, limb);
             job = null;
@@ -986,7 +982,7 @@ namespace DeadSix
                 Finish("died");
                 return;
             }
-            (job, route, leaving, handsUp) = (null, null, 0f, false);
+            (job, route, handsUp) = (null, null, false);
             CloseMenu();
             LeaveEverything();
             Me.alive = false;                       // the host only tells the others
@@ -1071,7 +1067,6 @@ namespace DeadSix
             how = ending;
             job = null;
             route = null;
-            leaving = 0f;
             handsUp = false;
             StopCrawling();
             var found = Items.Total(kit.Everything) - brought;

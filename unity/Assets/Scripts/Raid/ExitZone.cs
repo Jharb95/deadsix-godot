@@ -3,14 +3,45 @@ using UnityEngine;
 
 namespace DeadSix
 {
-    /// <summary>A way out of the city that's open this raid: green smoke you can see from far away. Stand in the ring until you're gone.</summary>
+    /// <summary>A way out of the city that's open this raid: green smoke you can see from far away. Walking into the ring calls the helicopter, see RaidGame.Heli.cs.</summary>
     public class ExitZone : MonoBehaviour
     {
         public const float Radius = 4f;
-        public const float Hold = 8f;               // seconds
         public static readonly Color green = new Color(0.25f, 0.95f, 0.4f);
 
         public string title;
+        public Helicopter heli;                     // once somebody has called it
+        ParticleSystem smoke;
+
+        /// <summary>It's on its way, or it's here.</summary>
+        public bool Called => heli && heli.gameObject.activeSelf;
+
+        /// <summary>Where the rope comes down: beside the smoke grenade, on the side the smoke doesn't drift to.</summary>
+        public Vector3 RopeSpot
+        {
+            get
+            {
+                var at = transform.position + new Vector3(-1.1f, 0, -0.45f);
+                return Physics.Raycast(at + Vector3.up * 1.2f, Vector3.down, out var hit, 3f, 1 << Layers.World) ? hit.point : at;
+            }
+        }
+
+        /// <summary>The helicopter's wind, 0..1: the smoke can't rise any more and goes flat along the ground, in all directions.</summary>
+        public void Blow(float wind)
+        {
+            if (!smoke)
+                return;
+            var main = smoke.main;
+            main.startLifetime = Mathf.Lerp(7f, 2.6f, wind);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(Mathf.Lerp(1.3f, 0.3f, wind), Mathf.Lerp(2f, 0.9f, wind));
+            var emission = smoke.emission;
+            emission.rateOverTime = Mathf.Lerp(6f, 13f, wind);
+            var shape = smoke.shape;
+            shape.angle = Mathf.Lerp(9f, 80f, wind);
+            var out_ = smoke.velocityOverLifetime;
+            out_.enabled = wind > 0f;
+            out_.radial = 3.2f * wind;
+        }
 
         public static ExitZone Make(Transform parent, string title, Vector3 at)
         {
@@ -43,7 +74,7 @@ namespace DeadSix
             l.intensity = 4f;
             l.range = 9f;
             l.shadows = LightShadows.None;
-            Smoke(go.transform);
+            e.smoke = Smoke(go.transform);
             return e;
         }
 
@@ -79,7 +110,7 @@ namespace DeadSix
             return ring;
         }
 
-        static void Smoke(Transform parent)
+        static ParticleSystem Smoke(Transform parent)
         {
             var go = new GameObject("Smoke");
             go.transform.SetParent(parent, false);
@@ -118,6 +149,7 @@ namespace DeadSix
             r.sharedMaterial = Looks.Smoke;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             p.Play();
+            return p;
         }
     }
 }

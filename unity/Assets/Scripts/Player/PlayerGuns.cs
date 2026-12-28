@@ -65,6 +65,18 @@ namespace DeadSix
         bool handsBusy;
         /// <summary>How far along you are with a bandage, 0..1, or -1. Whoever lets you use one sets it every frame; put the gun away too.</summary>
         public float bandage = -1f;
+        /// <summary>0: in your hands, 1: over your shoulder and on your back. Whoever puts it there sets it; put it away too.</summary>
+        public float slung
+        {
+            get => onBack;
+            set
+            {
+                if (value >= 1f != onBack >= 1f)
+                    player.gunView.enabled = value < 1f;            // your hands are busy, and you see those on your own body
+                onBack = value;
+            }
+        }
+        float onBack;
         /// <summary>Bullets hurt less far away, and fall. For modes where people fight people; zombies mode leaves it off.</summary>
         public bool ballistics;
         public bool endlessMag;                         // for testing
@@ -297,7 +309,7 @@ namespace DeadSix
             var hands = player.vitals.Has("hands") ? Perks.Reload : 1f;
             cooldown -= dt;
             flash -= dt;
-            raise = Mathf.MoveTowards(raise, stowed || left.Wrapping ? 0f : 1f, dt * 3.2f);
+            raise = Mathf.MoveTowards(raise, (stowed || left.Wrapping) && onBack <= 0f ? 0f : 1f, dt * 3.2f);
             pump = Mathf.Min(1f, pump + dt * PumpSpeed * quick);
             bloom = Mathf.MoveTowards(bloom, 0f, dt * 0.12f);
             if (pumpSoundIn > 0f && (pumpSoundIn -= dt) <= 0f)
@@ -600,6 +612,17 @@ namespace DeadSix
         }
 
         // ================================================================= where the gun is on the screen
+        /// <summary>The muzzle goes up, and the gun over your right shoulder.</summary>
+        void Shoulder(ref Vector3 at, ref Vector3 turn)
+        {
+            if (onBack <= 0f)
+                return;
+            var up = Calc.Smooth(0f, 0.55f, onBack);
+            var back = Calc.Smooth(0.35f, 1f, onBack);
+            at += new Vector3(0.02f, 0.07f, 0.02f) * up + new Vector3(0.20f, 0.16f, 0.62f) * back;
+            turn += new Vector3(0.95f, 0.25f, -0.35f) * up + new Vector3(0.7f, 0.2f, 0f) * back;
+        }
+
         public void PlaceGun(float dt)
         {
             foreach (var spring in springs)
@@ -666,6 +689,7 @@ namespace DeadSix
             if (pump < 1f)
                 at.z += Mathf.Sin(pump * Mathf.PI) * 0.015f;
             left.Lower(ref at, ref turn);
+            Shoulder(ref at, ref turn);
             if (!player.alive)
                 at.y -= 0.5f;
 

@@ -202,7 +202,7 @@ namespace DeadSix
         public void Update(float dt)
         {
             time += dt;
-            if (seat != null)
+            if (seat != null || rope != null)
                 return;
             vel = Vector2.Lerp(vel, velocity, Quick(11f, dt));
             shownPitch = Mathf.Lerp(shownPitch, pitch, Quick(16f, dt));
@@ -401,6 +401,11 @@ namespace DeadSix
             if (seat != null)
             {
                 PoseSeated();
+                return;
+            }
+            if (rope != null)
+            {
+                PoseOnRope();
                 return;
             }
             var pistol = stock == null;
@@ -790,7 +795,7 @@ namespace DeadSix
         {
             var at = OnChest(Rest(upperArm[s]));
             var over = Vector3.Distance(at, hand) - arms[s].arm.Longest * 0.90f;
-            return at + (hand - at).normalized * Mathf.Clamp(over, 0f, seat != null && seat.own ? GiveOwn : ShoulderGive);
+            return at + (hand - at).normalized * Mathf.Clamp(over, 0f, seat != null && seat.own ? GiveOwn : rope != null ? 0.09f : ShoulderGive);
         }
 
         void Reach(int s, Hand hand, Vector3 pole)
@@ -949,6 +954,8 @@ namespace DeadSix
             var pole = pelvis * new Vector3(Out(s) * 0.10f, 0.1f, 1f) + Y(foot.yaw) * new Vector3(Out(s) * 0.05f, 0, 1f);
             if (s == 1 && crouch > 0f)
                 pole = Vector3.Lerp(pole, pelvis * new Vector3(-0.25f, -0.75f, 1f), crouch * (1f - Calc.Ease(move01)));
+            if (rope != null)
+                pole = new Vector3(Out(s) * 0.25f, 0.35f, 1f);
             pole = seat != null ? new Vector3(Out(s) * 0.22f, 1f, 0.2f) : Vector3.Lerp(pole, new Vector3(Out(s) * 0.05f, -1f, 0.7f), Calc.Ease(crawl01));
             var bent = (pole - u * Vector3.Dot(pole, u)).normalized;
             var ca = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);

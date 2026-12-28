@@ -21,6 +21,10 @@ namespace DeadSix
         /// <summary>You also see it when you're not in a car.</summary>
         public bool onFoot;
 
+        /// <summary>You hang on it, see Helicopter.</summary>
+        public Helicopter.Rider rope;
+        public const float Size = Tall;
+
         Player player;
         Self me;
         Transform neck;
@@ -104,6 +108,8 @@ namespace DeadSix
             var sits = car && car.Seated;
             var walks = onFoot && !car && !player.move.flying;
             me.ride = sits ? car : null;
+            var hangs = rope != null && player.move.hangs;
+            me.rope = hangs ? rope : null;
             var s = SoldierState.Of(player);
             s.doing = sits ? Doing.Sit : s.doing & ~(Doing.Sit | Doing.Bandage);      // you already see your hands wrap the bandage
             if (player.guns.Current.loan)
@@ -114,9 +120,9 @@ namespace DeadSix
                 s.doing &= ~Doing.Aim;
             }
             me.now = s;
-            me.Hide(!player.alive || !sits && !walks);
+            me.Hide(!player.alive || !sits && !walks && !hangs);
             Eyes(!sits || !car.SeenFromBehind);
-            if (!walks)
+            if (!walks || hangs)
             {
                 walking = false;
                 return;
