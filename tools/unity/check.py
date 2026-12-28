@@ -66,13 +66,27 @@ def sources(folder):
     return found
 
 
+# built-in parts of Unity that a project has to ask for
+OPTIONAL = {"vehicles", "cloth", "video", "wind", "terrain", "terrainphysics", "tilemap", "physics2d", "screencapture", "assetbundle", "vr", "xr",
+            "umbra", "unityanalytics", "accessibility", "androidjni", "ai", "animation", "audio", "director", "imageconversion", "imgui",
+            "jsonserialize", "particlesystem", "physics", "ui", "uielements", "unitywebrequest", "unitywebrequestassetbundle",
+            "unitywebrequestaudio", "unitywebrequesttexture", "unitywebrequestwww", "vectorgraphics"}
+
 def compile(name, files, libraries, defines, ours):
     data = os.path.join(ARGS.unity, DATA)
     out = os.path.join(ARGS.unity, "out", name + ".dll")
     system = glob.glob(data + "NetStandard/ref/2.1.0/*.dll") + glob.glob(data + "NetStandard/compat/2.1.0/shims/**/*.dll", recursive=True)
     lines = ["-nologo", "-target:library", "-unsafe", "-nostdlib", "-out:" + out, "-define:" + ";".join(defines),
              "-langversion:" + ("9.0" if ours else "preview"), "-nowarn:0169,0649,0414,0618,1701,1702,0436,8632"]
-    lines += [f'-r:"{x}"' for x in system + glob.glob(data + "Managed/UnityEngine/*.dll") + libraries] + [f'"{f}"' for f in files]
+    engine = glob.glob(data + "Managed/UnityEngine/*.dll")
+    if ours:
+        # Unity only gives the game the built-in parts that Packages/manifest.json names. Using WheelCollider without "vehicles" there
+        # compiled here and stopped Muzz's project from opening (PR 155)
+        with open(os.path.join(SCRIPTS, "..", "..", "Packages", "manifest.json")) as f:
+            named = {k.split(".")[-1] for k in json.load(f)["dependencies"] if k.startswith("com.unity.modules.")}
+        engine = [x for x in engine if (m := re.match(r"UnityEngine\.(\w+)Module\.dll$", os.path.basename(x))) is None
+                  or m.group(1).lower() not in OPTIONAL or m.group(1).lower() in named]
+    lines += [f'-r:"{x}"' for x in system + engine + libraries] + [f'"{f}"' for f in files]
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out + ".rsp", "w") as f:
         f.write("\n".join(lines))
