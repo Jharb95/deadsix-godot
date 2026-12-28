@@ -87,13 +87,17 @@ In code, `CarForSale.Put(stand, CarKind.Get("falke"))` puts one on anything, suc
 
 Menu **Dead Six**, **Open extraction: the home base**. The garage is under **Garage** in the Hierarchy, on the other side of the wall with the red door:
 
-- **Room** has the walls, lamps, lines and roller doors. Move, copy or delete them like anything else, then **Ctrl+S**.
-- **Parking spot ...** is where each car stands, with its front to the arrow. The cars themselves come when you press Play.
+- **Room** has the walls, lamps, lines and garage doors. Move, copy or delete them like anything else, then **Ctrl+S**.
+- **Parking spot ...** is where each car stands, with its front to the arrow. The cars themselves come when you press Play, and so does the wood of the ramp.
+- **Garage door 1** to **3** open with E, and by themselves when you sit in a car in front of them. They shut once you're away.
+- **Test track** is the lot outside: cones, ramp, lamps, paint, the houses behind it. Copy a cone with Ctrl+D and move it like anything else. Cones
+  you knock over stand up again while you're not looking. **Test track ground** is what you drive on and keeps you in.
 - New things for the garage belong in **Room**, and for the hideout in **Hideout**: each is only drawn while you can see it, which saves speed.
 
 A home base from before the garage was part of it gets it by itself the first time you open the project after the update. Nothing else in it changes except
 the piece of wall behind the red door, and a copy of how it was goes to `unity/Backups`. **Dead Six**, **Build the garage again** makes the garage new and
-throws away changes to the garage, not to the hideout.
+throws away changes to the garage and the test track, not to the hideout. A garage from before the test track gets that by itself too, with holes in the
+wall behind its doors.
 
 ### Move, add and delete furniture in The Trenches
 

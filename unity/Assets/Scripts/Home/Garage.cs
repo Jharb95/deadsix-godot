@@ -15,16 +15,23 @@ namespace DeadSix
 
         [Tooltip("The door between the hideout and here")] public SwingDoor door;
         [Tooltip("Everything in the garage. Only there while you can see it")] public Transform room;
+        [Tooltip("Everything outside the garage doors. Only there while one of them is open, or you're out there")] public TestTrack track;
         [Tooltip("Everything in the hideout. Not there while you're in the garage with the door shut")] public Transform hideout;
 
         public readonly List<Car> cars = new List<Car>();
         readonly Dictionary<Car, ParkingSpot> spots = new Dictionary<Car, ParkingSpot>();
         HomeGame home;
+        GarageGate[] gates = new GarageGate[0];
         Player player;
+
+        public Player Player => player;
 
         public void Park(HomeGame game)
         {
             home = game;
+            gates = GetComponentsInChildren<GarageGate>(true);
+            if (track)
+                track.Ready(this);
             foreach (var spot in room.GetComponentsInChildren<ParkingSpot>())
             {
                 var kind = System.Array.Find(CarKind.All, k => k.id == spot.car);
@@ -65,17 +72,35 @@ namespace DeadSix
                 Show();
         }
 
+        const float Front = -4.25f;                     // the middle of the wall with the garage doors, from the middle of the garage
+
+        /// <summary>Is this out on the test track?</summary>
+        public bool Outside(Vector3 at) => track && transform.InverseTransformPoint(at).z < Front;
+
         void Show()
         {
-            bool there = door.Behind(player.transform.position), both = !door.Shut;
-            if ((there || both) != room.gameObject.activeSelf)
+            var at = Car.Mine ? Car.Mine.transform.position : player.transform.position;
+            bool outside = Outside(at), hidden = !outside && !door.Behind(at), both = !door.Shut;
+            bool here = !hidden || both;
+            if (here != room.gameObject.activeSelf)
             {
-                room.gameObject.SetActive(there || both);
-                if (room.gameObject.activeSelf)
+                room.gameObject.SetActive(here);
+                if (here)
                     Arrive();
             }
-            if (hideout && (!there || both) != hideout.gameObject.activeSelf)
-                hideout.gameObject.SetActive(!there || both);
+            if (hideout && (hidden || both) != hideout.gameObject.activeSelf)
+                hideout.gameObject.SetActive(hidden || both);
+            if (!track)
+                return;
+            var open = outside;
+            foreach (var g in gates)
+                open |= here && g && !g.Shut;
+            if (open != track.gameObject.activeSelf)
+            {
+                track.gameObject.SetActive(open);
+                if (open)
+                    track.StandUp();
+            }
         }
 
         void Arrive()
@@ -83,6 +108,9 @@ namespace DeadSix
             foreach (var c in cars)                     // back in its place, wherever you left it
                 if (c.Drive)
                     c.Drive.Place(spots[c].transform.position, spots[c].transform.rotation);
+            foreach (var g in gates)
+                if (g)
+                    g.ShutNow();
             Physics.SyncTransforms();
             if (cars.Count == 0)
                 home.Tell("No cars yet. Harbor City Motors in The Trenches sells them.");

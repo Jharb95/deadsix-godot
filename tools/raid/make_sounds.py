@@ -196,8 +196,44 @@ def scratch():
     return np.tanh(s[:-k] * .9)
 
 
+def garage_door():
+    """An electric opener: the motor hums at twice the mains' 60 Hz and its gears whine, the chain rattles, steel rollers clack over
+    the joints of the tracks as each section goes around the bend, and the door knocks when it starts and stops. As long as GarageGate.Takes."""
+    long, x = 4.75, t(4.75)
+    go = np.clip(x / .35, 0, 1) * np.clip((4.45 - x) / .25, 0, 1)              # how fast the motor turns
+    ph = 2 * np.pi * np.cumsum(.86 + .14 * go) / R
+    s = sum(g * np.sin(k * 60 * ph + p) for k, g, p in ((2, .55, 0), (4, .34, 1), (6, .20, 2), (8, .13, .4), (11.6, .10, 3), (23.2, .05, 1)))
+    s *= 1 + .16 * np.sin(2 * np.pi * 6.3 * x)
+    n = rng.normal(size=len(x))
+    s += band(n, 180, 900) * .55 * (1 + 1.4 * np.abs(band(rng.normal(size=len(x)), 8, 40)) * 4)       # rolling
+    s = s * go * .30
+    for a in np.arange(.15, 4.4, 1 / 15.5):                                     # the chain over its sprocket
+        put(s, click(.05, (1450, 2300, 3700, 5200), 95, .5), a + rng.uniform(0, .012), rng.uniform(.05, .13))
+    for a in (.55, 1.3, 1.95, 2.55, 3.2, 3.9):                                  # rollers over a joint, left and right not quite together
+        for d in (0, rng.uniform(.02, .05)):
+            put(s, click(.22, (310, 690, 1240, 2650), 26, .8), a + d, rng.uniform(.22, .36))
+    for a, g in ((.02, .6), (4.42, .9)):                                        # it starts, it stops: the whole door shakes
+        put(s, click(.30, (74, 128, 205, 420), 13, .5), a, g)
+        put(s, click(.25, (820, 1370, 2900), 24, .8), a + .03, g * .35)
+    k = int(.043 * R)
+    s[k:] += s[:-k] * .22                                                       # bare walls
+    return np.tanh(s * 1.3) * np.minimum(1, (long - x) / .1)
+
+
+def cone_hit():
+    """A bumper hits a hollow cone of soft plastic: a dull slap, a short low boom inside it, then it bounces over the asphalt."""
+    s = np.zeros(int(.95 * R))
+    slap = band(rng.normal(size=int(.09 * R)), 250, 2600) * np.exp(-t(.09) * 75)
+    put(s, slap, 0, 3.2)
+    put(s, click(.22, (138, 215, 340, 560), 30, .15), 0, 1.0)
+    for a, g in ((.31, .30), (.47, .20), (.60, .14), (.68, .08)):
+        put(s, click(.12, (260, 430, 760, 1150), 60, .7), a, g)
+        put(s, band(rng.normal(size=int(.07 * R)), 900, 5200) * np.exp(-t(.07) * 60), a, g * .5)
+    return np.tanh(s * 1.2)
+
+
 if __name__ == "__main__":
-    for f in (alarm, whistle, cuffs, rustle, dial, drill, unlock, vault_open, c4_beep, c4_blast, scratch):
+    for f in (alarm, whistle, cuffs, rustle, dial, drill, unlock, vault_open, c4_beep, c4_blast, scratch, garage_door, cone_hit):
         if len(sys.argv) > 2 and f.__name__ not in sys.argv[2:]:
             continue
         s = f()

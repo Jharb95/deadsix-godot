@@ -62,12 +62,13 @@ window.draw = async (file, w, h) => {
   const scene = new THREE.Scene()
   scene.background = color(d.back)
   scene.environment = around
-  const dark = d.lights.every(l => l.type == 'Spot')
+  const night = /CitySky/.test(d.sky) && d.lights.some(l => l.type == 'Directional')
+  const dark = night || d.lights.every(l => l.type == 'Spot')
   scene.environmentIntensity = dark ? 0.12 : 0.45
   for (const l of d.lights) {
     const at = V(l.at), sun = l.type == 'Directional'
     if (l.type == 'Point') { const o = new THREE.PointLight(color(l.color), l.power, l.range); o.position.copy(at); scene.add(o); continue }
-    const o = sun ? new THREE.DirectionalLight(color(l.color), 2.6) : new THREE.SpotLight(color(l.color), l.power * 1.4, l.range, l.angle * Math.PI / 360, 0.5)
+    const o = sun ? new THREE.DirectionalLight(color(l.color), night ? l.power * 2.5 : 2.6) : new THREE.SpotLight(color(l.color), l.power * 1.4, l.range, l.angle * Math.PI / 360, 0.5)
     const mid = sun ? V(d.cameras[0].at) : at
     o.position.copy(sun ? mid.clone().addScaledVector(V(l.way), -60) : at)
     o.target.position.copy(sun ? mid : at.clone().add(V(l.way)))
@@ -80,6 +81,15 @@ window.draw = async (file, w, h) => {
     scene.add(o, o.target)
   }
   const far = []                                      // goes along with the camera
+  if (night) {
+    const dusk = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthWrite: false, vertexShader: heaven(V([0, 1, 0])).vertexShader,
+      fragmentShader: `varying vec3 way; void main() { float y = clamp(normalize(way).y, 0., 1.); gl_FragColor = vec4(mix(vec3(.16, .24, .46), vec3(.045, .085, .235), pow(smoothstep(0., .75, y), .6)), 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` })
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 48, 32), dusk)
+    sky.renderOrder = -2; sky.userData.layer = 0; far.push(sky); scene.add(sky)
+  }
   if (/MountainSky/.test(d.sky)) {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 48, 32), heaven(V(d.lights.find(l => l.type == 'Directional').way).negate()))
     sky.renderOrder = -2; sky.userData.layer = 0; far.push(sky); scene.add(sky)

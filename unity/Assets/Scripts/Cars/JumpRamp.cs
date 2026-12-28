@@ -16,8 +16,16 @@ namespace DeadSix
         {
             var ramp = new GameObject("Jump ramp").AddComponent<JumpRamp>();
             ramp.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
-            ramp.Build();
             return ramp;
+        }
+
+        void Awake() => Build();
+
+        void OnDrawGizmos()
+        {
+            Gizmos.matrix = Matrix4x4.TRS(transform.position, transform.rotation, Vector3.one);           // in the editor it's only an outline
+            Gizmos.color = new Color(0.85f, 0.62f, 0.08f);
+            Gizmos.DrawWireCube(new Vector3(0, size.y / 2f, 0), size);
         }
 
         void Build()
