@@ -26,6 +26,7 @@ namespace DeadSix
         protected override void FellOut() => player.StandUp(start.position, start.eulerAngles.y);
         protected override Bounds Walkable => new Bounds(new Vector3(-5, 2, -5), new Vector3(60, 10, 48));
         static Profile Mine => Profile.Me;
+        protected override bool AllPixels => true;          // cards and numbers have to be sharp
 
         /// <summary>A line across the screen.</summary>
         public void Tell(string words) => hud.Big("", words, 5f);

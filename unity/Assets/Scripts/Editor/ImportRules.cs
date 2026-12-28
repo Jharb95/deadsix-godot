@@ -34,6 +34,15 @@ namespace DeadSix.Editing
             t.mipmapEnabled = true;
             t.anisoLevel = 4;
             t.maxTextureSize = 4096;
+            // what's printed in the casino is read from close by: cards, chips, the cloths and the wheel's numbers. The usual compression
+            // frays the edges of letters, and squeezing a cloth into a power of two blurs it
+            if (name is "hub_cards" or "hub_chips" or "hub_roulette" or "hub_blackjack" or "hub_poker" or "hub_wheel")
+            {
+                t.textureCompression = TextureImporterCompression.CompressedHQ;
+                t.npotScale = TextureImporterNPOTScale.ToLarger;
+                t.anisoLevel = 16;
+                t.ignoreMipmapLimit = true;                 // never halved, whatever the look in the settings
+            }
         }
 
         void OnPreprocessAudio()
