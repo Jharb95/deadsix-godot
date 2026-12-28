@@ -568,7 +568,7 @@ namespace DeadSix
         bool Flies(Vector3 gun, Vector3 from, Vector3 to, Weapon s, ref RagDoll last, ref bool hit, ref bool head, ref bool killed, out Vector3 end)
         {
             var dir = (to - from).normalized;
-            var count = Physics.RaycastNonAlloc(from, dir, hits, Vector3.Distance(from, to), Layers.Shootable | 1 << Layers.Loose, QueryTriggerInteraction.Ignore);
+            var count = Physics.RaycastNonAlloc(from, dir, hits, Vector3.Distance(from, to), Layers.Shootable | 1 << Layers.Loose | 1 << Layers.Glass, QueryTriggerInteraction.Ignore);
             Array.Sort(hits, 0, count, nearest);
             for (var i = 0; i < count; i++)
             {
@@ -589,6 +589,13 @@ namespace DeadSix
                     struck.Add(z);
                     if (been.Count >= s.pierce)
                         return true;
+                    continue;
+                }
+                if (h.collider.gameObject.layer == Layers.Glass)
+                {
+                    // a pane cracks or comes down, and the bullet goes on
+                    if (h.collider.TryGetComponent<Pane>(out var pane))
+                        pane.Shot(h.point, dir);
                     continue;
                 }
                 if (h.collider.gameObject.layer == Layers.Loose)
