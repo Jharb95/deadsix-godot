@@ -67,6 +67,7 @@ doing it: `mini.dll inject-outside /tmp/pics`. How the hand holds the injector c
 The round number's bloody digits are painted by `tools/unity/blood_digits.py`, the red screen edges by `tools/unity/blood_edges.py`.
 The shooting range and its mountains: `mini.dll range-picture /tmp/pics`; how those are made: `tools/range/README.md`.
 
+What distance does to bullets: `mini.dll bullets` shoots all 13 guns and prints the damage left and the drop at 5 to 200 metres.
 The garage behind the red door: `mini.dll garage-picture /tmp/pics`; `mini.dll garage` adds it to a home base from before. The door's two parts are made by `tools/raid/door_leaf.py`.
 Your own body, at the base and in the three cars: `mini.dll body-picture /tmp/pics` (a folder called `home`: only the guns at the base), running with a pistol in zombies mode: `mini.dll run-picture /tmp/pics`; `mini.dll body` tests that a gun stays in the hands, and that the hands go around with the steering wheel.
 `python3 tools/unity/check_shaders.py` finds mistakes in shaders (`--fetch` the first time).

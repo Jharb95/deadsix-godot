@@ -228,7 +228,7 @@ namespace DeadSix
                 var head = Mathf.Abs(o.x) < 0.11f && o.y > tall * 0.26f && o.y < tall * 0.45f;
                 if (!head && (Mathf.Abs(o.x) >= HalfWide || o.y <= -tall * 0.9f || o.y > tall * 0.26f))
                     continue;
-                damage += stats.damage * (head ? stats.head : 1f);
+                damage += stats.damage * Ballistics.Left(stats, far) * (head ? stats.head : 1f);
                 anyHead |= head;
                 var right = enemy.you ? enemy.you.transform.right : enemy.body ? enemy.body.transform.right : side;
                 var part = Limbs.At(side * o.x + Vector3.up * o.y, tall, right, head);
