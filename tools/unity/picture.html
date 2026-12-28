@@ -49,6 +49,7 @@ async function look(l, own) {
   }
   if (glow) Object.assign(m, { transparent: true, depthWrite: false, opacity: l.color[3], blending: /Glow/.test(l.shader) ? THREE.AdditiveBlending : THREE.NormalBlending })
   else m.roughness = 0.75
+  if (l?.shines) { m.emissive.setRGB(...l.shines.slice(0, 3)) }
   return m
 }
 
@@ -79,7 +80,7 @@ window.draw = async (file, w, h) => {
   scene.environmentIntensity = dark ? 0.12 : 0.45
   for (const l of d.lights) {
     const at = V(l.at), sun = l.type == 'Directional'
-    if (l.type == 'Point') { const o = new THREE.PointLight(color(l.color), l.power, l.range); o.position.copy(at); scene.add(o); continue }
+    if (l.type == 'Point') { const o = new THREE.PointLight(color(l.color), l.power * (night ? Math.PI : 1), l.range); o.position.copy(at); if (l.shadows && night) { o.castShadow = true; o.shadow.mapSize.set(1024, 1024); o.shadow.bias = -0.002; o.shadow.normalBias = 0.01 } scene.add(o); continue }
     const o = sun ? new THREE.DirectionalLight(color(l.color), night ? l.power * 2.5 : 2.6) : new THREE.SpotLight(color(l.color), l.power * 1.4, l.range, l.angle * Math.PI / 360, 0.5)
     const mid = sun ? V(d.cameras[0].at) : at
     o.position.copy(sun ? mid.clone().addScaledVector(V(l.way), -60) : at)
@@ -207,7 +208,7 @@ window.draw = async (file, w, h) => {
       }
       e.append(c)
     } else if (t.photo) Object.assign(e.style, { backgroundImage: `url(${t.photo})`, backgroundSize: '100% 100%', borderRadius: '50%', boxSizing: 'border-box', border: '7px solid rgb(191,51,38)', filter: 'saturate(.6) contrast(1.15) brightness(.85)' })
-    else if (t.file) Object.assign(e.style, { backgroundImage: `url(/file${t.file})`, backgroundSize: '100% 100%', opacity: c[3] })
+    else if (t.file) Object.assign(e.style, { backgroundImage: `url(/file${t.file})`, backgroundSize: `${t.w / t.part[2]}px ${t.h / t.part[3]}px`, backgroundPosition: `${-t.part[0] * t.w / t.part[2]}px ${-(1 - t.part[1] - t.part[3]) * t.h / t.part[3]}px`, opacity: c[3] })
     else if (t.rim) Object.assign(e.style, { boxSizing: 'border-box', border: `1.3px solid ${css}` })
     else if (!t.picture) e.style.background = css
     if (t.round) e.style.borderRadius = Math.min(t.round, t.h / 2) + 'px'

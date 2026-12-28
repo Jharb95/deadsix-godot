@@ -202,7 +202,7 @@ namespace DeadSix
         public void Update(float dt)
         {
             time += dt;
-            if (seat != null || rope != null)
+            if (seat != null || chair != null || rope != null)
                 return;
             vel = Vector2.Lerp(vel, velocity, Quick(11f, dt));
             shownPitch = Mathf.Lerp(shownPitch, pitch, Quick(16f, dt));
@@ -406,6 +406,11 @@ namespace DeadSix
             if (rope != null)
             {
                 PoseOnRope();
+                return;
+            }
+            if (chair != null)
+            {
+                PoseAtTable();
                 return;
             }
             var pistol = stock == null;
@@ -956,7 +961,7 @@ namespace DeadSix
                 pole = Vector3.Lerp(pole, pelvis * new Vector3(-0.25f, -0.75f, 1f), crouch * (1f - Calc.Ease(move01)));
             if (rope != null)
                 pole = new Vector3(Out(s) * 0.25f, 0.35f, 1f);
-            pole = seat != null ? new Vector3(Out(s) * 0.22f, 1f, 0.2f) : Vector3.Lerp(pole, new Vector3(Out(s) * 0.05f, -1f, 0.7f), Calc.Ease(crawl01));
+            pole = seat != null || chair != null ? new Vector3(Out(s) * 0.22f, 1f, 0.2f) : Vector3.Lerp(pole, new Vector3(Out(s) * 0.05f, -1f, 0.7f), Calc.Ease(crawl01));
             var bent = (pole - u * Vector3.Dot(pole, u)).normalized;
             var ca = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);
             var knee = from + (u * ca + bent * Mathf.Sqrt(1f - ca * ca)) * l1;

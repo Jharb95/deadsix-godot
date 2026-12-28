@@ -22,7 +22,7 @@ static partial class Program
     };
 
     static HandlingSetup With(HandlingSetup b, float[] k) => new HandlingSetup(b.bar, b.damping, b.grip, k[6], b.response, b.useAuthoredCenter, k[7], k[8], b.rearBonus, k[12],
-        b.handbrakeSeconds, b.turboGain, b.e30, k[0], k[1], k[2], k[3], k[4], k[5], k[9], k[10], k[11], b.swing, b.ease);
+        b.handbrakeSeconds, b.turboGain, b.e30, k[0], k[1], k[2], k[3], k[4], k[5], k[9], k[10], k[11], b.swing, b.ease, b.sliding, b.pitch, b.yaw, b.roll);
 
     static void Tune(string id, string how)
     {

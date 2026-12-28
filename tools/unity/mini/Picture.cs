@@ -26,8 +26,9 @@ namespace UnityEngine
                 shader = m.shader.name,
                 color = C(m.Values.OfType<Color>().Append(m.color).First()),
                 file = picture?.from,
+                shines = m.Values.Count(v => v is Color) > 1 ? C(m.Values.OfType<Color>().ElementAt(1)) : null,
                 edge = m.shader.name.EndsWith("/Mountains") ? m.Values.OfType<Texture2D>().Last().from : null,
-                own = picture is not null && picture.name == "from the model",
+                own = m.HasProperty(Shader.PropertyToID("baseColorFactor")) && (picture is null || picture.name == "from the model"),
                 model = picture?.model,         // for a shape made in code that wears a model's material
                 dots = picture?.from == null && picture?.dots != null ? picture.dots.SelectMany(C).ToArray() : null,
             };
@@ -126,15 +127,17 @@ namespace UnityEngine
         static void Flat(RectTransform t, Vector2 low, List<object> to)
         {
             var size = t.rect;
-            foreach (var g in t.GetComponents<Graphic>().Where(g => g.enabled))
+            var shows = !t.TryGetComponent<Mask>(out var mask) || mask.showMaskGraphic;
+            foreach (var g in t.GetComponents<Graphic>().Where(g => g.enabled && shows))
                 to.Add(new
                 {
                     x = low.x, y = 1080 - low.y - size.height, w = size.width, h = size.height,
                     color = C(g.color),
                     text = (g as Text)?.text, size = (g as Text)?.fontSize, wrap = g is Text { horizontalOverflow: HorizontalWrapMode.Wrap }, bold = (g as Text)?.fontStyle.ToString(), side = (g as Text)?.alignment.ToString(),
                     file = ((g as RawImage)?.texture as Texture2D)?.from,
+                    part = g is RawImage raw ? new[] { raw.uvRect.x, raw.uvRect.y, raw.uvRect.width, raw.uvRect.height } : null,
                     font = (g as Text)?.font?.name, space = (g as Text)?.lineSpacing,
-                    round = g is Image { type: Image.Type.Sliced } i ? 32f / i.pixelsPerUnitMultiplier : 0f, rim = g.name == "Rim",
+                    round = g is Image { type: Image.Type.Sliced } i ? 32f / i.pixelsPerUnitMultiplier : g is RawImage && t.parent.TryGetComponent<Mask>(out _) ? 32f / t.parent.GetComponent<Image>().pixelsPerUnitMultiplier : 0f, rim = g.name == "Rim",
                     picture = g is RawImage,
                     marks = (g as MaskableGraphic)?.mesh.drawn,
                     map = g.name == "Map" ? Map() : null,

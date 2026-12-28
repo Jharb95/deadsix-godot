@@ -23,7 +23,6 @@ namespace DeadSix
         const float Reach = 0.35f;                      // the wheel looks for the ground from this far above its middle
         const float Lock = 36f;                         // degrees the front wheels turn at most
         const float BestSlide = 9f, WorstSlide = 22.5f; // degrees: a tire holds best at the first, and after the second it only slides
-        const float Sliding = 0.8f;                     // share of its grip that is left then
         const float LeansFrom = 0.12f;                  // how far up between the road and the middle of the car its tires push
         const float Heavy = 0.44f;                      // metres above the road: the middle of its weight
         const float Backwards = 11f;                    // metres a second
@@ -216,10 +215,10 @@ namespace DeadSix
             Body.centerOfMass = authoredCenter;
             var s = kind.size;
             // as a box of its size, but slower to roll and to spin around, as GTA does it
-            Body.inertiaTensor = kind.mass / 12f * new Vector3(s.y * s.y + s.z * s.z, 1.15f * (s.x * s.x + s.z * s.z), 1.5f * (s.x * s.x + s.y * s.y));
+            Setup = HandlingSetup.Tuned(kind.id);
+            Body.inertiaTensor = kind.mass / 12f * new Vector3(Setup.pitch * (s.y * s.y + s.z * s.z), Setup.yaw * (s.x * s.x + s.z * s.z), Setup.roll * (s.x * s.x + s.y * s.y));
             Body.inertiaTensorRotation = Quaternion.identity;
             stockCenter = Body.centerOfMass;
-            Setup = HandlingSetup.Tuned(kind.id);
         }
 
         // ================================================================= standing still, and starting again
@@ -484,7 +483,7 @@ namespace DeadSix
             var want = Gripping ? wheelSteer * Setup.tail * Mathf.InverseLerp(2f, 7f, going.z) : 0f;
             var up = turn * Vector3.up;
             var spins = curves + Mathf.Clamp((want - inward) * Mathf.Deg2Rad * Setup.swing, -0.38f * Setup.swing, 0.38f * Setup.swing);
-            Body.AddTorque(up * Mathf.Clamp((spins - Vector3.Dot(Body.angularVelocity, up)) * 14f, -30f, 30f) * (Gripping ? 1f : lined / LetGo), ForceMode.Acceleration);
+            Body.AddTorque(up * Mathf.Clamp((spins - Vector3.Dot(Body.angularVelocity, up)) * 14f, -30f, 30f) * (Gripping ? 1f : lined / LetGo) * Mathf.InverseLerp(2f, 5f, going.z), ForceMode.Acceleration);
         }
 
         void UpdateHandbrake(float dt)
@@ -546,7 +545,7 @@ namespace DeadSix
             if (driven && handbrake && !Burning && gas <= 0f && speed > 1f)     // pulled straight ahead you want to stop: the front brakes help
                 brake = Mathf.Max(brake, 0.6f * (1f - Mathf.Abs(steer)));
             if (Gripping)                               // S too, and steering: the tires are for turning now, or it stops before it's around
-                brake *= 1f - Setup.ease * Mathf.Abs(steer);
+                brake *= 1f - Setup.ease * Mathf.Abs(steer) * Mathf.InverseLerp(1.5f, 5f, speed);        // slow enough it stops, instead of spinning on
             Braking = driven && (brake > 0f || handbrake || Burning);
             var front = Burning ? 0f : kind.front;      // the brake holds those
             float rolls = 0f, turning = 0f;
@@ -753,7 +752,7 @@ namespace DeadSix
             if (sideBoost>0f)
                 grip *= 1f + sideBoost * Mathf.InverseLerp(1f,5f,slide);
             var cling = Burning ? 1f : Gripping ? Setup.corner * Setup.hold : w.front && handbrake ? Mathf.Lerp(1f, Setup.corner, RearLocked ? 0.5f : 1f) : Mathf.Lerp(1f, Setup.corner, cornerGrip);       // more of it sideways, so it still spins its wheels as before
-            var good = slide < peak ? Mathf.Sin(slide / peak * Mathf.PI / 2f) : Mathf.Lerp(1f, Sliding, (slide - peak) / (WorstSlide - peak));
+            var good = slide < peak ? Mathf.Sin(slide / peak * Mathf.PI / 2f) : Mathf.Lerp(1f, Setup.sliding, (slide - peak) / (WorstSlide - peak));
             if (torque != 0f && !handbrake && !Burning)             // a careful foot: only what the bend leaves over, or you'd spin around on every corner
             {
                 var left = Mathf.Sqrt(1f - 0.85f * good * good) * grip * w.radius;
@@ -772,7 +771,7 @@ namespace DeadSix
             var both = new Vector2(push / bite, side / cling).magnitude;
             if (both > grip)
             {
-                var left = grip * (both > grip * 1.25f ? Sliding : 1f) / both;
+                var left = grip * (both > grip * 1.25f ? Setup.sliding : 1f) / both;
                 push *= left;
                 side *= left;
             }
@@ -784,7 +783,7 @@ namespace DeadSix
                 float skid = Mathf.InverseLerp(.12f,.85f,Mathf.Abs(slip)/Mathf.Max(2f,Mathf.Abs(along)));
                 if (skid > 0f)
                 {
-                    float drag = Sliding*grip/Mathf.Sqrt(slip*slip+across*across);
+                    float drag = Setup.sliding*grip/Mathf.Sqrt(slip*slip+across*across);
                     push = Mathf.Lerp(push,-slip*drag,skid);
                     side = Mathf.Lerp(side,-across*drag,skid);
                 }

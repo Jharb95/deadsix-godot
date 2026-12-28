@@ -317,6 +317,19 @@ namespace DeadSix
                 Say("That game is something this version doesn't have.");
         }
 
+        /// <summary>The motel, where nobody shoots.</summary>
+        public void GoToMotel()
+        {
+            if (!Application.CanStreamedLevelBeLoaded("Hub"))
+            {
+                Say("The motel isn't built yet. In Unity: menu Dead Six, Build the motel again.");
+                return;
+            }
+            Mine.Save();
+            Net.Leave();
+            Loading.Go("Hub");
+        }
+
         public void Host()
         {
             if (Net.Host(Net.MaxRaid))

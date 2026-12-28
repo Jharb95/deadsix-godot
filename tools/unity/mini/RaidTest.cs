@@ -2442,7 +2442,12 @@ static partial class Program
             Rest(2f);
             Turn(exit.RopeSpot + Vector3.up * 1.3f);
             Rest(0.3f);
-            Press(Key.E);
+            for (var i = 0; i < 6 && !raid.Riding; i++)             // the host's rope can be down a moment later than yours here
+            {
+                Console.WriteLine($"E at {exit.heli.since:0.0}, {Usable.InReach(p)}");
+                Press(Key.E);
+                Rest(0.5f);
+            }
             Meanwhile("you're on the rope", () => raid.Riding, 3f);
             Rest(3f);
             Expect(p.transform.position.y > 1.5f && raid.how == "", $"it pulls you up: {p.transform.position}");
