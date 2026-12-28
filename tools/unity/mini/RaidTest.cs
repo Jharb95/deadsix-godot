@@ -2382,6 +2382,7 @@ static partial class Program
         Meanwhile("her car is there, and only hers", () => Spawned.Any(c => c.kind.id == "hoshi" && c.whose == "Ann"), 10f);
         var hers = Spawned.First(c => c.whose == "Ann");
         Expect(hers.Prompt(Only<Player>()) is "" or "This is Ann's car", "you can't take it: " + hers.Prompt(Only<Player>()));
+        typeof(RaidGame).GetMethod("Tell", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { new Msg("open").Put(Hatches[1].id) });
         // the cop gets you
         typeof(RaidGame).GetMethod("MakeWanted", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { raid.Me, "test" });
         Meanwhile("the cop is there", () => Vector3.Distance(Person("Cop").At, raid.Me.At) < 3f, 20f);
@@ -2480,9 +2481,11 @@ static partial class Program
         Meanwhile("you see Hanna", () => Vector3.Distance(raid.Me.At, Person("Hanna").At) < 250f, 3f);
         Meanwhile("Hanna is arrested", () => !Person("Hanna").alive, 60f);
         p = Only<Player>();
-        p.move.Teleport(raid.exits[0].transform.position + Vector3.up * 0.1f, 0f);
-        Meanwhile("you're out", () => raid.how != "", 15f);
-        Expect(raid.how == "left", raid.how);
+        Expect(Hatches.Length == Hatch.places.Length, $"the hatches are there: {Hatches.Length}");
+        Meanwhile("Hanna's C4 opened one", () => Hatches[1].open, 10f);
+        p.move.Teleport(Hatches[1].transform.position + Vector3.up * 0.1f, 0f);
+        Meanwhile("you're out through it", () => raid.how != "", 5f);
+        Expect(raid.how == "left" && raid.byWhom == "Escape hatch", $"{raid.how} {raid.byWhom}");
         Rest(0.5f);
         Click("Go home");
         Meanwhile("you're home", () => Home && Controls.enabled, 20f);

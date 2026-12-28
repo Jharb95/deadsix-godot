@@ -18,9 +18,21 @@ document.body.prepend(gl.domElement)
 const around = new THREE.PMREMGenerator(gl).fromScene(new RoomEnvironment(), 0.04).texture
 const files = {}, pictures = {}
 const model = f => files[f] ??= new GLTFLoader().loadAsync('/file' + f)
+// the shaft under a hatch: the same Shaft.hlsl as in Unity, put into the words of WebGL
+let shaft
+const hole = async () => {
+  shaft ??= (await (await fetch('/shaft')).text()).replace(/#.*$/gm, '').replace(/\bfloat([234])\b/g, 'vec$1').replace(/\blerp\b/g, 'mix').replace(/\bfrac\b/g, 'fract').replace(/\bsaturate\(/g, 'sat(')
+    .replace(/vec3 own = 0;/, 'vec3 own = vec3(0.);').replace(/own = 0;/, 'own = vec3(0.);')
+  return new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'varying vec3 at, eye; void main() { at = position; eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec3 at, eye; float sat(float x) { return clamp(x, 0., 1.); } ${shaft} void main() { gl_FragColor = vec4(Shaft(at, at - eye, vec3(.511, 3.4, .661), vec3(.30, .34, .45), vec3(1., .62, .3), 0.), 1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` })
+}
 const picture = f => pictures[f] ??= new THREE.TextureLoader().loadAsync('/file' + f).then(t => { t.wrapS = t.wrapT = /everest_/.test(f) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t })
 
 async function look(l, own) {
+  if (/Hatch/.test(l?.shader)) return hole()
   if (own && (!l || l.own)) {
     if (!l || l.color.slice(0, 3).every(v => v == 1)) return own
     const dyed = own.clone()                      // a perk's color and so on
