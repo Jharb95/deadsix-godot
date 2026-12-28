@@ -7,8 +7,8 @@ namespace DeadSix
 {
     /// <summary>
     /// A panel with buttons, switches and sliders for testing. F1 or ` (the key above Tab) opens and closes it, and the game
-    /// goes on behind it. The local Studio build starts with tools available. Change the setting in the main menu
-    /// or with Ctrl + Alt + Shift + D. Each mode still decides which actions and roles it supports.
+    /// goes on behind it. Tools start enabled in Unity and in the built game. The main menu and Ctrl + Alt + Shift + D
+    /// share the same saved setting. Each mode still decides which actions and roles it supports.
     /// </summary>
     public class DebugMenu : MonoBehaviour
     {
@@ -31,6 +31,7 @@ namespace DeadSix
             PlayerPrefs.SetInt(Preference, Available ? 0 : 1);
             PlayerPrefs.Save();
         }
+
         public static bool KeyPressed => Available && (Controls.Pressed(Key.F1) || Controls.Pressed(Key.Backquote));
 
         public bool Open => gameObject.activeSelf;
@@ -54,7 +55,7 @@ namespace DeadSix
             return m;
         }
 
-        /// <summary>The key combination that shows or hides it in finished copies. Returns what to tell the player, or null.</summary>
+        /// <summary>The key combination that locks it away or brings it back in finished copies. Returns what to tell the player, or null.</summary>
         public static string Unlock()
         {
             var k = Keyboard.current;
