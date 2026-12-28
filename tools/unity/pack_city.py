@@ -422,6 +422,14 @@ def write(d, raw, order, stacks, shapes):
         v = d["volumes"][side]
         n = int(np.prod(v["size"]))
         o.put("iii", *v["size"])
+        if side == "inside":                             # CityLook.hlsl has this size as plain numbers: with an old one, every room is lit by the wrong spot
+            look = os.path.join(HERE, "../../unity/Assets/Resources/City/CityLook.hlsl")
+            text = open(look, newline="").read()
+            fixed, found = re.subn(r"p / float3\(\d+, \d+, \d+\)(?=, 0\)\.rgb;)", "p / float3(%d, %d, %d)" % tuple(v["size"]), text)
+            if found != 1:
+                raise SystemExit("CityLook.hlsl: where is the size of _CityInside?")
+            if fixed != text:
+                open(look, "w", newline="").write(fixed)
         o.many(np.array(raw[v["at"]:v["at"] + n * 3]).reshape(-1, 3).T)         # all red, then all green, then all blue
     # shapes
     flat, where = [], {}

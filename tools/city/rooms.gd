@@ -386,6 +386,7 @@ const NAMES := {"police": "Police station", "bank": "Ramo's Bank", "hospital": "
 const SMALL := [["laundry", "Laundry"], ["grocery", "Grocery store"], ["clothes", "Clothes store"], ["barber", "Barber"], ["books", "Book store"],
 	["hardware", "Hardware store"], ["bar", "Jimmy Geez"], ["restaurant", "Restaurant"], ["office", "Office"], ["jewelry", "Jewelry store"]]
 const JEWELER := "house79"          # this one sells jewelry, whatever its turn says
+const THIRD_BAR := "house87"        # was closed until Muzz wanted a real bar in it; takes no turn, so every other shop stays what it was
 
 
 func build(what: Dictionary) -> void:
@@ -1578,9 +1579,13 @@ func dealership() -> void:
 func small_shop() -> void:
 	var hw: float = b["w"] / 2
 	var hd: float = b["d"] / 2
-	var kind := 9 if b["name"] == JEWELER else _shop % 9
+	var third: bool = b["name"] == THIRD_BAR
+	var kind := 9 if b["name"] == JEWELER else 6 if third else _shop % 9
 	places.append([kit.frame, SMALL[kind][0], SMALL[kind][1]])
-	_shop += 1
+	if third:
+		facade.shop_number += 1                          # the name its closed front used
+	else:
+		_shop += 1
 	var names := [["WASH & DRY", "COIN LAUNDRY", "LAUNDROMAT"], ["CORNER DELI", "MILL ST. GROCERY", "24H MARKET"], ["THRIFT STORE", "SECOND CHANCE CLOTHES", "TAILOR"], ["BARBER", "HAIR & NAILS", "CLEAN CUTS"],
 		["RIVERSIDE BOOKS", "OLD TOWN BOOKS", "COMICS & BOOKS"], ["KILN LANE HARDWARE", "PAINT & TOOLS", "HARDWARE"], [facade.BAR, facade.BAR, facade.BAR], ["NOODLE HOUSE", "PIZZERIA", "GRILL HOUSE"], ["TRAVEL AGENCY", "TAX & NOTARY", "INSURANCE"], ["GOLD & DIAMONDS", "GOLD & DIAMONDS", "GOLD & DIAMONDS"]]
 	var floors := [["floortile", Color(0.74, 0.76, 0.76)], ["floortile", Color(0.72, 0.68, 0.6)], ["oak", Color(0.75, 0.66, 0.58)], ["tiles", Color(0.85, 0.85, 0.85)], ["oldwood", Color(0.7, 0.6, 0.5)], ["garagefloor", Color(0.75, 0.74, 0.7)],
@@ -1702,6 +1707,13 @@ func small_shop() -> void:
 			on("tv", -ix + 4.4, zb + 0.08, 0, 2.1)
 			on("guitar", ix - 0.01, (zb + iz) / 2, -90, 2.4)
 			on("poster_4", ix - 0.01, (zb + iz) / 2 + 1.2, -90, 1.7)
+			if third:                                        # not as wide as the other two: two more places to sit in the middle and by the window
+				p("table_cafe_round", -0.4, 1.6)
+				on("table_set", -0.4, 1.6, 40, 0.747)
+				p("chair_dining", -0.4, 0.65, 0)
+				p("chair_dining", -0.4, 2.55, 180)
+				p("chair_dining", ix - 2.7, iz - 2.4, 90)
+				on("glasses", ix - 1.8, iz - 2.4, 20, 0.747)
 		7:
 			for i in 3:
 				var q := Vector2(-ix + 2.0 + (i % 2) * 3.0, iz - 2.0 - (i / 2) * 2.4)
