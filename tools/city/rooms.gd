@@ -380,7 +380,7 @@ func up_to(i: int) -> void:
 
 
 # ---------------------------------------------------------------- which is which
-const NAMES := {"police": "Police station", "bank": "Bank", "hospital": "Hospital", "apartments": "Apartments", "supermarket": "Supermarket",
+const NAMES := {"police": "Police station", "bank": "Ramo's Bank", "hospital": "Hospital", "apartments": "Apartments", "supermarket": "Supermarket",
 	"construction": "Building site", "club": "Grandma's strip club", "warehouse": "Warehouse", "hotel": "Hotel", "garage": "Parking garage", "autoshop": "Car repair",
 	"minimart": "Gas station", "pharmacy": "Pharmacy", "electronics": "Electronics store", "cafe": "Cafe", "pawnshop": "Pawn shop", "dealership": "Car dealership"}
 const SMALL := [["laundry", "Laundry"], ["grocery", "Grocery store"], ["clothes", "Clothes store"], ["barber", "Barber"], ["books", "Book store"],
@@ -779,7 +779,7 @@ func bank() -> void:
 		kit.group(b["name"] + "_doors", 130.0)
 		kit.put("bank_door_" + s, hinge)
 		kit.room = inside
-	letters("FIRST HARBOR BANK", 0, 4.78 - 0.62, 0.14, 0.55, "steel", Color(0.62, 0.50, 0.25))
+	letters("RAMO'S BANK", 0, 4.78 - 0.62, 0.14, 0.55, "steel", Color(0.62, 0.50, 0.25))
 	letters("BANK", 15.2, 9.6, 0.5, 0.8, "glow_white", Color.WHITE, 0, "Oswald-Bold", Color(0.05, 0.10, 0.18))
 
 
