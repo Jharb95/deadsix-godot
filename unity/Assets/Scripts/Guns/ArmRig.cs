@@ -53,9 +53,10 @@ namespace DeadSix
         /// <summary>
         /// Pose both arms for this frame. held: where the gun's own object is; at: where its model is (both seen from the eyes).
         /// reload: how far along, otherwise -1. pumping: 0..1 after a shot, 1 = done. kick: 1 right after a shot,
-        /// fading to 0. empty: the gun was shot dry. swing: how much you bob as you walk.
+        /// fading to 0. empty: the gun was shot dry. swing: how much you bob as you walk. givenUp: seconds into putting your hands up
+        /// (see SurrenderMoves), walking: 0..1.
         /// </summary>
-        public void Pose(GunModel gun, Place held, Place at, float reload, float pumping, float kick, bool empty, LeftHand busy, Vector3 swing)
+        public void Pose(GunModel gun, Place held, Place at, float reload, float pumping, float kick, bool empty, LeftHand busy, Vector3 swing, float givenUp = 0f, float walking = 0f)
         {
             var id = gun.stats.id;
             var leftHand = gun.stats.OneHanded ? Resting(id, at) : Grips.Get(id, "L");
@@ -93,8 +94,17 @@ namespace DeadSix
                 busy.PoseWrap(left, right, shoulderL, elbowL, new Hand(at * leftHand.wrist, leftHand.fingers), new Hand(at * rightHand.wrist, rightHand.fingers), shoulder, elbow, swing);
                 return;
             }
-            right.Reach(shoulder, new Hand(at * rightHand.wrist, rightHand.fingers), elbow);
-            left.Reach(shoulderL, busy.Hold(new Hand(at * leftHand.wrist, leftHand.fingers)), elbowL);
+            var onRight = new Hand(at * rightHand.wrist, rightHand.fingers);
+            var onLeft = busy.Hold(new Hand(at * leftHand.wrist, leftHand.fingers));
+            Vector3 fromL = shoulderL, toL = elbowL;
+            if (givenUp > 0f)
+            {
+                var pistol = gun.stats.OneHanded;
+                onRight = SurrenderMoves.Own(givenUp, 1, pistol, right, onRight, Time.time, walking, swing, ref shoulder, ref elbow);
+                onLeft = SurrenderMoves.Own(givenUp, 0, pistol, left, onLeft, Time.time, walking, swing, ref fromL, ref toL);
+            }
+            right.Reach(shoulder, onRight, elbow);
+            left.Reach(fromL, onLeft, toL);
         }
 
         /// <summary>The left hand when it isn't holding anything: loose, and off the screen. In the gun's space.</summary>
