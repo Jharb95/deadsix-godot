@@ -17,7 +17,6 @@ namespace DeadSix
         // seen from the eyes: x right, y up, -z forward. Turns in radians.
         static readonly Vector3 pistolTurn = new Vector3(0.05f, 0.05f, 0.10f);
         static readonly Vector3 sprintAt = new Vector3(-0.04f, -0.04f, 0.02f), sprintTurn = new Vector3(-0.25f, 0.55f, 0.25f);
-        static readonly Vector3 sprintAtPistol = new Vector3(0.03f, -0.03f, 0.04f), sprintTurnPistol = new Vector3(0.70f, 0.02f, 0.08f);
         const float PistolArmsOut = 0.13f;              // pistols are aimed with the arms stretched further out
         static readonly Vector3 reloadAt = new Vector3(-0.06f, 0.055f, -0.06f), reloadTurn = new Vector3(0.38f, 0.12f, -0.50f);
         static readonly Vector3 tubeAt = new Vector3(-0.13f, 0.10f, -0.20f), tubeTurn = new Vector3(0.55f, 0.22f, -1.05f);
@@ -596,10 +595,17 @@ namespace DeadSix
             var turn = new Vector3(0, sway.x * 2f * loose, sway.x * 3f + kickRoll * kick * 0.02f);
 
             g.sprint = Mathf.Lerp(g.sprint, move.sprinting ? 1f : 0f, Calc.Toward(9f, dt));
-            at += (pistol ? sprintAtPistol : sprintAt) * g.sprint;
-            turn += (pistol ? sprintTurnPistol : sprintTurn) * g.sprint;
             if (pistol)
-                turn += pistolTurn * (loose * (1f - g.sprint));
+            {
+                PistolRun.At(move.bobTime, out var runAt, out var runTurn);
+                at = Vector3.Lerp(at, runAt + new Vector3(-sway.x, sway.y - move.landDip * 0.3f, 0), g.sprint);
+                turn = Vector3.Lerp(turn + pistolTurn * loose, runTurn, g.sprint);
+            }
+            else
+            {
+                at += sprintAt * g.sprint;
+                turn += sprintTurn * g.sprint;
+            }
             var away = g.sprint;
 
             // reload: dip, tilt, jolt

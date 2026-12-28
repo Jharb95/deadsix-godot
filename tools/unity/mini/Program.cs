@@ -65,6 +65,7 @@ static partial class Program
                 case "stash": Stash(); break;
                 case "cars": Cars(); break;
                 case "body": Body(); break;
+                case "run-picture": RunPictures(args[1]); break;
                 case "body-picture": BodyPictures(args[1]); break;
                 case "own-car": OwnCar(); break;
                 case "drive": Drive(args.Length > 1 ? args[1] : null); break;

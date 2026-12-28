@@ -37,7 +37,7 @@ namespace DeadSix
         readonly List<GameObject> shapes = new List<GameObject>();
         protected bool down;                        // on their knees, without a gun: a teammate has to help them up
         bool wasDown;
-        /// <summary>Nobody to shoot at: a long gun is held slanted across the chest, a pistol is in the waistband. Set it before they get a gun.</summary>
+        /// <summary>Nobody to shoot at: a long gun is held slanted across the chest, a pistol hangs in the right hand. Set it before they get a gun.</summary>
         public bool atEase;
         /// <summary>The car they sit in. Without one, somebody who sits isn't drawn.</summary>
         [NonSerialized] public Car ride;
@@ -172,10 +172,8 @@ namespace DeadSix
 
         void Grip()
         {
-            var tucks = atEase && gun != null && !SoldierBody.LongGun(gun.stats.id);
             body.atEase = atEase;
-            body.Hold(NoGun || tucks ? null : gun);
-            body.Tuck(NoGun || !tucks ? null : gun);
+            body.Hold(NoGun ? null : gun);
         }
 
         int layer = Layers.World;
@@ -314,9 +312,10 @@ namespace DeadSix
             set => model.localScale = Vector3.one * (standing = value);
         }
 
-        /// <summary>0..1: a gun held at ease is held up into view, for yourself.</summary>
-        public void Lift(float by, Vector3 eyes)
+        /// <summary>0..1: a gun held at ease is held up into view, for yourself. up: how far you look up, in degrees.</summary>
+        public void Lift(float by, Vector3 eyes, float up)
         {
+            body.eyesUp = up;
             body.lift = by;
             body.eyes = Axes.Flip(model.InverseTransformPoint(eyes));
         }
@@ -445,7 +444,6 @@ namespace DeadSix
             Foe = false;
             DropGun();
             body.Hold(null);
-            body.Tuck(null);
             var side = transform.right * Vector3.Dot(dir, transform.right);
             var parts = SoldierLooks.Parts(out var meshes);
             severed = Severed.Off(limb, model, bones, SoldierLooks.Get(look).Files);

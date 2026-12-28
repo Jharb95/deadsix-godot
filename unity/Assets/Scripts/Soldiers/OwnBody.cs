@@ -6,7 +6,7 @@ namespace DeadSix
 {
     /// <summary>
     /// Your own body: the soldier others see, but yours. In a car you see it at the wheel, from behind and from the seat; at home also when you walk around
-    /// and look down, with your gun held across your chest, or your pistol in your waistband. When you look out of its eyes the head isn't drawn (tools/gore cuts the model in pieces anyway), but
+    /// and look down, with your gun held across your chest, or your pistol beside your thigh. When you look out of its eyes the head isn't drawn (tools/gore cuts the model in pieces anyway), but
     /// the shadow still has one.
     /// </summary>
     public class OwnBody : MonoBehaviour
@@ -131,7 +131,7 @@ namespace DeadSix
             walking = true;
             me.now.at = new Vector3(eye.x, player.transform.position.y, eye.z) + shift;
             me.transform.SetPositionAndRotation(me.now.at, turn);
-            me.Lift(1f - Calc.Smooth(0f, -SeesGunFrom, -player.move.pitch), eye);
+            me.Lift(1f - Calc.Smooth(0f, -SeesGunFrom, -player.move.pitch), eye, player.move.pitch);
         }
     }
 }
