@@ -213,7 +213,7 @@ namespace DeadSix
             var movable = new List<NavMeshBuildMarkup>();
             foreach (var o in FindObjectsByType<NavMeshObstacle>(FindObjectsInactive.Include))
                 movable.Add(new NavMeshBuildMarkup { root = o.transform, ignoreFromBuild = true });
-            NavMeshBuilder.CollectSources(all, 1 << Layers.World, NavMeshCollectGeometry.PhysicsColliders, 0, movable, sources);
+            NavMeshBuilder.CollectSources(all, 1 << Layers.World | 1 << Layers.Glass, NavMeshCollectGeometry.PhysicsColliders, 0, movable, sources);     // nobody plans a way through a window
             var size = NavMesh.GetSettingsByIndex(0);
             size.agentRadius = 0.4f;
             size.agentHeight = 1.8f;

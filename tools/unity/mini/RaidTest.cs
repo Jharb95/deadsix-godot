@@ -270,6 +270,7 @@ static partial class Program
         Locked();
         ThroughWalls();
         WhaleEgg();
+        Glass();
         BankFront();
         Vault();
         Things();
@@ -2315,6 +2316,12 @@ static partial class Program
         InTheCity();
         foreach (var f in raid.fighters)
             f.shield = 1e9f;
+        // two teller windows: one with a hole, one gone. The others see the same, whether they're here yet or not
+        var tellers = CityMap.Now.panes.Where(q => CityMap.Now.bank.Inside(q.Middle)).ToArray();
+        tellers[0].Shot(tellers[0].Middle, tellers[0].transform.forward);
+        tellers[1].Shot(tellers[1].Middle, tellers[1].transform.forward);
+        tellers[1].Shot(tellers[1].Middle, tellers[1].transform.forward);
+        Expect(tellers[0].state == Pane.Cracked && tellers[1].state == Pane.Gone, "two teller windows are shot at");
         Meanwhile("they're in the city too", () => Person("Ann") is Raider a && a.alive && Person("Cop") is Raider c && c.alive, 60f);
         Raider Ann() => Person("Ann");
         // your drill on the vault: Ann sees the bar, the cop doesn't
@@ -2414,6 +2421,9 @@ static partial class Program
         InTheCity();
         Expect(raid.fighters.Count == 25 && raid.exits.Count == 3 && Boxes.Count > 200, $"you know everybody and everything: {raid.fighters.Count}, {raid.exits.Count}, {Boxes.Count}");
         var p = Only<Player>();
+        var tellers = CityMap.Now.panes.Where(q => CityMap.Now.bank.Inside(q.Middle)).ToArray();
+        Meanwhile("the teller windows Hanna shot at are broken here too", () => tellers[0].state == Pane.Cracked && tellers[1].state == Pane.Gone, 20f);
+        Expect(tellers[0].GetComponentsInChildren<MeshRenderer>().Length == 1 && !tellers[1].GetComponent<BoxCollider>().enabled && tellers.Count(q => q.state != Pane.Whole) == 2, "one has its hole, the other is out of the way, the rest are whole");
         var vault = Boxes.Values.Single(b => b.IsVault);
         Meanwhile("Hanna's drill is on the vault", () => vault.Drilling, 20f);
         Rest(0.2f);

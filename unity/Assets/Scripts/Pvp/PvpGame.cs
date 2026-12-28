@@ -709,6 +709,8 @@ namespace DeadSix
         public void BotShot(PvpBot b, Vector3 end)
         {
             Net.Send(new Msg("bot shot").Put(b.id).Put(b.now.gun).Put(end), Net.Everyone, Way.Fast);
+            if (b.me.body)
+                Pane.Along(b.me.body.Eye, end);         // windows in the way crack and come down
             ShowShot(b.me, b.now.gun, end);
         }
 

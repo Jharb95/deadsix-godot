@@ -40,6 +40,7 @@ namespace DeadSix
             public int[] faces;
             public Bounds around;
             public List<Goods> goods = new List<Goods>();
+            public List<Glass> glass = new List<Glass>();
             internal int filled, faced;
         }
 
@@ -48,6 +49,25 @@ namespace DeadSix
         {
             public bool open;                       // only shows once it's empty: the drawers somebody left open
             public int loot, first, count;
+        }
+
+        /// <summary>The part of a block's faces that is one pane of glass, standing upright, and where that is.</summary>
+        public struct Glass
+        {
+            public int first, count;
+            public bool far;                        // in a model's simple copy for far away
+            public Vector3 middle, normal;          // normal: out of it, level
+            public float wide, tall;
+            public Vector3 wholeMiddle;             // of the sheet it was cut from: big ones are cut where their bars are
+            public float wholeWide;
+        }
+
+        /// <summary>A window that can be shot out: one pane, and every block that draws it (a model can have a simpler copy for far away).</summary>
+        public class Window
+        {
+            public Vector3 middle, normal;
+            public float wide, tall;
+            public List<(Block block, int first, int count)> parts = new List<(Block, int, int)>();
         }
 
         public struct Lamp
@@ -110,6 +130,7 @@ namespace DeadSix
             public byte[] color, pane;
             public Vector2[] uv;
             public int[] faces;
+            public Glass[] panes;                   // which of its faces are panes, with first and count in `faces`; null: none
         }
 
         class Shape
@@ -144,6 +165,7 @@ namespace DeadSix
         public int added;                           // how many of the loot, at the end, came with furniture you copied
         public List<Item> items = new List<Item>();
         public List<Moving> moving = new List<Moving>();
+        public List<Window> windows = new List<Window>();       // panes that break when they're shot
 
         BinaryReader r;
         Shape[] shapes;                             // these three only while editing
@@ -239,7 +261,10 @@ namespace DeadSix
                 });
             }
             if (!apart)
+            {
+                FindWindows();
                 (shapes, things, solidsWere) = (null, null, null);
+            }
         }
 
         void ReadItems()
@@ -322,6 +347,7 @@ namespace DeadSix
                     all.Add(thing);
                 }
                 hard.AddRange(SolidsOf(t));
+                hard.AddRange(FrameOf(t));
                 odd.AddRange(t.hulls.Select(h => Array.ConvertAll(h, t.now.MultiplyPoint3x4)));
             }
             hulls = odd.ToArray();
@@ -385,6 +411,23 @@ namespace DeadSix
                 }
                 yield return s;
             }
+        }
+
+        // the brass posts at both ends of a bank counter's glass and the bar over it, as tools/city/props.gd draws them: middle and size
+        static readonly (Vector3 at, Vector3 size)[] tellerFrame =
+        {
+            (new Vector3(-0.735f, 1.575f, -0.005f), new Vector3(0.03f, 0.95f, 0.05f)), (new Vector3(0.735f, 1.575f, -0.005f), new Vector3(0.03f, 0.95f, 0.05f)),
+            (new Vector3(0f, 2.025f, -0.005f), new Vector3(1.5f, 0.05f, 0.05f)),
+        };
+
+        /// <summary>The frame of the glass on a bank counter is solid too. The glass itself is a window, see FindWindows.</summary>
+        IEnumerable<Solid> FrameOf(Item t)
+        {
+            if (t.model != "teller")
+                yield break;
+            var big = t.now.lossyScale;
+            foreach (var (at, size) in tellerFrame)
+                yield return new Solid { at = t.now.MultiplyPoint3x4(at), turn = t.now.rotation, size = Vector3.Scale(size, new Vector3(Mathf.Abs(big.x), Mathf.Abs(big.y), Mathf.Abs(big.z))) };
         }
 
         /// <summary>What a piece looks like from nearby, with its own 0, 0, 0: a mesh for each of the materials it uses. For the editor.</summary>
@@ -464,6 +507,8 @@ namespace DeadSix
                 p.uv = Many<Vector2>(n);
                 p.pane = r.ReadBytes(n * 2);
                 p.faces = n < 65536 ? Array.ConvertAll(Many<ushort>(k), x => (int)x) : Many<int>(k);
+                if (p.kind == GlassKind && p.stock == 0)
+                    FindPanes(p);
                 foreach (var v in p.at)
                 {
                     low = Vector3.Min(low, v);
@@ -494,6 +539,273 @@ namespace DeadSix
             return m;
         }
 
+        // ================================================================= glass that can be shot out
+        const int GlassKind = 3;                    // the material, see CityMap.Materials
+        const int FarGroups = 4;                    // from this group on: the simple copies for far away, see CityMap.Reach
+        const float Thin = 0.03f, Smallest = 0.35f; // metres: a pane is no thicker and no smaller than this
+        const float Widest = 2.4f;                  // a wider sheet is cut into panes
+
+        static Vector3 Level(Vector3 n) => new Vector3(n.x, 0f, n.z).normalized;
+
+        /// <summary>
+        /// Finds the panes in the glass of a model or a front: flat, upright rectangles (or thin boxes) that touch no other glass. Display
+        /// cases, drinking glasses and the splinters in a broken window aren't. The panes' faces go to the end of the list, pane by pane.
+        /// </summary>
+        static void FindPanes(Piece p)
+        {
+            var count = p.faces.Length / 3;
+            if (count == 0)
+                return;
+            // corners in the same place are one corner
+            var place = new Dictionary<(int, int, int), int>();
+            var same = new int[p.at.Length];
+            for (var i = 0; i < p.at.Length; i++)
+            {
+                var key = (Mathf.RoundToInt(p.at[i].x * 1000f), Mathf.RoundToInt(p.at[i].y * 1000f), Mathf.RoundToInt(p.at[i].z * 1000f));
+                if (!place.TryGetValue(key, out same[i]))
+                    place[key] = same[i] = i;
+            }
+            var group = new int[p.at.Length];
+            for (var i = 0; i < group.Length; i++)
+                group[i] = i;
+            int Top(int i)
+            {
+                while (group[i] != i)
+                    i = group[i] = group[group[i]];
+                return i;
+            }
+            for (var f = 0; f < count; f++)
+                for (var k = 1; k < 3; k++)
+                    group[Top(same[p.faces[f * 3 + k]])] = Top(same[p.faces[f * 3]]);
+            var sheets = new Dictionary<int, List<int>>();
+            for (var f = 0; f < count; f++)
+            {
+                var top = Top(same[p.faces[f * 3]]);
+                if (!sheets.TryGetValue(top, out var faces))
+                    sheets[top] = faces = new List<int>();
+                faces.Add(f);
+            }
+            var rest = new List<int>();
+            var found = new List<(Glass pane, List<int> faces)>();
+            foreach (var faces in sheets.Values.OrderBy(l => l[0]))
+            {
+                if (Sheet(p, faces) is Glass g)
+                    found.Add((g, faces));
+                else
+                    rest.AddRange(faces);
+            }
+            if (found.Count == 0)
+                return;
+            var cut = new List<(Glass pane, int[] corners)>();          // new faces, three corners each
+            var whole = new List<(Glass pane, List<int> faces)>();
+            foreach (var (g, faces) in found)
+                if (g.wide > Widest && faces.Count == 2 && Cut(p, g, faces, cut))
+                    continue;
+                else
+                    whole.Add((g, faces));
+            var order = new List<int>();
+            foreach (var f in rest)
+                order.AddRange(new[] { p.faces[f * 3], p.faces[f * 3 + 1], p.faces[f * 3 + 2] });
+            var panes = new List<Glass>();
+            foreach (var (g, faces) in whole)
+            {
+                var pane = g;
+                (pane.first, pane.count) = (order.Count, faces.Count * 3);
+                foreach (var f in faces)
+                    order.AddRange(new[] { p.faces[f * 3], p.faces[f * 3 + 1], p.faces[f * 3 + 2] });
+                panes.Add(pane);
+            }
+            foreach (var (g, corners) in cut)
+            {
+                var pane = g;
+                (pane.first, pane.count) = (order.Count, corners.Length);
+                order.AddRange(corners);
+                panes.Add(pane);
+            }
+            p.faces = order.ToArray();
+            p.panes = panes.ToArray();
+        }
+
+        /// <summary>Is this glass, which hangs together, one upright pane? Then where it is and how big.</summary>
+        static Glass? Sheet(Piece p, List<int> faces)
+        {
+            Vector3 Corner(int f, int k) => p.at[p.faces[f * 3 + k]];
+            Vector3 Across(int f) => Vector3.Cross(Corner(f, 1) - Corner(f, 0), Corner(f, 2) - Corner(f, 0));
+            var biggest = faces.OrderByDescending(f => Across(f).sqrMagnitude).First();
+            var n = Across(biggest).normalized;
+            if (Mathf.Abs(n.y) > 0.05f)
+                return null;                            // a shelf, or the top of a case
+            n = Level(n);
+            var right = Vector3.Cross(Vector3.up, n);
+            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
+            var flat = 0f;
+            foreach (var f in faces)
+            {
+                for (var k = 0; k < 3; k++)
+                {
+                    var c = Corner(f, k);
+                    var q = new Vector3(Vector3.Dot(c, right), c.y, Vector3.Dot(c, n));
+                    (low, high) = (Vector3.Min(low, q), Vector3.Max(high, q));
+                }
+                var a = Across(f);
+                if (Mathf.Abs(Vector3.Dot(a.normalized, n)) > 0.99f)
+                    flat += a.magnitude * 0.5f;
+            }
+            var size = high - low;
+            if (size.z > Thin || size.x < Smallest || size.y < Smallest)
+                return null;
+            var sides = flat / (size.x * size.y);       // one for a sheet, two for a thin box
+            if (sides < 0.94f || sides > 2.06f || sides > 1.06f && sides < 1.94f)
+                return null;                            // splinters, or not a rectangle
+            var mid = (low + high) * 0.5f;
+            var middle = right * mid.x + Vector3.up * mid.y + n * mid.z;
+            return new Glass { middle = middle, normal = n, wide = size.x, tall = size.y, wholeMiddle = middle, wholeWide = size.x };
+        }
+
+        /// <summary>
+        /// A wide sheet becomes panes of its own, with corners of their own. As wide as the bars in front of it stand apart in tools/city:
+        /// 2.1 metres in the front of a showroom, 1.75 over a shop's door, 1.5 in the glass walls inside.
+        /// </summary>
+        static bool Cut(Piece p, Glass g, List<int> faces, List<(Glass, int[])> into)
+        {
+            var corners = faces.SelectMany(f => new[] { p.faces[f * 3], p.faces[f * 3 + 1], p.faces[f * 3 + 2] }).Distinct().ToArray();
+            if (corners.Length != 4)
+                return false;
+            var right = Vector3.Cross(Vector3.up, g.normal);
+            int At(bool east, bool top) => corners.OrderBy(c => (Vector3.Dot(p.at[c] - g.middle, right) > 0f == east ? 0 : 1) + (p.at[c].y > g.middle.y == top ? 0 : 1)).First();
+            int[] from = { At(false, false), At(true, false), At(true, true), At(false, true) };
+            if (from.Distinct().Count() != 4)
+                return false;
+            var f0 = faces[0];
+            var turned = Vector3.Dot(Vector3.Cross(p.at[p.faces[f0 * 3 + 1]] - p.at[p.faces[f0 * 3]], p.at[p.faces[f0 * 3 + 2]] - p.at[p.faces[f0 * 3]]), g.normal) < 0f;
+            var each = g.tall > 4f ? 2.1f : g.tall < 1.3f ? 1.75f : 1.5f;
+            var n = Mathf.Max(2, Mathf.RoundToInt(g.wide / each));
+            var first = p.at.Length;
+            Array.Resize(ref p.at, first + n * 4);
+            Array.Resize(ref p.normal, (first + n * 4) * 3);
+            Array.Resize(ref p.color, (first + n * 4) * 4);
+            Array.Resize(ref p.uv, first + n * 4);
+            Array.Resize(ref p.pane, (first + n * 4) * 2);
+            for (var i = 0; i < n; i++)
+            {
+                for (var k = 0; k < 4; k++)
+                {
+                    var along = (i + (k == 1 || k == 2 ? 1f : 0f)) / n;
+                    int a = k < 2 ? from[0] : from[3], b = k < 2 ? from[1] : from[2], to = first + i * 4 + k;
+                    p.at[to] = Vector3.Lerp(p.at[a], p.at[b], along);
+                    p.uv[to] = Vector2.Lerp(p.uv[a], p.uv[b], along);
+                    Array.Copy(p.normal, a * 3, p.normal, to * 3, 3);
+                    Array.Copy(p.color, a * 4, p.color, to * 4, 4);
+                    Array.Copy(p.pane, a * 2, p.pane, to * 2, 2);
+                }
+                var c = first + i * 4;
+                var pane = g;
+                pane.wide = g.wide / n;
+                pane.middle = g.middle + right * ((i + 0.5f) / n - 0.5f) * g.wide;
+                into.Add((pane, turned ? new[] { c, c + 2, c + 1, c, c + 3, c + 2 } : new[] { c, c + 1, c + 2, c, c + 2, c + 3 }));
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Which panes break when they're shot: all of them, except those in the outside walls of the bank (nobody gets in there but through
+        /// the front door, see City/BankDoor.cs) and those inside something solid, like the door of a fridge. A pane that had a thin solid
+        /// box in its place loses that: the game puts a pane there that people bump into and bullets go through (World/Pane.cs).
+        /// </summary>
+        void FindWindows()
+        {
+            var doors = moving.Where(m => m.name == "bank_door_l" || m.name == "bank_door_r").ToArray();
+            var bank = doors.Length == 2 ? Matrix4x4.TRS((doors[0].at + doors[1].at) * 0.5f, doors[0].turn, Vector3.one).inverse : (Matrix4x4?)null;
+            bool InBankWall(Vector3 at)
+            {
+                if (bank == null)
+                    return false;
+                var q = bank.Value.MultiplyPoint3x4(at);        // z points to the street, the bank is 34 wide and 28 deep behind the doors
+                bool within(float more) => Mathf.Abs(q.x) < 17f + more && q.z < more && q.z > -28f - more;
+                return q.y > -1f && within(0.5f) && !within(-1f);
+            }
+            var gone = new bool[solids.Length];
+            var near = new Dictionary<(int, int), List<int>>();
+            for (var i = 0; i < solids.Length; i++)
+            {
+                // every square of 4 m that it reaches into
+                var s = solids[i];
+                var x = s.turn * new Vector3(s.size.x * 0.5f, 0f, 0f);
+                var y = s.turn * new Vector3(0f, s.size.y * 0.5f, 0f);
+                var z = s.turn * new Vector3(0f, 0f, s.size.z * 0.5f);
+                var reach = new Vector3(Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x), 0f, Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z));
+                for (var cx = Mathf.FloorToInt((s.at.x - reach.x) / 4f); cx <= Mathf.FloorToInt((s.at.x + reach.x) / 4f); cx++)
+                    for (var cz = Mathf.FloorToInt((s.at.z - reach.z) / 4f); cz <= Mathf.FloorToInt((s.at.z + reach.z) / 4f); cz++)
+                    {
+                        if (!near.TryGetValue((cx, cz), out var some))
+                            near[(cx, cz)] = some = new List<int>();
+                        some.Add(i);
+                    }
+            }
+            List<int> none = new List<int>();
+            List<int> Near(Vector3 at) => near.TryGetValue((Mathf.FloorToInt(at.x / 4f), Mathf.FloorToInt(at.z / 4f)), out var some) ? some : none;
+            var byPlace = new Dictionary<(int, int, int), List<Window>>();
+            (int, int, int) Key(Vector3 at, int x = 0, int y = 0, int z = 0) => (Mathf.FloorToInt(at.x * 4f) + x, Mathf.FloorToInt(at.y * 4f) + y, Mathf.FloorToInt(at.z * 4f) + z);
+            Window Known(Glass g)
+            {
+                for (var x = -1; x <= 1; x++)
+                    for (var y = -1; y <= 1; y++)
+                        for (var z = -1; z <= 1; z++)
+                            if (byPlace.TryGetValue(Key(g.middle, x, y, z), out var some))
+                                foreach (var w in some)
+                                    if ((w.middle - g.middle).sqrMagnitude < 0.03f * 0.03f && Mathf.Abs(Vector3.Dot(w.normal, g.normal)) > 0.99f)
+                                        return w;
+                return null;
+            }
+            // the copies for far away last: they only go along with the real one
+            foreach (var (b, g) in blocks.SelectMany(b => b.glass.Select(g => (b, g))).OrderBy(q => q.g.far))
+                {
+                    if (Known(g) is Window known)
+                    {
+                        known.parts.Add((b, g.first, g.count));
+                        continue;
+                    }
+                    if (g.far)
+                        continue;
+                    if (InBankWall(g.middle))
+                        continue;
+                    // the thin box that stood for the whole sheet goes; inside any other solid box nobody can reach the pane
+                    var right = Vector3.Cross(Vector3.up, g.normal);
+                    var inside = false;
+                    var thin = new List<int>();
+                    foreach (var i in Near(g.middle))
+                    {
+                        var s = solids[i];
+                        var back = Quaternion.Inverse(s.turn);
+                        var q = back * (g.middle - s.at);
+                        var n = back * g.normal;
+                        var deep = Mathf.Abs(n.x) * s.size.x + Mathf.Abs(n.y) * s.size.y + Mathf.Abs(n.z) * s.size.z;
+                        var along = back * right;
+                        var wide = Mathf.Abs(along.x) * s.size.x + Mathf.Abs(along.y) * s.size.y + Mathf.Abs(along.z) * s.size.z;
+                        // a wall or a closed floor right behind the whole pane counts as well: there's no room to see into
+                        var reach = wide > g.wide * 0.9f && s.size.y > g.tall * 0.9f ? 0.3f : 0.03f;
+                        var half = s.size * 0.5f + new Vector3(Mathf.Abs(n.x), Mathf.Abs(n.y), Mathf.Abs(n.z)) * (reach - 0.03f) + Vector3.one * 0.03f;
+                        if (Mathf.Abs(q.x) > half.x || Mathf.Abs(q.y) > half.y || Mathf.Abs(q.z) > half.z)
+                            continue;
+                        if (deep < 0.2f && wide < g.wholeWide + 0.4f && s.size.y < g.tall + 0.5f && Mathf.Abs(Vector3.Dot(s.at - g.wholeMiddle, right)) < 0.3f)
+                            thin.Add(i);
+                        else
+                            inside = true;
+                    }
+                    if (inside)
+                        continue;
+                    foreach (var i in thin)
+                        gone[i] = true;
+                    var w = new Window { middle = g.middle, normal = g.normal, wide = g.wide, tall = g.tall };
+                    w.parts.Add((b, g.first, g.count));
+                    windows.Add(w);
+                    if (!byPlace.TryGetValue(Key(g.middle), out var here))
+                        byPlace[Key(g.middle)] = here = new List<Window>();
+                    here.Add(w);
+                }
+            solids = solids.Where((s, i) => !gone[i]).ToArray();
+        }
+
         // ================================================================= melting together
         void Melt(Shape[] shapes, Thing[] things)
         {
@@ -513,6 +825,17 @@ namespace DeadSix
                     jobs.Add((t, p, b, b.filled, b.faced));
                     if (p.stock > 0 && t.loot >= 0)
                         b.goods.Add(new Goods { open = p.stock > 1, loot = t.loot, first = b.faced, count = p.faces.Length });
+                    if (p.panes != null)
+                        foreach (var g in p.panes)
+                        {
+                            var big = t.place.MultiplyVector(Vector3.Cross(Vector3.up, g.normal)).magnitude;
+                            b.glass.Add(new Glass
+                            {
+                                first = b.faced + g.first, count = g.count, far = t.group >= FarGroups, middle = t.place.MultiplyPoint3x4(g.middle), normal = Level(t.place.MultiplyVector(g.normal)),
+                                wide = g.wide * big, tall = g.tall * t.place.MultiplyVector(Vector3.up).magnitude,
+                                wholeMiddle = t.place.MultiplyPoint3x4(g.wholeMiddle), wholeWide = g.wholeWide * big,
+                            });
+                        }
                     b.filled += p.at.Length;
                     b.faced += p.faces.Length;
                 }

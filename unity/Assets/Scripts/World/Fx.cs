@@ -339,9 +339,9 @@ namespace DeadSix
 
         /// <summary>
         /// The first bullet through a pane: a hole with cracks around it, a puff of glass dust on both sides, and the sound. It stays on `on`
-        /// (or where it is, without one) until you destroy it. Null if there's nothing to draw it with.
+        /// (or where it is, without one) until you destroy it. Null if there's nothing to draw it with. quiet: only the hole, it was there before.
         /// </summary>
-        public static GameObject GlassCrack(Vector3 at, Vector3 normal, Transform on)
+        public static GameObject GlassCrack(Vector3 at, Vector3 normal, Transform on, bool quiet = false)
         {
             if (!me)
                 return null;
@@ -350,6 +350,8 @@ namespace DeadSix
             q.transform.localScale = Vector3.one * Random.Range(0.42f, 0.6f);
             if (on)
                 q.transform.SetParent(on, true);
+            if (quiet)
+                return q.gameObject;
             foreach (var way in new[] { normal, -normal })
                 Throw(me.dust, at + way * 0.02f, way, 4, 1.6f, 0.07f, new Color(0.92f, 0.96f, 0.96f, 0.5f), 0.35f);
             Sfx.PlayAt("glass_crack" + Random.Range(1, 4), at, -3f, Random.Range(0.92f, 1.08f));

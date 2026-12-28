@@ -326,6 +326,7 @@ namespace DeadSix
             ListenForCars();
             ListenForWhale();
             ListenForHeli();
+            ListenForGlass();
         }
 
         // ================================================================= the city: containers and exits (host)
@@ -412,6 +413,7 @@ namespace DeadSix
             foreach (var e in exits)
                 m.Put(e.title).Put(e.transform.position).Put(e.Called).Put(e.Called ? e.heli.since : 0f).Put(e.Called ? e.heli.leaves : 0f);
             PutCars(m);
+            PutGlass(m);
             return m;
         }
 
@@ -445,6 +447,7 @@ namespace DeadSix
                     HeliComes(exits.Count - 1, since, leaves, false);
             }
             ReadCars(m);
+            ReadGlass(m);
         }
 
         // ================================================================= what bots ask

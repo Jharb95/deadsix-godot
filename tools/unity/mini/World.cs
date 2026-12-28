@@ -727,7 +727,7 @@ namespace UnityEngine
                 foreach (var y in new[] { stepOffset + radius + 0.02f, Mathf.Max(height - radius, stepOffset + radius + 0.02f) })
                 {
                     var at = p + Vector3.up * y;
-                    var free = Physics.PushOut(at, radius, 1);
+                    var free = Physics.PushOut(at, radius, 1 | 1 << 12);       // the world, and Layers.Glass
                     if (free != at)
                         flags |= CollisionFlags.Sides;
                     p += new Vector3(free.x - at.x, 0, free.z - at.z);
@@ -807,7 +807,7 @@ namespace UnityEngine.AI
 
         internal static void Build(float r)
         {
-            var solid = Physics.All.Where(c => c.gameObject.layer == 0 && c.enabled && !(c is CharacterController) && c.gameObject.activeInHierarchy).ToList();
+            var solid = Physics.All.Where(c => (c.gameObject.layer == 0 || c.gameObject.layer == 12) && c.enabled && !(c is CharacterController) && c.gameObject.activeInHierarchy).ToList();
             var all = new Bounds();
             foreach (var c in solid)
                 if (c.bounds.size.x < 150f)

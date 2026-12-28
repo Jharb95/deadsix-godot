@@ -99,6 +99,8 @@ static partial class Program
                 case "hatch-picture": HatchPictures(args[1]); break;
                 case "bank-picture": BankPictures(args[1]); break;
                 case "whale-picture": WhalePictures(args[1]); break;
+                case "glass": GlassAlone(); break;
+                case "glass-picture": GlassPictures(args[1]); break;
                 case "raid-ends": RaidEnds(); break;
                 case "raid-apart": RaidApart(); break;
                 case "raid-bots": RaidBots(); break;

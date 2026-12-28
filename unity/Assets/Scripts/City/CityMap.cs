@@ -39,6 +39,7 @@ namespace DeadSix
         public int[] fresh;
         public VaultDoor vault { get; private set; }        // of the bank
         public BankDoor bank { get; private set; }          // its front door
+        public readonly List<Pane> panes = new List<Pane>();   // glass that breaks when it's shot
         public int added;                                   // the last ones of loot came with furniture somebody copied in the editor
 
         readonly List<(Rect square, Vector2 reach, Renderer look)> shown = new List<(Rect, Vector2, Renderer)>();
@@ -76,6 +77,7 @@ namespace DeadSix
             stock.Clear();
             bare.Clear();
             lamps.Clear();
+            panes.Clear();
         }
 
         /// <summary>A new object in the city. While editing it's only there to look at: it isn't listed or saved.</summary>
@@ -118,9 +120,10 @@ namespace DeadSix
             var clock = Time.realtimeSinceStartup;
             looks = Materials();
             var done = 0;
+            var meshes = new Dictionary<CityFile.Block, Mesh>();
             foreach (var b in file.blocks)
             {
-                Show(b);
+                meshes[b] = Show(b);
                 done++;
                 if (Time.realtimeSinceStartup - clock < FrameTime)
                     continue;
@@ -128,9 +131,12 @@ namespace DeadSix
                 yield return null;
                 clock = Time.realtimeSinceStartup;
             }
-            file.blocks.Clear();
             Loading.Step("Walls and floors to stand on", 0.46f);
             yield return null;
+            if (Application.isPlaying)
+                foreach (var w in file.windows)
+                    panes.Add(Pane.Make(New("Pane").transform, w, w.parts.Select(q => (meshes[q.block], q.first, q.block.faces.AsSpan(q.first, q.count).ToArray()))));
+            file.blocks.Clear();
             Solids();
             Lamps();
             vault = VaultDoor.Make(file.moving, this);
@@ -245,7 +251,7 @@ namespace DeadSix
             return mesh;
         }
 
-        void Show(CityFile.Block b)
+        Mesh Show(CityFile.Block b)
         {
             var mesh = MeshOf(b);
             foreach (var g in b.goods)
@@ -256,7 +262,7 @@ namespace DeadSix
                 if (g.open)
                     mine[mine.Count - 1].Show(false);
             }
-            mesh.UploadMeshData(b.goods.Count == 0);            // the others change once somebody loots a shelf in them
+            mesh.UploadMeshData(b.goods.Count == 0 && b.glass.Count == 0);      // the others change once somebody loots a shelf in them, or shoots out a pane
             made.Add(mesh);
             var go = New(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
             go.GetComponent<MeshFilter>().sharedMesh = mesh;
@@ -268,6 +274,18 @@ namespace DeadSix
             var size = CityFile.Square;
             if (b.group != 0)
                 shown.Add((new Rect(b.square.x * size, b.square.y * size, size, size), Reach[b.group], r));
+            return mesh;
+        }
+
+        /// <summary>The pane whose middle is there, or null.</summary>
+        public Pane PaneAt(Vector3 middle)
+        {
+            Pane best = null;
+            var near = 0.15f * 0.15f;
+            foreach (var p in panes)
+                if ((p.Middle - middle).sqrMagnitude < near)
+                    (best, near) = (p, (p.Middle - middle).sqrMagnitude);
+            return best;
         }
 
         /// <summary>A part that moves by itself. outside: you can see it from down the street.</summary>
