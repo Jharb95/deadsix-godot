@@ -445,6 +445,7 @@ namespace DeadSix
             hip.y -= Mathf.Min(drop, 0.3f) * (1f - air) * (1f - crawl);
             var at = hip - pelvis * (HipMiddle - Rest("root"));
             Put("root", pelvis, at);
+            hips = new Place(at, pelvis);
             for (var s = 0; s < 2; s++)
                 Put(pelvisSide[s], pelvis, at + pelvis * From("root", pelvisSide[s]));
 
@@ -494,7 +495,7 @@ namespace DeadSix
 
             Leg(0, pelvis, hip, left);
             Leg(1, pelvis, hip, right);
-            Hang(move);
+            PoseTucked();
         }
 
         Vector3 From(string a, string b) => Rest(b) - Rest(a);
@@ -560,6 +561,8 @@ namespace DeadSix
             var loads = chest * (shells ? Pointing(shellsTo, ShellsRoll) : Pointing(reloadTo, 14f));
             where = Vector3.Lerp(Vector3.Lerp(where, aimAt, aim), loadAt, loading);
             turned = Quaternion.Slerp(Quaternion.Slerp(turned, aimed, aim), loads, loading);
+            if (atEase && !pistol)
+                HoldAtEase(out where, out turned);
             // a new gun comes up from the hip
             var down = 1f - Calc.Ease(raise01);
             where += new Vector3(0, -0.16f, -0.02f) * down;

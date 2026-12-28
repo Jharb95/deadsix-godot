@@ -6,7 +6,7 @@ namespace DeadSix
 {
     /// <summary>
     /// Your own body: the soldier others see, but yours. In a car you see it at the wheel, from behind and from the seat; at home also when you walk around
-    /// and look down, with your gun across your chest. When you look out of its eyes the head isn't drawn (tools/gore cuts the model in pieces anyway), but
+    /// and look down, with your gun held across your chest, or your pistol in your waistband. When you look out of its eyes the head isn't drawn (tools/gore cuts the model in pieces anyway), but
     /// the shadow still has one.
     /// </summary>
     public class OwnBody : MonoBehaviour
@@ -14,7 +14,7 @@ namespace DeadSix
         const float Tall = 0.95f;                   // your eyes are at 1.62 m, a soldier's at 1.71
         const float NeckBehind = 0.10f;             // metres from your eyes back to the neck, so you never look into it
         const float FurtherBehind = 0.13f;          // and this much more when you look straight down
-        const float SeesGunFrom = -48f;             // degrees: looking down this far, the gun hangs where it really does
+        const float SeesGunFrom = -48f;             // degrees: looking down this far, the gun is where it really does
 
         public static OwnBody Now { get; private set; }
 
@@ -51,7 +51,7 @@ namespace DeadSix
         {
             var look = player.guns.Wears;
             me = Soldier.Make<Self>(0, "You", look, false, player.transform.position, player.move.yaw);
-            me.silent = me.slung = true;
+            me.silent = me.atEase = true;
             me.Scale = Tall;
             foreach (var r in me.Model.GetComponentsInChildren<Renderer>(true))
                 whole.Add(r);
@@ -109,7 +109,10 @@ namespace DeadSix
             if (player.guns.Current.loan)
                 s.gun = "";
             if (walks)
+            {
                 s.pitch = 0f;           // you look down with your neck, not by bending your back over the gun
+                s.doing &= ~Doing.Aim;
+            }
             me.now = s;
             me.Hide(!player.alive || !sits && !walks);
             Eyes(!sits || !car.SeenFromBehind);

@@ -37,8 +37,8 @@ namespace DeadSix
         readonly List<GameObject> shapes = new List<GameObject>();
         protected bool down;                        // on their knees, without a gun: a teammate has to help them up
         bool wasDown;
-        /// <summary>The gun hangs across the chest on its strap, and the hands are free.</summary>
-        public bool slung;
+        /// <summary>Nobody to shoot at: a long gun is held slanted across the chest, a pistol is in the waistband. Set it before they get a gun.</summary>
+        public bool atEase;
         /// <summary>The car they sit in. Without one, somebody who sits isn't drawn.</summary>
         [NonSerialized] public Car ride;
         public bool silent;                         // no sounds: for the soldier that shows yourself
@@ -172,8 +172,10 @@ namespace DeadSix
 
         void Grip()
         {
-            body.Hold(NoGun || slung ? null : gun);
-            body.Sling(NoGun || !slung ? null : gun);
+            var tucks = atEase && gun != null && !SoldierBody.LongGun(gun.stats.id);
+            body.atEase = atEase;
+            body.Hold(NoGun || tucks ? null : gun);
+            body.Tuck(NoGun || !tucks ? null : gun);
         }
 
         int layer = Layers.World;
@@ -312,7 +314,7 @@ namespace DeadSix
             set => model.localScale = Vector3.one * (standing = value);
         }
 
-        /// <summary>0..1: the gun on the strap is held up into view, for yourself.</summary>
+        /// <summary>0..1: a gun held at ease is held up into view, for yourself.</summary>
         public void Lift(float by, Vector3 eyes)
         {
             body.lift = by;
@@ -443,7 +445,7 @@ namespace DeadSix
             Foe = false;
             DropGun();
             body.Hold(null);
-            body.Sling(null);
+            body.Tuck(null);
             var side = transform.right * Vector3.Dot(dir, transform.right);
             var parts = SoldierLooks.Parts(out var meshes);
             severed = Severed.Off(limb, model, bones, SoldierLooks.Get(look).Files);

@@ -1,4 +1,4 @@
-// Your own body: at the wheel of every car, with its hands going around with the steering wheel, and at home with the gun across the chest.
+// Your own body: at the wheel of every car, with its hands going around with the steering wheel, and at home with the gun in its hands or the pistol in its waistband.
 using System;
 using System.Linq;
 using DeadSix;
@@ -37,6 +37,61 @@ static partial class Program
         return Mathf.Atan2(p.y, p.x) * Mathf.Rad2Deg;
     }
 
+    static GameObject CarriedGun(OwnBody body)
+    {
+        foreach (Transform t in body.Me.Model)
+            if (WeaponData.All.Any(w => w.id == t.name) && t.gameObject.activeInHierarchy)
+                return t.gameObject;
+        return null;
+    }
+
+    /// <summary>However you look around or walk: both hands stay on a long gun, and a pistol stays at the right hip.</summary>
+    static void CarriedGuns(Player p, OwnBody body)
+    {
+        foreach (var w in WeaponData.All)
+        {
+            p.guns.Carry(w.id);
+            p.move.pitch = 0f;
+            Wait(0.6f);
+            var gun = CarriedGun(body);
+            Expect(gun, $"{w.id}: you carry it");
+            var ruler = new GunModel(w, body.Me.Model, 0);      // only to measure
+            var offset = -ruler.offset;
+            UnityEngine.Object.Destroy(ruler.root);
+            float right = 0f, left = 0f, slid = 0f, hip = 0f;
+            var first = Vector3.zero;
+            var from = p.move.yaw;
+            for (var i = 0; i < 150; i++)
+            {
+                p.move.pitch = -44f + 44f * Mathf.Cos(i * 0.13f);
+                p.move.yaw = from + 120f * Mathf.Sin(i * 0.09f);
+                Keyboard.current[Key.W].Set(i > 75);
+                Mini.Frame(Frame);
+                Vector3 InGun(string bone) => Axes.Flip(gun.transform.InverseTransformPoint(BoneOf(body.Me, bone).position)) + offset;
+                if (SoldierBody.LongGun(w.id))
+                {
+                    right = Mathf.Max(right, Vector3.Distance(InGun("wrist.R"), Grips.Get(w.id, "R").wrist.at));
+                    var off = InGun("wrist.L") - Grips.Get(w.id, "L").wrist.at;
+                    slid = Mathf.Max(slid, off.z);
+                    off.z = Mathf.Min(off.z, 0f);
+                    left = Mathf.Max(left, off.magnitude);
+                    continue;
+                }
+                var at = BoneOf(body.Me, "root").InverseTransformPoint(gun.transform.position);
+                if (i == 0)
+                    first = at;
+                hip = Mathf.Max(hip, Vector3.Distance(at, first));
+            }
+            Keyboard.current[Key.W].Set(false);
+            p.move.yaw = from;
+            Debug.Log($"{w.id}: right hand {right * 100f:0.0} cm off, left {left * 100f:0.0} cm off and slid back {slid * 100f:0.0} cm, moved {hip * 100f:0.0} cm at the hip");
+            Expect(right < 0.01f && left < 0.01f && slid < 0.135f && hip < 0.002f, $"{w.id}: it stays where it's carried");
+        }
+        p.move.pitch = 0f;
+        p.guns.Carry("m4");
+        Wait(0.5f);
+    }
+
     static void Body()
     {
         HomeWith("falke", "kaze", "hoshi");
@@ -51,7 +106,7 @@ static partial class Program
             Expect(Mathf.Abs(body.Me.transform.position.y - p.transform.position.y) < 0.02f, $"{when}: it stands on the ground");
         }
         Behind("standing");
-        Expect(GameObject.Find("Sling"), "the gun hangs on its strap");
+        CarriedGuns(p, body);
         var heads = body.Me.Model.GetComponentsInChildren<Renderer>(true).Where(r => r.enabled && r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly).ToArray();
         Expect(heads.Length > 0 && !heads.Any(r => r.name.StartsWith("part1") || r.name.StartsWith("stump")), "you don't see your own head from inside");
         Keyboard.current[Key.W].Set(true);
@@ -72,7 +127,7 @@ static partial class Program
             Press(Key.E);
             Wait(2f);
             Expect(Car.Mine == car && body.Me.ride == car && body.Me.Model.gameObject.activeInHierarchy, $"{k.id}: somebody sits at the wheel");
-            Expect(!GameObject.Find("Sling"), $"{k.id}: without the gun");
+            Expect(!CarriedGun(body), $"{k.id}: without the gun");
             var seat = Looks.Part(car.transform, "Driver");
             var head = car.transform.InverseTransformPoint(BoneOf(body.Me, "head").position) - seat.localPosition;
             Expect(Mathf.Abs(head.x) < 0.03f && head.y < 0.12f && head.y > -0.12f && Mathf.Abs(head.z) < 0.3f, $"{k.id}: the head is where the driver's is: {head}");
@@ -98,7 +153,7 @@ static partial class Program
             Wait(1.5f);
             Press(Key.E);
             Wait(1.8f);
-            Expect(!Car.Mine && body.Me.Model.gameObject.activeInHierarchy && GameObject.Find("Sling"), $"{k.id}: out again, with the gun");
+            Expect(!Car.Mine && body.Me.Model.gameObject.activeInHierarchy && CarriedGun(body), $"{k.id}: out again, with the gun");
             Behind("out of the car");
         }
         Expect(UnityEngine.Object.FindObjectsByType<OwnBody>(FindObjectsInactive.Include).Length == 1, "only one body");
@@ -124,12 +179,12 @@ static partial class Program
                     r.shadowCastingMode = on ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
         }
         p.move.Teleport(new Vector3(-1f, 0.05f, 0f), 100f);
-        foreach (var gun in new[] { "m4", "ak47", "mp5", "m870", "svd", "barrett", "jericho" })
+        foreach (var gun in new[] { "m4", "ak47", "mp5", "m870", "svd", "barrett", "jericho", "glock" })
         {
             p.guns.Carry(gun);
             foreach (var (name, pitch) in new[] { ("ahead", 0f), ("down", -35f), ("feet", -70f), ("under", -88f) })
             {
-                if (gun != "m4" && name is "feet" or "under")
+                if (gun is not ("m4" or "jericho" or "glock") && name is "feet" or "under")
                     continue;
                 p.move.pitch = pitch;
                 Wait(0.4f);
@@ -137,10 +192,16 @@ static partial class Program
             }
             Whole(true);
             Outside($"home-{gun}-front", 0.35f, 2.4f);
-            if (gun == "m4")
+            if (gun is "m4" or "jericho")
             {
-                Outside("home-m4-back", -0.9f, -2.1f);
-                Outside("home-m4-right", 2.2f, 0.5f);
+                Outside($"home-{gun}-back", 1.3f, -1.9f);
+                Outside($"home-{gun}-right", 2.2f, 0.5f);
+            }
+            if (gun is "jericho" or "glock")
+            {
+                var hip = OwnBody.Now.Me.transform;
+                At($"home-{gun}-hip", hip.TransformPoint(0.75f, 1.2f, 0.25f), hip.TransformPoint(0.12f, 0.95f, 0f), 40f);
+                At($"home-{gun}-hipback", hip.TransformPoint(0.6f, 1.25f, -0.6f), hip.TransformPoint(0.12f, 0.95f, 0f), 40f);
             }
             Whole(false);
         }
@@ -150,6 +211,8 @@ static partial class Program
         Wait(0.35f);
         UnityEngine.Picture.Write($"{folder}/home-walk.json");
         Keyboard.current[Key.W].Set(false);
+        if (folder.EndsWith("home"))            // only the guns, not the cars
+            return;
         GoTo(DoorTo(HomeSpot.What.Garage), 1.2f);
         Press(Key.E);
         Wait(0.3f);
