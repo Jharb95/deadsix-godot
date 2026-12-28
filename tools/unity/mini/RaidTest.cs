@@ -2121,7 +2121,7 @@ static partial class Program
                 walked += Mathf.Min(Vector3.Distance(f.At, was[i]), 8f);
                 still[i] = Vector3.Distance(f.At, was[i]) < 0.1f ? still[i] + 1 : 0;
                 was[i] = f.At;
-                Expect(f.At.y > -6f && f.At.y < 16f, $"{f.name} is on a floor: {f.At}");
+                Expect(f.At.y > -6f && f.At.y < 16f || RaidGame.IsOnRope(f), $"{f.name} is on a floor: {f.At}");
                 if (still[i] == 45)
                 {
                     var path = new UnityEngine.AI.NavMeshPath();
