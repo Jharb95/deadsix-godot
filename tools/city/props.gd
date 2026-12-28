@@ -1836,6 +1836,7 @@ func _bank() -> void:
 					kit.goods = false
 				y += q[4])
 	_vault_door()
+	_bank_doors()
 	_make("cash_pallet", [0.48, 0.72, 0.4], func():
 		var wood := Color(0.72, 0.62, 0.5)
 		for i in 7:
@@ -1973,6 +1974,112 @@ func _vault_door() -> void:
 			var d: Vector3 = around.call(i, 24)
 			_r("steel", d * 1.25 + Vector3(0, 0, -0.45), d * 1.47 + Vector3(0, 0, -0.45), 0.047, -1, bright, 14)
 			_r("steel", d * 1.47 + Vector3(0, 0, -0.45), d * 1.485 + Vector3(0, 0, -0.45), 0.047, 0.036, bright, 14))
+
+
+## One of the two leaves of the bank's front door: 1.28 m of plate steel with raised panels, a kick plate, a tall pull and three
+## hinges, after the doors that are blown up in the prologue of GTA 5 and photos of bank doors. 0, 0, 0 is on the ground at its hinge;
+## way is where the other leaf is. City/BankDoor.cs moves them. bent: after the C4 went off between the two, with a hole where it was.
+const DOOR_WIDE := 1.281
+const DOOR_HIGH := 2.98
+const C4_AT := Vector2(1.3, 1.30)        # from the hinge
+
+func _bank_doors() -> void:
+	for way: float in [1.0, -1.0]:
+		for bent: bool in [false, true]:
+			_make("bank_door_%s%s" % ["l" if way > 0 else "r", "_bent" if bent else ""], [], _bank_door.bind(way, bent))
+
+
+func _bank_door(way: float, bent: bool) -> void:
+	var steel := Color(0.40, 0.41, 0.425)
+	var plate := Color(0.46, 0.47, 0.485)
+	var bright := Color(0.80, 0.81, 0.82)
+	var off := func(x: float, y: float) -> float: return Vector2(x, y).distance_to(C4_AT)
+	# ragged, and the same for both faces
+	var gone := func(x: float, y: float) -> bool: return bent and off.call(x, y) < 0.27 + 0.06 * sin(atan2(y - C4_AT.y, x - C4_AT.x) * 7.0 + way) + 0.03 * sin(y * 41.0)
+	var warp := func(p: Vector3) -> Vector3:
+		if not bent:
+			return Vector3(p.x * way, p.y, p.z)
+		var d: float = off.call(p.x, p.y)
+		var free := clampf(p.x / DOOR_WIDE, 0.0, 1.0)
+		var z := -0.17 * exp(-pow(d / 0.55, 2.0)) - 0.10 * pow(free, 2.2) * exp(-pow((p.y - C4_AT.y) / 1.1, 2.0))
+		z -= 0.05 * pow(free, 3.0) * smoothstep(2.0, 2.98, p.y)
+		z += 0.012 * sin(p.x * 6.1 + p.y * 3.7 + way) * sin(p.y * 4.3 - p.x * 2.0) * smoothstep(0.0, 0.3, p.x)
+		return Vector3((p.x - 0.05 * exp(-pow(d / 0.5, 2.0))) * way, p.y, p.z + z)
+	var burnt := func(p: Vector3, c: Color) -> Color:
+		if not bent:
+			return c
+		var k: float = clampf(1.0 - 0.95 * exp(-pow(off.call(p.x, p.y) / 0.62, 2.0)) - 0.12 * sin(p.x * 9.0) * sin(p.y * 7.0), 0.04, 1.0)
+		return Color(c.r * k, c.g * k, c.b * k)
+	# a flat piece of steel, in small squares when it has to bend and tear. It looks to along x up
+	var face := func(o: Vector3, along: Vector3, up: Vector3, c: Color) -> void:
+		var step := 0.07 if bent else 9.0
+		var nx := maxi(1, ceili(along.length() / step))
+		var ny := maxi(1, ceili(up.length() / step))
+		var u := along.normalized() * 0.004
+		var w := up.normalized() * 0.004
+		for i in nx:
+			for j in ny:
+				var q := []
+				for k: Vector2 in [Vector2(i, j), Vector2(i + 1, j), Vector2(i + 1, j + 1), Vector2(i, j + 1)]:
+					q.append(o + along * (k.x / nx) + up * (k.y / ny))
+				var mid: Vector3 = (q[0] + q[2]) / 2.0
+				if gone.call(mid.x, mid.y):
+					continue
+				if way < 0:                                 # the other leaf is a mirror image: turn it around, or it's inside out
+					q = [q[1], q[0], q[3], q[2]]
+				var at := []
+				var ns := []
+				for p: Vector3 in q:
+					at.append(warp.call(p))
+					var du: Vector3 = warp.call(p + u) - warp.call(p - u)
+					var dw: Vector3 = warp.call(p + w) - warp.call(p - w)
+					ns.append(du.cross(dw).normalized() * way)
+				kit.quad("steel", at[0], at[1], at[2], at[3], (burnt.call(mid, c) as Color).srgb_to_linear(), Vector2.ONE, Vector2.ZERO, ns)
+	var box := func(a: Vector3, e: Vector3, c: Color, skip := "") -> void:
+		var x := Vector3(e.x - a.x, 0, 0)
+		var y := Vector3(0, e.y - a.y, 0)
+		var z := Vector3(0, 0, e.z - a.z)
+		if not "f" in skip: face.call(a + z, x, y, c)
+		if not "b" in skip: face.call(a + x, -x, y, c)
+		face.call(a + x + z, -z, y, c)
+		face.call(a, z, y, c)
+		face.call(a + y + z, x, -z, c)
+		face.call(a, x, z, c)
+	var rod := func(a: Vector3, e: Vector3, r: float, c: Color, n := 14, parts := 1) -> void:
+		var many := parts if bent else 1
+		for i in many:
+			var p := a.lerp(e, float(i) / many)
+			var q := a.lerp(e, float(i + 1) / many)
+			var m := (p + q) / 2.0
+			if not gone.call(m.x, m.y):
+				_r("steel", warp.call(p), warp.call(q), r, -1, burnt.call(m, c), n)
+	var x0 := 0.016
+	var x1 := 0.016 + DOOR_WIDE
+	box.call(Vector3(x0, 0.018, -0.05), Vector3(x1, DOOR_HIGH, 0.0), steel)
+	for s: float in [1.0, -1.0]:                                # the same outside and inside
+		var f := 0.0 if s > 0 else -0.05
+		var on := func(ax: float, ay: float, ex: float, ey: float, from: float, to: float, c: Color) -> void:
+			box.call(Vector3(ax, ay, minf(f + s * from, f + s * to)), Vector3(ex, ey, maxf(f + s * from, f + s * to)), c, "b" if s > 0 else "f")
+		on.call(x0 + 0.05, 0.06, x1 - 0.13, 0.36, 0.0, 0.004, bright * 0.8)             # kick plate
+		for q: Array in [[0.46, 1.00], [1.10, 1.54], [1.64, 2.86]]:
+			on.call(x0 + 0.13, q[0], x1 - 0.24, q[1], 0.0, 0.014, plate)
+			on.call(x0 + 0.18, q[0] + 0.05, x1 - 0.29, q[1] - 0.05, 0.014, 0.026, plate * 1.08)
+		on.call(x1 - 0.115, 0.05, x1 - 0.012, 2.93, 0.0, 0.006, plate * 1.1)            # the edge where the two meet
+		for i in 13:                                            # round heads all the way up
+			var y := 0.18 + i * 0.215
+			rod.call(Vector3(x1 - 0.09, y, f + s * 0.006), Vector3(x1 - 0.09, y, f + s * 0.013), 0.011, bright * 0.8, 8)
+		rod.call(Vector3(x1 - 0.175, 0.86, f + s * 0.075), Vector3(x1 - 0.175, 1.78, f + s * 0.075), 0.017, bright, 14, 9)          # the pull
+		for y: float in [0.93, 1.71]:
+			rod.call(Vector3(x1 - 0.175, y, f), Vector3(x1 - 0.175, y, f + s * 0.075), 0.012, bright, 10)
+			rod.call(Vector3(x1 - 0.175, y, f + s * 0.0005), Vector3(x1 - 0.175, y, f + s * 0.008), 0.028, bright, 16)
+	if way > 0:                                                 # a strip over the gap between the two, or the light inside shines through
+		box.call(Vector3(x1 - 0.022, 0.018, 0.010), Vector3(x1 + 0.030, DOOR_HIGH, 0.016), plate * 1.05)
+	else:                                                       # the lock is in the right one
+		rod.call(Vector3(x1 - 0.175, 0.70, 0.0), Vector3(x1 - 0.175, 0.70, 0.016), 0.040, bright, 24)
+		rod.call(Vector3(x1 - 0.175, 0.70, 0.016), Vector3(x1 - 0.175, 0.70, 0.021), 0.020, Color(0.72, 0.56, 0.27), 20)
+		box.call(Vector3(x1 - 0.177, 0.688, 0.021), Vector3(x1 - 0.173, 0.712, 0.0215), BLACK)
+	for y: float in [0.38, 1.5, 2.62]:                          # hinges
+		rod.call(Vector3(x0 + 0.004, y - 0.09, 0.010), Vector3(x0 + 0.004, y + 0.09, 0.010), 0.014, bright * 0.8, 12)
 
 
 ## In front of the club, after a photo of a Las Vegas nightclub's door: brass posts with thick wine red ropes. One velvet_rope is a post

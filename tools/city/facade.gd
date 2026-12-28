@@ -349,6 +349,32 @@ func open_leaf(t: Transform3D, x0: float, x1: float, y1: float, col: Color, m :=
 		kit.rod("steel", hinge, Vector3(minf(x1 - x0 - 0.05, 1.0) - 0.1, 1.02, z), Vector3(minf(x1 - x0 - 0.05, 1.0) - 0.1, 1.02, z * 4.0), 0.026, -1, Color(0.7, 0.68, 0.62), 8)
 
 
+## A steel fire door that's locked for good, seen from both sides. Its hinges and its lock can't be reached from the street.
+func locked_leaf(t: Transform3D, x0: float, x1: float, y1: float, col: Color) -> void:
+	var a := x0 + 0.014
+	var e := x1 - 0.014
+	var z := -DEEP
+	var bare := Color(0.60, 0.61, 0.62)
+	kit.soft("steel", t, Vector3(a, 0.02, z - 0.03), Vector3(e, y1 - 0.016, z + 0.03), col * 1.1, 0.006)
+	for s: float in [-1.0, 1.0]:
+		var f := z + s * 0.03
+		var sheet := func(x: float, y: float, xx: float, yy: float, out: float, c: Color) -> void:
+			kit.soft("steel", t, Vector3(x, y, minf(f, f + s * out)), Vector3(xx, yy, maxf(f, f + s * out)), c, 0.002)
+		sheet.call(a + 0.06, 0.06, e - 0.06, 0.34, 0.003, bare)                  # the plate for boots and trolleys
+		sheet.call(a + 0.10, 0.46, e - 0.10, y1 - 0.14, 0.004, col * 0.95)
+		sheet.call(e - 0.20, 0.92, e - 0.07, 1.22, 0.008, bare)                  # a plate over the lock
+		kit.rod("steel", t, Vector3(e - 0.135, 1.13, f + s * 0.008), Vector3(e - 0.135, 1.13, f + s * 0.020), 0.026, 0.022, Color(0.7, 0.68, 0.62), 16)
+		if s < 0:                                                                # a bar to push on the inside
+			kit.rod("steel", t, Vector3(a + 0.12, 1.02, f - 0.06), Vector3(e - 0.10, 1.02, f - 0.06), 0.018, -1, bare, 10)
+			for x: float in [a + 0.14, e - 0.13]:
+				kit.rod("steel", t, Vector3(x, 1.02, f), Vector3(x, 1.02, f - 0.06), 0.014, -1, bare, 8)
+		else:
+			for y: float in [0.35, y1 - 0.35]:
+				kit.rod("steel", t, Vector3(a + 0.012, y - 0.07, f + 0.008), Vector3(a + 0.012, y + 0.07, f + 0.008), 0.013, -1, bare, 10)
+	kit.solid(t, Vector3(x0, 0, z - 0.04), Vector3(x1, y1, z + 0.04))
+	rng.randf_range(80, 104)        # an open door throws the dice for how far: everything after this one stays the way it was
+
+
 ## A front for a building you can't enter: closed shops, a house door, or garage doors.
 func plain_front(b: Dictionary) -> Dictionary:
 	var w: float = b["w"]
@@ -378,7 +404,7 @@ func plain_front(b: Dictionary) -> Dictionary:
 # ---------------------------------------------------------------- a whole building
 ## front: optional list for the ground floor per side, [[code, middle, width], ...] with codes
 ##   E sliding doors that stand open, in a high wall of glass, G a high wall of glass
-##   D open door, P shut door, S walk-in shopfront, C closed shopfront, R open roller door, r shut roller door, W window, w window you can get through
+##   D open door, P shut door, B a pair of doors that the game puts in itself (the bank's), L a steel door that's always locked, S walk-in shopfront, C closed shopfront, R open roller door, r shut roller door, W window, w window you can get through
 func build(b: Dictionary, ground := {}, name := "", closed_floors_lit := 0.3) -> void:
 	var l: Dictionary = LOOKS[b["look"]]
 	var g: String = b["name"]
@@ -443,14 +469,16 @@ func build(b: Dictionary, ground := {}, name := "", closed_floors_lit := 0.3) ->
 				for a: Array in after:
 					for q: Array in doorways:
 						if q[0] == a[1]:
-							kit.door(t, q[0], q[1], q[2], THICK if real and a[0] in ["D", "S", "R", "E"] else 0.0)
-							if a[0] == "D":                # the foot of the wall and the columns stop at the frame, not at the opening
+							kit.door(t, q[0], q[1], q[2], THICK if real and a[0] in ["D", "B", "S", "R", "E"] else 0.0)
+							if a[0] in ["D", "B", "L"]:    # the foot of the wall and the columns stop at the frame, not at the opening
 								q[0] -= FRAME
 								q[1] += FRAME
 			kit.group(g)
 			pierced(l["wall"], t, 0, long, y, y + h, holes, tint, real)
 			for a: Array in after:
 				_fill(b, l, t, a, real, fcol, paint, name, closed_floors_lit)
+				if real and a[0] in ["W", "w"] and b.get("sealed", false):       # nobody gets in through a window here
+					kit.solid(t, Vector3(a[1], a[3], -DEEP - 0.03), Vector3(a[2], a[4], -DEEP + 0.03), false)
 			if real:
 				_inside_face(b, t, long, y, h, holes)
 		_dress(b, l, t, long, s, tint, doorways)
@@ -481,7 +509,11 @@ func _fill(b: Dictionary, l: Dictionary, t: Transform3D, a: Array, real: bool, f
 				pane(t, x0, x1, y0, y1, lit if y0 > 3.5 else lit * 0.6)
 			elif y0 > 3.5 or rng.randf() < 0.55:
 				kit.group(g + "_front", 95.0)
-				if rng.randf() < 0.35:
+				var whole := rng.randf() < 0.35
+				if not whole and b.get("sealed", false):
+					shards(w, h)                # only throws the dice, so every other building stays the way it was
+					whole = true
+				if whole:
 					kit.quad("glass", t * Vector3(x0, y0, -DEEP), t * Vector3(x1, y0, -DEEP), t * Vector3(x1, y1, -DEEP), t * Vector3(x0, y1, -DEEP), Color.WHITE)
 					kit.solid(t, Vector3(x0, y0, -DEEP - 0.02), Vector3(x1, y1, -DEEP + 0.02), false)
 				else:
@@ -511,11 +543,14 @@ func _fill(b: Dictionary, l: Dictionary, t: Transform3D, a: Array, real: bool, f
 			shut_door(t, x0, x1, y1, paint, real)
 			kit.box(l["trim"], t, Vector3(x0 - 0.2, y1, 0), Vector3(x1 + 0.2, y1 + 0.18, 0.12), Color(0.8, 0.8, 0.77), "b")
 			kit.box("sidewalk", t, Vector3(x0 - 0.2, 0, 0), Vector3(x1 + 0.2, 0.1, 0.45), Color(0.8, 0.8, 0.8), "bd")
-		"D":
-			if over:
+		"D", "B", "L":
+			if over and a[0] != "L":
 				over.doors.append([t, x0, x1, 0.0, -THICK - 1.0, 0.0])
 			kit.group(g + "_front", 95.0)
-			open_leaf(t, x0, x1, y1, paint)
+			match a[0]:
+				"D": open_leaf(t, x0, x1, y1, paint)
+				"L": locked_leaf(t, x0, x1, y1, paint)
+				"B": rng.randf_range(80, 104)             # as many dice as for an open door, see locked_leaf
 			# the frame stands out of the wall a little, or it lies in the same plane and flickers
 			kit.box("steel", t, Vector3(x0 - 0.07, 0, -0.03), Vector3(x0 + 0.012, y1 + 0.07, 0.03), paint * 0.7, "d")
 			kit.box("steel", t, Vector3(x1 - 0.012, 0, -0.03), Vector3(x1 + 0.07, y1 + 0.07, 0.03), paint * 0.7, "d")

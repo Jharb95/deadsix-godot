@@ -44,6 +44,7 @@ namespace UnityEngine
         public float x, y, z;
         public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
         public Vector3(float x, float y) : this(x, y, 0) { }
+        public static Vector3 Reflect(Vector3 v, Vector3 n) => v - n * (2f * Dot(v, n));
         public static Vector3 zero => new Vector3(0, 0, 0);
         public static Vector3 one => new Vector3(1, 1, 1);
         public static Vector3 up => new Vector3(0, 1, 0);
@@ -349,6 +350,7 @@ namespace UnityEngine
         public static float value => (float)dice.NextDouble();
         public static float Range(float a, float b) => a + (b - a) * value;
         public static int Range(int a, int b) => b <= a ? a : dice.Next(a, b);
+        public static Quaternion rotation => Quaternion.AngleAxis(Range(0f, 360f), onUnitSphere);
         public static Vector3 onUnitSphere => insideUnitSphere.normalized;
         public static Vector3 insideUnitSphere { get { while (true) { var v = new Vector3(Range(-1f, 1f), Range(-1f, 1f), Range(-1f, 1f)); if (v.magnitude <= 1f && v.magnitude > 0.01f) return v; } } }
         public static Vector2 insideUnitCircle { get { while (true) { var v = new Vector2(Range(-1f, 1f), Range(-1f, 1f)); if (v.magnitude <= 1f) return v; } } }

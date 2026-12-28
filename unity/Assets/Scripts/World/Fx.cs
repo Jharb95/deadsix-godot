@@ -15,7 +15,7 @@ namespace DeadSix
         static Fx me;
         static readonly int baseColor = Shader.PropertyToID("_BaseColor");
 
-        ParticleSystem sparks, dust, blood, smoke;
+        ParticleSystem sparks, dust, blood, smoke, fire, streaks, plume;
         float smokeLeft;
         readonly LineRenderer[] tracers = new LineRenderer[32];
         readonly float[] tracerLeft = new float[32];
@@ -37,6 +37,23 @@ namespace DeadSix
             var grows = smoke.sizeOverLifetime;
             grows.enabled = true;
             grows.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.22f), new Keyframe(0.35f, 0.7f), new Keyframe(1f, 1f)));
+            fire = Burst("Fireball", Looks.Fire, -0.08f);
+            plume = Burst("Blast smoke", Looks.Smoke, -0.006f);
+            foreach (var p in new[] { fire, plume })
+            {
+                var swells = p.sizeOverLifetime;
+                swells.enabled = true;
+                swells.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.2f, 0.75f), new Keyframe(1f, 1f)));
+                var slows = p.limitVelocityOverLifetime;
+                slows.enabled = true;
+                slows.limit = p == fire ? 1.2f : 0.35f;
+                slows.dampen = p == fire ? 0.16f : 0.12f;
+            }
+            streaks = Burst("Streaks", Looks.Spark, 0.35f);
+            var drawn = streaks.GetComponent<ParticleSystemRenderer>();
+            drawn.renderMode = ParticleSystemRenderMode.Stretch;
+            drawn.velocityScale = 0.055f;
+            drawn.lengthScale = 1f;
             for (var i = 0; i < tracers.Length; i++)
             {
                 var go = new GameObject("Tracer");
@@ -262,6 +279,59 @@ namespace DeadSix
                 yield return null;
             }
             Destroy(ring.gameObject);
+        }
+
+        /// <summary>
+        /// C4 on a door: out of `at`, to both sides of it. way: to the street. The times are those of the vault in the prologue of
+        /// GTA 5, see BankDoor.
+        /// </summary>
+        public static void Explosion(Vector3 at, Vector3 way)
+        {
+            if (me)
+                me.StartCoroutine(me.Explode(at, way));
+        }
+
+        IEnumerator Explode(Vector3 at, Vector3 way)
+        {
+            var side = Vector3.Cross(Vector3.up, way);
+            Vector3 Out(float along, float wide) => way * along + side * Random.Range(-wide, wide) + Vector3.up * Random.Range(-wide, wide);
+            void Puff(ParticleSystem p, Vector3 from, Vector3 speed, float size, float life, Color color) => p.Emit(new ParticleSystem.EmitParams
+            {
+                position = from, velocity = speed, startSize = size, startLifetime = life, startColor = color, rotation = Random.Range(0f, 360f), angularVelocity = Random.Range(-40f, 40f),
+            }, 1);
+            float Either() => Random.value < 0.5f ? -1f : 1f;
+            // light and splinters shoot out of the gap before there's any fire
+            for (var i = 0; i < 70; i++)
+                streaks.Emit(new ParticleSystem.EmitParams
+                {
+                    position = at + Vector3.up * Random.Range(-0.8f, 1.1f), velocity = (Out(Either() * Random.Range(0.3f, 1f), 1f) + Vector3.up * 0.35f).normalized * Random.Range(9f, 26f),
+                    startSize = Random.Range(0.02f, 0.05f), startLifetime = Random.Range(0.18f, 0.5f), startColor = new Color(1f, 0.82f, 0.5f),
+                }, 1);
+            float t = 0f, burns = 0f, smokes = 0f, hangs = 0f;
+            for (; t < 9f; t += Time.deltaTime)
+            {
+                for (var n = Mathf.Min(t / 0.24f, 1f) * 46f; burns < n; burns++)
+                {
+                    var late = burns / 46f;                             // white first, orange later
+                    Puff(fire, at + Out(Random.Range(-0.3f, 0.3f), 0.35f + 0.6f * late), Out(Either() * Random.Range(1f, 7.5f), 2.4f) + Vector3.up * 0.8f, Random.Range(1.3f, 2.9f), Random.Range(0.28f, 0.62f),
+                        Color.Lerp(new Color(1f, 1f, 1f, 0.95f), new Color(1f, 0.62f, 0.4f, 0.8f), late));
+                }
+                for (var n = Mathf.Clamp01((t - 0.12f) / 0.75f) * 70f; smokes < n; smokes++)
+                {
+                    var gray = Random.Range(0.05f, 0.15f);
+                    Puff(plume, at + Out(Random.Range(-0.6f, 0.6f), 0.9f), Out(Either() * Random.Range(0.6f, 6f), 1.6f) + Vector3.up * Random.Range(0.1f, 1.4f), Random.Range(1.8f, 4.2f), Random.Range(3.5f, 8f),
+                        new Color(gray * 1.06f, gray, gray * 0.95f, Random.Range(0.45f, 0.75f)));
+                    if (smokes % 2 == 0)                                // embers rain out of it
+                        Throw(sparks, at + Out(Random.Range(-1.5f, 1.5f), 1.2f), Vector3.up, 3, 3.6f, 0.035f, new Color(1f, 0.55f, 0.2f), 2.1f);
+                }
+                for (var n = Mathf.Max(t - 1f, 0f) * 7f; hangs < n; hangs++)      // and it goes on smoking for a while
+                {
+                    var gray = Random.Range(0.10f, 0.2f);
+                    Puff(plume, at + Out(Random.Range(-0.5f, 0.5f), 1f), new Vector3(0f, Random.Range(0.2f, 0.6f), 0f) + way * Random.Range(-0.2f, 0.5f), Random.Range(1.4f, 2.6f), Random.Range(2.5f, 4.5f),
+                        new Color(gray, gray, gray, 0.26f * (1f - t / 9f)));
+                }
+                yield return null;
+            }
         }
 
         /// <summary>Fire licked this.</summary>

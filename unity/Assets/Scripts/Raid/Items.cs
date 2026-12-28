@@ -102,6 +102,7 @@ namespace DeadSix
             New("key_gold", "Gold key", "key", 2600, 3),
             New("drill", "Mini drill", "tool", 1000, 1),
             New("vault_drill", "Bank vault drill", "tool", 5000, 1),
+            New("c4", "C4", "tool", 15000, 1),
             New("scrap", "Scrap metal", "material", 40, 20),
             New("electronics", "Electronics", "material", 120, 10),
             New("cloth", "Cloth", "material", 30, 20),
@@ -189,6 +190,7 @@ namespace DeadSix
                 case "valuable": return "Get it out of the city and sell it";
                 case "key": return $"Opens one {Title(s.id).Split(' ')[0].ToLowerInvariant()} safe";
                 case "tool" when s.id == "vault_drill": return $"Opens the bank's vault in {Locks.VaultTime:0} seconds. Everybody nearby hears it";
+                case "tool" when s.id == "c4": return $"Blows open the bank's front door {Locks.FuseTime:0} seconds after you plant it. Stand back";
                 case "tool": return $"Opens one big safe in {Locks.DrillTime:0} seconds. Everybody nearby hears it";
                 case "food": return "Sell it for now";
                 default: return "Sell it, or keep it for building later";

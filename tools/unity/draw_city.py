@@ -2,6 +2,7 @@
 
     python3 tools/unity/draw_city.py OUT.png X Y Z YAW [PITCH] [more pictures, 6 values each]     (Unity's directions, degrees)
     --big: larger pictures; --looted: every shelf the way it looks once it's empty; --vault=150: the bank's vault door open this far
+    --moment=FILE.json: the bank's doors where `mini.dll bank-picture` had them at that moment
 
 It's NOT exactly how it looks in Unity: shadows, reflections, bloom and the finish of the picture are simpler here.
 Needs numpy, pillow, moderngl, and glslangValidator and spirv-cross (apt: glslang-tools spirv-cross).
@@ -395,9 +396,17 @@ def main():
     c = load()
     c["looted"] = "--looted" in sys.argv                    # shelves the way they are once everything is taken
     swung = math.radians(-float(next((a[8:] for a in sys.argv if a.startswith("--vault=")), 0)))     # the bank's door
-    sys.argv = [a for a in sys.argv if a != "--looted" and not a.startswith("--vault=")]
+    moment = next((json.load(open(a[9:]))["things"] for a in sys.argv if a.startswith("--moment=")), None)
+    sys.argv = [a for a in sys.argv if a != "--looted" and not a.startswith(("--vault=", "--moment="))]
     hinge = next((m[:, 3] for name, _, m, _ in c["moving"] if name == "vault_door"), None)
     for name, how, m, color in c["moving"]:
+        if name.startswith("bank_door"):
+            if moment is None and not name.endswith("_bent"):
+                c["things"].append((*how, m, color))
+            for t in moment or []:
+                if t["name"] == name:
+                    c["things"].append((*how, np.array(t["at"], np.float32).reshape(4, 3).T[:, [1, 2, 3, 0]], color))
+            continue
         turn = np.array([[math.cos(swung), 0, math.sin(swung)], [0, 1, 0], [-math.sin(swung), 0, math.cos(swung)]])
         c["things"].append((*how, np.c_[turn @ m[:, :3], turn @ (m[:, 3] - hinge) + hinge].astype(np.float32), color))
     # the ramps, which stand nowhere (props.gd): --ramp=number,x,y,z,yaw

@@ -272,6 +272,7 @@ static partial class Program
         TakeAll();
         Locked();
         ThroughWalls();
+        BankFront();
         Vault();
         Things();
         Leave();
@@ -948,7 +949,7 @@ static partial class Program
     {
         var p = Only<Player>();
         var eye = Vector3.up * PlayerMove.EyeStand;
-        foreach (var lots in Boxes.Values.Where(b => b.OfCity && !b.IsVault && !(b.TakenWhole && b.empty)).GroupBy(b => b.kind))
+        foreach (var lots in Boxes.Values.Where(b => b.OfCity && !b.IsDoor && !(b.TakenWhole && b.empty)).GroupBy(b => b.kind))
         {
             var (all, front, behind, through) = (0, 0, 0, 0);
             foreach (var b in lots)
@@ -1359,6 +1360,100 @@ static partial class Program
         Until("it's through", () => b.open, 5f);
         Wait(0.1f);
         Expect(!bar, "and the bar is gone");
+    }
+
+    /// <summary>The bank's front doors: shut for good and the only way in, until somebody finds C4 and gets well back.</summary>
+    static void BankFront()
+    {
+        var kit = raid.kit;
+        var (pockets, pack, pistol) = (kit.pockets.ToArray(), kit.pack.ToArray(), kit.worn[1]);
+        for (var i = 0; i < kit.pack.Length; i++)
+            kit.Set("pack", i, null);
+        kit.Tell();
+        var door = CityMap.Now.bank;
+        var b = Boxes.Values.Single(b => b.IsEntrance);
+        var p = Only<Player>();
+        var body = p.GetComponent<CharacterController>();
+        Vector3 At(float x, float z) => b.transform.position + b.transform.forward * z + b.transform.right * x + Vector3.up * 0.05f;
+        float WalkIn(float aside)
+        {
+            p.move.Teleport(At(aside, 1.6f), 0f);
+            for (var i = 0; i < 110; i++)
+                body.Move(-b.transform.forward * 0.05f + Vector3.down * 0.05f);
+            return -Vector3.Dot(p.transform.position - b.transform.position, b.transform.forward);
+        }
+        // every way in, from all four sides: from 3 metres out, at every height you could climb or jump to, straight at the wall
+        var holes = new List<string>();
+        foreach (var (from, way, wide) in new[] { (At(0f, 3f), -b.transform.forward, 17f), (At(0f, -31f), b.transform.forward, 17f), (At(20f, -14f), -b.transform.right, 14f), (At(-20f, -14f), b.transform.right, 14f) })
+            for (var x = -wide + 0.4f; x < wide - 0.4f; x += 0.1f)
+                for (var y = 0.3f; y < 8f; y += 0.2f)
+                {
+                    var at = from + Vector3.Cross(Vector3.up, way) * x + Vector3.up * y;
+                    if (!Physics.Raycast(at, way, 4.2f, 1 << Layers.World))
+                        holes.Add($"{way} {x:0.0} {y:0.0}");
+                }
+        for (var x = -16f; x < 16f; x += 0.25f)
+            for (var z = -27f; z < -1f; z += 0.25f)
+                if (!Physics.Raycast(At(x, z) + Vector3.up * 40f, Vector3.down, out var roof, 60f, 1 << Layers.World) || roof.point.y < b.transform.position.y + 3f)
+                    holes.Add($"from above {x:0.0} {z:0.0}");
+        Expect(holes.Count == 0, $"no gap anywhere around the bank: {holes.Count} {string.Join(", ", holes.Take(8))}");
+        var inside = Boxes.Values.Where(o => door.Inside(o.transform.position)).ToArray();
+        Console.WriteLine("in the bank: " + string.Join(", ", inside.GroupBy(o => o.kind).Select(g => g.Count() + " " + g.Key)));
+        Expect(inside.Length > 15 && inside.Any(o => o.IsVault) && !inside.Contains(b), "the bank is full");
+        Expect(!door.open && !b.open && WalkIn(0f) < 0f && WalkIn(0.7f) < 0f, "the doors are shut");
+        foreach (var m in CityMap.Now.spawns.Concat(CityMap.Now.cops).Concat(CityMap.Now.exits))
+            Expect(!door.Inside(m.at), "nobody starts, and no exit is, in there: " + m.at);
+        for (var i = 0; i < 400; i++)
+            Expect(raid.NextBox(7, At(0f, 2f)) is var next && (!next || !inside.Contains(next) && next != b), "bots don't try to go in");
+        // how rare it is
+        var many = Boxes.Values.Where(o => o.OfCity && !o.IsDoor && o.kind != "cash" && !inside.Contains(o)).ToArray();
+        int raids = 150, had = 0, drills = 0;
+        for (var i = 0; i < raids; i++)
+        {
+            var all = many.SelectMany(o => Loot.Roll(o.Table, o.rich)).ToArray();
+            had += all.Count(s => s.id == "c4");
+            drills += all.Count(s => s.id == "vault_drill");
+        }
+        Console.WriteLine($"C4 in a whole city: {(float)had / raids:0.00} on average, bank vault drills {(float)drills / raids:0.00}, from {many.Length} places outside the bank");
+        Expect(had / (float)raids is > 0.08f and < 0.5f, "C4 is there, but in most raids nobody finds any");
+        GoTo(b);
+        Expect(Usable.InReach(p) == b && raid.PromptFor(b) == "Bank doors: locked. You need C4", raid.PromptFor(b));
+        Press(Key.E);
+        Wait(4f);
+        Expect(!b.Drilling, "without it nothing happens");
+        Press(Key.F1);
+        Wait(0.2f);
+        Only<DebugMenu>().GetComponentsInChildren<UnityEngine.UI.Button>().First(x => x.GetComponentInChildren<UnityEngine.UI.Text>().text == "Give me C4").onClick.Invoke();
+        Press(Key.F1);
+        Wait(0.2f);
+        Expect(kit.Count("c4") == 1, "the debug menu gives you one");
+        Console.WriteLine(raid.PromptFor(b) + " / " + Items.About(Stack.Of("c4")));
+        Press(Key.E);
+        Until("it's planted", () => b.Drilling, 6f);
+        Expect(kit.Count("c4") == 0 && raid.PromptFor(b) == "", "that used it up");
+        // you stand back, but not far enough
+        var (god, shield) = (p.vitals.god, raid.Me.shield);
+        (p.vitals.god, raid.Me.shield) = (false, 0f);
+        (p.vitals.health, p.vitals.armor) = (p.vitals.Most, 0f);
+        p.move.Teleport(At(0f, 6.5f), 180f);
+        BarUnder(b);
+        Wait(0.2f);
+        Expect(p.vitals.health < p.vitals.Most && p.vitals.alive, $"it hurts at 6 metres: {p.vitals.health:0}");
+        p.vitals.health = p.vitals.Most;
+        Expect(door.open && !b.HasDot && raid.PromptFor(b) == "", "it's open");
+        Wait(16f);
+        foreach (var aside in new[] { 0f, -0.7f, 0.7f })
+            Expect(WalkIn(aside) > 2f, $"you can walk in: {WalkIn(aside)}");
+        foreach (var leaf in door.GetComponentsInChildren<BoxCollider>())
+        {
+            var mid = leaf.transform.TransformPoint(leaf.center);
+            Console.WriteLine($"a door lies at {b.transform.InverseTransformPoint(mid)}, {Vector3.Angle(leaf.transform.forward, Vector3.down):0} degrees from flat");
+            Expect(mid.y - b.transform.position.y is > 0f and < 0.3f && Vector3.Angle(leaf.transform.forward, Vector3.down) < 2f, "the doors lie flat on the floor");
+        }
+        Expect(raid.NextBox(7, At(0f, -4f)), "now bots may go in");
+        (p.vitals.god, raid.Me.shield) = (god, shield);
+        (kit.pockets, kit.pack, kit.worn[1]) = (pockets, pack, pistol);
+        kit.Tell();
     }
 
     /// <summary>The bank: the vault is shut, the big drill opens it, you can walk in, and the cash pallets hold 10 to 25 thousand.</summary>
@@ -1936,6 +2031,41 @@ static partial class Program
     }
 
     /// <summary>Writes down the home base and its screens for picture.mjs to draw. For the city itself there's draw_city.py.</summary>
+    /// <summary>The bank's front doors: shut, with the C4 on them, moments of the blast, and what's left.</summary>
+    static void BankPictures(string folder)
+    {
+        FreshHome("pictures");
+        StartHome();
+        Click("Got it");
+        GoIntoTheCity();
+        foreach (var f in raid.fighters)
+            f.shield = 1e9f;
+        var b = Boxes.Values.Single(b => b.IsEntrance);
+        var p = Only<Player>();
+        var (eye, to) = (b.transform.position + b.transform.forward * 7.5f + b.transform.right * 3f + Vector3.up * 1.7f, b.transform.position + Vector3.up * 1.6f);
+        void Shoot(string name) => Picture.Write($"{folder}/{name}.json", eye, to, 60f);
+        GoTo(b);
+        Wait(1f);
+        Shoot("0_shut");
+        raid.kit.Add(Stack.Of("c4"));
+        Press(Key.E);
+        Until("planted", () => b.Drilling, 6f);
+        Wait(12f);
+        Shoot("1_planted");
+        Picture.Write($"{folder}/2_close.json", b.transform.position + b.transform.forward * 1.3f + Vector3.up * 1.6f, b.transform.position + Vector3.up * 1.35f, 60f);
+        p.move.Teleport(b.transform.position + b.transform.forward * 14f, 180f);
+        Until("it goes off", () => b.open, 40f);
+        var past = 0f;
+        foreach (var at in new[] { 0.05f, 0.13f, 0.25f, 0.5f, 0.8f, 1.3f, 2.2f, 14f })
+        {
+            Wait(at - past);
+            past = at;
+            Shoot($"3_after_{at:00.00}");
+        }
+        var v = FormattableString.Invariant($"{eye.x} {eye.y} {eye.z} {Mathf.Atan2(to.x - eye.x, to.z - eye.z) * Mathf.Rad2Deg} {Mathf.Asin((to - eye).normalized.y) * Mathf.Rad2Deg}");
+        Console.WriteLine("VIEW " + v);
+    }
+
     static void RaidPictures(string folder)
     {
         FreshHome("pictures");

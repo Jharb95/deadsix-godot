@@ -36,7 +36,7 @@ PANE = 12.75                                            # a window's size is kep
 
 def budget(name, tris, many):
     """How many triangles the model keeps up close and further away; no second number: the same everywhere."""
-    if not many or tris <= 420 or name.startswith(("vault_", "ramp_", "podium", "halo")):      # there's one vault, and it has to be round; thin bars and rails; round podiums
+    if not many or tris <= 420 or name.startswith(("vault_", "bank_door", "ramp_", "podium", "halo")):      # there's one vault, and it has to be round; thin bars and rails; round podiums
         return tris, None
     if name.startswith("cabinet_0"):
         return tris, None                               # only one of its three open looks is ever used, and far away it's a box anyway
@@ -74,7 +74,7 @@ LOCKS = [((27, 0, -12), "purple"), ((32, 4, -3), "drill"), ((189, 0, -147), "gol
          ((157, 0, 49), "purple"), ((156, 0, 71), "green")]
 RICH = ("bank", "police", "club")                       # the red zones
 # what can't be moved in the Unity editor: lamps, whose light is worked out ahead of time, and parts of the building
-FIXED = re.compile(r"lamp_(panel|off|bulb|tube|bay)|glow_bulb|light_pendant|canal_lamp|light_line|halo|podium|bars$|vault_door|car_(sedan|hatch|suv|van|ambulance)|car_lift|mirror_ball|stage_light")
+FIXED = re.compile(r"lamp_(panel|off|bulb|tube|bay)|glow_bulb|light_pendant|canal_lamp|light_line|halo|podium|bars$|vault_door|bank_door|car_(sedan|hatch|suv|van|ambulance)|car_lift|mirror_ball|stage_light")
 # these hang on a wall: they don't go along with what stands below them
 HANGS = re.compile(r"poster_|art_frame|wall_clock|board$|menu_board|dartboard|guitar|extinguisher|curtain|med_cabinet|aisle_sign|barber_pole|tall_mirror|wall_shelf|show_(poster|tv|paints|wheel)")
 
@@ -464,7 +464,7 @@ def write(d, raw, order, stacks, shapes):
             cars += [(car[0], m[k], places[k, 12:15]) for k in range(len(places))]
         if it.get("model") == "podium":                     # CityMap.cs puts a car you can buy on each, this high above its foot
             cars += [("podium", m[k] @ np.array([[1, 0, 0, 0], [0, 1, 0, .21], [0, 0, 1, 0], [0, 0, 0, 1]]), (1, 1, 1)) for k in range(len(places))]
-        if it.get("model", "").startswith("vault_"):        # these move by themselves, see City/VaultDoor.cs
+        if it.get("model", "").startswith(("vault_", "bank_door")):        # these move by themselves, see City/VaultDoor.cs and BankDoor.cs
             s = where[it["mesh"], 0]
             tris[NEAR] += size(s) * len(places)
             moving += [(it["model"], s, room_of[it["light"]], m[k, :3], places[k, 12:]) for k in range(len(places))]

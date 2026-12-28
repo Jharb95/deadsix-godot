@@ -39,7 +39,7 @@ namespace DeadSix
             (v.shut, v.closed) = (door.turn, Matrix4x4.TRS(door.at, door.turn, Vector3.one));
             foreach (var p in parts)
             {
-                if (p == door)
+                if (p == door || !p.name.StartsWith("vault_"))
                     continue;
                 var part = city.ShowMoving(p);
                 part.SetParent(v.transform, true);

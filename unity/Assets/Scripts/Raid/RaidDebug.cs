@@ -13,7 +13,7 @@ namespace DeadSix
         static readonly (string name, string[] kinds)[] groups =
         {
             ("Guns", new[] { "gun" }), ("Ammo  (a full stack each)", new[] { "ammo" }), ("Armor, medicine, backpacks", new[] { "vest", "plate", "heal", "bag" }),
-            ("Keys, drills, tickets", new[] { "key", "tool", "ticket" }), ("Valuables", new[] { "valuable" }), ("Materials, food", new[] { "material", "food" }),
+            ("Keys, drills, C4, tickets", new[] { "key", "tool", "ticket" }), ("Valuables", new[] { "valuable" }), ("Materials, food", new[] { "material", "food" }),
         };
 
         /// <summary>A button for everything in the game that you can carry. New items turn up here by themselves.</summary>

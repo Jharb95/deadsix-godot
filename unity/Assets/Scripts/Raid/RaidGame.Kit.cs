@@ -181,10 +181,12 @@ namespace DeadSix
                 return b.title + "  (empty)     E to open";
             if (b.Drilling)
                 return "";                          // the bar under the drill says it all, see DrillBar
-            if (b.open && b.IsVault)
+            if (b.open && b.IsDoor)
                 return "";
             if (b.open)
                 return b.kind == "body" ? "Press E to search " + b.title : "Press E to search " + The(b);
+            if (b.IsEntrance)
+                return kit.Count(Locks.Item(b.needs)) > 0 ? "Press E to plant your C4 on " + The(b) : $"{b.title}: locked. You need C4";
             var with = Items.Title(Locks.Item(b.needs)).ToLowerInvariant();
             if (kit.Count(Locks.Item(b.needs)) == 0)
                 return $"{b.title}: you need a {with}";
@@ -193,7 +195,7 @@ namespace DeadSix
 
         public void Search(LootBox b)
         {
-            if (!Free || cop || b.Drilling || b.IsVault && b.open)
+            if (!Free || cop || b.Drilling || b.IsDoor && b.open)
                 return;
             if (!b.open && !b.empty)
             {
@@ -205,7 +207,7 @@ namespace DeadSix
                 }
                 var drill = Locks.Drilled(b.needs);
                 Sfx.Play(drill ? "rustle" : "unlock", -4f);
-                StartJob(drill ? "Putting the drill on" : "Unlocking", drill ? Locks.SetUp : Locks.Turn, () =>
+                StartJob(b.IsEntrance ? "Planting the C4" : drill ? "Putting the drill on" : "Unlocking", drill ? Locks.SetUp : Locks.Turn, () =>
                 {
                     // somebody else may have been quicker
                     if (b && !b.open && !b.Drilling && kit.Take(with, 1) > 0)
@@ -269,7 +271,8 @@ namespace DeadSix
             {
                 if (!(Box(m) is LootBox b) || b.open)
                     return;
-                Sfx.PlayAt("unlock", b.transform.position, 0f);
+                if (!b.IsEntrance)
+                    Sfx.PlayAt("unlock", b.transform.position, 0f);
                 b.Unlock();
             });
             Net.FromHost("got", (by, m) => Got(m.Bool() ? Stack.Read(m) : null));
@@ -305,20 +308,49 @@ namespace DeadSix
                 return;
             }
             Tell(new Msg("drilling").Put(b.id).Put(Locks.TimeFor(b.needs)).Put(f.team));
-            RingAlarm(b.transform.position);
+            b.planter = f;
+            if (!b.IsEntrance)                      // C4 is quiet until it goes off
+                RingAlarm(b.transform.position);
         }
 
-        /// <summary>Host: opens what's drilled through.</summary>
+        /// <summary>Host: opens what's drilled through, and sets off the C4.</summary>
         void Drills()
         {
-            foreach (var b in boxes.Values)
-                if (b.Drilling && Time.time >= b.drilled)
-                    Tell(new Msg("open").Put(b.id));
+            var through = boxes.Values.Where(b => b.Drilling && Time.time >= b.drilled);
+            if (!through.Any())
+                return;
+            foreach (var b in through.ToArray())            // whoever dies in the blast leaves a new box
+            {
+                Tell(new Msg("open").Put(b.id));
+                if (b.IsEntrance)
+                    GoesOff(b);
+            }
+        }
+
+        const float BlastReach = 8f, BlastPower = 190f;     // metres, and the damage right in front of it
+
+        /// <summary>Host: the C4 hurts everybody near it, whoever they're with. Behind a wall you're safe.</summary>
+        void GoesOff(LootBox b)
+        {
+            var from = b.transform.position + Vector3.up * BankDoor.ChargeHigh + b.transform.forward * 0.4f;
+            var by = b.planter as Raider;
+            foreach (var f in fighters.Where(f => f.alive && f.Here && f.shield <= 0f).ToArray())
+            {
+                var to = f.At + Vector3.up - from;
+                var k = 1f - to.magnitude / BlastReach;
+                if (k <= 0f || Physics.Linecast(from, from + to, 1 << Layers.World))
+                    continue;
+                var foe = by != null && by.team != f.team ? by : null;
+                if (foe != null)
+                    Blame(foe, R(f));
+                Harm(foe, R(f), BlastPower * Mathf.Pow(k, 1.2f), from, "c4", false, to.normalized, Limb.None);
+            }
+            RingAlarm(b.transform.position);
         }
 
         void LookedIn(Fighter f, LootBox b)
         {
-            if (!Net.IsHost || !At(f, b) || !b.open || b.IsVault)
+            if (!Net.IsHost || !At(f, b) || !b.open || b.IsDoor)
                 return;
             Fill(b);
             if (b.OfCity)
@@ -494,20 +526,21 @@ namespace DeadSix
         {
             var id = m.Int();
             var kind = m.Text();
-            var b = LootBox.Make(this, id, Loot.Tables.ContainsKey(kind) ? kind : "bag", m.Vector(), m.Float(), m.Bool(), m.Bool(), (LockKind)Mathf.Min(m.Byte(), (int)LockKind.Vault), m.Text());
+            var b = LootBox.Make(this, id, Loot.Tables.ContainsKey(kind) ? kind : "bag", m.Vector(), m.Float(), m.Bool(), m.Bool(), (LockKind)Mathf.Min(m.Byte(), (int)LockKind.Blast), m.Text());
             return boxes[id] = b;
         }
 
         // ================================================================= bots
-        /// <summary>Behind the vault door, and that's still shut.</summary>
-        static bool ShutIn(LootBox b) => CityMap.Now && CityMap.Now.vault is VaultDoor v && v && !v.open && v.Inside(b.transform.position);
+        /// <summary>In the bank, or behind its vault door, and that's still shut.</summary>
+        static bool ShutIn(LootBox b) => CityMap.Now && (CityMap.Now.vault is VaultDoor v && v && !v.open && v.Inside(b.transform.position)
+            || CityMap.Now.bank is BankDoor d && d && !d.open && d.Inside(b.transform.position));
 
         /// <summary>One of the nearest containers this squad hasn't been to, or null. Bots carry no keys and no drill.</summary>
         public LootBox NextBox(int team, Vector3 from)
         {
             if (!seenBoxes.TryGetValue(team, out var been))
                 seenBoxes[team] = been = new HashSet<int>();
-            var near = boxes.Values.Where(b => b.OfCity && b.open && !b.empty && !b.IsVault && !ShutIn(b) && !been.Contains(b.id)).OrderBy(b => (b.transform.position - from).sqrMagnitude).Take(4).ToList();
+            var near = boxes.Values.Where(b => b.OfCity && b.open && !b.empty && !b.IsDoor && !ShutIn(b) && !been.Contains(b.id)).OrderBy(b => (b.transform.position - from).sqrMagnitude).Take(4).ToList();
             if (near.Count == 0)
                 return null;
             var pick = near[Random.Range(0, near.Count)];

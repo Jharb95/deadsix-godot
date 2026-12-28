@@ -144,6 +144,42 @@ def vault_open():
     return np.tanh(out * .8)
 
 
+def c4_beep():
+    """The timer of the C4: a small piezo buzzer, square and thin, in a plastic case."""
+    x = t(.11)
+    s = np.tanh(4 * np.sin(2 * np.pi * 2730 * x)) + .25 * np.sin(2 * np.pi * 5460 * x)
+    s = band(s, 1800, 9000)
+    return s * np.minimum(1, x / .002) * np.minimum(1, (x[-1] - x) / .012)
+
+
+def c4_blast():
+    """The bank's front door going up, in time with City/BankDoor.cs. Measured on the prologue of GTA 5: a crack, then almost everything
+    under 120 Hz for a second and a half, a second thump when the door lands, rubble ringing over the floor for two seconds after."""
+    long = 6.2
+    out = np.zeros(int(long * R))
+    x = t(long)
+    n = lambda: rng.normal(size=len(x))
+    unit = lambda s: s / np.abs(s).max()
+    put(out, unit(band(n(), 900, 12000) * np.exp(-x * 34)), 0, 1.0)                                  # the crack
+    f = 34 + 62 * np.exp(-x * 7)
+    put(out, np.sin(2 * np.pi * np.cumsum(f) / R) * np.exp(-x * 2.1) * np.minimum(1, x / .004), 0, 1.25)      # the push
+    put(out, unit(band(n(), 24, 130) * (np.exp(-x * 1.7) + .16 * np.exp(-x * .7))), .012, 1.1)
+    put(out, unit(band(n(), 130, 900) * np.exp(-x * 3.0)), .010, .75)
+    put(out, unit(band(n(), 900, 5200) * np.exp(-x * 4.2)), .02, .42)                                # fire and torn air
+    for a, g in ((.62, .9), (.74, .7), (1.02, .34)):                                                 # the two doors land on marble
+        put(out, click(1.2, (58, 131, 272, 611, 1240), 8, .5), a, g)
+        put(out, click(.8, (930, 1610, 2740, 4300), 13, .25), a + .004, g * .4)
+    for i in range(120):                                                                             # stones and glass coming down
+        a = .5 + rng.gamma(2.2, .55)
+        if a < long - .4:
+            small = rng.uniform()
+            put(out, click(rng.uniform(.05, .16), tuple(rng.uniform(300, 1500, 3) * (1 + 3 * small)), rng.uniform(40, 110), .9), a, rng.uniform(.03, .20) * np.exp(-(a - .5) * .42))
+    for d, g in ((.061, .32), (.127, .25), (.236, .2), (.41, .13)):                                  # the street sends it back
+        k = int(d * R)
+        out[k:] += out[:-k] * g
+    return np.tanh(out * 1.5) * np.minimum(1, (long - x) / .8)
+
+
 def scratch():
     """A second and a half of a coin's edge rubbing silver off card, made to go round and round. The game makes it louder with the hand."""
     x = t(1.5)
@@ -161,7 +197,7 @@ def scratch():
 
 
 if __name__ == "__main__":
-    for f in (alarm, whistle, cuffs, rustle, dial, drill, unlock, vault_open, scratch):
+    for f in (alarm, whistle, cuffs, rustle, dial, drill, unlock, vault_open, c4_beep, c4_blast, scratch):
         if len(sys.argv) > 2 and f.__name__ not in sys.argv[2:]:
             continue
         s = f()
