@@ -57,7 +57,7 @@ def pictures():
             if name == 'velvet' and k == 'albedo': im = Image.fromarray((np.asarray(im, float) * (.62, .45, .45)).astype(np.uint8))
             save(im, f'hub_{name}_{k}.jpg', 92 if i == 1 else 88)
     for n in ('chips', 'roulette', 'blackjack', 'poker', 'wheel', 'rug', 'labels', 'screens', 'cards'):
-        save(Image.open(os.path.join(PRINTS, f'hub_{n}.png')).convert('RGB'), f'hub_{n}.jpg', 90)
+        save(Image.open(os.path.join(PRINTS, f'hub_{n}.png')).convert('RGB'), f'hub_{n}.jpg', 92)       # over 88: colors as fine as the picture, or red numbers blur
 
 
 # ------------------------------------------------------------------------------------------------ helpers

@@ -6,7 +6,9 @@ const [cards, out] = process.argv.slice(2)
 const only = process.argv[4]
 
 const page = async () => {
-  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; return [c, g] }
+  // K: how many pixels each way for one of the measures below. What's read from close by is drawn twice as fine
+  let K = 1
+  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w * K; c.height = h * K; const g = c.getContext('2d'); g.scale(K, K); g.textAlign = 'center'; g.textBaseline = 'middle'; return [c, g] }
   let seed = 7
   const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const SERIF = '"Liberation Serif", serif', SANS = '"Liberation Sans Narrow", "Liberation Sans", sans-serif'
@@ -24,6 +26,7 @@ const page = async () => {
     }
   }
   function grain(g, w, h, how) {
+    w = g.canvas.width; h = g.canvas.height
     const d = g.getImageData(0, 0, w, h), p = d.data
     for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
       const n = (dice() - .5) * how + ((x + y) % 3 - 1) * how * .12
@@ -246,7 +249,8 @@ const page = async () => {
       return c.toDataURL('image/png')
     },
   }
-  window.draw = (n, ...a) => draw[n](...a)
+  const fine = ['cards', 'chips', 'roulette', 'blackjack', 'poker', 'wheel']
+  window.draw = (n, ...a) => { K = fine.includes(n) ? 2 : 1; return draw[n](...a) }
 }
 
 ;(async () => {
