@@ -65,12 +65,14 @@ static partial class Program
         foreach (var w in garage.room.Cast<Transform>().Where(t => t.name == "Wall" && t.localPosition.z < -4.1f).ToArray())
             UnityEngine.Object.DestroyImmediate(w.gameObject);
         DeadSix.Editing.Pieces.Box(garage.room, "Wall", null, new Vector3(0, 1.65f, -4.25f), new Vector3(12.7f, 3.3f, 0.3f), 2f);
-        Only<HomeGame>().panelDoors = Only<HomeGame>().testTrack = false;
+        UnityEngine.Object.DestroyImmediate(Only<SwingDoor>().transform.Find("Doorway").gameObject);
+        Only<HomeGame>().panelDoors = Only<HomeGame>().testTrack = Only<HomeGame>().linedDoorway = false;
         GarageBuilder.Renew(Only<HomeGame>());
         Expect(doors[1].name == "Garage door 2" && doors[1].position == at && doors[1].childCount == 1 && Looks.Part(doors[1], "Section_5").childCount == 4, "a new door where the old one stood");
         Expect(UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Include).Count(t => t.name == "Section_1") == 2, "and none where somebody took it away");
         Expect(garage.room.Cast<Transform>().Count(t => t.name == "Wall" && t.localPosition.z < -4.1f) == 5, "two holes in the wall behind them");
         Expect(garage.track && UnityEngine.Object.FindObjectsByType<GarageGate>(FindObjectsInactive.Include).Length == 2 && Only<HomeGame>().testTrack, "which open onto the test track");
+        Expect(Only<SwingDoor>().transform.Find("Doorway") is Transform lined && lined.childCount == 4 && Only<HomeGame>().linedDoorway, "and the red door's way through the wall is lined");
     }
 
     static void GarageAdded()
