@@ -49,6 +49,22 @@ namespace DeadSix
             small.text = more;
         }
 
+        Transform asked;
+
+        /// <summary>A question in the middle of the bar, between your cash and the buttons that answer it. null: none.</summary>
+        public void Ask(string words, string more = "")
+        {
+            if (asked)
+                UnityEngine.Object.Destroy(asked.gameObject);
+            asked = null;
+            if (words == null)
+                return;
+            const float wide = 800f;                                // as much as two buttons leave free on both sides of the middle
+            asked = Holder("Question");
+            Ui.Words(asked, words, (BarWide - wide) / 2f, 22, wide, 34, null, true).alignment = TextAnchor.MiddleCenter;
+            Ui.Words(asked, more, (BarWide - wide) / 2f, 82, wide, 22, MenuScreen.dim).alignment = TextAnchor.MiddleCenter;
+        }
+
         public void Money(int cash, string stake)
         {
             this.cash.text = Ui.Money(cash);
