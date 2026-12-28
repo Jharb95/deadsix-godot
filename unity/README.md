@@ -48,7 +48,7 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
 
 - A small white dot shows what you can search or use, only when you're close to it and nothing is in between.
 - The minimap and the big map (M) have an icon for every place: a blue badge is the police station, and M lists them all.
-- Search shelves, registers, crates and safes, then stand in green smoke for 8 seconds to keep what you carry. If you die you lose it all.
+- Search shelves, registers, crates and safes, then walk into green smoke to call a helicopter. Twenty seconds later its rope is down: hold on to it with E, and it pulls you out with everything you carry. If you die you lose it all.
 - Without health you first go down on hands and knees for a minute: you can crawl, a squadmate can help you up, and a cop can arrest you if you're wanted.
 - Robbing makes you wanted. If a cop arrests you, you lose the loot but keep your guns and armor.
 - **Orange** safes need a drill (from the trader): 60 seconds, and everybody hears it. **Green** keys lie in shops and houses. Green

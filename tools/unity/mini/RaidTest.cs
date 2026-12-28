@@ -242,8 +242,7 @@ static partial class Program
 
     static void Leave1()
     {
-        Only<Player>().move.Teleport(raid.exits[0].transform.position + Vector3.up * 0.1f, 0f);
-        Until("you're out", () => raid.how != "", 12f);
+        FlyOut(0);
         Wait(0.3f);
         Expect(Spawned.Length == 0, "your car leaves with you");
         GoHome();
@@ -1714,9 +1713,7 @@ static partial class Program
     static void Leave()
     {
         var kit = Items.Total(raid.kit.Everything);
-        var p = Only<Player>();
-        p.move.Teleport(raid.exits[0].transform.position + Vector3.up * 0.1f, 0f);
-        Until("you're out", () => raid.how != "", 12f);
+        FlyOut(0);
         Expect(raid.how == "left", $"you left: {raid.how} {raid.byWhom} {Inside<string>(raid, "lastGun")} {Only<Player>().transform.position}");
         Wait(1f);
         Click("Go home");
@@ -1998,8 +1995,7 @@ static partial class Program
         other.backIn = 0.2f;
         Wait(1f);
         Expect(other.alive && other.body && raid.pay > 0, "and come back, and you keep your pay");
-        p.move.Teleport(raid.exits[1].transform.position + Vector3.up * 0.1f, 0f);
-        Until("your shift is over", () => raid.how != "", 12f);
+        FlyOut(1);
         Expect(raid.how == "shift" && me.cash > cash && JsonUtility.Peek(me.kit) == own, "you're paid, and your own things are still at home");
         GoHome();
     }
@@ -2125,7 +2121,7 @@ static partial class Program
                 walked += Mathf.Min(Vector3.Distance(f.At, was[i]), 8f);
                 still[i] = Vector3.Distance(f.At, was[i]) < 0.1f ? still[i] + 1 : 0;
                 was[i] = f.At;
-                Expect(f.At.y > -6f && f.At.y < 16f, $"{f.name} is on a floor: {f.At}");
+                Expect(f.At.y > -6f && f.At.y < 16f || RaidGame.IsOnRope(f), $"{f.name} is on a floor: {f.At}");
                 if (still[i] == 45)
                 {
                     var path = new UnityEngine.AI.NavMeshPath();
@@ -2389,7 +2385,12 @@ static partial class Program
         Press(Key.X);
         Meanwhile("you're arrested", () => raid.how != "", 20f);
         Expect(raid.how == "arrested" && raid.byWhom == "Cop", $"by Cop: {raid.how} {raid.byWhom}");
-        Rest(1f);
+        var exit = raid.exits[0];
+        Meanwhile("the cop calls the helicopter", () => exit.Called, 15f);
+        exit.heli.since = Helicopter.RopeDown - 1f;
+        Meanwhile("and goes up", () => RaidGame.IsOnRope(Person("Cop")) && Person("Cop").body.rope.up > 1f, 12f);
+        Expect((Person("Cop").body.transform.position - Person("Cop").body.rope.at).magnitude < 0.3f, "that's where you see them");
+        Meanwhile("and lets go", () => !RaidGame.IsOnRope(Person("Cop")), 10f);
         Meanwhile("Ann gets out", () => Ann() == null, 30f);
         Meanwhile("and her car is gone", () => !Spawned.Any(c => c.whose == "Ann"), 5f);
         Rest(1f);
@@ -2433,6 +2434,26 @@ static partial class Program
             Meanwhile("you're paid for her", () => raid.pay > 0, 60f);
             Mini.Between = null;
             Console.WriteLine($"paid {raid.pay}");
+            // the helicopter comes for you, and you let go again on the way up
+            var exit = raid.exits[0];
+            p.move.Teleport(exit.transform.position + Vector3.up * 0.1f, 0f);
+            Meanwhile("the helicopter is called", () => exit.Called, 5f);
+            exit.heli.since = Helicopter.RopeDown - 1f;             // the host does the same
+            Rest(2f);
+            Turn(exit.RopeSpot + Vector3.up * 1.3f);
+            Rest(0.3f);
+            for (var i = 0; i < 6 && !raid.Riding; i++)             // the host's rope can be down a moment later than yours here
+            {
+                Console.WriteLine($"E at {exit.heli.since:0.0}, {Usable.InReach(p)}");
+                Press(Key.E);
+                Rest(0.5f);
+            }
+            Meanwhile("you're on the rope", () => raid.Riding, 3f);
+            Rest(3f);
+            Expect(p.transform.position.y > 1.5f && raid.how == "", $"it pulls you up: {p.transform.position}");
+            p.move.Teleport(exit.transform.position + new Vector3(8f, 0.1f, 0f), 0f);
+            Rest(0.5f);
+            Expect(!raid.Riding && p.guns.slung == 0f && raid.how == "", "and you're off it again, with your gun");
             Meanwhile("the host goes home", () => raid.how != "", 60f);
             Expect(raid.how == "shift" && raid.pay >= 2500, "your shift ends: " + raid.how);
             Click("Go home");

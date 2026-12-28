@@ -109,7 +109,7 @@ namespace DeadSix
         }
 
         /// <summary>In the city, on your feet and not busy.</summary>
-        bool Free => Inside && running && job == null && !handsUp && !downed;
+        bool Free => Inside && running && job == null && !handsUp && !downed && !Riding;
 
         void StartJob(string words, float time, Action done, bool walk = false) =>
             job = new Job { words = words, time = time, done = done, walk = walk, at = player.transform.position };

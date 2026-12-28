@@ -65,7 +65,9 @@ namespace UnityEngine
         internal Vector2[] uvs;
         public int vertexCount => points.Length;
         public void SetVertices(List<Vector3> v) => points = v.ToArray();
+        public void Clear() => (points, uvs, triangles) = (new Vector3[0], new Vector2[0], new int[0]);
         public void SetNormals(List<Vector3> v) { }
+        public void SetTangents(List<Vector4> v) => tangents = v.ToArray();
         public void SetUVs(int i, List<Vector2> v) => uvs = v.ToArray();
         public void SetTriangles(List<int> v, int i) => triangles = v.ToArray();
         public void SetTriangles(int[] v, int i) => triangles = v;
@@ -323,7 +325,7 @@ namespace UnityEngine
     public enum ParticleSystemSimulationSpace { Local, World }
     public struct GradientColorKey { internal Color c; internal float t; public GradientColorKey(Color c, float t) => (this.c, this.t) = (c, t); }
     public struct GradientAlphaKey { internal float a, t; public GradientAlphaKey(float a, float t) => (this.a, this.t) = (a, t); }
-    public enum ParticleSystemShapeType { Sphere, Cone, Box }
+    public enum ParticleSystemShapeType { Sphere, Cone, Box, Circle }
     public struct Keyframe { internal float t, v; public Keyframe(float t, float v) => (this.t, this.v) = (t, v); }
     public class AnimationCurve
     {
@@ -370,6 +372,8 @@ namespace UnityEngine
         public LimitModule limitVelocityOverLifetime { get; } = new LimitModule();
         public class SizeModule { public bool enabled { get; set; } public MinMaxCurve size { get; set; } }
         public ForceModule forceOverLifetime { get; } = new ForceModule();
+        public class VelocityModule { public bool enabled { get; set; } public MinMaxCurve radial { get; set; } }
+        public VelocityModule velocityOverLifetime { get; } = new VelocityModule();
         public SizeModule sizeOverLifetime { get; } = new SizeModule();
         public void Play() { }
         public MainModule main { get; } = new MainModule();

@@ -238,6 +238,8 @@ namespace DeadSix
             }
             Think(dt);
             KeepOff(dt);
+            if (rope != null)
+                (now.at, now.speed, now.doing, now.pitch) = (rope.at, 0f, 0, 0f);
             if (Sits && !ride && model.gameObject.activeSelf)
                 Hide(true);
             Arm(now.gun, now.level);
@@ -253,6 +255,8 @@ namespace DeadSix
         public bool Crawls => Is(Doing.Crawl);
         /// <summary>In a car.</summary>
         public bool Sits => Is(Doing.Sit);
+        /// <summary>Set: they hang on a rope, and that says where they are. Their gun is on their back.</summary>
+        public Helicopter.Rider rope;
         bool NoGun => chair != null || down || Crawls || Sits || Is(Doing.Bandage);
 
         void Travel(float dt)
@@ -276,6 +280,7 @@ namespace DeadSix
             if (!model.gameObject.activeSelf)
                 return;
             Sit(Sits && ride);
+            body.rope = rope;
             body.chair = chair;
             body.velocity = new Vector2(-Vector3.Dot(Velocity, transform.right), Vector3.Dot(Velocity, transform.forward));
             body.crouch = crouch;
@@ -338,6 +343,8 @@ namespace DeadSix
         {
             if (Alive && body.seat != null && ride)
                 transform.SetPositionAndRotation(ride.transform.position, ride.transform.rotation);
+            else if (Alive && rope != null)
+                transform.SetPositionAndRotation(rope.at, rope.turn);
         }
 
         const float PoseHalf = 35f, PoseQuarter = 80f;              // metres from the camera: there every second frame does, and every fourth
@@ -420,7 +427,7 @@ namespace DeadSix
         {
             var by = transform.position - was;
             was = transform.position;
-            if (by.magnitude > 2f || Is(Doing.InAir) || Sits)
+            if (by.magnitude > 2f || Is(Doing.InAir) || Sits || rope != null)
                 return;
             by.y = 0f;
             walked += by.magnitude;
@@ -440,6 +447,7 @@ namespace DeadSix
             if (!Alive)
                 return;
             Alive = false;
+            rope = body.rope = null;
             Hide(false);
             Sit(false);
             foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))

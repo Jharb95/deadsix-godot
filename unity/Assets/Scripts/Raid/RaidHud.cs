@@ -16,7 +16,7 @@ namespace DeadSix
         static readonly Vector2 top = new Vector2(0.5f, 1f), middle = new Vector2(0.5f, 0.5f), topLeft = new Vector2(0, 1), bottomRight = new Vector2(1, 0);
 
         /// <summary>For the pause screen.</summary>
-        public const string Rules = "Get your loot to a green smoke exit. Die and everything you carry is gone.\nArrested: the loot is gone, but you keep your guns, armor and backpack.";
+        public const string Rules = "Get your loot to green smoke: a helicopter comes and pulls you out. Die and everything you carry is gone.\nArrested: the loot is gone, but you keep your guns, armor and backpack.";
 
         static readonly (string, string)[] how =
         {
@@ -25,7 +25,7 @@ namespace DeadSix
             ("Safes", "The small light on a safe shows the key it needs. Green keys lie in drawers, tills and bags, purple keys in green safes, gold keys in purple ones. An orange light needs a drill: the trader sells them, and some lie on workbenches. It takes a minute, and everybody hears it."),
             ("The bank", "Its front doors are always locked, and there's no other way in. Only C4 opens them, and you hardly ever find any. Plant it with E and get well back: it goes off after 30 seconds. The vault inside still takes a bank vault drill."),
             ("Tickets", "You find lottery tickets now and then, not in first aid cabinets. Right click one in your bag to scratch it. A winner is worth money once you get it out."),
-            ("Get out", "Stand in the ring at a green smoke exit for 8 seconds. Then everything you carry is yours: use it, or sell it."),
+            ("Get out", "Walk into green smoke and a helicopter comes. After 20 seconds its rope is down: hold on to it with E, and it pulls you up. Then nothing can happen to you any more, and everything you carry is yours: use it, or sell it."),
             ("The other way out", "There are hidden hatches in the back alleys. They only show on the small map, and only when you're close. C4 opens one in seconds. Climb down and you're out, without waiting."),
             ("Go down", "Without health you go down on hands and knees. You can crawl, and a squadmate can help you up with E, which takes 7 seconds. After a minute you bleed out. If you're wanted, a cop can arrest you there."),
             ("Die", "Everything you're carrying is gone, and somebody else can take it from your body."),
@@ -42,7 +42,7 @@ namespace DeadSix
         GameObject job, order, down;
         Image jobBar, orderBar, downBar, giveBar;
         Text downWords;
-        float orderLeft;
+        float orderLeft, heliPart;
         BagScreen bag;
         ScratchTicket ticket;
         Transform mapSheet, result;
@@ -132,20 +132,21 @@ namespace DeadSix
             order.SetActive(inside && orderLeft > 0f && !Raid.handsUp && !Raid.downed);
             down.SetActive(inside && Raid.downed);
             Fill(orderBar, orderLeft / RaidBot.OrderTime);
-            job.SetActive(inside && (Raid.leaving > 0f || Raid.job != null));
+            var heli = inside ? Raid.HeliNews(out heliPart) : "";
+            job.SetActive(inside && (heli != "" || Raid.job != null));
             DrawMap();
             CloseWhenEmpty();
             if (!inside)
                 return;
-            if (Raid.leaving > 0f)
-            {
-                jobWords.text = $"Leaving The Trenches   {Mathf.CeilToInt(ExitZone.Hold - Raid.leaving)}";
-                Fill(jobBar, Raid.leaving / ExitZone.Hold);
-            }
-            else if (Raid.job != null)
+            if (Raid.job != null)
             {
                 jobWords.text = Raid.job.words;
                 Fill(jobBar, Raid.job.t / Raid.job.time);
+            }
+            else if (heli != "")
+            {
+                jobWords.text = heli;
+                Fill(jobBar, heliPart);
             }
             if (Raid.downed)
             {

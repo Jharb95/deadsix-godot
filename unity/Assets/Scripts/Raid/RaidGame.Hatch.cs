@@ -6,7 +6,7 @@ namespace DeadSix
     /// <summary>
     /// The secret way out: steel doors in the ground of a few back alleys, always in the same places, so you can learn them. They're not on
     /// the big map and not in the list of exits. C4 opens one after a few seconds, for everybody and for the rest of the raid. Climb or
-    /// step in and you're out at once: no waiting, unlike at the green smoke. Police can't use them.
+    /// step in and you're out at once: no waiting for a helicopter, unlike at the green smoke. Police can't use them.
     /// </summary>
     public partial class RaidGame
     {
@@ -35,7 +35,7 @@ namespace DeadSix
         /// <summary>You can also just walk, jump or crawl into an open one.</summary>
         void WatchHatches()
         {
-            if (cop || handsUp || Car.Mine || player.move.flying)
+            if (cop || handsUp || Riding || Car.Mine || player.move.flying)
                 return;
             foreach (var b in boxes.Values)
                 if (b.IsHatch && b.open && Hatch.Over(b.transform, player.transform.position))
