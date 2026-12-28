@@ -16,8 +16,8 @@ namespace DeadSix
         CarDrive drive;
         float tone;                                     // every car sounds a bit different
         AudioSource[] engine;
-        AudioSource tires;
-        float on, squeal;
+        AudioSource tires, turbo;
+        float on, squeal, spools;
 
         public void Build(Car car)
         {
@@ -32,6 +32,23 @@ namespace DeadSix
             Sfx.PlayAt("car_crash" + Random.Range(1, 3), at, Mathf.Lerp(-18f, 2f, hard / 14f), Random.Range(0.92f, 1.08f));
             if (hard > 4f)
                 Fx.Sparks(at, normal);
+        }
+
+        /// <summary>It whistles higher and louder the more it blows, and sighs when you let go.</summary>
+        void Turbo()
+        {
+            if (!turbo && drive.Boost > 0f)
+                turbo = Sfx.Loop(gameObject, "car_turbo", -90f, Near, Far);
+            if (!turbo)
+                return;
+            if (drive.Boost <= 0f && spools > 0.55f)
+            {
+                Sfx.PlayAt("car_turbo_off", transform.position, -9f, Random.Range(0.95f, 1.05f));
+                spools = 0.5f;                          // once
+            }
+            spools = Mathf.MoveTowards(spools, drive.Boost, Time.deltaTime * (drive.Boost > 0f ? 3f : 2f));
+            turbo.volume = on * spools * spools * 0.28f;
+            turbo.pitch = Mathf.Lerp(0.55f, 1f, spools) * Mathf.Lerp(0.9f, 1.12f, drive.Revs);
         }
 
         void Update()
@@ -49,6 +66,7 @@ namespace DeadSix
             }
             if (!tires)
                 return;
+            Turbo();
             var now = Mathf.Lerp(Idle, Most, drive.Revs);
             var loud = on * Mathf.Lerp(0.30f, 0.75f, drive.Push * 0.7f + drive.Revs * 0.3f);
             for (var i = 0; i < 3; i++)

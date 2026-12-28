@@ -1,4 +1,4 @@
-"""The sounds of driving, made by computer: writes car_engine_low/mid/high, car_skid, car_start, car_land, car_crash1 and car_crash2 into
+"""The sounds of driving, made by computer: writes car_engine_low/mid/high, car_skid, car_turbo, car_turbo_off, car_start, car_land, car_crash1 and car_crash2 into
 the Unity version's sounds. The engine is a row of small explosions in four cylinders, each a bit different, sent through the resonances
 of an exhaust. The first four are loops: their end runs into their beginning without a click."""
 import os, wave
@@ -71,3 +71,10 @@ for k in (1, 2):
         at = .04 + rng.exponential(.16); m = int(.06 * R); hz = rng.uniform(3200, 8800)
         if at < 1.1: put(a, at, rng.uniform(.02, .09) * ring(m, [(hz, 1, .012), (hz * 1.31, .6, .009)]))
     save(f"car_crash{k}", a * np.minimum(1, np.arange(len(a))[::-1] / (.15 * R)), .92, 1.6)
+
+# the turbo: a small wheel that whistles, and the air it lets go when you lift off. Its own dice, so the others stay as they are
+dice = np.random.default_rng(5); n = int(1.6 * R); t = np.arange(n) / R; a = np.zeros(n); wobble = 2 * np.pi / (n / R)
+for hz, much in ((2950, 1.), (3010, .4), (5900, .16)): a += much * np.sin(2 * np.pi * round(hz * n / R) / (n / R) * t + .8 * np.sin(wobble * 3 * t + much)) * (1 + .2 * np.sin(wobble * 7 * t))
+air = around(band)(dice.standard_normal(n), 1800, 6500); save("car_turbo", a / np.abs(a).max() * .5 + air / np.abs(air).max() * .5, .5, 1.1)
+n = int(.55 * R); t = np.arange(n) / R; air = band(dice.standard_normal(n), 900, 7000) * (.75 + .25 * np.sin(2 * np.pi * 31 * t)) * np.minimum(1, t / .012) * np.exp(-t / .13)
+save("car_turbo_off", air * np.minimum(1, np.arange(n)[::-1] / (.05 * R)), .55, 1.2)

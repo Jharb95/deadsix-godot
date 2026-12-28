@@ -964,8 +964,9 @@ namespace UnityEngine.InputSystem
         public Value1 rightTrigger { get; } = new Value1();
         public Press rightShoulder { get; } = new Press();
         public Press buttonNorth { get; } = new Press();
+        public Press buttonSouth { get; } = new Press();
         public Press selectButton { get; } = new Press();
-        internal void End() { foreach (var b in new[] { rightShoulder, buttonNorth, selectButton }) b.was = b.held; }
+        internal void End() { foreach (var b in new[] { rightShoulder, buttonNorth, buttonSouth, selectButton }) b.was = b.held; }
     }
 
     public class Value2 { public Vector2 v; public Vector2 ReadValue() => v; }
@@ -988,7 +989,7 @@ namespace UnityEngine.InputSystem
         internal void End() { foreach (var k in keys.Values) k.was = k.held; }
         public Press ctrlKey => this[Key.LeftCtrl]; public Press altKey => this[Key.LeftAlt]; public Press shiftKey => this[Key.LeftShift];
         public Press spaceKey => this[Key.Space]; public Press tabKey => this[Key.Tab]; public Press escapeKey => this[Key.Escape];
-        public Press leftShiftKey => this[Key.LeftShift]; public Press leftCtrlKey => this[Key.LeftCtrl]; public Press enterKey => this[Key.Enter];
+        public Press leftShiftKey => this[Key.LeftShift]; public Press rightShiftKey => this[Key.RightShift]; public Press leftCtrlKey => this[Key.LeftCtrl]; public Press enterKey => this[Key.Enter];
         public Press aKey => this[Key.A]; public Press cKey => this[Key.C]; public Press dKey => this[Key.D]; public Press eKey => this[Key.E]; public Press fKey => this[Key.F];
         public Press gKey => this[Key.G]; public Press qKey => this[Key.Q]; public Press rKey => this[Key.R]; public Press sKey => this[Key.S]; public Press tKey => this[Key.T];
         public Press vKey => this[Key.V]; public Press wKey => this[Key.W]; public Press xKey => this[Key.X]; public Press zKey => this[Key.Z];
