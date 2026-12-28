@@ -73,7 +73,7 @@ namespace DeadSix
         bool shutting;
         readonly List<(Transform lamp, bool blinks)> lamps = new List<(Transform, bool)>();
         Mesh rope;
-        AudioSource near, far, winch;
+        Sfx.Looped near, far, winch;
         ParticleSystem dust;
         Vector3 topWas, topSpeed;
         Vector2 lean, leanSpeed;                        // the rope's: metres to the side for every metre down

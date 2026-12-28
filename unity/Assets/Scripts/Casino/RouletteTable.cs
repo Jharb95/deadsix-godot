@@ -34,7 +34,7 @@ namespace DeadSix
         readonly List<(Roulette.Spot spot, int money)> before = new List<(Roulette.Spot, int)>();
         readonly List<int> last = new List<int>();
         Transform rotor, marble, marker;
-        AudioSource rolling;
+        Sfx.Looped rolling;
         ChipPile hint;
         Roulette.Spot over;
         bool betting, go, watching, spins, inPlay;

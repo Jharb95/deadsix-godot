@@ -122,7 +122,7 @@ def play(folder):
 
     def run(tests):
         for t in tests:
-            said = subprocess.run([dotnet, out + "/bin/mini.dll"] + t, cwd=project, capture_output=True, text=True, env={**os.environ, "DEADSIX_TOOLS": HERE})
+            said = subprocess.run([dotnet, out + "/bin/mini.dll"] + t, cwd=project, capture_output=True, text=True, env={**os.environ, "DEADSIX_TOOLS": HERE, "DOTNET_ROLL_FORWARD": "LatestMajor"})     # Unity's own .NET can be newer than 8
             print(said.stdout[-6000:] if said.returncode else said.stdout.splitlines()[-1], flush=True)
             if said.returncode:
                 failed.append(t)

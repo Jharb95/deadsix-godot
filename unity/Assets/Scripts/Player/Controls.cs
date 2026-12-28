@@ -122,24 +122,38 @@ namespace DeadSix
     {
         public static float mouseSpeed = PlayerPrefs.GetFloat("mouseSpeed", 0.25f);     // degrees for each pixel
         public static float fieldOfView = PlayerPrefs.GetFloat("fieldOfView", 80f);
-        public static float volume = PlayerPrefs.GetFloat("volume", 0.7f);
+        public static float volume = PlayerPrefs.GetFloat("volume", 0.7f);                 // of everything
+        public static readonly float[] loud = Loud();                                       // and of each Sfx.Kind, 0..1
         public static bool fewerPixels = PlayerPrefs.GetInt("fewerPixels", 1) == 1;         // when that's needed to keep it smooth, see Smooth
         public static Smooth.Looks look = (Smooth.Looks)Mathf.Clamp(PlayerPrefs.GetInt("look", 1), 0, 2);
         public static bool waitForScreen = PlayerPrefs.GetInt("waitForScreen", 0) == 1;     // v-sync
         public static bool holdCrouch = PlayerPrefs.GetInt("holdCrouch", 0) == 1;           // or you stay down until you press it again
         public const float AimMouseSpeed = 0.7f;        // share of that while aiming
 
+        static string LoudKey(int kind) => "volume_" + ((Sfx.Kind)kind).ToString().ToLowerInvariant();
+
+        static float[] Loud()
+        {
+            var all = new float[Sfx.Kinds];
+            for (var i = 0; i < all.Length; i++)
+                all[i] = Mathf.Clamp01(PlayerPrefs.GetFloat(LoudKey(i), 1f));
+            return all;
+        }
+
         public static void Save()
         {
             PlayerPrefs.SetFloat("mouseSpeed", mouseSpeed);
             PlayerPrefs.SetFloat("fieldOfView", fieldOfView);
             PlayerPrefs.SetFloat("volume", volume);
+            for (var i = 0; i < loud.Length; i++)
+                PlayerPrefs.SetFloat(LoudKey(i), loud[i]);
             PlayerPrefs.SetInt("fewerPixels", fewerPixels ? 1 : 0);
             PlayerPrefs.SetInt("look", (int)look);
             PlayerPrefs.SetInt("waitForScreen", waitForScreen ? 1 : 0);
             PlayerPrefs.SetInt("holdCrouch", holdCrouch ? 1 : 0);
             PlayerPrefs.Save();
             AudioListener.volume = volume;
+            Sfx.Refresh();
         }
     }
 }

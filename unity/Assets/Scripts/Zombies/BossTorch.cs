@@ -24,7 +24,7 @@ namespace DeadSix
         readonly List<(Transform bone, Quaternion closed)> fingers = new List<(Transform, Quaternion)>();
         readonly ParticleSystem fire, smoke, sparks;
         readonly Light light;
-        readonly AudioSource hiss, roar;
+        readonly Sfx.Looped hiss, roar;
         float raised, hung, burns, owed, scorch;
         bool gone;
 

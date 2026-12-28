@@ -15,8 +15,8 @@ namespace DeadSix
 
         CarDrive drive;
         float tone;                                     // every car sounds a bit different
-        AudioSource[] engine;
-        AudioSource tires, turbo;
+        Sfx.Looped[] engine;
+        Sfx.Looped tires, turbo;
         float on, squeal, spools;
 
         public void Build(Car car)
