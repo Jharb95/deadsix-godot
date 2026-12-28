@@ -56,6 +56,7 @@ static partial class Program
                 case "zombies-host": ZombiesHost(args.Length > 1 ? args[1] : null); break;
                 case "zombies-join": ZombiesJoin(args[1], args[2]); break;
                 case "range": Range(); break;
+                case "bullets": Bullets(); break;
                 case "range-picture": RangePictures(args[1]); break;
                 case "downtown": Downtown(); break;
                 case "again": Again(); break;
@@ -174,6 +175,7 @@ static partial class Program
         Until("zombies mode starts", () => Controls.enabled && Only<Player>());
         Console.WriteLine($"started after {clock.Elapsed.TotalSeconds:0.0} s, {Only<Player>().transform.position}");
         var game = Only<ZombiesGame>();
+        Expect(!Only<Player>().guns.ballistics, "bullets are the same at every distance in zombies mode");
         Expect(Overlaps() == 0, "no two walls show in the same place");
         Until("a zombie comes", () => Zombie.All.Count > 0);
         var p = Only<Player>();

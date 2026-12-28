@@ -40,6 +40,7 @@ namespace DeadSix
         public const float PumpSpeed = 1.3f;                   // pumping takes 1 / this many seconds
         const float Pumped = 0.8f;                      // from here on the pump is home again after a shot
         const float Range = 400f;
+        const float Piece = 25f;                        // a falling bullet is followed in straight pieces this long, in metres
 
         readonly Player player;
         readonly Dictionary<string, GunModel> rack = new Dictionary<string, GunModel>();       // every gun there is, ready to be picked up
@@ -64,6 +65,8 @@ namespace DeadSix
         bool handsBusy;
         /// <summary>How far along you are with a bandage, 0..1, or -1. Whoever lets you use one sets it every frame; put the gun away too.</summary>
         public float bandage = -1f;
+        /// <summary>Bullets hurt less far away, and fall. For modes where people fight people; zombies mode leaves it off.</summary>
+        public bool ballistics;
         public bool endlessMag;                         // for testing
 
         bool triggerWas, reloadEmpty, reloadStop;
@@ -531,13 +534,35 @@ namespace DeadSix
         /// <summary>Follows one bullet until it stops. Returns where that is.</summary>
         Vector3 Bullet(Vector3 from, Vector3 dir, Weapon s, ref bool hit, ref bool head, ref bool killed)
         {
-            var count = Physics.RaycastNonAlloc(from, dir, hits, Range, Layers.Shootable | 1 << Layers.Loose, QueryTriggerInteraction.Ignore);
-            Array.Sort(hits, 0, count, nearest);
             been.Clear();
             RagDoll last = null;
+            var at = from;
+            for (var gone = 0f; gone < Range;)
+            {
+                // straight up to where the sight is set for, then along the curve
+                var next = !ballistics ? Range : gone < s.zero ? s.zero : Mathf.Min(gone + Piece, Range);
+                var to = from + dir * next;
+                if (ballistics)
+                    to += Vector3.down * Ballistics.Drop(s, next);
+                if (Flies(from, at, to, s, ref last, ref hit, ref head, ref killed, out var end))
+                    return end;
+                at = to;
+                gone = next;
+            }
+            return at;
+        }
+
+        /// <summary>One straight piece of a bullet's way. Returns true if it stops there, and where.</summary>
+        bool Flies(Vector3 gun, Vector3 from, Vector3 to, Weapon s, ref RagDoll last, ref bool hit, ref bool head, ref bool killed, out Vector3 end)
+        {
+            var dir = (to - from).normalized;
+            var count = Physics.RaycastNonAlloc(from, dir, hits, Vector3.Distance(from, to), Layers.Shootable | 1 << Layers.Loose, QueryTriggerInteraction.Ignore);
+            Array.Sort(hits, 0, count, nearest);
             for (var i = 0; i < count; i++)
             {
                 var h = hits[i];
+                end = h.point;
+                var damage = s.damage * (ballistics ? Ballistics.Left(s, Vector3.Distance(gun, h.point)) : 1f);
                 if (h.collider.TryGetComponent<HitPart>(out var part))
                 {
                     var z = part.owner;
@@ -546,12 +571,12 @@ namespace DeadSix
                     been.Add(z);
                     hit = true;
                     head |= part.head;
-                    var fell = z.TakeHit(s.damage * (part.head ? s.head : 1f), part.head, h.point, dir, false, part.limb);
+                    var fell = z.TakeHit(damage * (part.head ? s.head : 1f), part.head, h.point, dir, false, part.limb);
                     killed |= fell;
                     Struck?.Invoke(z, part.head, fell, !struck.Contains(z));
                     struck.Add(z);
                     if (been.Count >= s.pierce)
-                        return h.point;
+                        return true;
                     continue;
                 }
                 if (h.collider.gameObject.layer == Layers.Loose)
@@ -560,7 +585,7 @@ namespace DeadSix
                     if (h.collider.TryGetComponent<DeadPart>(out var dead) && dead.doll != last)
                     {
                         last = dead.doll;
-                        last.Hit(h.point, dir, s.damage);
+                        last.Hit(h.point, dir, damage);
                         Fx.Blood(h.point, dir, false);
                         Sfx.PlayAt("zombie_hit" + Random.Range(1, 4), h.point, -10f, Random.Range(0.8f, 1f));
                     }
@@ -568,9 +593,10 @@ namespace DeadSix
                 }
                 Fx.Impact(h.point, h.normal, h.collider.transform, false);
                 Landed?.Invoke(h.point);
-                return h.point;
+                return true;
             }
-            return from + dir * Range;
+            end = to;
+            return false;
         }
 
         // ================================================================= where the gun is on the screen
