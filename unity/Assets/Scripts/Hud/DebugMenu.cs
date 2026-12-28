@@ -7,8 +7,8 @@ namespace DeadSix
 {
     /// <summary>
     /// A panel with buttons, switches and sliders for testing. F1 or ` (the key above Tab) opens and closes it, and the game
-    /// goes on behind it. Always there when you play in Unity; in a finished copy it's hidden until you press
-    /// Ctrl + Alt + Shift + D (then it stays unlocked on that computer). What's in it is up to the game mode, see ZombiesDebug.
+    /// goes on behind it. The local Studio build starts with tools available. Change the setting in the main menu
+    /// or with Ctrl + Alt + Shift + D. Each mode still decides which actions and roles it supports.
     /// </summary>
     public class DebugMenu : MonoBehaviour
     {
@@ -23,7 +23,14 @@ namespace DeadSix
         Action whenUsed;
         Action refresh;
 
-        public static bool Available => Application.isEditor || PlayerPrefs.GetInt("debug_unlocked") == 1;
+        const string Preference = "debug_unlocked";
+        public static bool Available => PlayerPrefs.GetInt(Preference, 1) == 1;
+
+        public static void ToggleAvailability()
+        {
+            PlayerPrefs.SetInt(Preference, Available ? 0 : 1);
+            PlayerPrefs.Save();
+        }
         public static bool KeyPressed => Available && (Controls.Pressed(Key.F1) || Controls.Pressed(Key.Backquote));
 
         public bool Open => gameObject.activeSelf;
@@ -53,10 +60,8 @@ namespace DeadSix
             var k = Keyboard.current;
             if (k == null || !k.dKey.wasPressedThisFrame || !k.ctrlKey.isPressed || !k.altKey.isPressed || !k.shiftKey.isPressed)
                 return null;
-            var now = PlayerPrefs.GetInt("debug_unlocked") == 1 ? 0 : 1;
-            PlayerPrefs.SetInt("debug_unlocked", now);
-            PlayerPrefs.Save();
-            return now == 1 ? "Debug menu unlocked. Press F1 to open it." : "Debug menu locked";
+            ToggleAvailability();
+            return Available ? "Developer tools enabled. Press F1 to open." : "Developer tools disabled.";
         }
 
         void Frame()

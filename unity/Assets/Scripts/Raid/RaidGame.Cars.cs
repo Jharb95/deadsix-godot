@@ -128,7 +128,7 @@ namespace DeadSix
         /// Where the streets come into the city, at the edges of the map: a point on the edge, one further in, and how wide the road is. From
         /// tools/city/layout.json, with x the other way around.
         /// </summary>
-        static readonly (float x, float z, float toX, float toZ, float wide)[] waysIn =
+        internal static readonly (float x, float z, float toX, float toZ, float wide)[] waysIn =
         {
             (240f, -17.9f, 209.7f, -21.3f, 13.5f), (-240f, 39f, -216.3f, 30.8f, 13.5f),                 // Harbor Road
             (240f, -126.2f, 212.8f, -123.7f, 10f), (-240f, -87.4f, -170f, -98f, 10f),                   // Mill Street

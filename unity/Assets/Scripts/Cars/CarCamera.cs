@@ -42,6 +42,15 @@ namespace DeadSix
 
         static float Heading(Vector3 way, float otherwise) => way.x * way.x + way.z * way.z > 0.05f ? Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg : otherwise;
 
+        int angle;  // 0 chase, 1 far, 2 low, 3 overhead
+
+        public void NextView()
+        {
+            if (fromSeat) Switch();
+            angle = (angle + 1) % 4;
+            player.move.pitch = angle==1 ? -10f : angle==2 ? -4f : angle==3 ? -67f : Tilt;
+        }
+
         public void Switch()
         {
             fromSeat = !fromSeat;
@@ -90,8 +99,9 @@ namespace DeadSix
             var eye = cam.transform;
             close = Mathf.MoveTowards(close, sitting ? 1f : 0f, dt / InOut);
             var near = Mathf.SmoothStep(0f, 1f, close);
-            eye.position += car.transform.rotation * new Vector3(0, 0.005f, Closer) * near;
-            cam.fieldOfView *= Mathf.Lerp(1f, Narrower, near);
+            bool redline = drive.Sim;
+            if (!redline) eye.position += car.transform.rotation * new Vector3(0, 0.005f, Closer) * near;
+            cam.fieldOfView *= Mathf.Lerp(1f, redline ? (63f + 3.5f*wide)/Prefs.fieldOfView : Narrower, near);
             if (outside <= 0f)
             {
                 eye.localRotation *= Quaternion.Euler(rumble);
@@ -100,11 +110,17 @@ namespace DeadSix
             var at = new Vector3(middle.x, height + 0.45f, middle.z);
             var turn = Quaternion.Euler(-move.pitch, heading + move.seatLook, 0);
             var to = turn * Vector3.back * (car.kind.size.z / 2f + Away + wide * 0.8f) + Vector3.up * High;
+            if (redline) {
+                float distance = angle==1 ? 8.55f : angle==2 ? 5.8f : angle==3 ? 16f : 6.25f;
+                if (angle==2) at.y-=.31f;
+                to = turn * Vector3.back * (distance + wide * .23f) + Vector3.up * (angle==1 ? .42f : angle==3 ? 0 : .18f);
+            }
             at += to.normalized * Free(at, to.normalized, to.magnitude);
             turn *= Quaternion.Euler(rumble);
             var k = Mathf.SmoothStep(0f, 1f, outside);
             eye.SetPositionAndRotation(Vector3.Lerp(eye.position, at, k), Quaternion.Slerp(eye.rotation, turn, k));
-            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, Prefs.fieldOfView * Mathf.Lerp(0.76f, 0.9f, wide), k);
+            float exterior = redline ? Mathf.Lerp(50f,62f,wide) * Prefs.fieldOfView / 80f : Prefs.fieldOfView * Mathf.Lerp(0.76f, 0.9f, wide);
+            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, exterior, k);
         }
 
         void LookAround(float dt, bool sitting)
@@ -121,7 +137,7 @@ namespace DeadSix
                 return;
             var k = Calc.Toward(3f, dt);
             move.seatLook = Mathf.LerpAngle(move.seatLook, 0f, k);
-            move.pitch = Mathf.Lerp(move.pitch, fromSeat ? -4f : Tilt, k);
+            move.pitch = Mathf.Lerp(move.pitch, fromSeat ? -4f : angle==1 ? -10f : angle==2 ? -4f : angle==3 ? -67f : Tilt, k);
         }
 
         /// <summary>How far it can go this way before there's something other than the car itself.</summary>

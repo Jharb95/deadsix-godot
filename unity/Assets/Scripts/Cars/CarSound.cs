@@ -53,6 +53,7 @@ namespace DeadSix
 
         void Update()
         {
+            if (drive.Sim) return; // only collision and landing cues use the original mixer
             var runs = drive.driven || drive.Remote;
             on = Mathf.MoveTowards(on, runs ? 1f : 0f, Time.deltaTime * 2.5f);
             if (engine == null)

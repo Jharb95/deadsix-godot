@@ -41,15 +41,30 @@ namespace DeadSix
                     continue;
                 }
                 var yours = Profile.Me.Owns(kind.id);
-                if (!yours && !sells)
-                    continue;
-                var car = Car.Make(kind, Vector3.zero, 0f, room, yours);
+                // A practice car only. Ownership and raid selection still come from the profile.
+                bool demo = !Net.Online && kind.id == "falke" && !sells;
+                if (!yours && !sells && !demo) continue;
+                if (demo) kind = CarKind.Redline;
+                var car = Car.Make(kind, Vector3.zero, 0f, room, yours || demo);
                 car.transform.SetPositionAndRotation(spot.transform.position, spot.transform.rotation);
                 cars.Add(car);
                 spots[car] = spot;
-                if (!yours)
+                if (!yours && !demo)
                     CarForSale.On(car).Sold = Sold;
             }
+        }
+
+        public void TestRedline()
+        {
+            if (Net.Online || !player || Car.Mine) return;
+            var coupe = cars.Find(c => c && c.kind == CarKind.Redline);
+            if (!coupe) { home.Tell("The E30 is unavailable in this garage."); return; }
+            room.gameObject.SetActive(true);
+            var spot = spots[coupe].transform;
+            coupe.Drive.Place(spot.position,spot.rotation);
+            coupe.StartIn(player);
+            Show();
+            home.Tell(Profile.Me.Owns("falke") ? "E30    /    Garage" : "Practice E30    /    Garage and test track only");
         }
 
         void Sold(CarForSale sale)

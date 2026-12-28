@@ -16,7 +16,7 @@ namespace DeadSix
     /// In raids a car belongs to the computer of whoever drives it. The others get a Report many times a second and move theirs along.
     /// </summary>
     [RequireComponent(typeof(Car))]
-    public class CarDrive : MonoBehaviour
+    public partial class CarDrive : MonoBehaviour
     {
         const float G = 9.81f;
         const float Bump = 0.07f;                       // metres a wheel can go up before it hits the stop
@@ -80,6 +80,7 @@ namespace DeadSix
 
         void Balance()
         {
+            if (Sim) { Sim.ApplyTuning(Sim.Tuning); return; }
             // A repeated assignment of the original vector can be a no-op after
             // the collider mass properties update. Reset before applying the fixed centre.
             Body.ResetCenterOfMass();
@@ -186,7 +187,7 @@ namespace DeadSix
         static void Forget() => all.Clear();
 
         void OnEnable() => all.Add(this);
-        void OnDisable() { ReleaseBrake(); ResetTurbo(); all.Remove(this); }
+        void OnDisable() { StopRedline(); ReleaseBrake(); ResetTurbo(); all.Remove(this); }
         void OnDestroy() => Destroy(slippery);
 
         /// <summary>hubs: the middles of the wheels in the car's own space: front left, front right, rear left, rear right.</summary>
@@ -225,6 +226,7 @@ namespace DeadSix
         /// <summary>From now on this computer moves it.</summary>
         public void Wake()
         {
+            if (Sim) StartClock();
             remote = false;
             still = 0f;
             if (!Parked)
@@ -242,6 +244,7 @@ namespace DeadSix
         {
             ReleaseBrake();
             Parked = true;
+            RestoreClock();
             ResetTurbo();
             Hold();
             gas = steer = Push = Revs = AirTime = 0f;
@@ -264,6 +267,7 @@ namespace DeadSix
             if (!Parked)
                 Park();
             transform.SetPositionAndRotation(at, turn);
+            if (Sim) { Sim.ResetAt(at,turn); Recorder.Reset(); }
             Down = Vector3.Dot(turn * Vector3.up, Vector3.up) > 0.7f ? 4 : 0;
             foreach (var w in wheels)
                 w.up = 0f;
@@ -284,6 +288,7 @@ namespace DeadSix
         {
             if (!Body || Parked && !remote)
                 return;
+            if (Sim && !remote) { RedlineStep(dt); return; }
             Vector3 at = Body.position;
             var turn = Body.rotation;
             Down = 0;

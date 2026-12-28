@@ -17,7 +17,7 @@ namespace DeadSix
 
         readonly Hud hud;
         readonly GameObject panel, boostPanel;
-        readonly Text name, speed, gear, brake, boost;
+        readonly Text name, speed, gear, brake, boost, boostTitle;
         readonly Image[] revs, blows;
         Car shown;
         int kmh = -1, percent = -1;
@@ -36,7 +36,7 @@ namespace DeadSix
             revs = Row(panel, 23f);
 
             boostPanel = Panel("Turbo", Low + High + 8f, 58f);
-            Words(boostPanel, 18, TextAnchor.MiddleLeft, new Vector2(Along, 27f), new Vector2(90, 26), Color.white).text = "TURBO";
+            boostTitle = Words(boostPanel, 18, TextAnchor.MiddleLeft, new Vector2(Along, 27f), new Vector2(100, 26), Color.white);
             boost = Words(boostPanel, 18, TextAnchor.MiddleRight, new Vector2(Wide - Along - 190f, 27f), new Vector2(190, 26), quiet);
             blows = Row(boostPanel, 15f);
             panel.SetActive(false);
@@ -86,7 +86,8 @@ namespace DeadSix
             {
                 shown = car;
                 panel.SetActive(car);
-                boostPanel.SetActive(car && car.Drive.HasTurbo);
+                boostPanel.SetActive(car && (car.Drive.HasTurbo || car.Drive.Sim));
+                boostTitle.text = "TURBO";
                 kmh = percent = -1;
                 if (car)
                     name.text = $"{car.kind.name.ToUpperInvariant()}  /  {(car.kind.front > 0f ? "AWD" : "RWD")}";
@@ -94,15 +95,25 @@ namespace DeadSix
             if (!car)
                 return;
             var d = car.Drive;
+            var sim = d.Sim;
             var now = Mathf.RoundToInt(d.Velocity.magnitude * 3.6f);
             if (now != kmh)
                 speed.text = (kmh = now).ToString();
-            var g = now <= 1 ? "N" : d.Speed < 0f ? "R" : d.Gear.ToString();
+            var g = sim ? sim.Gear<0 ? "R" : sim.Gear==0 ? "N" : (sim.Manual ? "M" : "D")+sim.Gear :
+                now <= 1 ? "N" : d.Speed < 0f ? "R" : d.Gear.ToString();
             if (gear.text != g)
                 gear.text = g;
             if (brake.enabled != d.handbrake)
                 brake.enabled = d.handbrake;
             Light(revs, d.Revs, 20);
+            if (sim) {
+                name.text = d.Model.ToUpperInvariant() + (d.Recorder.Active ? "   /   REC" : sim.Assist ? "" : "   /   RAW");
+                boostTitle.text = sim.Club ? "TURBO" : "S14   /   2.3";
+                boost.color = sim.Nitrous > 0f ? sun : quiet;
+                boost.text = sim.Club ? $"{sim.Boost:P0}    NOS  {sim.Bottle*8f:F1} s" : $"{sim.Rpm:0} RPM    /    200 PS";
+                Light(blows, sim.Club ? sim.Boost : sim.Throttle, Lights);
+                return;
+            }
             if (!d.HasTurbo)
                 return;
             var more = Mathf.RoundToInt(d.Boost * d.Setup.turboGain * 100f);

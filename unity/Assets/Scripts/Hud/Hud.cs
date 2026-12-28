@@ -11,7 +11,7 @@ namespace DeadSix
     {
         public Player player;
         Text ammo, gun, count, message, help, fps, prompt, title, under, plates, healthLeft;
-        Image red, health, dot;
+        Image red, health, healthBack, dot;
         RawImage edges;                         // blood at the edges of the screen when you're nearly dead
         float nearDeath;
         CarDash dash;                           // while you drive
@@ -56,7 +56,7 @@ namespace DeadSix
             var corner = new Vector2(1, 0);
             ammo = Words("Ammo", 54, TextAnchor.LowerRight, corner, new Vector2(-40, 62), new Vector2(500, 70));
             gun = Words("Gun", 28, TextAnchor.LowerRight, corner, new Vector2(-40, 30), new Vector2(500, 40));
-            Box("Health back", new Color(0, 0, 0, 0.5f), Vector2.zero, Vector2.zero, new Vector2(170, 44), new Vector2(264, 18));
+            healthBack = Box("Health back", new Color(0, 0, 0, 0.5f), Vector2.zero, Vector2.zero, new Vector2(170, 44), new Vector2(264, 18));
             health = Box("Health", new Color(0.95f, 0.95f, 0.93f), Vector2.zero, Vector2.zero, new Vector2(170, 44), new Vector2(260, 14));
             health.rectTransform.pivot = new Vector2(0, 0.5f);
             health.rectTransform.anchoredPosition = new Vector2(40, 44);
@@ -129,6 +129,17 @@ namespace DeadSix
 
         /// <summary>Something else takes this much of the top right corner: the frame rate goes below it.</summary>
         public void MakeRoom(float down) => fps.rectTransform.anchoredPosition = new Vector2(-40, -down - 6f);
+
+        // A fresh HUD is created for each mode. Keep the driving instruments
+        // and interaction prompts visible during peaceful exploration.
+        public void Exploration()
+        {
+            ammo.enabled = gun.enabled = false;
+            health.enabled = healthBack.enabled = healthLeft.enabled = false;
+            dot.enabled = false;
+            foreach (var line in cross) line.enabled = false;
+            message.rectTransform.anchoredPosition = new Vector2(0, 185);
+        }
 
         /// <summary>The line of keys at the bottom. Leave it out and there's none.</summary>
         public void Help(string keys) => help.text = keys;

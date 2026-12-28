@@ -56,6 +56,15 @@ namespace DeadSix
             },
         };
 
+        // Reuse the local Falke's interaction rig and ownership slot. This
+        // descriptor never enters the network catalogue or the save format.
+        public static readonly CarKind Redline = new CarKind {
+            id = "falke", name = "E30", doors = 2, price = All[0].price, paint = All[0].paint,
+            size = new Vector3(1.74f,1.37f,4.345f), under=.16f, belt=.90f, cabinBack=-1.35f, cabinFront=.55f,
+            seatBack=-.17f, seatHigh=.485f, floor=.235f, dash=.50f, mass=1200, power=147000, topSpeed=65.3f,
+            front=0, spokes=15, droop=.122f
+        };
+
         public static CarKind Get(string id) => Array.Find(All, k => k.id == id);
     }
 }

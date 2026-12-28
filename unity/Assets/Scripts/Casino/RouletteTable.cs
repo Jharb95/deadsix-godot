@@ -50,9 +50,17 @@ namespace DeadSix
         {
             for (var i = 0; i < 2; i++)
                 guests[i] = Guest.Make(10 + i, transform, new Vector3(i == 0 ? -0.55f : 1.02f, 0, -0.98f), i == 0 ? 14f : -8f, new SoldierBody.Chair { seat = 0.76f, edge = 0.95f, away = 0.42f, feet = 0.24f });
-            foreach (var t in GetComponentsInChildren<Transform>())
+            // glTFast can import the single Rotor node as the prefab root.
+            // HubBuilder names that root "roulette wheel". Prefer the serialized
+            // transform while supporting imports with a separate Rotor child.
+            if (!wheel) wheel = transform.Find("roulette wheel");
+            rotor = wheel;
+            foreach (var t in (wheel ? wheel : transform).GetComponentsInChildren<Transform>(true))
                 if (t.name == "Rotor")
+                {
                     rotor = t;
+                    break;
+                }
             marble = Felt.Marble("Ball", transform, RouletteBall.Ball);
             marker = Felt.Disc("Winning number", transform, 0.014f, 0.045f, new Color(0.83f, 0.66f, 0.30f), true);
             marker.gameObject.SetActive(false);
@@ -76,11 +84,14 @@ namespace DeadSix
         void ShowWheel()
         {
             var middle = new Vector3(WheelX, Cloth + 0.015f, 0);
-            rotor.localRotation = Quaternion.Euler(0, -ball.angle * Mathf.Rad2Deg, 0);
+            if (rotor) rotor.localRotation = Quaternion.Euler(0, -ball.angle * Mathf.Rad2Deg, 0);
             marble.localPosition = middle + ball.at;
             marble.GetComponent<Renderer>().enabled = spins || last.Count > 0;
-            rolling.volume = spins && ball.Rolls ? 0.32f * Mathf.Clamp01(ball.speed.magnitude / 3f) : 0f;
-            rolling.pitch = Mathf.Lerp(0.75f, 1.2f, Mathf.Clamp01(ball.speed.magnitude / 4f));
+            if (rolling)
+            {
+                rolling.volume = spins && ball.Rolls ? 0.32f * Mathf.Clamp01(ball.speed.magnitude / 3f) : 0f;
+                rolling.pitch = Mathf.Lerp(0.75f, 1.2f, Mathf.Clamp01(ball.speed.magnitude / 4f));
+            }
             if (ball.hit > 0.12f)
             {
                 Sound(ball.hitStud ? "ball_hit1" : "ball_hit2", marble.localPosition, Mathf.Lerp(-24f, -6f, Mathf.Clamp01(ball.hit / 1.2f)));

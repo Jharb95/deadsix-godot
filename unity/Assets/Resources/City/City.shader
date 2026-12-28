@@ -95,6 +95,46 @@ Shader "DeadSix/City"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
+            // Local graphics switch, bypassed for the flat map camera. City
+            // blocks mix walls, furniture and roads in the same draw call.
+            float _DSGCityFinish;
+            // Zero outside local Free Roam. Leave the raid and minimap unmodified.
+            float4 _DSRoamSky; // daylight, snowfall, cloud cover
+            TEXTURE2D(_DSGReflection);
+            float4x4 _DSGReflectionVP;
+            float _DSGReflectionStrength;
+
+            // Keep the authored atlas, normal and baked street lighting.
+            // The existing patches texture also gives seamless grain at
+            // three scales. Only puddles flatten the original bumps.
+            float RoadFinish(inout Surf s, float3 at)
+            {
+                float2 p = at.xz;
+                float2 rotated = float2(.8*p.x-.6*p.y,.6*p.x+.8*p.y);
+                float3 stone = Blotch(rotated/2.8).rgb-.5;
+                float hollows = .58*Blotch(p/17.0+stone.xy*.018).g+.42*Blotch(rotated/42.0).r;
+                float wet = saturate(_DSGCityFinish-1);
+                float water = wet*smoothstep(.29,.72,hollows+.07*stone.b);
+                float pool = wet*smoothstep(.53,.70,hollows+.05*stone.g);
+                s.normal = normalize(lerp(s.normal+float3(stone.r,0,stone.g)*.11,float3(0,1,0),pool*.97));
+                s.rough = lerp(lerp(clamp(.70*s.rough+.25+.07*stone.b,.60,.95),.21,water),.055,pool);
+                s.color *= (1+.32*stone.b+.16*(hollows-.5))*(1-.11*wet-.27*water);
+                return water*(.30+.70*pool);
+            }
+
+            float3 RoadMirror(float3 color, InputData p, float rough, float water)
+            {
+                float4 q = mul(_DSGReflectionVP,float4(p.positionWS,1));
+                float2 uv = .5+.5*q.xy/max(q.w,.0001);
+                uv += mul((float3x3)UNITY_MATRIX_V,float3(p.normalWS.x,0,p.normalWS.z)).xy*.055;
+                float2 edge = min(uv,1-uv);
+                float valid = smoothstep(0,.065,min(edge.x,edge.y))*step(.0001,q.w);
+                float g = 1-saturate(dot(p.normalWS,p.viewDirectionWS));
+                float fresnel = .086+.914*g*g*g*g*g;
+                float3 image = SAMPLE_TEXTURE2D_LOD(_DSGReflection,sampler_LinearClamp,saturate(uv),saturate(rough-.05)*12).rgb;
+                return lerp(color,image,saturate(valid*fresnel*water*_DSGReflectionStrength));
+            }
+
             half4 Frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
@@ -103,8 +143,20 @@ Shader "DeadSix/City"
                 if (kind >= 2 && !front)
                     n = -n;
                 Surf s = (Surf)0;
+                float water = 0;
                 if (kind == 0)
-                    s = Look(i.at, n, i.color, i.uv, LookOf(i), RoomOf(i), eye);
+                {
+                    int slot = LookOf(i);
+                    // Surface slice 0 is the 2.7 m asphalt. City roads
+                    // run at y=0 and paved lots up to y=0.147 metres.
+                    float4 a = _CityLook[slot*4];
+                    bool asphalt = _DSGCityFinish>.5 && _CityFlat<.5 && RoomOf(i)==0 && n.y>.94
+                        && i.at.y>-.045 && i.at.y<.16 && a.x<.5 && a.y<.5 && _CityLook[slot*4+3].z>2.6;
+                    float4 tint = i.color;
+                    if (asphalt) tint.a = 1;
+                    s = Look(i.at, n, tint, i.uv, slot, RoomOf(i), eye);
+                    UNITY_BRANCH if (asphalt) water = RoadFinish(s, i.at);
+                }
                 else if (kind == 1)
                     s = Window(i.at, n, i.color, i.uv, i.more.zw * 12.75, RoomOf(i), eye, mirror);
                 else if (kind == 2)
@@ -117,6 +169,30 @@ Shader "DeadSix/City"
                     s = Glass(i.at, n, i.color, i.uv, LookOf(i), RoomOf(i), eye);
                 else
                     s = Water(i.at, RoomOf(i), eye, _Time.y, mirror);
+                UNITY_BRANCH if (_CityFlat < .5 && RoomOf(i) == 0 && (_DSRoamSky.x > 0 || _DSRoamSky.y > 0))
+                {
+                    // Preserve the city's baked sky occlusion. Only replace the
+                    // evening tint and temper the street lamps in daylight.
+                    float day = _DSRoamSky.x;
+                    float dome = s.sky * (.8 + .3 * n.y);
+                    float3 light = lerp(float3(.61,.73,.94),float3(.48,.55,.65),_DSRoamSky.z);
+                    s.light = lerp(s.light, light * dome + max(0, s.light - SkyLight * dome) * .19,day);
+                    s.glow *= 1 - .7 * day;
+                    mirror *= 1 + .64 * day;
+                    UNITY_BRANCH if (_DSRoamSky.y > 0 && kind == 0 && n.y > .55)
+                    {
+                        // Dust exposed upward-facing roads and roofs. Keep
+                        // painted road markings and covered interiors visible.
+                        float3 ice = Blotch(i.at.xz / 3.7).rgb;
+                        float wind = .64 * Blotch(i.at.xz / 19).g + .36 * ice.r;
+                        float snow = smoothstep(.58,.94,n.y) * smoothstep(.04,.55,s.sky) * (.17+.72*smoothstep(.3,.69,wind));
+                        s.color = lerp(s.color,float3(.72,.78,.87) * (.91+.16*ice.b),snow);
+                        s.rough = lerp(s.rough,.88,snow);
+                        s.normal = normalize(lerp(s.normal,n,snow*.68));
+                        s.metal *= 1-snow;
+                        water *= 1-snow;
+                    }
+                }
                 bool own = kind == 1 || kind == 4;                      // windows and water work out what they reflect themselves
 
                 // Reflections of the sky only where you can see it. Unity lets one number, 'occlusion', dim both those and the
@@ -141,6 +217,8 @@ Shader "DeadSix/City"
                 p.shadowMask = half4(1, 1, 1, 1);
                 p.preExposureMultiplier = GetPreExposureMultiplier();
                 half4 c = UniversalFragmentPBR(p, d, false, true, false, false, true, kind >= 3, !own);
+                UNITY_BRANCH if (water>.005 && _DSGReflectionStrength>0)
+                    c.rgb = RoadMirror(c.rgb,p,s.rough,water);
                 c.rgb = ClampExposed(p.preExposureMultiplier * BlendDistanceFog(c.rgb, i.positionCS));
                 return half4(clamp(c.rgb, 0.0, 60.0), s.alpha);        // one pixel that's far too bright becomes a flash with bloom
             }
