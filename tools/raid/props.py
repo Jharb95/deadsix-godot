@@ -13,7 +13,7 @@ import bpy
 from mathutils import Matrix, Vector as V, noise
 import gunkit as K
 import looks as L
-from looks import look
+from looks import look, rusty
 sys.path.insert(0, os.path.join(HERE, "..", "pieces"))      # looks.py puts the guns first, and they have a build.py too
 import build as B
 from build import slab, text, hexbolt, roughen, turned, ball
@@ -805,6 +805,79 @@ def c4():
         for c, d in ((a, -2.2), (b, 2.2)):
             K.rod([(x + d, 53, 64), (x + d, 55, 84), (s * 60 + d * 2, 38 + d * 3, 92), (s * 58, 18 + d * 3, 74), (s * 45, 12 + d * 3, 54)], 1.5, c, res=8)
     K.rod([(-30, 45, 54), (-34, 62, 66), (-8, 82, 58), (24, 84, 60), (36, 62, 68), (30, 45, 54)], 1.5, "yellow", res=8)
+
+
+def _tread(n):
+    """Diamond plate: worn green-gray paint, rust in the pits, and the raised lozenges walked down to bright steel."""
+    col, rg, mt, nm = L.painted(n, (.085, .100, .088), gloss=.50, wear=1.9, rust=1.0, foot=.0, dirt=.9, size=.9, faded=.6)
+    g = 1 / .034
+    x, y, _ = n.xyz
+    a, b = n.mul(n.add(x, 50.0), g), n.mul(n.add(y, 50.0), g)
+    p, q = n.m("SUBTRACT", n.m("FRACT", a), .5), n.m("SUBTRACT", n.m("FRACT", b), .5)
+    turn = n.m("SUBTRACT", 1.0, n.mul(n.m("MODULO", n.add(n.m("FLOOR", a), n.m("FLOOR", b)), 2.0), 2.0))
+    q = n.mul(q, turn)
+    along, across = n.mul(n.add(p, q), .7071 / .50), n.mul(n.m("SUBTRACT", p, q), .7071 / .125)
+    r = n.add(n.mul(along, along), n.mul(across, across))
+    up = n.ramp(n.split(n.geo.outputs["Normal"])[2], .25, .45)
+    high = n.mul(n.ramp(r, 1.0, .35), up)
+    shoes = n.mul(high, n.ramp(n.noise(5, 5, .6), .30, .62), .85)
+    col = n.mix(n.mul(up, n.inv(high), n.ramp(n.noise(9, 6, .7), .42, .66), .75), col, rusty(n))
+    col = n.mix(shoes, col, (.36, .345, .325))
+    rg = n.add(rg, n.mul(shoes, -.22))
+    nm = n.bump(high, .0022, nm)
+    return col, rg, n.m("MAXIMUM", mt, n.mul(shoes, .8), clamp=True), nm
+
+
+def hatch():
+    """Steel cellar doors in a sidewalk, 1.0 x 1.3 m, after photos of the ones in New York: two leaves of diamond plate, level with the
+    ground in a frame of angle steel, with a rim of concrete around it. Three parts, see Raid/Hatch.cs:
+      Frame   stays in the ground
+      Leaf    the one on the left, its hinge at x = -505; the other one is the same, turned around
+      Bent    the same leaf after the C4, 3 metres to the right so that neither shades the other
+    The shaft under it is drawn by Hatch.shader."""
+    look("rim", L.concrete, (.30, .29, .27), stains=1.2, foot=.0)
+    look("frame", L.painted, (.050, .056, .052), gloss=.5, wear=1.7, rust=1.0, foot=.0, dirt=.9)
+    look("tread", _tread)
+    look("back", L.painted, (.060, .066, .060), gloss=.55, wear=1.5, rust=1.0, foot=.0, dirt=.8)
+    look("steel", L.galvanized, rust=.8, foot=.0)
+    look("black", L.flat, (.010, .010, .010), rough=.6, foot=.0)
+    ring = lambda x, u: [(-u, -x), (u, -x), (u, x), (-u, x)]
+    K.set_part("Frame")
+    K.plate(ring(660, 810), 60, "rim", 4, [ring(560, 710)], x=-22, axis="v", res=2)
+    K.plate(ring(562, 712), 62, "frame", 2, [ring(511, 661)], x=-16, axis="v", res=2)
+    for s in (-1, 1):
+        for u in (-470, 0, 470):                                # the hinges' knuckles
+            K.cyl(u - 55, u + 55, 9, "steel", (s * 520, 0, 14), "u", 1.5, 18)
+        for u in (-685, 685):
+            for x in (-400, 0, 400):
+                K.lathe([(14, 9), (17, 8), (18.5, 4), (18.5, 0)], "steel", (x + s * 30, u, 0), "v", 16)
+
+    def leaf(x0):
+        slab(x0 - 504, x0 - 3, -655, 655, 3, 11, "tread", 1.5)
+        obs = []
+        for u in (-560, -190, 190, 560):                        # angle steel underneath, so that it carries a truck
+            slab(x0 - 480, x0 - 30, u - 4, u + 4, -42, 3.5, "back", 1)
+            slab(x0 - 480, x0 - 30, u - 4, u + 36, -46, -40, "back", 1)
+        slab(x0 - 484, x0 - 476, -600, 600, -36, 3.4, "back", 1)
+        slab(x0 - 30, x0 - 22, -600, 600, -36, 3.4, "back", 1)
+        for u in (-62, 62):                                     # the handle, folded down in its cup
+            K.cyl(11, 13.5, 11, "steel", (x0 - 62, u, 0), "v", 1, 18)
+        K.rod([(x0 - 62, -62, 14.5), (x0 - 84, -56, 14.5), (x0 - 92, -36, 14.5), (x0 - 92, 36, 14.5), (x0 - 84, 56, 14.5), (x0 - 62, 62, 14.5)], 5, "steel", res=6)
+        K.lathe([(10.8, 19), (12.4, 18), (12.6, 12), (11.6, 11), (11.6, 0)], "steel", (x0 - 62, 210, 0), "v", 24)      # the keyhole
+        slab(x0 - 64, x0 - 60, 203, 217, 11.4, 11.9, "black", .1)
+    K.set_part("Leaf")
+    leaf(0)
+    K.set_part("Bent")
+    n = len(K.parts)
+    leaf(3000)
+    for k, o in enumerate(K.parts[n:]):
+        B.subdivide(o, 45)
+        for v in o.data.vertices:
+            x, u = (v.co.x / K.MM - 2496) / 501, v.co.y / K.MM   # 0 at the hinge, 1 at the edge the C4 sat on
+            deep = 150 * max(x, 0) ** 1.7 * math.exp(-(u / 330) ** 2) + 55 * max(x - .25, 0) ** 2 * (abs(u) / 655) ** 3 * (1 if u > 0 else -1.4)
+            deep += 9 * noise.noise(V((x * 3, u / 160, 1.7)))
+            v.co.z -= deep * K.MM
+            v.co.x -= deep * .22 * max(x, 0) * K.MM
 
 
 def cash_bundle():

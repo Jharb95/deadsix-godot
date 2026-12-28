@@ -58,6 +58,7 @@ static partial class Program
                 case "zombies-host": ZombiesHost(args.Length > 1 ? args[1] : null); break;
                 case "zombies-join": ZombiesJoin(args[1], args[2]); break;
                 case "range": Range(); break;
+                case "bullets": Bullets(); break;
                 case "range-picture": RangePictures(args[1]); break;
                 case "downtown": Downtown(); break;
                 case "again": Again(); break;
@@ -72,6 +73,8 @@ static partial class Program
                 case "casino-rules": CasinoRules(); break;
                 case "cars": Cars(); break;
                 case "garage": GarageAdded(); break;
+                case "track": Track(); break;
+                case "track-picture": TrackPictures(args[1]); break;
                 case "garage-picture": GaragePictures(args[1]); break;
                 case "body": Body(); break;
                 case "run-picture": RunPictures(args[1]); break;
@@ -88,6 +91,8 @@ static partial class Program
                 case "raid-host": RaidHost(); break;
                 case "raid-join": RaidJoin(args[1], args[2]); break;
                 case "raid-picture": RaidPictures(args[1]); break;
+                case "hatch": HatchAlone(); break;
+                case "hatch-picture": HatchPictures(args[1]); break;
                 case "bank-picture": BankPictures(args[1]); break;
                 case "whale-picture": WhalePictures(args[1]); break;
                 case "raid-ends": RaidEnds(); break;
@@ -118,6 +123,9 @@ static partial class Program
         {
             HomeWith("falke", "kaze", "hoshi");
             Only<SwingDoor>().Use(Only<Player>());                      // so both rooms are there
+            Mini.Frame(Frame);
+            foreach (var g in UnityEngine.Object.FindObjectsByType<GarageGate>(FindObjectsInactive.Exclude).Take(1))
+                g.Use(Only<Player>());                                  // and the test track
         }
         else
             UnityEngine.SceneManagement.SceneManager.LoadScene(scene);
@@ -179,6 +187,7 @@ static partial class Program
         Until("zombies mode starts", () => Controls.enabled && Only<Player>());
         Console.WriteLine($"started after {clock.Elapsed.TotalSeconds:0.0} s, {Only<Player>().transform.position}");
         var game = Only<ZombiesGame>();
+        Expect(!Only<Player>().guns.ballistics, "bullets are the same at every distance in zombies mode");
         Expect(Overlaps() == 0, "no two walls show in the same place");
         Until("a zombie comes", () => Zombie.All.Count > 0);
         var p = Only<Player>();

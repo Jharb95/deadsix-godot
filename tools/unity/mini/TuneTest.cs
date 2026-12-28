@@ -1,5 +1,5 @@
 // A hill climb for how the cars steer and brake: change one number, drive the same test again, keep it if the car got better, otherwise put it back.
-// "mini.dll tune falke" climbs, "mini.dll tune falke now" only shows how the numbers in HandlingSetup.cs do,
+// "mini.dll tune falke" climbs, "mini.dll tune falke hand" measures handbrake turns, "mini.dll tune falke now" only shows how the numbers in HandlingSetup.cs do,
 // "mini.dll tune falke 2" starts from two places instead of four.
 using System;
 using System.Collections.Generic;
@@ -22,7 +22,7 @@ static partial class Program
     };
 
     static HandlingSetup With(HandlingSetup b, float[] k) => new HandlingSetup(b.bar, b.damping, b.grip, k[6], b.response, b.useAuthoredCenter, k[7], k[8], b.rearBonus, k[12],
-        b.handbrakeSeconds, b.turboGain, b.e30, k[0], k[1], k[2], k[3], k[4], k[5], k[9], k[10], k[11]);
+        b.handbrakeSeconds, b.turboGain, b.e30, k[0], k[1], k[2], k[3], k[4], k[5], k[9], k[10], k[11], b.swing, b.ease);
 
     static void Tune(string id, string how)
     {
@@ -39,6 +39,11 @@ static partial class Program
 
         var anchor = Lap(d, floor);                             // Muzz likes how it feels otherwise, so it has to keep its character
         Console.WriteLine($"  {id}: now {Cost(anchor, anchor):0.00}   {Show(anchor)}");
+        if (how == "hand")
+        {
+            Hands(d, floor);
+            return;
+        }
         if (how == "now")
             return;
         var drives = 0;
@@ -83,6 +88,51 @@ static partial class Program
         var end = Lap(d, floor);
         Console.WriteLine($"  {id}: best {top.cost:0.00}   {Show(end)}");
         Console.WriteLine($"  {id}: {string.Join(", ", knobs.Select((n, i) => $"{n.name}: {top.k[i]:0.00}f"))}");
+    }
+
+    /// <summary>Handbrake turns with D at a few speeds: how soon it points and goes 90 degrees to the right, how much room that takes and how far the tail comes out.</summary>
+    static void Hands(CarDrive d, float floor)
+    {
+        var dt = Time.fixedDeltaTime;
+        foreach (var (gas, name) in new[] { (0f, "Space"), (1f, "W + Space"), (-1f, "S + Space") })
+            foreach (var kmh in new[] { 25f, 40f, 60f, 85f, 110f })
+            {
+                void Step(float steer, float gas, bool hand)
+                {
+                    (d.steer, d.gas, d.handbrake) = (steer, gas, hand);
+                    Time.time += dt;
+                    d.Step(dt);
+                    Physics.RealStep(dt);
+                }
+                (d.steer, d.gas, d.handbrake, d.both, d.driven) = (0f, 0f, false, false, true);
+                d.Place(new Vector3(0, floor, 0), Quaternion.identity);
+                d.Wake();
+                for (var t = 0f; t < 0.3f; t += dt)
+                    Step(0f, 0f, false);
+                d.Body.linearVelocity = Vector3.forward * (kmh / 3.6f);
+                foreach (var w in d.wheels)
+                    w.spin = kmh / 3.6f / w.radius;
+                for (var t = 0f; t < 1f; t += dt)
+                    Step(0f, d.Speed * 3.6f < kmh ? 1f : 0f, false);
+                var at = d.transform.position;
+                float points = 0f, goes = 0f, worst = 0f, half = 0f, after = 0f;
+                var room = Vector3.zero;
+                for (var t = dt; t < 4f; t += dt)
+                {
+                    Step(1f, gas, true);
+                    var nose = Vector3.Angle(d.transform.forward, Vector3.forward);
+                    var way = Vector3.Angle(d.Velocity, Vector3.forward);
+                    worst = Mathf.Max(worst, d.Velocity.magnitude > 2f ? Vector3.Angle(d.Velocity, d.transform.forward) : 0f);
+                    half = t <= 0.5f ? nose : half;
+                    if (points == 0f && nose > 88f)
+                        points = t;
+                    if (goes == 0f && d.Velocity.magnitude > 1f && way > 88f)
+                        (goes, room, after) = (t, d.transform.position - at, d.Velocity.magnitude * 3.6f);
+                    if (goes > 0f || d.Velocity.magnitude < 0.5f)
+                        break;
+                }
+                Console.WriteLine($"  D + {name} at {kmh}: {half:0} degrees in half a second, points right in {points:0.0} s, goes right in {goes:0.0} s, {room.z:0} m ahead, tail out {worst:0}, {after:0} km/h then (nose at {Vector3.Angle(d.transform.forward, Vector3.forward):0}, {(d.transform.position - at).z:0} m)");
+            }
     }
 
     static string Show(Dictionary<string, float> m) => string.Join("  ", m.Select(x => $"{x.Key} {x.Value:0.00}"));

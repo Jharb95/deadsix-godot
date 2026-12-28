@@ -90,6 +90,7 @@ namespace DeadSix
             debug.Row(("Next safe", () => NextBox("safe", b => b.kind == "safe" && !b.empty)), ("Next drill", () => NextBox("drill", b => b.TakenWhole && !b.empty)),
                 ("Next till", () => NextBox("till", b => b.kind == "register" && !b.empty)), ("Bank vault", () => NextBox("vault", b => b.IsVault)));
             debug.Row(("Bank front door  (needs C4)", () => NextBox("bank", b => b.IsEntrance)), ("Give me C4", () => Get(Stack.Of("c4"))));
+            debug.Row(("Next escape hatch  (needs C4)", () => NextBox("hatch", b => b.IsHatch)));
 
             debug.Section("Containers");
             debug.Row(("Open every lock", () =>

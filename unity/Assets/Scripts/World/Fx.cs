@@ -282,7 +282,7 @@ namespace DeadSix
         }
 
         /// <summary>
-        /// C4 on a door: out of `at`, to both sides of it. way: to the street. The times are those of the vault in the prologue of
+        /// C4 on a door: out of `at`, to both sides of it. way: to the street, or straight up for a hatch in the ground: then it all goes up. The times are those of the vault in the prologue of
         /// GTA 5, see BankDoor.
         /// </summary>
         public static void Explosion(Vector3 at, Vector3 way)
@@ -293,18 +293,19 @@ namespace DeadSix
 
         IEnumerator Explode(Vector3 at, Vector3 way)
         {
-            var side = Vector3.Cross(Vector3.up, way);
-            Vector3 Out(float along, float wide) => way * along + side * Random.Range(-wide, wide) + Vector3.up * Random.Range(-wide, wide);
+            var ground = way.y > 0.5f;
+            var (side, other) = ground ? (Vector3.right, Vector3.forward) : (Vector3.Cross(Vector3.up, way), Vector3.up);
+            Vector3 Out(float along, float wide) => way * (ground ? Mathf.Abs(along) : along) + side * Random.Range(-wide, wide) + other * Random.Range(-wide, wide);
             void Puff(ParticleSystem p, Vector3 from, Vector3 speed, float size, float life, Color color) => p.Emit(new ParticleSystem.EmitParams
             {
                 position = from, velocity = speed, startSize = size, startLifetime = life, startColor = color, rotation = Random.Range(0f, 360f), angularVelocity = Random.Range(-40f, 40f),
             }, 1);
-            float Either() => Random.value < 0.5f ? -1f : 1f;
+            float Either() => !ground && Random.value < 0.5f ? -1f : 1f;
             // light and splinters shoot out of the gap before there's any fire
             for (var i = 0; i < 70; i++)
                 streaks.Emit(new ParticleSystem.EmitParams
                 {
-                    position = at + Vector3.up * Random.Range(-0.8f, 1.1f), velocity = (Out(Either() * Random.Range(0.3f, 1f), 1f) + Vector3.up * 0.35f).normalized * Random.Range(9f, 26f),
+                    position = at + other * Random.Range(-0.8f, ground ? 0.8f : 1.1f), velocity = (Out(Either() * Random.Range(0.3f, 1f), 1f) + Vector3.up * 0.35f).normalized * Random.Range(9f, 26f),
                     startSize = Random.Range(0.02f, 0.05f), startLifetime = Random.Range(0.18f, 0.5f), startColor = new Color(1f, 0.82f, 0.5f),
                 }, 1);
             float t = 0f, burns = 0f, smokes = 0f, hangs = 0f;

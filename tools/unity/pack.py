@@ -2,7 +2,7 @@
 
     npm install gltfpack                                    (in some folder; give it with --gltfpack <folder>)
     godot --headless --path . -s res://tools/unity/dump_animations.gd -- <animations>
-    python tools/unity/pack.py --gltfpack <folder> --animations <animations> [guns arms soldiers zombies props things map surfaces sounds data moves raid range far]
+    python tools/unity/pack.py --gltfpack <folder> --animations <animations> [guns arms soldiers zombies props things map surfaces sounds data moves raid gate range far]
     python tools/unity/pack.py seams                        (only mends the seams of the copies that are there, the parked cars too)
 
 Models keep their names, bones and markers. They get fewer triangles (KEEP) and smaller pictures (SIZE).
@@ -29,9 +29,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, "..", "..")
 OUT = os.path.join(GAME, "unity", "Assets")
 
-KEEP = {"guns": 0.40, "arms": 0.6, "soldiers": 0.40, "zombies": 0.42, "props": 0.1, "things": 0.3, "map": 1, "raid": 0.35, "range": 0.4}      # share of the triangles
-OFF = {"props": 0.0004, "guns": 0.001, "things": 0.005, "range": 0.001}      # how far the shape may move, as a share of the model's size. A building must keep all its triangles (KEEP 1): 0.02 of it is half a metre
-SIZE = {"guns": 2048, "arms": 1024, "soldiers": 1024, "zombies": 1024, "props": 1024, "things": 1024, "map": 1024, "raid": 1024, "range": 2048}     # most pixels a picture is wide
+KEEP = {"guns": 0.40, "arms": 0.6, "soldiers": 0.40, "zombies": 0.42, "props": 0.1, "things": 0.3, "map": 1, "raid": 0.35, "range": 0.4, "gate": 0.35}      # share of the triangles
+OFF = {"props": 0.0004, "guns": 0.001, "things": 0.005, "range": 0.001, "gate": 0.0004}      # how far the shape may move, as a share of the model's size. A building must keep all its triangles (KEEP 1): 0.02 of it is half a metre
+SIZE = {"guns": 2048, "arms": 1024, "soldiers": 1024, "zombies": 1024, "props": 1024, "things": 1024, "map": 1024, "raid": 1024, "range": 2048, "gate": 2048}     # most pixels a picture is wide
 
 GUNS = ["jericho", "glock", "mp5", "uzi", "m4", "ak47", "scar", "rpk", "m870", "saiga", "aa12", "svd", "barrett"]
 SCOPED = ["svd", "barrett"]      # you look through these with a picture of their own, the others have a red dot on their glass
@@ -43,7 +43,7 @@ THINGS = {"props/Chest_Special.gltf": "box", "perks/machine.gltf": "machine", "p
           "press/press.gltf": "press", "armor/vest.gltf": "vest", "armor/plate.gltf": "plate", "melee/Knife.gltf": "knife",
           "power_ups/ammo.glb": "drop_ammo", "power_ups/double.glb": "drop_double", "power_ups/nuke.glb": "drop_nuke",
           "power_ups/skull.glb": "drop_skull", "power_ups/perk.glb": "drop_perk"}
-RAID = ["ammo", "bench", "c4", "crate", "door", "drill", "duffel", "garage_door", "medical", "rack", "register", "safe", "toolbox", "vault_drill"]
+RAID = ["ammo", "bench", "c4", "crate", "door", "drill", "duffel", "garage_door", "hatch", "medical", "rack", "register", "safe", "toolbox", "vault_drill"]
 SURFACES = ["concrete", "asphalt", "dirt", "steel", "brick", "tiles"]
 OWN_CLIPS = ["Idle", "HitReact", "Death", "Crawl"]      # from inside the model; walks, runs and swings are the baked ones
 
@@ -306,6 +306,12 @@ def raid():
     for f in sorted(os.listdir(os.path.join(src, "icons"))):
         if f.endswith(".png"):
             shutil.copy(os.path.join(src, "icons", f), os.path.join(to, "item_" + f))
+
+
+def gate():
+    """The garage doors of the home base."""
+    src = os.path.join(GAME, "assets", "raid")
+    pack(*read(os.path.join(src, "gate.gltf")), src, os.path.join(OUT, "Resources", "Raid"), "gate", "gate")
 
 
 def shooting_range():
@@ -584,7 +590,7 @@ if __name__ == "__main__":
         ap.error("--gltfpack is needed")
     ARGS.cli = next(p for p in [os.path.join(ARGS.gltfpack, x) for x in ("cli.js", "node_modules/gltfpack/cli.js")] if os.path.exists(p))
     JOBS = {"guns": guns, "zombies": zombies, "props": props, "things": things, "map": city, "surfaces": surfaces, "sounds": sounds, "data": data,
-            "moves": moves, "raid": raid, "range": shooting_range, "arms": lambda: people({"fp_arms": "arms", "plo_arms": "arms_plo"}, "arms"),
+            "moves": moves, "raid": raid, "gate": gate, "range": shooting_range, "arms": lambda: people({"fp_arms": "arms", "plo_arms": "arms_plo"}, "arms"),
             "far": far,
             "soldiers": lambda: people({"Soldier": "soldier", "Plo": "plo", "armbands_blue": "armbands_blue"}, "soldiers")}
     for job in ARGS.what or JOBS:

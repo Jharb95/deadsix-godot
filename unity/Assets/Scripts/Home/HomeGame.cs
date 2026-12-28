@@ -18,6 +18,10 @@ namespace DeadSix
 
         /// <summary>The scene has the garage. Editor/GarageBuilder.cs adds it to the ones from before, and looks for this in the file.</summary>
         [HideInInspector] public bool hasGarage;
+        /// <summary>And its three doors are the ones with panels and windows, not the plain ones from before.</summary>
+        [HideInInspector] public bool panelDoors;
+        /// <summary>And they open, onto the test track (Editor/TrackBuilder.cs).</summary>
+        [HideInInspector] public bool testTrack;
 
         Transform screens, open;
         DoorScreen door;
@@ -43,7 +47,7 @@ namespace DeadSix
             yield break;
         }
 
-        public bool InGarage(Vector3 at) => garage && garage.door.Behind(at);
+        public bool InGarage(Vector3 at) => garage && (garage.Outside(at) || garage.door.Behind(at));
 
         /// <summary>A line across the screen.</summary>
         public void Tell(string words) => hud.Big("", words, 6f);

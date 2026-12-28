@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -14,7 +15,7 @@ namespace DeadSix.Editing
     /// is opened: only the piece of wall where the door goes is changed, everything else stays where somebody put it.
     /// All of it is in the scene, under "Garage", to be changed by hand.
     ///
-    /// The roller doors look out to the south, past the hideout's own wall: outside them the ground is free for a place to try the cars.
+    /// The three garage doors look out to the south, past the hideout's own wall, onto the test track (TrackBuilder).
     /// </summary>
     static class GarageBuilder
     {
@@ -26,6 +27,12 @@ namespace DeadSix.Editing
 
         /// <summary>There is a home base, but from before it had a garage.</summary>
         public static bool Missing => File.Exists(HomeBuilder.ScenePath) && !File.ReadAllText(HomeBuilder.ScenePath).Contains("hasGarage: 1");
+
+        /// <summary>There is a garage, but with the plain gray doors it had at first, or without the test track outside.</summary>
+        public static bool Old => File.Exists(HomeBuilder.ScenePath) && File.ReadAllText(HomeBuilder.ScenePath) is string s && s.Contains("hasGarage: 1") && !(s.Contains("panelDoors: 1") && s.Contains("testTrack: 1"));
+
+        /// <summary>The garage doors are imported, with their pictures.</summary>
+        public static bool GateIsThere => Imported("Assets/Resources/Raid/gate.gltf");
 
         /// <summary>The door that swings is imported.</summary>
         public static bool DoorIsThere => Resources.Load<GameObject>("Raid/garage_door") is GameObject d && d && d.GetComponentsInChildren<Transform>(true).Any(t => t.name == "Leaf");
@@ -45,17 +52,53 @@ namespace DeadSix.Editing
                 HomeBuilder.Build();
                 return;
             }
+            Change(game =>
+            {
+                var room = GameObject.Find("Hideout");
+                Put(room ? room.transform : null, game);
+            });
+            Debug.Log("The garage is part of the home base now, behind the red door. The home base from before is in the folder unity/Backups.");
+        }
+
+        /// <summary>Puts today's doors where the plain ones are, and the test track outside. Everything else in the scene stays as it is.</summary>
+        public static void Renew()
+        {
+            Change(Renew);
+            Debug.Log("The garage doors open now, onto a test track. The home base from before is in the folder unity/Backups.");
+        }
+
+        public static void Renew(HomeGame game)
+        {
+            if (!game.panelDoors)
+                ChangeDoors(game);
+            if (!game.testTrack)
+                AddTrack(game);
+        }
+
+        static void Change(System.Action<HomeGame> what)
+        {
             Directory.CreateDirectory("Backups");
             File.Copy(HomeBuilder.ScenePath, $"Backups/Home {System.DateTime.Now:yyyy-MM-dd HH.mm.ss}.unity", true);
             var scene = EditorSceneManager.OpenScene(HomeBuilder.ScenePath);
             var game = Object.FindAnyObjectByType<HomeGame>();
             if (!game)
                 throw new System.Exception("The scene Home has no Game object any more.");
-            var room = GameObject.Find("Hideout");
-            Put(room ? room.transform : null, game);
+            what(game);
             EditorSceneManager.MarkSceneDirty(scene);
             Save(scene, HomeBuilder.ScenePath);
-            Debug.Log("The garage is part of the home base now, behind the red door. The home base from before is in the folder unity/Backups.");
+        }
+
+        /// <summary>In the scene that's open: every group called "Roller door" gets the new door in place of its slats.</summary>
+        public static void ChangeDoors(HomeGame game)
+        {
+            foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include).Where(t => t.name.StartsWith("Roller door")).ToArray())
+            {
+                foreach (var slat in t.Cast<Transform>().Where(c => c.name.StartsWith("Slat")).ToArray())
+                    Object.DestroyImmediate(slat.gameObject);
+                t.name = t.name.Replace("Roller door", "Garage door");
+                Gate(t);
+            }
+            game.panelDoors = true;
         }
 
         /// <summary>Into the scene that's open. One that's there already goes.</summary>
@@ -75,7 +118,33 @@ namespace DeadSix.Editing
             Room(garage.room, floor, brick);
             Bays(garage.room);
             Mirror(t);
-            game.hasGarage = true;
+            game.hasGarage = game.panelDoors = true;
+            AddTrack(game);
+        }
+
+        /// <summary>
+        /// In the scene that's open: the garage doors open from now on, the wall behind them gets holes, and outside is the test track. A door
+        /// that somebody moved away from that wall opens too, but shows the wall behind it.
+        /// </summary>
+        public static void AddTrack(HomeGame game)
+        {
+            var garage = Object.FindAnyObjectByType<Garage>(FindObjectsInactive.Include);
+            if (!garage)
+                return;
+            var doors = new List<float>();
+            foreach (var t in garage.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Garage door") && t.Find("Door")).ToArray())
+            {
+                if (!t.TryGetComponent<GarageGate>(out _))
+                    t.gameObject.AddComponent<GarageGate>();
+                var at = garage.transform.InverseTransformPoint(t.position);
+                if (Mathf.Abs(at.z + Z) < 0.1f && Mathf.Abs(at.y) < 0.1f && Quaternion.Angle(t.rotation, garage.transform.rotation) < 1f)
+                    doors.Add(at.x);
+            }
+            const float half = TrackBuilder.Door, high = TrackBuilder.DoorHigh;
+            if (!Holes(garage.room, doors.Select(x => (new Vector3(x - half, 0, -Z - Thick), new Vector3(x + half, high, -Z))).ToArray()))
+                Debug.LogWarning("The garage's wall isn't where it was, so there are no holes in it behind the garage doors. Make them by hand.");
+            TrackBuilder.Put(garage, Z + Thick, doors.ToArray());
+            game.testTrack = true;
         }
 
         static Transform Group(Transform on, string name)
@@ -95,33 +164,54 @@ namespace DeadSix.Editing
             brick = Look("Wall") ?? Surface("Downtown brick", "brick", 0.15f);
             if (!hideout)
                 return;
-            float mid = (Wall + Outside) / 2f, lo = DoorZ - Gap, hi = DoorZ + Gap;
-            foreach (var r in all.Where(r => r.name == "Wall"))
-            {
-                var t = r.transform;
-                if (t.parent != hideout || Quaternion.Angle(t.localRotation, Quaternion.identity) > 0.5f || !r.TryGetComponent<BoxCollider>(out var c))
-                    continue;
-                Vector3 at = t.localPosition + Vector3.Scale(c.center, t.localScale), size = Vector3.Scale(c.size, t.localScale);
-                Vector3 min = at - size / 2f, max = at + size / 2f;
-                if (min.x > mid || max.x < mid || min.y > 1f || max.y < High || min.z > lo || max.z < hi)
-                    continue;
-                void Piece(float y0, float z0, float z1)
-                {
-                    if (max.y - y0 < 0.01f || z1 - z0 < 0.01f)
-                        return;
-                    var p = new Vector3(at.x, (y0 + max.y) / 2f, (z0 + z1) / 2f);
-                    Box(hideout, "Wall", r.sharedMaterial, p, new Vector3(size.x, max.y - y0, z1 - z0), 2f, true, p - at);
-                }
-                Piece(min.y, min.z, lo);
-                Piece(min.y, hi, max.z);
-                Piece(High, lo, hi);
-                Object.DestroyImmediate(r.gameObject);
+            if (Holes(hideout, (new Vector3(Wall, 0, DoorZ - Gap), new Vector3(Outside, High, DoorZ + Gap))))
                 return;
-            }
             // it may have been cut before; otherwise somebody moved it, and has to make the hole
+            var mid = (Wall + Outside) / 2f;
             Physics.SyncTransforms();
             if (Physics.CheckCapsule(hideout.TransformPoint(mid, 0.8f, DoorZ), hideout.TransformPoint(mid, 1.4f, DoorZ), 0.05f))
                 Debug.LogWarning("The hideout's wall isn't where it was, so there's no hole in it behind the red door. Move the wall or the garage by hand.");
+        }
+
+        /// <summary>Cuts doorways, from one corner to the other, out of the walls right under this. False if one of them isn't in a wall.</summary>
+        static bool Holes(Transform on, params (Vector3 lo, Vector3 hi)[] holes)
+        {
+            var from = new Dictionary<Transform, Vector3>();    // where the pieces were in the wall they come from, so that the bricks go on
+            var all = true;
+            foreach (var (lo, hi) in holes)
+            {
+                var mid = (lo + hi) / 2f;
+                var side = hi.z - lo.z < hi.x - lo.x ? 0 : 2;                   // the wall runs along x or along z
+                var found = false;
+                foreach (var t in on.Cast<Transform>().Where(t => t.name == "Wall").ToArray())
+                {
+                    if (Quaternion.Angle(t.localRotation, Quaternion.identity) > 0.5f || !t.TryGetComponent<MeshRenderer>(out var r) || !t.TryGetComponent<BoxCollider>(out var c))
+                        continue;
+                    Vector3 at = t.localPosition + Vector3.Scale(c.center, t.localScale), size = Vector3.Scale(c.size, t.localScale);
+                    Vector3 min = at - size / 2f, max = at + size / 2f;
+                    var thin = 2 - side;
+                    if (min[thin] > mid[thin] || max[thin] < mid[thin] || min.y > lo.y + 1f || max.y < hi.y || min[side] > lo[side] || max[side] < hi[side])
+                        continue;
+                    from.TryGetValue(t, out var before);
+                    void Piece(float y0, float s0, float s1)
+                    {
+                        if (max.y - y0 < 0.01f || s1 - s0 < 0.01f)
+                            return;
+                        Vector3 p = at, wide = size;
+                        (p.y, wide.y) = ((y0 + max.y) / 2f, max.y - y0);
+                        (p[side], wide[side]) = ((s0 + s1) / 2f, s1 - s0);
+                        from[Box(on, "Wall", r.sharedMaterial, p, wide, 2f, true, before + p - at)] = before + p - at;
+                    }
+                    Piece(min.y, min[side], lo[side]);
+                    Piece(min.y, hi[side], max[side]);
+                    Piece(hi.y, lo[side], hi[side]);
+                    Object.DestroyImmediate(t.gameObject);
+                    found = true;
+                    break;
+                }
+                all &= found;
+            }
+            return all;
         }
 
         static SwingDoor Door(Transform garage)
@@ -167,10 +257,10 @@ namespace DeadSix.Editing
 
         static float BayX(int i) => (i - (CarKind.All.Length - 1) / 2f) * Bay - 0.35f;          // more room at the driver's side of the last one
 
-        /// <summary>For every car: where it stands, nose to its own roller door, two long lamps over it, and yellow lines in between.</summary>
+        /// <summary>For every car: where it stands, nose to its own garage door, two long lamps over it, and yellow lines in between.</summary>
         static void Bays(Transform room)
         {
-            Material gray = Plain("Garage roller door", new Color(0.33f, 0.35f, 0.37f), 0.6f, 0.45f), line = Plain("Garage line", new Color(0.75f, 0.58f, 0.08f), 0f, 0.3f),
+            Material line = Plain("Garage line", new Color(0.75f, 0.58f, 0.08f), 0f, 0.3f),
                 housing = Plain("Garage lamp housing", new Color(0.7f, 0.7f, 0.7f), 0.1f, 0.4f), tube = Plain("Garage lamp", new Color(1f, 0.97f, 0.90f), 0f, 0.5f);
             tube.EnableKeyword("_EMISSION");
             tube.SetColor("_EmissionColor", new Color(1f, 0.97f, 0.90f) * 3f);
@@ -182,10 +272,9 @@ namespace DeadSix.Editing
                 spot.transform.localPosition = new Vector3(BayX(i), 0, -Z + 0.65f + kind.size.z / 2f);
                 spot.transform.localRotation = Quaternion.Euler(0, 180, 0);
 
-                var door = Group(room, $"Roller door {i + 1}");
+                var door = Group(room, $"Garage door {i + 1}");
                 door.localPosition = new Vector3(BayX(i), 0, -Z);
-                for (var y = 0; y < 13; y++)
-                    Box(door, "Slat", gray, new Vector3(0, 0.105f + y * 0.2f, 0.03f + y % 2 * 0.012f), new Vector3(2.9f, 0.2f, 0.06f), 1f, false);
+                Gate(door);
                 if (i > 0)
                     Box(room, "Line", line, new Vector3(BayX(i) - Bay / 2, 0.003f, -0.9f), new Vector3(0.09f, 0.006f, 5.6f), 1f, false);
 
@@ -212,6 +301,26 @@ namespace DeadSix.Editing
                     tier.intValue = 0;
                 own.ApplyModifiedPropertiesWithoutUndo();
             }
+        }
+
+        /// <summary>
+        /// A sectional door against the wall behind this spot (tools/raid/gate.py): five sections, one on top of the other, so it can
+        /// roll up along its tracks (GarageGate). The panes of the top one are made here.
+        /// </summary>
+        static void Gate(Transform on)
+        {
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(Resources.Load<GameObject>("Raid/gate"));
+            go.name = "Door";
+            go.transform.SetParent(on, false);
+            go.transform.localPosition = new Vector3(0, 0, 0.05f);           // its frame lies on the wall
+            var solid = go.AddComponent<BoxCollider>();
+            (solid.center, solid.size) = (new Vector3(0, 1.38f, 0), new Vector3(3.12f, 2.76f, 0.1f));
+            const float half = 1.45f, side = 0.09f, between = 0.075f, edge = 0.085f, high = 0.53f;          // SIDE, BETWEEN, EDGE and H in gate.py
+            const float wide = (half * 2f - side * 2f - between * 3f) / 4f;
+            Material glass = Plain("Garage window", new Color(0.035f, 0.05f, 0.07f), 0.1f, 0.94f);
+            var top = Looks.Part(go.transform, "Section_5");
+            for (var i = 0; i < 4; i++)
+                Box(top, "Pane", glass, new Vector3(-half + side + wide / 2f + i * (wide + between), high / 2f, -0.0225f), new Vector3(wide - 0.01f, high - 2f * edge - 0.01f, 0.006f), 1f, false);
         }
 
         /// <summary>What the cars reflect. It ends at the garage's own walls: the hideout has another one.</summary>

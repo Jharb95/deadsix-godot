@@ -474,16 +474,16 @@ namespace DeadSix
         {
             var going = Quaternion.Inverse(turn) * velocity;
             var way = Mathf.Atan2(velocity.x, velocity.z) * Mathf.Rad2Deg;
-            var fast = going.z > 3f && Down >= 3;
+            var fast = going.z > 2f && Down >= 3;
             curves = fast ? Mathf.Lerp(curves, Mathf.Clamp(Mathf.DeltaAngle(wentTo, way) * Mathf.Deg2Rad / dt, -3f, 3f), Calc.Toward(18f, dt)) : 0f;
             wentTo = way;
             lined = Gripping ? LetGo : Mathf.Max(0f, lined - dt);
             if (!fast || lined <= 0f || Setup.tail <= 0f || !driven || Burning)
                 return;
             var inward = -Mathf.Atan2(going.x, going.z) * Mathf.Rad2Deg;                        // the nose points this far right of where it goes
-            var want = Gripping ? wheelSteer * Setup.tail * Mathf.InverseLerp(3f, 9f, going.z) : 0f;
+            var want = Gripping ? wheelSteer * Setup.tail * Mathf.InverseLerp(2f, 7f, going.z) : 0f;
             var up = turn * Vector3.up;
-            var spins = curves + Mathf.Clamp((want - inward) * Mathf.Deg2Rad * 7f, -2.6f, 2.6f);
+            var spins = curves + Mathf.Clamp((want - inward) * Mathf.Deg2Rad * Setup.swing, -0.38f * Setup.swing, 0.38f * Setup.swing);
             Body.AddTorque(up * Mathf.Clamp((spins - Vector3.Dot(Body.angularVelocity, up)) * 14f, -30f, 30f) * (Gripping ? 1f : lined / LetGo), ForceMode.Acceleration);
         }
 
@@ -545,6 +545,8 @@ namespace DeadSix
                 drive = gas;
             if (driven && handbrake && !Burning && gas <= 0f && speed > 1f)     // pulled straight ahead you want to stop: the front brakes help
                 brake = Mathf.Max(brake, 0.6f * (1f - Mathf.Abs(steer)));
+            if (Gripping)                               // S too, and steering: the tires are for turning now, or it stops before it's around
+                brake *= 1f - Setup.ease * Mathf.Abs(steer);
             Braking = driven && (brake > 0f || handbrake || Burning);
             var front = Burning ? 0f : kind.front;      // the brake holds those
             float rolls = 0f, turning = 0f;
@@ -836,10 +838,19 @@ namespace DeadSix
         // ================================================================= hitting things
         float touched = -9f, crashed;
 
-        void OnCollisionStay(Collision c) => touched = Time.time;
+        /// <summary>A traffic cone or something else as light as that doesn't dent a car.</summary>
+        static bool Light(Collision c) => c.rigidbody && c.rigidbody.TryGetComponent<KnockOver>(out _);
+
+        void OnCollisionStay(Collision c)
+        {
+            if (!Light(c))
+                touched = Time.time;
+        }
 
         void OnCollisionEnter(Collision c)
         {
+            if (Light(c))
+                return;
             touched = Time.time;
             if (remote || Parked || c.contactCount == 0)
                 return;

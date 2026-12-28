@@ -10,6 +10,7 @@ const kinds = { '.html': 'text/html', '.js': 'text/javascript', '.gltf': 'applic
 const server = http.createServer((q, r) => {
   const u = decodeURIComponent(q.url)
   const at = u == '/' ? new URL('picture.html', import.meta.url).pathname : u.startsWith('/three/') ? path.join(three, u.slice(7)) : u.startsWith('/file/') ? u.slice(5)
+    : u == '/shaft' ? new URL('../../unity/Assets/Resources/Shaders/Shaft.hlsl', import.meta.url).pathname
     : u.startsWith('/font/') ? new URL('../../unity/Assets/Resources/Fonts/' + path.basename(u), import.meta.url).pathname : ''
   if (!at || !fs.existsSync(at)) return r.writeHead(404).end()
   r.writeHead(200, { 'Content-Type': kinds[path.extname(at)] ?? 'application/octet-stream' })

@@ -181,11 +181,13 @@ namespace DeadSix
                 return b.title + "  (empty)     E to open";
             if (b.Drilling)
                 return "";                          // the bar under the drill says it all, see DrillBar
+            if (b.IsHatch && b.open)
+                return "Press E to climb down and get out";
             if (b.open && b.IsDoor)
                 return "";
             if (b.open)
                 return b.kind == "body" ? "Press E to search " + b.title : "Press E to search " + The(b);
-            if (b.IsEntrance)
+            if (b.TakesC4)
                 return kit.Count(Locks.Item(b.needs)) > 0 ? "Press E to plant your C4 on " + The(b) : $"{b.title}: locked. You need C4";
             var with = Items.Title(Locks.Item(b.needs)).ToLowerInvariant();
             if (kit.Count(Locks.Item(b.needs)) == 0)
@@ -195,7 +197,11 @@ namespace DeadSix
 
         public void Search(LootBox b)
         {
-            if (!Free || cop || b.Drilling || b.IsDoor && b.open)
+            if (!Free || cop || b.Drilling)
+                return;
+            if (b.IsHatch && b.open)
+                ClimbDown(b);
+            if (b.IsDoor && b.open)
                 return;
             if (!b.open && !b.empty)
             {
@@ -207,7 +213,7 @@ namespace DeadSix
                 }
                 var drill = Locks.Drilled(b.needs);
                 Sfx.Play(drill ? "rustle" : "unlock", -4f);
-                StartJob(b.IsEntrance ? "Planting the C4" : drill ? "Putting the drill on" : "Unlocking", drill ? Locks.SetUp : Locks.Turn, () =>
+                StartJob(b.TakesC4 ? "Planting the C4" : drill ? "Putting the drill on" : "Unlocking", drill ? Locks.SetUp : Locks.Turn, () =>
                 {
                     // somebody else may have been quicker
                     if (b && !b.open && !b.Drilling && kit.Take(with, 1) > 0)
@@ -271,7 +277,7 @@ namespace DeadSix
             {
                 if (!(Box(m) is LootBox b) || b.open)
                     return;
-                if (!b.IsEntrance)
+                if (!b.TakesC4)
                     Sfx.PlayAt("unlock", b.transform.position, 0f);
                 b.Unlock();
             });
@@ -301,15 +307,16 @@ namespace DeadSix
         {
             if (!Net.IsHost || !At(f, b) || b.open || b.Drilling)
                 return;
-            MakeWanted(R(f), "You're wanted for robbery");
+            if (!b.IsHatch)                         // nothing is stolen there
+                MakeWanted(R(f), "You're wanted for robbery");
             if (!Locks.Drilled(b.needs))
             {
                 Tell(new Msg("open").Put(b.id));
                 return;
             }
-            Tell(new Msg("drilling").Put(b.id).Put(Locks.TimeFor(b.needs)).Put(f.team));
+            Tell(new Msg("drilling").Put(b.id).Put(b.TakesFor).Put(f.team));
             b.planter = f;
-            if (!b.IsEntrance)                      // C4 is quiet until it goes off
+            if (!b.TakesC4)                         // C4 is quiet until it goes off
                 RingAlarm(b.transform.position);
         }
 
@@ -322,7 +329,7 @@ namespace DeadSix
             foreach (var b in through.ToArray())            // whoever dies in the blast leaves a new box
             {
                 Tell(new Msg("open").Put(b.id));
-                if (b.IsEntrance)
+                if (b.TakesC4)
                     GoesOff(b);
             }
         }
@@ -332,7 +339,7 @@ namespace DeadSix
         /// <summary>Host: the C4 hurts everybody near it, whoever they're with. Behind a wall you're safe.</summary>
         void GoesOff(LootBox b)
         {
-            var from = b.transform.position + Vector3.up * BankDoor.ChargeHigh + b.transform.forward * 0.4f;
+            var from = b.transform.position + (b.IsHatch ? Vector3.up * 0.4f : Vector3.up * BankDoor.ChargeHigh + b.transform.forward * 0.4f);
             var by = b.planter as Raider;
             foreach (var f in fighters.Where(f => f.alive && f.Here && f.shield <= 0f).ToArray())
             {
@@ -345,7 +352,8 @@ namespace DeadSix
                     Blame(foe, R(f));
                 Harm(foe, R(f), BlastPower * Mathf.Pow(k, 1.2f), from, "c4", false, to.normalized, Limb.None);
             }
-            RingAlarm(b.transform.position);
+            if (!b.IsHatch)                         // no alarm is wired to a hatch, but everybody near hears the blast
+                RingAlarm(b.transform.position);
         }
 
         void LookedIn(Fighter f, LootBox b)

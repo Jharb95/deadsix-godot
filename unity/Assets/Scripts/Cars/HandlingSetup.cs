@@ -14,19 +14,21 @@ namespace DeadSix
         public readonly float corner, agile, stopping;  // times the grip sideways in a bend, how eagerly the nose follows your steering, times the brakes
         public readonly float hands, angle, nose;       // times how fast the wheels turn, times the angle beyond what a bend needs, share of the grip the nose asks for
         public readonly float tail, hold, pull;         // the handbrake: degrees the tail comes out (0: the rear wheels lock and it slides), times the grip sideways, how hard it brakes
+        public readonly float swing, ease;              // the handbrake too: how fast the tail comes out, and how much of the brakes goes away while you steer
         public readonly float stability, handbrakeSeconds, turboGain;
 
         public HandlingSetup(float bar, float damping, float grip, float highSpeedSteer, float response, bool useAuthoredCenter = true,
             float frontPeak = 9f, float rearPeak = 9f, float rearBonus = 0f, float stability = 0f, float handbrakeSeconds = 0f, float turboGain = 0f, bool e30 = false,
             float corner = 1f, float agile = 0f, float stopping = 1f,
             float hands = 1f, float angle = 0.75f, float nose = 1f,
-            float tail = 0f, float hold = 1f, float pull = 0.5f)
+            float tail = 0f, float hold = 1f, float pull = 0.5f, float swing = 7f, float ease = 0f)
         {
             (this.bar, this.damping, this.grip, this.highSpeedSteer, this.response, this.useAuthoredCenter) = (bar, damping, grip, highSpeedSteer, response, useAuthoredCenter);
             (this.frontPeak, this.rearPeak, this.rearBonus, this.stability) = (frontPeak, rearPeak, rearBonus, stability);
             (this.corner, this.agile, this.stopping) = (corner, agile, stopping);
             (this.hands, this.angle, this.nose) = (hands, angle, nose);
             (this.tail, this.hold, this.pull) = (tail, hold, pull);
+            (this.swing, this.ease) = (swing, ease);
             (this.handbrakeSeconds, this.turboGain, this.e30) = (handbrakeSeconds, turboGain, e30);
         }
 
@@ -36,7 +38,7 @@ namespace DeadSix
         public static HandlingSetup Tuned(string id) => id switch
         {
             "falke" => new HandlingSetup(3.08f, 2.22f, 0.77f, 0.77f, 1.15f, true, 6.00f, 6.00f, 0.12f, 7.00f, 0f, 0.60f, true,
-                corner: 1.46f, agile: 9.58f, stopping: 1.98f, hands: 1.77f, angle: 0.26f, nose: 0.75f, tail: 5.00f, hold: 1.30f, pull: 0.56f),
+                corner: 1.46f, agile: 9.58f, stopping: 1.98f, hands: 1.77f, angle: 0.26f, nose: 0.75f, tail: 15f, hold: 1.7f, pull: 0.45f, swing: 11f, ease: 0.95f),
             "kaze" => new HandlingSetup(3.4f, 2f, 1.11f, 0.63f, 1.20f, true, 6.00f, 6.00f, 0.18f, 7.00f, 1.06f,
                 corner: 1.17f, agile: 7.28f, stopping: 1.37f, hands: 1.65f, angle: 0.39f, nose: 0.75f, tail: 5.00f, hold: 1.14f, pull: 0.59f),
             "hoshi" => new HandlingSetup(3.4f, 2.15f, 1.09f, 0.98f, 1.25f, true, 9.05f, 6.00f, 0.12f, 7.00f, 1.06f,

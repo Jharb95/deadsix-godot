@@ -40,8 +40,9 @@ namespace DeadSix.Editing
                 // the range from before gets replaced, and nothing else: the other scenes may have been changed by hand
                 // the home base from before stays as it is, and gets its garage. The motel is built if it isn't there
                 var oldRange = RangeBuilder.Old && Models().Where(p => p.Contains("/Range/")).All(Complete);
-                var noGarage = GarageBuilder.Missing && GarageBuilder.DoorIsThere;
-                if ((oldRange || noGarage || hub) && EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                var noGarage = GarageBuilder.Missing && GarageBuilder.DoorIsThere && GarageBuilder.GateIsThere;
+                var oldGarage = GarageBuilder.Old && GarageBuilder.GateIsThere;
+                if ((oldRange || noGarage || oldGarage || hub) && EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
                 {
                     var open = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
                     if (oldRange)
@@ -51,6 +52,8 @@ namespace DeadSix.Editing
                     }
                     if (noGarage)
                         Try("The garage", GarageBuilder.AddToHome);
+                    else if (oldGarage)
+                        Try("The garage doors and the test track", GarageBuilder.Renew);
                     if (hub)
                         Try("The motel", HubBuilder.Build);
                     AllScenes();
@@ -211,6 +214,8 @@ namespace DeadSix.Editing
             else
                 Debug.LogError($"{bad} models did not import properly. Try the menu Dead Six, Repair the models and build everything again.");
         }
+
+        public static bool Imported(string path) => File.Exists(path) && Complete(path);
 
         static bool Complete(string path)
         {

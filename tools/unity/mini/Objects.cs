@@ -54,6 +54,7 @@ namespace UnityEngine
         public static T[] FindObjectsByType<T>(FindObjectsSortMode s) where T : Object => FindObjectsByType<T>(FindObjectsInactive.Exclude);
         public static T FindFirstObjectByType<T>() where T : Object => FindObjectsByType<T>(FindObjectsInactive.Exclude).FirstOrDefault();
         public static T FindAnyObjectByType<T>() where T : Object => FindFirstObjectByType<T>();
+        public static T FindAnyObjectByType<T>(FindObjectsInactive how) where T : Object => System.Linq.Enumerable.FirstOrDefault(FindObjectsByType<T>(how));
     }
 
     public enum FindObjectsInactive { Exclude, Include }

@@ -125,6 +125,7 @@ namespace DeadSix
             if (map)
                 map.Marking += Mark;
             score = new int[TeamCount];
+            player.guns.ballistics = true;
             hud.Help(Keys);
             board = MakeBoard();
             foreach (var b in FindObjectsByType<WallBuy>(FindObjectsInactive.Exclude))      // there are no points, so nothing is for sale

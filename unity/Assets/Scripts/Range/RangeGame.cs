@@ -22,6 +22,7 @@ namespace DeadSix
         protected override void SetUp()
         {
             hud.Help(Keys);
+            player.guns.ballistics = true;          // the same as in PvP and raids, to try it out
             player.Died += () => StartCoroutine(StandUpAgain());
         }
 

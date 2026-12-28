@@ -22,6 +22,12 @@ The wooden targets have the health a player has (100), heal like one, and count 
 and stand up again after two seconds. When an update brings a new range, Unity builds it by itself the next time you open the
 project, and puts a copy of the old one in `unity/Backups`. Nothing else is touched.
 
+## Bullets far away
+
+In PvP, in raids and on the shooting range (not in zombies mode) bullets do less damage the further they fly, and past the distance a gun's sight
+is set for they land under the dot, so aim higher. The distances, bullet speeds and sight settings are at the end of each gun's lines in `Scripts/Guns/WeaponData.cs`; the
+damage that's left and the strength of the drop (`Gravity`) are at the top of `Scripts/Guns/Ballistics.cs`. Computer soldiers lose damage with distance too.
+
 ## Play without Unity
 
 Menu **Dead Six**, **Make the game (an .exe you can double-click)**. The first time takes a while. Then the folder opens: start
@@ -49,6 +55,9 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
   safes can hold a **purple** key, purple ones a **gold** key. A drill and a key work once.
 - The **bank** is locked: its side and back doors and its windows never open, and the front doors only give way to **C4**, the rarest
   thing in the city (most raids have none; the F1 menu gives you one). Press E to plant it and get at least 8 metres away: 30 seconds later it blows.
+- Three hidden **escape hatches** lie in back alleys, always in the same places. They aren't on the big map or in the list of exits; the small
+  map shows one once you're within 40 meters. C4 opens it in 5 seconds (stand 8 meters back). After that it stays open for everybody: step in,
+  or press E, and you're out at once with your loot. No alarm, and it doesn't make you wanted. The police can't use it. F1 has a button to jump there.
 - The **bank vault** needs a **bank vault drill** (from the trader, or rarely in tool boxes, on tool shelves and in drilled safes):
   90 seconds. The cash pallets behind the door hold 10 to 25 thousand.
 - A white bar under a drill at work shows how far it is. Only the squad that put the drill on sees it.
@@ -97,13 +106,17 @@ A place to meet where nobody can shoot or be hurt. At the hideout, walk to the w
 
 Menu **Dead Six**, **Open extraction: the home base**. The garage is under **Garage** in the Hierarchy, on the other side of the wall with the red door:
 
-- **Room** has the walls, lamps, lines and roller doors. Move, copy or delete them like anything else, then **Ctrl+S**.
-- **Parking spot ...** is where each car stands, with its front to the arrow. The cars themselves come when you press Play.
+- **Room** has the walls, lamps, lines and garage doors. Move, copy or delete them like anything else, then **Ctrl+S**.
+- **Parking spot ...** is where each car stands, with its front to the arrow. The cars themselves come when you press Play, and so does the wood of the ramp.
+- **Garage door 1** to **3** open with E, and by themselves when you sit in a car in front of them. They shut once you're away.
+- **Test track** is the lot outside: cones, ramp, lamps, paint, the houses behind it. Copy a cone with Ctrl+D and move it like anything else. Cones
+  you knock over stand up again while you're not looking. **Test track ground** is what you drive on and keeps you in.
 - New things for the garage belong in **Room**, and for the hideout in **Hideout**: each is only drawn while you can see it, which saves speed.
 
 A home base from before the garage was part of it gets it by itself the first time you open the project after the update. Nothing else in it changes except
 the piece of wall behind the red door, and a copy of how it was goes to `unity/Backups`. **Dead Six**, **Build the garage again** makes the garage new and
-throws away changes to the garage, not to the hideout.
+throws away changes to the garage and the test track, not to the hideout. A garage from before the test track gets that by itself too, with holes in the
+wall behind its doors.
 
 ### Move, add and delete furniture in The Trenches
 

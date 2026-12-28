@@ -110,8 +110,8 @@ static partial class Program
         Expect(!CarOf("falke"), "from the hideout the garage isn't there");
         ThroughRedDoor();
         Expect(p.transform.position.x > 5.8f && p.transform.position.y > -0.2f, $"you're in the garage: {p.transform.position}");
-        var gates = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude).Where(t => t.name.StartsWith("Roller door")).ToArray();
-        Expect(gates.Length == CarKind.All.Length, "a roller door for every car");
+        var gates = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude).Where(t => t.name.StartsWith("Garage door")).ToArray();
+        Expect(gates.Length == CarKind.All.Length, "a garage door for every car");
         foreach (var k in CarKind.All)
         {
             var c = CarOf(k.id).transform;

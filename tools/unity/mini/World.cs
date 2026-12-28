@@ -301,6 +301,7 @@ namespace UnityEngine
         public ContactPoint GetContact(int i) => all[i];
         public Vector3 relativeVelocity { get; internal set; }
         public Collider collider => all[0].otherCollider;
+        public Rigidbody rigidbody => collider.GetComponentInParent<Rigidbody>();
         public Transform transform => collider.transform;
         public GameObject gameObject => collider.gameObject;
     }
@@ -425,6 +426,8 @@ namespace UnityEngine
                     var at = transform.TransformPoint(box.center + Vector3.Scale(box.size * 0.5f, spot));
                     foreach (var (other, out_) in Physics.Touching(at, skin, this))
                     {
+                        if (other.gameObject.layer == 9)                // Layers.Loose: cones, too light to matter here
+                            continue;
                         var hold = box.sharedMaterial?.frictionCombine == PhysicsMaterialCombine.Minimum ? box.sharedMaterial.dynamicFriction : ((box.sharedMaterial?.dynamicFriction ?? 0.6f) + (other.sharedMaterial?.dynamicFriction ?? 0.6f)) / 2f;
                         found.Add((at, out_.normalized, out_.magnitude - skin, other, hold));
                     }
