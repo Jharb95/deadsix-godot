@@ -190,7 +190,7 @@ namespace DeadSix
                 case "valuable": return "Get it out of the city and sell it";
                 case "key": return $"Opens one {Title(s.id).Split(' ')[0].ToLowerInvariant()} safe";
                 case "tool" when s.id == "vault_drill": return $"Opens the bank's vault in {Locks.VaultTime:0} seconds. Everybody nearby hears it";
-                case "tool" when s.id == "c4": return $"Blows open the bank's front door {Locks.FuseTime:0} seconds after you plant it. Stand back";
+                case "tool" when s.id == "c4": return $"Blows open the bank's front door {Locks.FuseTime:0} seconds after you plant it, or a hidden escape hatch after {Locks.HatchFuse:0}. Stand back";
                 case "tool": return $"Opens one big safe in {Locks.DrillTime:0} seconds. Everybody nearby hears it";
                 case "food": return "Sell it for now";
                 default: return "Sell it, or keep it for building later";

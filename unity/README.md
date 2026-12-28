@@ -22,6 +22,12 @@ The wooden targets have the health a player has (100), heal like one, and count 
 and stand up again after two seconds. When an update brings a new range, Unity builds it by itself the next time you open the
 project, and puts a copy of the old one in `unity/Backups`. Nothing else is touched.
 
+## Bullets far away
+
+In PvP, in raids and on the shooting range (not in zombies mode) bullets do less damage the further they fly, and past the distance a gun's sight
+is set for they land under the dot, so aim higher. The distances, bullet speeds and sight settings are at the end of each gun's lines in `Scripts/Guns/WeaponData.cs`; the
+damage that's left and the strength of the drop (`Gravity`) are at the top of `Scripts/Guns/Ballistics.cs`. Computer soldiers lose damage with distance too.
+
 ## Play without Unity
 
 Menu **Dead Six**, **Make the game (an .exe you can double-click)**. The first time takes a while. Then the folder opens: start
@@ -49,6 +55,9 @@ every other spot. Public lobbies that anybody can walk into come later; there ar
   safes can hold a **purple** key, purple ones a **gold** key. A drill and a key work once.
 - The **bank** is locked: its side and back doors and its windows never open, and the front doors only give way to **C4**, the rarest
   thing in the city (most raids have none; the F1 menu gives you one). Press E to plant it and get at least 8 metres away: 30 seconds later it blows.
+- Three hidden **escape hatches** lie in back alleys, always in the same places. They aren't on the big map or in the list of exits; the small
+  map shows one once you're within 40 meters. C4 opens it in 5 seconds (stand 8 meters back). After that it stays open for everybody: step in,
+  or press E, and you're out at once with your loot. No alarm, and it doesn't make you wanted. The police can't use it. F1 has a button to jump there.
 - The **bank vault** needs a **bank vault drill** (from the trader, or rarely in tool boxes, on tool shelves and in drilled safes):
   90 seconds. The cash pallets behind the door hold 10 to 25 thousand.
 - A white bar under a drill at work shows how far it is. Only the squad that put the drill on sees it.

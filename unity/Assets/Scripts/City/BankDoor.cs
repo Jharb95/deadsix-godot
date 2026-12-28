@@ -29,18 +29,9 @@ namespace DeadSix
             public float far, aside, lands, slides, turned;
         }
 
-        class Stone
-        {
-            public Transform t;
-            public Vector3 speed, spin;
-            public float size;
-            public bool lies;
-        }
-
         public bool open { get; private set; }
 
         readonly List<Leaf> leaves = new List<Leaf>();
-        readonly List<Stone> stones = new List<Stone>();
         readonly List<Light> lights = new List<Light>();
         Matrix4x4 shut;                                                 // 0, 0, 0 is on the ground in the middle, z points to the street
         Quaternion turn;
@@ -190,69 +181,15 @@ namespace DeadSix
         }
 
         /// <summary>Slabs of stone out of the wall and torn steel, most of it into the hall.</summary>
-        void Break()
+        void Break() => Rubble.Throw(transform, Stones, () =>
         {
-            var looks = new[] { Looks.Solid(new Color(0.52f, 0.48f, 0.41f), 0f, 0.08f), Looks.Solid(new Color(0.34f, 0.335f, 0.325f), 0f, 0.05f), Looks.Solid(new Color(0.13f, 0.13f, 0.135f), 0.8f, 0.35f) };
-            var shapes = new Mesh[4];
-            for (var i = 0; i < shapes.Length; i++)
-                shapes[i] = Shapes.Lump(1f, 40 + i);
-            meshes = shapes;
-            for (var i = 0; i < Stones; i++)
-            {
-                var steel = i % 5 == 4;
-                var go = new GameObject("Stone", typeof(MeshFilter), typeof(MeshRenderer));
-                go.transform.SetParent(transform, false);
-                go.GetComponent<MeshFilter>().sharedMesh = shapes[i % shapes.Length];
-                var r = go.GetComponent<MeshRenderer>();
-                r.sharedMaterial = looks[steel ? 2 : i % 2];
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                var size = Random.Range(0.025f, 0.075f) * (i % 6 == 0 ? 1.8f : 1f);
-                go.transform.localScale = steel ? new Vector3(size * 1.5f, size * 0.16f, size) : new Vector3(size, size * Random.Range(0.45f, 0.8f), size * Random.Range(0.7f, 1.2f));
-                // out of the edge of the doorway: both sides and above it
-                var edge = Random.value;
-                var from = edge < 0.3f ? new Vector3(Random.Range(-1.2f, 1.2f), 2.85f, 0f) : new Vector3((edge < 0.65f ? -1f : 1f) * Random.Range(0.3f, 1.2f), Random.Range(0.4f, 2.7f), 0f);
-                var into = Random.value < 0.62f ? -1f : 1f;
-                go.transform.SetPositionAndRotation(shut.MultiplyPoint3x4(from + Vector3.forward * into * 0.3f), Random.rotation);
-                var speed = new Vector3(from.x * Random.Range(0.6f, 2.6f) + Random.Range(-1f, 1f), Random.Range(0.8f, 5.2f), into * Random.Range(2.2f, 9f));
-                stones.Add(new Stone { t = go.transform, speed = shut.MultiplyVector(speed), spin = Random.onUnitSphere * Random.Range(200f, 900f), size = size });
-            }
-        }
-
-        Mesh[] meshes;                                                  // of the stones: made here, so taken away here
-
-        void OnDestroy()
-        {
-            if (meshes != null)
-                foreach (var m in meshes)
-                    Destroy(m);
-        }
-
-        void Roll(float dt)
-        {
-            for (var i = 0; i < stones.Count; i++)
-            {
-                var s = stones[i];
-                if (s.lies)
-                    continue;
-                s.speed += Vector3.down * (Falls * dt);
-                var step = s.speed * dt;
-                if (Physics.Raycast(s.t.position, step.normalized, out var hit, step.magnitude + s.size * 0.4f, 1 << Layers.World, QueryTriggerInteraction.Ignore))
-                {
-                    s.t.position = hit.point + hit.normal * (s.size * 0.4f);
-                    s.speed = Vector3.Reflect(s.speed, hit.normal) * 0.32f;
-                    s.spin *= 0.45f;
-                    if (hit.normal.y > 0.6f && s.speed.magnitude < 0.9f)
-                    {
-                        s.lies = true;
-                        s.t.rotation = Quaternion.FromToRotation(s.t.up, hit.normal) * s.t.rotation;       // on its flat side
-                        s.t.position = hit.point + hit.normal * (s.size * 0.3f);
-                    }
-                    continue;
-                }
-                s.t.position += step;
-                s.t.Rotate(s.spin * dt, Space.World);
-            }
-        }
+            // out of the edge of the doorway: both sides and above it
+            var edge = Random.value;
+            var from = edge < 0.3f ? new Vector3(Random.Range(-1.2f, 1.2f), 2.85f, 0f) : new Vector3((edge < 0.65f ? -1f : 1f) * Random.Range(0.3f, 1.2f), Random.Range(0.4f, 2.7f), 0f);
+            var into = Random.value < 0.62f ? -1f : 1f;
+            var speed = new Vector3(from.x * Random.Range(0.6f, 2.6f) + Random.Range(-1f, 1f), Random.Range(0.8f, 5.2f), into * Random.Range(2.2f, 9f));
+            return (shut.MultiplyPoint3x4(from + Vector3.forward * into * 0.3f), shut.MultiplyVector(speed));
+        });
 
         /// <summary>What the fire leaves: black on the ground on both sides, and on the wall around the doorway.</summary>
         void Soot()
@@ -310,7 +247,6 @@ namespace DeadSix
                 if (t >= Settled)
                     Rest();
             }
-            Roll(dt);
             foreach (var light in lights)
             {
                 // white at once, yellow while it burns, a red glow at the end

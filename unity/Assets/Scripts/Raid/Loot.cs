@@ -101,6 +101,7 @@ namespace DeadSix
             ["cash"] = new Table { name = "Cash pallet", items = new (string, float, int, int)[0] },                   // see Cash
             ["vault"] = new Table { name = "Bank vault", items = new (string, float, int, int)[0] },
             ["bank"] = new Table { name = "Bank doors", items = new (string, float, int, int)[0] },
+            ["hatch"] = new Table { name = "Escape hatch", items = new (string, float, int, int)[0] },
             ["body"] = new Table
             {
                 name = "Body", fewest = 1, most = 3,

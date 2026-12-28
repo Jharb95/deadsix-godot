@@ -53,6 +53,7 @@ static partial class Program
         Until("the match starts", () => (match = Only<PvpGame>()) && match.running && match.Me.alive);
         Console.WriteLine($"started after {clock.Elapsed.TotalSeconds:0.0} s, {Only<Player>().transform.position}");
         Expect(!Only<ZombiesGame>(), "zombies mode has made room");
+        Expect(Only<Player>().guns.ballistics, "bullets fall and get weaker with distance");
         Expect(match.fighters.Count == 8 && match.fighters.Count(f => f.bot) == 7, "seven bots and you");
         Mini.Between = PlayPvp;
         var walked = 0f;

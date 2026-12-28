@@ -11,10 +11,11 @@ namespace DeadSix
     /// minute while everybody around hears it. A key and a drill work once.
     /// The bank's vault takes a bigger drill, a longer time, and then its door swings open, see VaultDoor.
     /// The bank's front door only opens for C4, which is hardly ever found: it's planted like a drill, and then goes off. See BankDoor.
+    /// So does a hatch in the ground, but within a few seconds. See Hatch.
     /// </summary>
     public static class Locks
     {
-        public const float DrillTime = 60f, VaultTime = 90f, FuseTime = 30f;      // seconds
+        public const float DrillTime = 60f, VaultTime = 90f, FuseTime = 30f, HatchFuse = 5f;      // seconds. The bank's doors, and a hatch: that one is for getting away
         public const float SetUp = 3f, Turn = 1.2f;     // seconds to put the drill on, and to use a key
 
         /// <summary>How many seconds the drill for this lock takes.</summary>

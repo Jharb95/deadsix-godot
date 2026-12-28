@@ -191,6 +191,7 @@ namespace DeadSix
                 m.Place(p, MapIcon(p), p.at);
             foreach (var e in exits)
                 m.Dot(e.transform.position, ExitZone.green, 6f, true);
+            MarkHatches(m);
             if (callAt is Vector3 call)
                 m.Pointer(call, new Color(1f, 0.6f, 0.1f));
             if (route != null)
@@ -255,7 +256,7 @@ namespace DeadSix
                 Dress(s, t);
                 things.Add(s.gameObject);
             }
-            foreach (var model in new[] { "ammo", "crate", "duffel", "drill", "medical", "register", "safe", "toolbox", "vault_drill", "c4" })
+            foreach (var model in new[] { "ammo", "crate", "duffel", "drill", "medical", "register", "safe", "toolbox", "vault_drill", "c4", "hatch" })
                 things.Add(Instantiate(Resources.Load<GameObject>("Raid/" + model), at, Quaternion.identity));
             things.Add(ExitZone.Make(transform, "", at).gameObject);
             return things;
@@ -363,6 +364,7 @@ namespace DeadSix
                 NewBox("vault", city.vault.Place, city.vault.Yaw, false, true, LockKind.Vault, "");
             if (city.bank)
                 NewBox("bank", city.bank.Place, city.bank.Yaw, false, true, LockKind.Blast, "");
+            MakeHatches();
             foreach (var e in city.exits.OrderBy(e => Random.value).Take(OpenExits))
                 exits.Add(ExitZone.Make(transform, e.name, OnGround(e.at)));
             var begins = city.spawns.Select(s => OnGround(s.at)).OrderBy(s => Random.value).ToList();
@@ -372,7 +374,7 @@ namespace DeadSix
                 starts[t] = new List<Vector3> { begins[t % begins.Count] };
             starts[Cops] = city.cops.Select(c => OnGround(c.at)).ToList();
             foreach (var b in boxes.Values)
-                if (!ShutIn(b))
+                if (!ShutIn(b) && !b.IsHatch)
                     beats.Add(b.Front);
         }
 
@@ -693,6 +695,7 @@ namespace DeadSix
                 if (!paused)
                     Keys();
                 WatchExits(dt);
+                WatchHatches();
                 Warn();
             }
             Tidy(dt);
