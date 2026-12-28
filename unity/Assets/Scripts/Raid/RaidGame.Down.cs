@@ -50,7 +50,7 @@ namespace DeadSix
         /// <summary>Your health is gone. True: you're down, not dead.</summary>
         bool FallDown()
         {
-            if (!Inside || cop || downed)
+            if (!Inside || cop || downed || Riding)     // on the helicopter's rope there's no going down: you fall
                 return false;
             downed = true;
             bleeds = BleedOut;

@@ -35,4 +35,4 @@ The casino's sounds (`card1` to `card3`, `card_flip`, `card_shuffle`, `chip1` to
 `garage_door` and `cone_hit` are made by computer, with `tools/raid/make_sounds.py`.
 
 `heli_near` and `heli_far` come from two recordings in the public domain on archive.org: SoundOfAnArmyHelicopterFlyingBy (2010) and HelicopterTakeoff
-(Indianapolis Downtown Heliport, 2019). `rope_drop`, `rope_grab`, `rope_winch` and `gun_sling` are made by computer. All with `tools/raid/make_helicopter_sounds.py`.
+(Indianapolis Downtown Heliport, 2019). `rope_drop`, `rope_grab`, `rope_winch`, `gun_sling` and `heli_door` are made by computer. All with `tools/raid/make_helicopter_sounds.py`.
