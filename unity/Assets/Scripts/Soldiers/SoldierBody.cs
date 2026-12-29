@@ -545,6 +545,22 @@ namespace DeadSix
         /// <summary>A point on the upper body, given where it is on the soldier standing straight.</summary>
         Vector3 OnChest(Vector3 p) => chestAt + chest * (p - Rest("spine01"));
 
+        // the soldier's shoulders: halfway between them, and how far out each is
+        static readonly Vector3 shoulders = new Vector3(0f, 1.4417f, 0.0207f);
+        const float ShoulderOut = 0.1931f;
+
+        /// <summary>
+        /// A point measured on the soldier, on this body: as far from the shoulders, and narrower or wider as they are.
+        /// On the soldier it's the same point.
+        /// </summary>
+        Vector3 Mine(Vector3 p)
+        {
+            var mine = (Rest("upperarm01.L") + Rest("upperarm01.R")) * 0.5f;
+            var wide = Mathf.Abs(Rest("upperarm01.L").x - Rest("upperarm01.R").x) * 0.5f / ShoulderOut;
+            var off = p - shoulders;
+            return mine + new Vector3(off.x * wide, off.y, off.z);
+        }
+
         static Vector3 Way(Vector2 to)
         {
             var yaw = to.x * Mathf.Deg2Rad;
@@ -566,7 +582,7 @@ namespace DeadSix
             var hold = pistol ? gun.palm : stock.butt;
             var look = X(-shownPitch);
             // each pose: where the hold point is, and how the gun is turned
-            var where = OnChest(pistol ? pistolCarry : carryAt);
+            var where = OnChest(Mine(pistol ? pistolCarry : carryAt));
             var turned = chest * Pointing(pistol ? pistolCarryTo : carryTo, pistol ? 0f : -12f);
             var aimed = look * Pointing(Vector2.zero, 0f);
             Vector3 aimAt;
@@ -586,13 +602,13 @@ namespace DeadSix
                 // guns with a long reach sit further back, past the shoulder, so the left hand gets there
                 var reach = hold.z - Grips.Get(gunId, "L").wrist.at.z;
                 where -= chest * Way(carryTo) * Mathf.Clamp(reach - 0.52f, 0f, 0.14f);
-                where = Vector3.Lerp(where, OnChest(sprintAt), sprint);
+                where = Vector3.Lerp(where, OnChest(Mine(sprintAt)), sprint);
                 turned = Quaternion.Slerp(turned, chest * Pointing(sprintTo, -8f), sprint);
                 // looking up, the chest leans back into the stock, so it moves out a little
-                aimAt = OnChest(pocket) + aimed * (stock.fit + new Vector3(0, 0, -0.06f * Mathf.Max(shownPitch, 0f)));
+                aimAt = OnChest(Mine(pocket)) + aimed * (stock.fit + new Vector3(0, 0, -0.06f * Mathf.Max(shownPitch, 0f)));
             }
             var shells = gun.stats.LoadsShells;
-            var loadAt = OnChest(shells ? shellsAt : pistol ? pistolReload : reloadAt);
+            var loadAt = OnChest(Mine(shells ? shellsAt : pistol ? pistolReload : reloadAt));
             var loads = chest * (shells ? Pointing(shellsTo, ShellsRoll) : Pointing(reloadTo, 14f));
             where = Vector3.Lerp(Vector3.Lerp(where, aimAt, aim), loadAt, loading);
             turned = Quaternion.Slerp(Quaternion.Slerp(turned, aimed, aim), loads, loading);
@@ -683,7 +699,7 @@ namespace DeadSix
             }
             if (reload >= 0f)
             {
-                var from = g.Inverse() * OnChest(gun.hasPump ? shellBelt : pouch);
+                var from = g.Inverse() * OnChest(Mine(gun.hasPump ? shellBelt : pouch));
                 ReloadMoves.At(reloadPose, gunId, left, gun.magWay, reload, empty, from);
                 var pumpBack = reloadPose.pump * ShellReload.Pump;
                 left = reloadPose.left;
@@ -799,7 +815,7 @@ namespace DeadSix
         {
             var rests = arms[0].arm.rests;
             var turn = Calc.Arc((rests[4].at - rests[2].at).normalized, (chest * fistForearm).normalized);
-            return new Hand(new Place(OnChest(fistAt), turn * rests[4].turn), Grips.Get("knife", "L").fingers);
+            return new Hand(new Place(OnChest(Mine(fistAt)), turn * rests[4].turn), Grips.Get("knife", "L").fingers);
         }
 
         Transform Thing(string what)
