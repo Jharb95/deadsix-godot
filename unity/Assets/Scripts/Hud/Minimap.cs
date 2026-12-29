@@ -194,14 +194,24 @@ namespace DeadSix
             marks.Car(at, 10f * S, color);
         }
 
-        /// <summary>A hatch in the ground, seen from above. Only within `reach` metres: it fades in as you come closer, and is held at the edge until it's on the map.</summary>
-        public void Hatch(Vector3 world, bool open, Color color, float reach)
+        /// <summary>
+        /// A hatch in the ground: the secret way out. Only within `reach` metres: it fades in as you come closer, and is held at the edge
+        /// until it's on the map. Muzz: "like an exit sign door", with "the person leaving": map_hatch.png, made by tools/unity/map_icons.py.
+        /// An open one beats slowly, so you see from afar that somebody has already blown it.
+        /// </summary>
+        public void Hatch(object who, Vector3 world, bool open, float reach)
         {
             var far = new Vector2(world.x - here.x, world.z - here.z).magnitude;
             if (far > reach)
                 return;
             var on = On(world, out var at);
-            marks.Hatch(at, (on ? 10f : 7f) * S, open, color, Mathf.InverseLerp(reach, reach - 8f, far));
+            if (!signs.TryGetValue(who, out var sign))
+                Keep(who, sign = hud.Icon("Raid/map_hatch", new Vector2(0.5f, 0.5f), Vector2.zero, 24f * S));
+            var beat = open ? 1f + 0.12f * Mathf.Sin(Time.time * 4f) : 1f;
+            sign.rectTransform.anchoredPosition = at;
+            sign.rectTransform.sizeDelta = Vector2.one * ((on ? 24f : 16f) * S * beat);
+            sign.color = new Color(1f, 1f, 1f, Mathf.InverseLerp(reach, reach - 8f, far));
+            used.Add(who);
         }
 
         /// <summary>A line between two places, such as a route. Only the part near you is drawn.</summary>
@@ -436,26 +446,6 @@ namespace DeadSix
                 Box(at + new Vector2(side * 4.9f, -4.3f) * k, new Vector2(2.8f, 2.4f) * k, dark);       // tires
                 Disc(at + new Vector2(side * 4.4f, -1.2f) * k, 1.1f * k, fill);                         // lamps
             }
-        }
-
-        /// <summary>Two steel doors in the ground, or an arrow down into the dark once they're open. size: of the disc, from its middle.</summary>
-        public void Hatch(Vector2 at, float size, bool open, Color color, float alpha)
-        {
-            var dark = new Color(0.02f, 0.05f, 0.03f, 0.95f * alpha);
-            var light = new Color(color.r, color.g, color.b, alpha);
-            var k = size / 10f;
-            Disc(at, size + 1.5f, dark);
-            Ring(at, size - k, 2f * k, light);
-            if (open)
-            {
-                Box(at + new Vector2(0, 2.2f) * k, new Vector2(2.6f, 5.6f) * k, light);
-                Arrow(at + new Vector2(0, -2.2f) * k, Mathf.PI, 4.4f * k, light);
-                return;
-            }
-            foreach (var side in new[] { -1f, 1f })
-                Box(at + new Vector2(side * 2.6f, 0) * k, new Vector2(4.2f, 10f) * k, light);
-            foreach (var side in new[] { -1f, 1f })
-                Box(at + new Vector2(side * 1.5f, 0) * k, new Vector2(0.9f, 2.6f) * k, dark);      // the handles
         }
 
         /// <summary>Narrower at the top. wide and top: from the middle to the side.</summary>

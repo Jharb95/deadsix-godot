@@ -278,7 +278,30 @@ def dealership(p):                                      # a car from the front
     p.box(-10, -7, 10, -3, p.back, r=1.5)
 
 
-KINDS = {police: (24, 78, 196), bank: MONEY, hospital: HEALTH, club: NIGHT, bar: NIGHT, supermarket: FOOD, grocery: FOOD, cafe: FOOD, restaurant: FOOD, pharmacy: HEALTH,
+def hatch(p):                                           # the secret way out: an open door with the light on behind it, and somebody leaving
+    neon, ink = (64, 242, 102, 255), (5, 13, 8, 255)    # ExitZone.green, as the hatch itself glows
+    p.disc(0, 0, 47, ink)
+    p.disc(0, 0, 43, neon)
+    p.disc(0, 0, 37, ink)
+    p.box(-2, -30, 26, 31, neon, r=1.5)                                         # the lit doorway
+    p.shape((-2, 31), (-18, 24), (-18, -34), (-2, -30), c=(30, 128, 58, 255))   # the door, swung open
+    p.disc(-13.5, -4, 2.2, ink)
+    x, y, k, w = 9, -5, 0.78, 8.5                       # his hips, his size, how thick his legs are
+
+    def limb(*q, wide):
+        q = [(x + a * k, y + b * k) for a, b in q]
+        p.line(*q, wide=wide * k, c=ink)
+        for a, b in q[1:-1]:
+            p.disc(a, b, wide * k / 2, ink)
+    p.disc(x + 9 * k, y + 31 * k, 7.2 * k, ink)                                 # head
+    limb((5, 20), (0, 0), wide=w * 1.25)                                        # body, leaning into it
+    limb((5, 19), (15, 11), (23, 16), wide=w * 0.8)                             # arm ahead
+    limb((4, 19), (-8, 15), (-13, 5), wide=w * 0.8)                             # arm behind
+    limb((0, 0), (12, -6), (11, -24), wide=w)                                   # leg ahead
+    limb((0, 0), (-8, -13), (-22, -15), wide=w)                                 # leg behind
+
+
+KINDS = {police: (24, 78, 196), hatch: (64, 242, 102), bank: MONEY, hospital: HEALTH, club: NIGHT, bar: NIGHT, supermarket: FOOD, grocery: FOOD, cafe: FOOD, restaurant: FOOD, pharmacy: HEALTH,
          electronics: SHOP, clothes: SHOP, books: SHOP, barber: SHOP, laundry: SHOP, pawnshop: MONEY, jewelry: MONEY, autoshop: TRADE, dealership: TRADE, minimart: TRADE, hardware: TRADE,
          construction: TRADE, warehouse: HOME, garage: HOME, hotel: HOME, apartments: HOME, office: HOME}
 
@@ -287,7 +310,7 @@ def main():
     done = []
     for draw, color in KINDS.items():
         p = Pen(color)
-        if draw is not police:
+        if draw not in (police, hatch):                  # these two bring their own shape
             p.disc(0, 0, 47, DARK)
             p.disc(0, 0, 43.5, WHITE)
             p.disc(0, 0, 40.5, p.back)
@@ -300,7 +323,7 @@ def main():
         small.save(os.path.join(OUT, f"map_{draw.__name__}.png"))
         done.append(small)
     if len(sys.argv) > 1:
-        sheet = Image.new("RGB", (9 * 140, 3 * 180), (92, 96, 100))
+        sheet = Image.new("RGB", (9 * 140, 4 * 180), (92, 96, 100))
         for i, im in enumerate(done):
             sheet.paste(im, (i % 9 * 140 + 6, i // 9 * 180 + 6), im)
             tiny = im.resize((34, 34), Image.LANCZOS)

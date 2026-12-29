@@ -25,12 +25,13 @@ static partial class Program
     /// <summary>How many shapes the small map draws for hatches now.</summary>
     static int HatchOnMap()
     {
+        // it's a picture now (Resources/Raid/map_hatch.png), not drawn from shapes: count the ones the map shows this frame
         var map = raid.Map;
-        var marks = Inside<MapMarks>(map, "marks");
-        int Count() => Inside<List<int>>(marks, "faces").Count;
-        var before = Count();
+        var used = Inside<HashSet<object>>(map, "used");
+        used.Clear();
         typeof(RaidGame).GetMethod("MarkHatches", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, new object[] { map });
-        return Count() - before;
+        var signs = Inside<Dictionary<object, UnityEngine.UI.Graphic>>(map, "signs");
+        return used.Count(u => signs[u] is UnityEngine.UI.RawImage i && i.texture && i.texture.name == "map_hatch" && i.color.a > 0f);
     }
 
     static void HatchAlone()

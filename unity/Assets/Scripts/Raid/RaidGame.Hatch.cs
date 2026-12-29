@@ -29,7 +29,7 @@ namespace DeadSix
                 return;
             foreach (var b in boxes.Values)
                 if (b.IsHatch)
-                    m.Hatch(b.transform.position, b.open, ExitZone.green, HatchShows);
+                    m.Hatch(b, b.transform.position, b.open, HatchShows);
         }
 
         /// <summary>You can also just walk, jump or crawl into an open one.</summary>
