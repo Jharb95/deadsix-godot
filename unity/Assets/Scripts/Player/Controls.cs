@@ -65,6 +65,9 @@ namespace DeadSix
         public static bool Knife => Keys != null && (Keys.vKey.wasPressedThisFrame || Keys.fKey.wasPressedThisFrame);
         public static bool Plate => Keys != null && Keys.gKey.isPressed;
 
+        /// <summary>In third person: the camera goes to your other shoulder.</summary>
+        public static bool SwapShoulder => Keys != null && Keys.yKey.wasPressedThisFrame;
+
         // ================================================================= in a car, with the keys or a controller
         static Gamepad Pad => enabled || legsOnly ? Gamepad.current : null;
 
