@@ -73,11 +73,20 @@ static partial class Program
         }
         Expect(pane.state == Pane.Gone && !Physics.CheckSphere(pane.Middle, 0.3f, 1 << Layers.Glass), "the second brings it down");
         Expect(pane.GetComponentsInChildren<MeshRenderer>().Length == 0 && UnityEngine.Object.FindObjectsByType<GlassShards>(FindObjectsInactive.Exclude).Length > 0, "the cracks go with it, and shards fly");
+        var shot = Time.time;                                           // at the latest: the pane came down during the shot before
         Expect(told == 2, $"the others are told each time: {told}");
         Expect(tellers.Count(q => q.state != Pane.Whole) == 1, "the panes next to it are whole");
         ShootAt(pane.Middle);
         Expect(told <= 2, "a pane that's gone isn't shot again");
-        Wait(6f);
+        // the shards: there for two seconds after the last shot that could have brought it down, and then gone
+        if (Time.time - shot < GlassShards.Stays - 0.5f)
+        {
+            Wait(GlassShards.Stays - 0.5f - (Time.time - shot));
+            Expect(UnityEngine.Object.FindObjectsByType<GlassShards>(FindObjectsInactive.Exclude).Length > 0, "the shards are still there just before two seconds are over");
+        }
+        Wait(Mathf.Max(0f, GlassShards.Stays + 0.3f - (Time.time - shot)));
+        Expect(UnityEngine.Object.FindObjectsByType<GlassShards>(FindObjectsInactive.Exclude).Length == 0, $"and gone after two seconds: {Time.time - shot:0.0} s");
+        Wait(4f);
         // a window somewhere else: it had a solid sheet in its place, and now eyes and bullets go through
         var other = panes.Where(q => !bank.Inside(q.Middle) && q.size.x < 2.2f && q.size.y > 1f && q.Middle.y < 3f && q.state == Pane.Whole).OrderBy(q => (q.Middle - bank.Place).sqrMagnitude).First();
         var n = other.transform.forward;
