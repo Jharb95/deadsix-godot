@@ -230,6 +230,7 @@ static partial class Program
     {
         UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
         Until("the range starts", () => Controls.enabled && Only<Player>());
+        OverShoulder("on the range");
         foreach (var id in new[] { "mp5", "uzi", "m4", "ak47", "scar", "rpk" })
         {
             Only<Player>().guns.Carry(id);
@@ -363,6 +364,26 @@ static partial class Program
             var old = Mini.Stale().ToArray();
             Expect(old.Length == 0, $"{what}: everything is new: {old.Length}, {string.Join(", ", old.Distinct().Take(8))}");
         }
+    }
+
+    /// <summary>P and Y, as they work in every mode: behind you, over the other shoulder, and back in your eyes.</summary>
+    static void OverShoulder(string where)
+    {
+        var p = Only<Player>();
+        float Beside() => Vector3.Dot(Camera.main.transform.position - p.view.transform.position, p.view.transform.right);
+        Press(Key.P);
+        Wait(0.1f);
+        Expect(Camera.main && Camera.main != p.view && !p.view.enabled && Beside() > 0.3f, where + ": P puts the camera over your right shoulder");
+        Expect(!OwnBody.Now || !OwnBody.Now.Me.Model.gameObject.activeInHierarchy, where + ": only one of you is drawn");
+        Press(Key.Y);
+        Wait(0.5f);
+        Expect(Beside() < -0.3f, where + ": Y moves it over your left shoulder");
+        Press(Key.Y);
+        Wait(0.5f);
+        Expect(Beside() > 0.3f, where + ": Y again moves it back");
+        Press(Key.P);
+        Wait(0.1f);
+        Expect(Camera.main == p.view && p.view.enabled && !Only<ThirdPerson>(), where + ": P again, and you look out of your eyes");
     }
 
     static void Press(Key key)

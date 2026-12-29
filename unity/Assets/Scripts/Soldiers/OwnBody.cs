@@ -106,7 +106,7 @@ namespace DeadSix
             }
             var car = Car.Mine;
             var sits = car && car.Seated;
-            var walks = onFoot && !car && !player.move.flying;
+            var walks = onFoot && !car && !player.move.flying && !ThirdPerson.Showing;        // from behind you already see a whole soldier
             me.ride = sits ? car : null;
             var hangs = rope != null && player.move.hangs;
             me.rope = hangs ? rope : null;

@@ -107,6 +107,10 @@ static partial class Program
             Expect(Mathf.Abs(body.Me.transform.position.y - p.transform.position.y) < 0.02f, $"{when}: it stands on the ground");
         }
         Behind("standing");
+        OverShoulder("at home");
+        Wait(0.1f);
+        Expect(body.Me.Model.gameObject.activeInHierarchy, "and your own body is back");
+        Behind("standing again");
         CarriedGuns(p, body);
         var heads = body.Me.Model.GetComponentsInChildren<Renderer>(true).Where(r => r.enabled && r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly).ToArray();
         Expect(heads.Length > 0 && !heads.Any(r => r.name.StartsWith("part1") || r.name.StartsWith("stump")), "you don't see your own head from inside");
@@ -126,6 +130,12 @@ static partial class Program
             Press(Key.E);
             Wait(2f);
             Expect(Car.Mine == car && body.Me.ride == car && body.Me.Model.gameObject.activeInHierarchy, $"{k.id}: somebody sits at the wheel");
+            var seen = Camera.main;
+            Only<GameBase>().FromBehind = true;
+            Wait(0.1f);
+            Expect(Camera.main == seen && body.Me.Model.gameObject.activeInHierarchy, $"{k.id}: third person leaves the car's own views alone");
+            Only<GameBase>().FromBehind = false;
+            Wait(0.1f);
             Expect(!CarriedGun(body), $"{k.id}: without the gun");
             var seat = Looks.Part(car.transform, "Driver");
             var head = car.transform.InverseTransformPoint(BoneOf(body.Me, "head").position) - seat.localPosition;

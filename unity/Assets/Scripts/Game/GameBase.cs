@@ -128,6 +128,7 @@ namespace DeadSix
             Lock(true);
             Begin();
             DeadSixGraphics.WorldLook.Attach(player.view);
+            FromBehind = ThirdPerson.wanted;
             // Check exact types here. Raids inherit from PvP and have their own host-only F1 tools.
             var mode = GetType();
             studioMode = !Net.Online && (mode == typeof(RangeGame) || mode == typeof(HubGame) || mode == typeof(PvpGame));
@@ -252,6 +253,11 @@ namespace DeadSix
                 else if (paused || !Shut())
                     Lock(paused);
             }
+            if (Controls.ChangeView && !menu)
+            {
+                FromBehind = !FromBehind;
+                hud.Say(FromBehind ? "Third person. Y: other shoulder, P: back to your eyes" : "First person");
+            }
             HoldMouse();
             LookDown();
             if (!paused || !StopsTime)
@@ -298,6 +304,28 @@ namespace DeadSix
             Speed = 1f;
             studio.Show(false);
             Menu(false);
+        }
+
+        // ================================================================= third person
+        ThirdPerson behind;
+
+        /// <summary>You watch yourself over your shoulder, in any mode. It's remembered until you close the game.</summary>
+        public bool FromBehind
+        {
+            get => behind;
+            set
+            {
+                ThirdPerson.wanted = value;
+                if (value == (bool)behind)
+                    return;
+                if (value)
+                    behind = ThirdPerson.Create(player);
+                else
+                {
+                    Destroy(behind.gameObject);
+                    behind = null;
+                }
+            }
         }
 
         // ================================================================= falling out of the map
