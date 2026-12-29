@@ -7,11 +7,6 @@ namespace Redline
 {
     // The centre mirror and both door mirrors have their own reversed UV crops
     // on Coupe's shared shell. One texture covers all three views.
-    public static partial class Coupe
-    {
-        internal static Material RearGlass => materials[Mirror];
-    }
-
     [DisallowMultipleComponent, DefaultExecutionOrder(9200)]
     public sealed class E30Mirrors : MonoBehaviour
     {
@@ -19,7 +14,7 @@ namespace Redline
         readonly UniversalRenderPipeline.SingleCameraRequest request = new UniversalRenderPipeline.SingleCameraRequest();
         Car car;
         Camera rear;
-        Material glass;
+        internal Material glass;
         RenderTexture target;
         double nextCapture;
         bool capturing;
@@ -27,7 +22,6 @@ namespace Redline
         void Awake()
         {
             car=GetComponentInParent<Car>();
-            glass=Coupe.RearGlass;
         }
 
         void LateUpdate()

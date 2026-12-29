@@ -46,7 +46,7 @@ Hosting asks your router to let friends in. If it can't, forward UDP port 24567 
 
 **EXTRACTION** in the menu brings you to your hideout. Pack at the stash, buy and sell at the trader, and go to the city through
 the door. There you choose to be a robber or a cop. Computer players fill
-every other spot. Public lobbies that anybody can walk into come later; there are no join codes in this mode.
+every other spot. This Redline test branch also lets you [host or join a private raid](../REDLINE_PRIVATE_RAIDS.md) from that door. Both players need the same build. Public lobbies are separate.
 
 - A small white dot shows what you can search or use, only when you're close to it and nothing is in between.
 - The minimap and the big map (M) have an icon for every place: a blue badge is the police station, and M lists them all.

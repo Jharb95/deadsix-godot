@@ -20,6 +20,8 @@ namespace DeadSix
             public bool mine;                           // this computer moves it
             public ushort said, heard;                  // the number of the last report, so late ones are ignored
             public int by;
+            public bool leaving;
+            public int passenger;                      // set only by the host, zero means empty
             public int owner;                           // who brought it from home; 0: the debug menu
         }
 
@@ -35,11 +37,21 @@ namespace DeadSix
 
         void ListenForCars()
         {
-            Net.FromAnyone("my car", (by, m) => BringCar(Find(by), CarKind.Get(m.Text())));
+            Net.FromAnyone("my car", (by, m) =>
+            {
+                var id = m.Text();
+                BringCar(Find(by), Net.PrivateRaid && id == "e30" ? CarKind.Redline : CarKind.Get(id));
+            });
             Net.FromHost("car gone", (by, m) => CarGone(m.Byte()));
             Net.FromAnyone("drive", (by, m) => HeDrives(by, m, false));
             Net.FromAnyone("parked", (by, m) => HeDrives(by, m, true));
             Net.FromAnyone("glass", HearGlass);
+            if (Net.PrivateRaid)
+            {
+                Net.FromAnyone("ask passenger", (by, m) => SeatRequest(by, m.Byte(), m.Bool()));
+                Net.FromHost("passenger seat", (by, m) => SetPassenger(m.Byte(), m.Int()));
+                Net.FromHost("seat unavailable", (by, m) => hud.Say("Wait for your driver to stop and try the right door again."));
+            }
             CarGlass.Broke -= TellGlass;
             CarGlass.Broke += TellGlass;
         }
@@ -67,7 +79,7 @@ namespace DeadSix
                 glass.Break(pane, at, Vector3.zero, false);
         }
 
-        static bool IMove(Car c) => Car.Mine == c || !c.Drive.Parked && !c.Drive.Remote;
+        static bool IMove(Car c) => c.DrivingHere || !c.Passenger && !c.Drive.Parked && !c.Drive.Remote;
 
         void HeDrives(int by, Msg m, bool parked)
         {
@@ -79,11 +91,15 @@ namespace DeadSix
                 return;
             var c = spawned[i];
             var d = Of(c);
+            if (!AllowRedlineReport(c, m, by, sits)) return;
+            if (Net.PrivateRaid && (d.owner != 0 && by != d.owner && (sits || by != Net.Host1 || c.taken)
+                || d.passenger == by || sits && driving.Any(pair => pair.Value.passenger == by)))
+                return;
             if (d.by == by && (short)(number - d.heard) < 0)
                 return;                                 // it was overtaken by a newer one
             if (IMove(c))
             {
-                var me = Car.Mine == c;
+                var me = c.DrivingHere;
                 if (me && !sits || me == sits && Net.MyId < by)
                     return;                             // it's yours, and they'll hear that
                 if (me)
@@ -95,6 +111,7 @@ namespace DeadSix
             else
                 c.Drive.Hear(r);
             c.taken = sits;
+            ReadRedline(c, m, sits, by);
         }
 
         // ================================================================= your own car (host)
@@ -162,8 +179,18 @@ namespace DeadSix
                     foreach (var side in new[] { w.wide / 4f, 0f, -w.wide / 4f })
                     {
                         var p = new Vector3(w.x, 0, w.z) + way * far + right * side;
-                        if (Fits(kind.size, p + way * 6f, yaw, out _) && Fits(kind.size, p, yaw, out at))      // no parked car right in front of it
-                            return true;
+                        // On single-lane streets leave a short acceleration and braking zone
+                        // between teammates, even when the second one arrives in front.
+                        if (Net.PrivateRaid && spawned.Any(c => c &&
+                            Mathf.Abs(Vector3.Dot(c.transform.position - p, right)) < 3.3f &&
+                            Mathf.Abs(Vector3.Dot(c.transform.position - p, way)) < 14.5f)) continue;
+                        if (!Fits(kind.size, p + way * 6f, yaw, out _) || !Fits(kind.size, p, yaw, out at)) continue;
+                        // A narrow lane can fit the car but trap a squadmate between the doors.
+                        // Leave standing room at both handles, including beside earlier arrivals.
+                        if (Net.PrivateRaid && Physics.CheckBox(at + Vector3.up * 1.05f,
+                            new Vector3(kind.size.x * .5f + 1.65f, .85f, 1.25f), Quaternion.Euler(0, yaw, 0),
+                            1 << Layers.World, QueryTriggerInteraction.Ignore)) continue;
+                        return true;
                     }
             }
             (at, yaw) = (f.At, 0f);
@@ -174,6 +201,7 @@ namespace DeadSix
         {
             if (i >= spawned.Count || !spawned[i])
                 return;
+            if (spawned[i].Passenger) spawned[i].ThrowOut();
             driving.Remove(spawned[i]);
             Destroy(spawned[i].gameObject);
             spawned[i] = null;                          // the others keep their numbers
@@ -181,7 +209,7 @@ namespace DeadSix
 
         void Drive(float dt)
         {
-            if (Car.Mine)
+            if (Car.Mine && !Car.Mine.Passenger)
                 yours = Car.Mine;
             tellIn -= dt;
             var tell = tellIn <= 0f;
@@ -189,7 +217,10 @@ namespace DeadSix
                 tellIn = TellEvery;
             foreach (var f in fighters)
                 if (f.body)
+                {
                     f.body.ride = null;
+                    f.body.passenger = false;
+                }
             for (var i = 0; i < spawned.Count; i++)
             {
                 var c = spawned[i];
@@ -209,12 +240,13 @@ namespace DeadSix
                     if (Net.IsHost)
                         c.Drive.Wake();
                 }
+                if (Net.PrivateRaid && d.passenger != 0) FollowDriver(c, i, d);
                 var mine = IMove(c);
                 if (mine && tell || d.mine && !mine && !c.Drive.Remote)
-                    Net.Send(c.Drive.Now().Put(new Msg(mine ? "drive" : "parked").Put((byte)i).Put(++d.said).Put(Car.Mine == c)), Net.Everyone, mine ? Way.Fast : Way.Sure);
+                    Net.Send(PutRedline(c, c.Drive.Now().Put(new Msg(mine ? "drive" : "parked").Put((byte)i).Put(++d.said).Put(c.DrivingHere))), Net.Everyone, mine ? Way.Fast : Way.Sure);
                 d.mine = mine;
             }
-            if (Car.Mine && Car.Mine.Drive.driven)
+            if (Car.Mine && !Car.Mine.Passenger && Car.Mine.Drive.driven)
                 RunOver(Car.Mine);
         }
 

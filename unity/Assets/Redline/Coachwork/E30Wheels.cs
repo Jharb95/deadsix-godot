@@ -8,16 +8,13 @@ namespace Redline
     internal static class E30Wheels
     {
         static Mesh powderWhite,bronze;
-        static bool club;
-        static readonly MeshFilter[] rims=new MeshFilter[4];
         static Material metal;
-        public static void SetClub(bool enabled)
+        public static void SetClub(MeshFilter[] rims,bool club)
         {
-            club=enabled;
             foreach(var rim in rims)
                 if(rim)rim.sharedMesh=club?bronze:powderWhite;
         }
-        public static void Create(Transform[] hubs)
+        public static void Create(Transform[] hubs,MeshFilter[] rims)
         {
             if(!powderWhite)powderWhite=Build(false);
             if(!bronze)bronze=Build(true);
@@ -28,7 +25,6 @@ namespace Redline
                 p.transform.SetParent(hubs[i],false);
                 if((i&1)==0)p.transform.localRotation=Quaternion.Euler(0,180,0);
                 rims[i]=p.AddComponent<MeshFilter>();
-                rims[i].sharedMesh=club?bronze:powderWhite;
                 p.AddComponent<MeshRenderer>().sharedMaterial=metal;
             }
         }

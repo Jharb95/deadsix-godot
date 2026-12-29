@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using LiteNetLib;
 using LiteNetLib.Utils;
@@ -15,6 +17,7 @@ namespace DeadSix
     {
         public int id;
         public string name = "Player";
+        internal string clubProof = "";
         public string role = "squad";       // raids: "squad" (with the host), "rival" or "cop"
         public bool loaded;                 // the host keeps track: their map is there, so they can be told things
     }
@@ -31,7 +34,7 @@ namespace DeadSix
     /// Online play: hosting, joining with a code, and passing messages around.
     ///
     /// The host opens a game on UDP port 24567 and asks the router to let people in (Router). The join code is the host's
-    /// address, so no server is needed. Everybody only talks to the host, who passes on what's meant for others.
+    /// address, so no server is needed. Private Extraction adds a fresh invitation key. Everybody only talks to the host.
     /// Friends in the same house are found by calling out on the network at home, so the same code works for them.
     /// If a friend can't connect from outside, the host has to forward UDP port 24567 on the router by hand.
     ///
@@ -45,10 +48,11 @@ namespace DeadSix
         public const int Everyone = 0;                  // everybody else whose map has loaded
         const int Version = 4;                          // raise it when messages change: different versions can't play together
         const string Game = "dead six unity";
+        const string RaidGame = "dead six private raid 2";
         const float LookAtHome = 0.6f;                  // seconds to look for the game in the same house first
         const int GiveUp = 20000;                       // milliseconds without a sign of life: a slow computer that loads a map gets this long
 
-        enum Kind : byte { Welcome, People, Start, Loaded, Role, AskIn, NotYet, Game }
+        enum Kind : byte { Welcome, People, Start, Loaded, Role, AskIn, NotYet, Game, Club }
 
         public static readonly SortedDictionary<int, Person> People = new SortedDictionary<int, Person>();
         public static bool Online { get; private set; }
@@ -60,6 +64,15 @@ namespace DeadSix
         public static int Most { get; private set; } = MaxPvp;
         public static string Code { get; private set; } = "";       // for friends anywhere; "" while the router is still thinking
         public static bool FromOutside { get; private set; }        // can people outside your home use it?
+        public static bool PrivateRaid => invite != null;
+        static string ownProof = "";
+        public static bool CanUseClub => !PrivateRaid || ownProof.Length > 0;
+        public static bool ClubDriver(int id) => !PrivateRaid ||
+            (id == MyId ? CanUseClub : People.TryGetValue(id, out var p) && p.clubProof.Length > 0);
+#if DS_STUDIO_CHECK
+        public static bool LocalRaidTest { get; set; }
+        const int TestPort = 34568;
+#endif
 
         public static event Action PeopleChanged;
         public static event Action CodeReady;
@@ -94,6 +107,31 @@ namespace DeadSix
         static IPEndPoint goal;
         static string wanted;                           // the code being looked for at home
         static float lookLeft;
+
+        // Private rooms authenticate admission, not subsequent gameplay traffic.
+        // Neither LAN discovery nor connection packets contain the invitation key.
+        static string invite, challenge;
+        static readonly HashSet<string> used = new HashSet<string>();
+        static readonly Dictionary<int, string> greetings = new Dictionary<int, string>();
+        static string Protocol => PrivateRaid ? RaidGame : Game;
+
+        static string RandomHex()
+        {
+            var bytes = new byte[12];
+            using var rng = RandomNumberGenerator.Create();
+            rng.GetBytes(bytes);
+            return BitConverter.ToString(bytes).Replace("-", "");
+        }
+
+        static string Proof(string message)
+        {
+            using var mac = new HMACSHA256(Encoding.ASCII.GetBytes(invite));
+            return Convert.ToBase64String(mac.ComputeHash(Encoding.UTF8.GetBytes(message)));
+        }
+
+        static bool Matches(string proof, string message) =>
+            proof != null && proof.Length == 44 && CryptographicOperations.FixedTimeEquals(
+                Encoding.ASCII.GetBytes(proof), Encoding.ASCII.GetBytes(Proof(message)));
 
         class Listener
         {
@@ -193,20 +231,41 @@ namespace DeadSix
 
         // ================================================================= hosting
         /// <summary>Opens a game that friends can join. most: how many people, you included.</summary>
-        public static bool Host(int most)
+        public static bool Host(int most) => StartHost(most, false);
+
+        public static bool HostPrivateRaid() => StartHost(MaxRaid, true);
+
+        static bool StartHost(int most, bool raid)
         {
             Leave();
-            if (!Open(Port))
+            var port = Port;
+#if DS_STUDIO_CHECK
+            if (LocalRaidTest) port = TestPort;
+#endif
+            if (!Open(port))
             {
-                Failed?.Invoke($"Couldn't open a game on port {Port}. Is another copy of the game hosting?");
+                Failed?.Invoke($"Couldn't open a game on port {port}. Is another copy of the game hosting?");
                 return false;
+            }
+            if (raid)
+            {
+                invite = RandomHex();
+                Mode = "raid";
             }
             Online = IsHost = begun = true;
             Most = most;
             MyId = Host1;
             nextId = Host1;
-            People[MyId] = new Person { id = MyId, name = MyName, loaded = true };
+            ownProof = raid ? ClubIdentity.Sign(invite, MyId) : "";
+            People[MyId] = new Person { id = MyId, name = MyName, loaded = true, clubProof = ownProof };
             PeopleChanged?.Invoke();
+#if DS_STUDIO_CHECK
+            if (LocalRaidTest)
+            {
+                PublishCode("127.0.0.1", port);
+                return true;
+            }
+#endif
             asking = Task.Run(() => Router.Open(Port, "DEAD SIX"));
             askingFor = session;
             return true;
@@ -229,7 +288,12 @@ namespace DeadSix
             }
             router = done;
             FromOutside = done != null;
-            Code = JoinCode.Make(done?.Address ?? Router.MyAddresses()[0], Port);
+            PublishCode(done?.Address ?? Router.MyAddresses()[0], Port);
+        }
+
+        static void PublishCode(string address, int port)
+        {
+            Code = JoinCode.Make(address, port) + (PrivateRaid ? "-" + invite : "");
             CodeReady?.Invoke();
         }
 
@@ -267,20 +331,54 @@ namespace DeadSix
             Application.runInBackground = true;         // or the match would stop for everybody when the host looks at another window
             Runner.Make();
             session++;
-            if (port == 0 ? net.Start() : net.Start(port))
+            bool started;
+#if DS_STUDIO_CHECK
+            if (LocalRaidTest)
+            {
+                net.BroadcastReceiveEnabled = net.UnconnectedMessagesEnabled = false;
+                started = net.Start(IPAddress.Loopback, IPAddress.IPv6Loopback, port);
+            }
+            else
+#endif
+                started = port == 0 ? net.Start() : net.Start(port);
+            if (started)
                 return true;
             net = null;
             return false;
         }
 
         // ================================================================= joining
-        public static bool Join(string code)
+        public static bool Join(string code) => StartJoin(code, false);
+
+        public static bool JoinPrivateRaid(string code) => StartJoin(code, true);
+
+        static bool StartJoin(string code, bool raid)
         {
             Leave();
-            var to = JoinCode.Read(code, Port);
-            if (to == null)
+            string key = null;
+            if (raid)
             {
-                Failed?.Invoke("That code doesn't look right. It's 10 letters and numbers, like 4KX9P-2M7QD.");
+                var s = (code ?? "").Trim().Replace("-", "").Replace(" ", "").ToUpperInvariant();
+                if (s.Length == 34 && s.All(char.IsLetterOrDigit) && s.Skip(10).All(Uri.IsHexDigit))
+                {
+                    key = s.Substring(10);
+                    code = s.Substring(0, 10);
+                }
+                else code = null;
+            }
+            var to = JoinCode.Read(code, Port);
+            var port = Port;
+#if DS_STUDIO_CHECK
+            if (LocalRaidTest)
+            {
+                port = TestPort;
+                if (to != null && (!to.Address.Equals(IPAddress.Loopback) || to.Port != port)) to = null;
+            }
+#endif
+            if (to == null || raid && to.Port != port)
+            {
+                Failed?.Invoke(raid ? "Paste the full private Extraction invite from your host."
+                    : "That code doesn't look right. It's 10 letters and numbers, like 4KX9P-2M7QD.");
                 return false;
             }
             if (!Open(0))
@@ -288,14 +386,27 @@ namespace DeadSix
                 Failed?.Invoke("Couldn't start connecting.");
                 return false;
             }
+            if (raid)
+            {
+                invite = key;
+                challenge = RandomHex();
+                Mode = "raid";
+            }
             Online = true;
             IsHost = begun = false;
             goal = to;
+#if DS_STUDIO_CHECK
+            if (LocalRaidTest)
+            {
+                Connect(to);
+                return true;
+            }
+#endif
             // First see if it's a game in this same house: many routers don't let you reach your own address from the inside.
             wanted = JoinCode.Make(to.Address.ToString(), to.Port);
             lookLeft = LookAtHome;
             var w = new NetDataWriter();
-            w.Put(Game);
+            w.Put(Protocol);
             w.Put(wanted);
             net.SendBroadcast(w, Port);
             return true;
@@ -305,35 +416,44 @@ namespace DeadSix
         {
             wanted = null;
             var w = new NetDataWriter();
-            w.Put(Game);
+            w.Put(Protocol);
             w.Put(Version);
-            w.Put(MyName);
+            var name = MyName;
+            w.Put(name);
+            if (PrivateRaid)
+            {
+                w.Put(challenge);
+                w.Put(Proof("join:" + challenge + name));
+            }
             host = net.Connect(to, w);
         }
 
         /// <summary>Somebody calls out on the network at home, or answers.</summary>
         static void Called(IPEndPoint from, NetPacketReader data, UnconnectedMessageType kind)
         {
-            if (!data.TryGetString(out var game) || game != Game || !data.TryGetString(out var code))
+            if (!data.TryGetString(out var game) || game != Protocol || !data.TryGetString(out var code))
                 return;
             if (IsHost && Online && kind == UnconnectedMessageType.Broadcast)
             {
-                if (code != Code && !Router.MyAddresses().Any(a => JoinCode.Make(a, Port) == code))
+                if (code != (PrivateRaid && Code.Length >= 11 ? Code.Substring(0, 11) : Code)
+                    && !Router.MyAddresses().Any(a => JoinCode.Make(a, Port) == code))
                     return;
                 var w = new NetDataWriter();
-                w.Put(Game);
+                w.Put(Protocol);
                 w.Put(code);
+                if (PrivateRaid) w.Put(Proof("lan:" + code));
                 net.SendUnconnectedMessage(w, from);
             }
-            else if (!IsHost && wanted != null && code == wanted)
+            else if (!IsHost && wanted != null && code == wanted &&
+                (!PrivateRaid || data.TryGetString(out var proof) && Matches(proof, "lan:" + code)))
                 Connect(from);
         }
 
         /// <summary>Host: somebody wants to come in.</summary>
         static void Knock(ConnectionRequest ask)
         {
-            string no = null;
-            if (!IsHost || !Online || !ask.Data.TryGetString(out var game) || game != Game || !ask.Data.TryGetInt(out var version))
+            string no = null, name = null, nonce = null;
+            if (!IsHost || !Online || !ask.Data.TryGetString(out var game) || game != Protocol || !ask.Data.TryGetInt(out var version))
                 no = "That isn't a Dead Six game.";
             else if (version != Version)
                 no = "You and the host have different versions of the game. Both get the newest one, then try again.";
@@ -341,6 +461,10 @@ namespace DeadSix
                 no = "That game has already started.";
             else if (People.Count >= Most)
                 no = "That game is full.";
+            else if (!ask.Data.TryGetString(out name) || PrivateRaid &&
+                (!ask.Data.TryGetString(out nonce) || nonce.Length != 24 ||
+                 !ask.Data.TryGetString(out var proof) || !Matches(proof, "join:" + nonce + name) || !used.Add(nonce)))
+                no = "The invite is invalid or expired. Ask the host to copy the current invite.";
             if (no != null)
             {
                 var w = new NetDataWriter();
@@ -348,9 +472,10 @@ namespace DeadSix
                 ask.Reject(w);
                 return;
             }
-            ask.Data.TryGetString(out var name);
             var id = ++nextId;                      // never used twice, so late news about somebody who left can't hit somebody new
             var peer = ask.Accept();
+            if (PrivateRaid)
+                greetings[id] = Proof("host:" + nonce);
             peer.Tag = id;
             peers[id] = peer;
             People[id] = new Person { id = id, name = Tidy(name) };
@@ -364,6 +489,7 @@ namespace DeadSix
             w.Put((byte)Kind.Welcome);
             w.Put(id);
             w.Put(Most);
+            if (PrivateRaid) w.Put(greetings[id]);
             Post(peer, w, Way.Sure);
             TellPeople();
             if (InGame)
@@ -389,6 +515,7 @@ namespace DeadSix
                 w.Put(p.id);
                 w.Put(p.name);
                 w.Put(p.role);
+                if (PrivateRaid) w.Put(p.clubProof);
             }
             foreach (var peer in peers.Values)
                 Post(peer, w, Way.Sure);
@@ -405,6 +532,14 @@ namespace DeadSix
                     return;
                 switch (kind)
                 {
+                    case Kind.Club:
+                        if (PrivateRaid && who.clubProof == "" && data.TryGetString(out var signed)
+                            && ClubIdentity.Verify(invite, id, signed))
+                        {
+                            who.clubProof = signed;
+                            TellPeople();
+                        }
+                        break;
                     case Kind.Game:
                         var to = data.GetInt();
                         var name = data.GetUShort();
@@ -443,11 +578,28 @@ namespace DeadSix
                 }
                 return;
             }
+            if (PrivateRaid && !begun && kind != Kind.Welcome) return;
             switch (kind)
             {
                 case Kind.Welcome:
                     MyId = data.GetInt();
                     Most = data.GetInt();
+                    if (PrivateRaid && (!data.TryGetString(out var proof) || !Matches(proof, "host:" + challenge)))
+                    {
+                        Leave();
+                        Failed?.Invoke("Could not verify this private Extraction host. Check your invite.");
+                        return;
+                    }
+                    if (PrivateRaid)
+                    {
+                        ownProof = ClubIdentity.Sign(invite, MyId);
+                        if (ownProof != "")
+                        {
+                            var claim = Only(Kind.Club);
+                            claim.Put(ownProof);
+                            Post(host, claim, Way.Sure);
+                        }
+                    }
                     begun = true;
                     Joined?.Invoke();
                     break;
@@ -456,6 +608,11 @@ namespace DeadSix
                     for (var n = data.GetInt(); n > 0; n--)
                     {
                         var p = new Person { id = data.GetInt(), name = data.GetString(), role = data.GetString() };
+                        if (PrivateRaid)
+                        {
+                            var signed = data.GetString();
+                            if (ClubIdentity.Verify(invite, p.id, signed)) p.clubProof = signed;
+                        }
                         People[p.id] = p;
                     }
                     PeopleChanged?.Invoke();
@@ -463,6 +620,12 @@ namespace DeadSix
                 case Kind.Start:
                     Mode = data.GetString();
                     Map = data.GetString();
+                    if (PrivateRaid && (Mode != "raid" || Map != "City"))
+                    {
+                        Leave();
+                        Left?.Invoke("This invite is only for Extraction.");
+                        return;
+                    }
                     if (GoAlong != null && !GoAlong(Mode))
                         break;
                     InGame = true;
@@ -499,7 +662,7 @@ namespace DeadSix
         /// <summary>Host, or alone: everybody goes to this map. Started is raised here too.</summary>
         public static void StartGame(string map, string mode)
         {
-            if (!IsHost)
+            if (!IsHost || PrivateRaid && (map != "City" || mode != "raid"))
                 return;
             Map = map;
             Mode = mode;
@@ -563,6 +726,7 @@ namespace DeadSix
                 if (!(peer.Tag is int id) || !People.Remove(id))
                     return;
                 peers.Remove(id);
+                greetings.Remove(id);
                 PersonLeft?.Invoke(id);
                 TellPeople();
                 return;
@@ -592,6 +756,11 @@ namespace DeadSix
             router = null;
             peers.Clear();
             People.Clear();
+            used.Clear();
+            greetings.Clear();
+            invite = challenge = null;
+            ownProof = "";
+            goal = null;
             Online = InGame = FromOutside = false;
             IsHost = true;
             MyId = Host1;

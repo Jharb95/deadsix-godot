@@ -634,6 +634,22 @@ namespace UnityEngine
         public static bool Linecast(Vector3 a, Vector3 b, int mask = ~0) => Linecast(a, b, out _, mask);
         public static bool CheckSphere(Vector3 p, float r, int mask = ~0) => Around(p, r).Any(c => Counts(c, mask) && c.Touches(p, r, out _));
         public static bool CheckCapsule(Vector3 a, Vector3 b, float r, int mask = ~0) => CheckSphere(a, r, mask) || CheckSphere(b, r, mask) || CheckSphere((a + b) / 2, r, mask);
+        /// <summary>A box as rows of balls as thick as its thinnest side: close enough to ask whether there's room next to a car.</summary>
+        public static bool CheckBox(Vector3 middle, Vector3 half, Quaternion turn, int mask = ~0, QueryTriggerInteraction t = 0)
+        {
+            var r = Mathf.Min(half.x, Mathf.Min(half.y, half.z));
+            int nx = Mathf.CeilToInt(half.x / r), ny = Mathf.CeilToInt(half.y / r), nz = Mathf.CeilToInt(half.z / r);
+            for (var x = 0; x < nx; x++)
+                for (var y = 0; y < ny; y++)
+                    for (var z = 0; z < nz; z++)
+                    {
+                        var at = new Vector3(nx == 1 ? 0f : Mathf.Lerp(-half.x + r, half.x - r, x / (nx - 1f)), ny == 1 ? 0f : Mathf.Lerp(-half.y + r, half.y - r, y / (ny - 1f)),
+                            nz == 1 ? 0f : Mathf.Lerp(-half.z + r, half.z - r, z / (nz - 1f)));
+                        if (CheckSphere(middle + turn * at, r, mask))
+                            return true;
+                    }
+            return false;
+        }
         public static Collider[] OverlapSphere(Vector3 p, float r, int mask = ~0) => Around(p, r).Where(c => Counts(c, mask) && c.Touches(p, r, out _)).ToArray();
 
         public static int SphereCastNonAlloc(Vector3 from, float r, Vector3 dir, RaycastHit[] into, float far, int mask, QueryTriggerInteraction t = 0)

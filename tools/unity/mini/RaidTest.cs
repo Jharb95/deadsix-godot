@@ -2341,9 +2341,13 @@ static partial class Program
 
     static void IntoTheCityTogether(string role)
     {
-        Profile.Me.role = role;
+        // friends come in through a private raid now: the host starts it, a guest picks a team and says they're ready
+        if (Net.PrivateRaid && !Net.IsHost)
+            Home.ChooseRole(role);
+        else
+            Profile.Me.role = role;
         Home.Use(HomeSpot.What.Door);
-        Click("GO IN");
+        Click(!Net.PrivateRaid ? "GO IN" : Net.IsHost ? "START RAID" : "READY UP");
     }
 
     static void InTheCity() => Meanwhile("you're in the city", () => (raid = Only<RaidGame>()) && raid.Inside, 60f);
@@ -2355,7 +2359,7 @@ static partial class Program
         StartHome();
         Click("Got it");
         Home.Use(HomeSpot.What.Door);
-        Home.Host();                                            // no button does this any more; public lobbies will
+        Home.Host();                                            // HOST RAID at the door: a private raid with an invite
         Meanwhile("there's a code", () => Net.Code != "");
         Process ann = Another("raid-join", Net.Code, "Ann"), cop = Another("raid-join", Net.Code, "Cop");
         Meanwhile("they're in the group", () => Net.People.Values.Count(p => p.role == "squad" && p.name == "Ann" || p.role == "cop") == 2, 30f);
@@ -2384,7 +2388,7 @@ static partial class Program
         var place = Only<Player>().transform.position;
         ToTheStreet();
         object Ask(string what, params object[] with) => typeof(RaidGame).GetMethod(what, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(raid, with);
-        Ask("SpawnCar", CarKind.All[0]);
+        Ask("SpawnCar", CarKind.All[0], global::Redline.PowerSpec.Classic);
         // you drive it, and Ann sees that
         var ride = Spawned[0];
         ride.GetIn(Only<Player>());
@@ -2463,7 +2467,8 @@ static partial class Program
         Click("Got it");
         Profile.Me.role = name == "Cop" ? "cop" : "squad";
         Home.Join(code);
-        Meanwhile("you're connected", () => Net.Online && Net.People.Count > 0 && !Net.IsHost);
+        Meanwhile("you're connected", () => Net.Online && Net.People.Count > 0 && !Net.IsHost && Home.Guest);
+        Home.ChooseRole(Profile.Me.role);                       // the host waits to see a cop
         IntoTheCityTogether(Profile.Me.role);
         InTheCity();
         Expect(raid.fighters.Count == 25 && raid.exits.Count == 3 && Boxes.Count > 200, $"you know everybody and everything: {raid.fighters.Count}, {raid.exits.Count}, {Boxes.Count}");

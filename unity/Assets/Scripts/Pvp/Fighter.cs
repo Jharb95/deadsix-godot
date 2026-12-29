@@ -26,9 +26,10 @@ namespace DeadSix
         public Vector3 At => you ? you.transform.position : body ? body.transform.position : Vector3.zero;
         /// <summary>The car they sit in, or null.</summary>
         public Car Ride => you ? Car.Mine && Car.Mine.Seated ? Car.Mine : null : body && body.Sits ? body.ride : null;
-        public Vector3 Chest => Ride is Car c && c ? c.Chest : you ? you.transform.position + Vector3.up * Mathf.Lerp(1.25f, 0.8f, you.move.crouch) : body ? body.Chest : Vector3.zero;
+        bool RightSeat => you ? Car.Mine && Car.Mine.Passenger : body && body.passenger;
+        public Vector3 Chest => Ride is Car c && c ? c.HeadAt(RightSeat) - c.transform.up * 0.42f : you ? you.transform.position + Vector3.up * Mathf.Lerp(1.25f, 0.8f, you.move.crouch) : body ? body.Chest : Vector3.zero;
         /// <summary>What to look and aim at: in a car only the head shows above the door.</summary>
-        public Vector3 Aim => Ride is Car c && c ? c.Head : Chest;
+        public Vector3 Aim => Ride is Car c && c ? c.HeadAt(RightSeat) : Chest;
         public float Speed => Ride is Car c && c && c.Drive ? c.Drive.Velocity.magnitude : you ? you.move.Speed : body ? body.now.speed : 0f;
         public bool Here => you || body;
 

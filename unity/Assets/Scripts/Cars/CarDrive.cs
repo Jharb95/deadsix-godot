@@ -102,9 +102,9 @@ namespace DeadSix
         // are those of such an engine: the article doesn't say.
         static readonly float[] sportGears = {3.72f,2.40f,1.77f,1.26f,1f};
         const float FinalDrive = 3.25f;
-        const float ToWheels = .823f;                   // share of the engine's torque that reaches the road
+        internal const float ToWheels = .823f;                   // share of the engine's torque that reaches the road
         const float PeakTorque = 237f/ToWheels, PeakPower = 225f*745.7f/ToWheels;      // newton metres and watts at the engine
-        const float TorqueAt = 5500f, PowerAt = 7250f, ShiftAt = 7650f, RevLimit = 7950f;
+        internal const float TorqueAt = 5500f, PowerAt = 7250f, ShiftAt = 7650f, RevLimit = 7950f;
         float SportEngine(float throttle, float roadSpeed, float dt)
         {
             float rpmPerRatio = Mathf.Abs(roadSpeed)*FinalDrive*60f/(2f*Mathf.PI*wheels[2].radius);
@@ -126,13 +126,19 @@ namespace DeadSix
             Push=RearLocked || shifting>0f ? 0f : Mathf.Abs(throttle)*clutch;
             if (RearLocked || shifting>0f) return 0f;
             if (throttle<0f) return roadSpeed < -Backwards ? 0f : throttle*kind.mass*4.2f*clutch;
+            return Push*Stage2Torque(rpm)*ratio*FinalDrive*ToWheels/wheels[2].radius;
+        }
+
+        // The Falke and the optional Redline test engine share the PR 170 curve.
+        internal static float Stage2Torque(float rpm)
+        {
             // long cams: it pulls harder the higher it revs, up to its best at 5500, and holds most of that to the top
             float atPower=PeakPower/(PowerAt*Mathf.PI/30f);
             float torque=rpm<TorqueAt ? Mathf.Lerp(PeakTorque*.61f,PeakTorque,Mathf.InverseLerp(950f,TorqueAt,rpm))
                                       : Mathf.Lerp(PeakTorque,atPower,Mathf.InverseLerp(TorqueAt,PowerAt,rpm));
             if (rpm>PowerAt) torque=Mathf.Lerp(atPower,atPower*.9f,Mathf.InverseLerp(PowerAt,RevLimit,rpm));
             torque*=1f-Mathf.InverseLerp(RevLimit-250f,RevLimit,rpm);
-            return Push*torque*ratio*FinalDrive*ToWheels/wheels[2].radius;
+            return torque;
         }
         public bool turboRequested;
         public bool HasTurbo => kind?.id == "falke" && Setup.turboGain > 0f;

@@ -53,7 +53,7 @@ namespace UnityEngine
         public void EnableKeyword(string k) { }
     }
 
-    public class MaterialPropertyBlock { public void SetColor(int id, Color c) { } public void SetFloat(int id, float v) { } public void Clear() { } }
+    public class MaterialPropertyBlock { public void SetColor(int id, Color c) { } public void SetFloat(int id, float v) { } public void SetFloat(string n, float v) { } public void Clear() { } }
 
     public class Mesh : Object
     {
@@ -950,6 +950,9 @@ namespace UnityEngine.UI
         public int fontSize { get; set; }
         public FontStyle fontStyle { get; set; }
         public TextAnchor alignment { get; set; }
+        public bool resizeTextForBestFit { get; set; }
+        public int resizeTextMinSize { get; set; }
+        public int resizeTextMaxSize { get; set; }
         public bool supportRichText { get; set; } = true;
         public HorizontalWrapMode horizontalOverflow { get; set; }
         public VerticalWrapMode verticalOverflow { get; set; }
@@ -987,6 +990,9 @@ namespace UnityEngine.UI
         public Text textComponent { get; set; }
         public Graphic placeholder { get; set; }
         public int characterLimit { get; set; }
+        public enum ContentType { Standard, Password }
+        public ContentType contentType { get; set; }
+        public char asteriskChar { get; set; } = '*';
         public bool isFocused => false;
         public string text { get => t; set { t = value; onValueChanged.Invoke(value); } }
         public void SetTextWithoutNotify(string v) => t = v;

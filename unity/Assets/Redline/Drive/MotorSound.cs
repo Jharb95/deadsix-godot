@@ -32,6 +32,8 @@ namespace Redline
             source.volume = 0f;
             source.spatialBlend = 0f;
             source.dopplerLevel = 0f;
+            source.minDistance = 4f;
+            source.maxDistance = 55f;
             source.loop = true;
             source.ignoreListenerPause = false;
             sampleRate = Math.Max(8000,AudioSettings.outputSampleRate);
@@ -46,9 +48,11 @@ namespace Redline
         void Update()
         {
             if (!source || !source.isActiveAndEnabled || !carrier) return;
-            bool running = car && drive && drive.driven && !drive.Parked;
+            bool remote = drive && drive.Remote;
+            bool running = car && drive && (remote ? car.Running && drive.Silent < .65f : drive.driven && !drive.Parked);
+            source.spatialBlend = remote ? 1f : 0f;
             float channel = DeadSix.Prefs.loud[(int)DeadSix.Sfx.Kind.Vehicles];
-            source.volume = Mathf.MoveTowards(source.volume,running ? .84f * channel : 0f,Time.unscaledDeltaTime*6f);
+            source.volume = Mathf.MoveTowards(source.volume,running ? (remote ? .57f : .84f) * channel : 0f,Time.unscaledDeltaTime*6f);
             if (!running && source.volume<=0f)
             {
                 if (source.isPlaying) source.Stop();

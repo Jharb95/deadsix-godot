@@ -86,7 +86,7 @@ namespace DeadSix
             {
                 shown = car;
                 panel.SetActive(car);
-                boostPanel.SetActive(car && (car.Drive.HasTurbo || car.Drive.Sim));
+                boostPanel.SetActive(car && !car.Passenger && (car.Drive.HasTurbo || car.Drive.Sim));
                 boostTitle.text = "TURBO";
                 kmh = percent = -1;
                 if (car)
@@ -99,6 +99,14 @@ namespace DeadSix
             var now = Mathf.RoundToInt(d.Velocity.magnitude * 3.6f);
             if (now != kmh)
                 speed.text = (kmh = now).ToString();
+            if (car.Passenger)
+            {
+                name.text = "PASSENGER  /  " + d.Model.ToUpperInvariant();
+                gear.text = "PAX";
+                brake.enabled = d.handbrake;
+                Light(revs, d.Revs, 20);
+                return;
+            }
             var g = sim ? sim.Gear<0 ? "R" : sim.Gear==0 ? "N" : (sim.Manual ? "M" : "D")+sim.Gear :
                 now <= 1 ? "N" : d.Speed < 0f ? "R" : d.Gear.ToString();
             if (gear.text != g)
@@ -108,9 +116,10 @@ namespace DeadSix
             Light(revs, d.Revs, 20);
             if (sim) {
                 name.text = d.Model.ToUpperInvariant() + (d.Recorder.Active ? "   /   REC" : sim.Assist ? "" : "   /   RAW");
-                boostTitle.text = sim.Club ? "TURBO" : "S14   /   2.3";
+                boostTitle.text = sim.Club ? "TURBO" : sim.Stage2 ? "S14   /   2.5" : "S14   /   2.3";
                 boost.color = sim.Nitrous > 0f ? sun : quiet;
-                boost.text = sim.Club ? $"{sim.Boost:P0}    NOS  {sim.Bottle*8f:F1} s" : $"{sim.Rpm:0} RPM    /    270 PS";
+                boost.text = sim.Club ? $"{sim.Boost:P0}    NOS  {sim.Bottle*8f:F1} s" : sim.Stage2 ?
+                    $"{sim.Rpm:0} RPM   /   225 whp" : $"{sim.Rpm:0} RPM    /    270 PS";
                 Light(blows, sim.Club ? sim.Boost : sim.Throttle, Lights);
                 return;
             }

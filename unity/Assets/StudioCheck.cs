@@ -13,7 +13,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.Rendering.Universal;
 
 [DefaultExecutionOrder(14550)]
-public sealed class StudioCheck : MonoBehaviour
+public sealed partial class StudioCheck : MonoBehaviour
 {
     static string[] args=Environment.GetCommandLineArgs();
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -54,7 +54,7 @@ public sealed class StudioCheck : MonoBehaviour
         InputSystem.QueueStateEvent(keys,new KeyboardState(key));yield return Frames(2);
         InputSystem.QueueStateEvent(keys,new KeyboardState());yield return Frames(frames);
     }
-    IEnumerator Ready(string scene,string id)
+    IEnumerator Ready(string scene,string id,bool online=false)
     {
         label=id;
         deadline=Time.realtimeSinceStartup+60;
@@ -70,7 +70,7 @@ public sealed class StudioCheck : MonoBehaviour
         cam=world.View;
         cam.targetTexture=target;
         yield return Frames(8);
-        Check(!Net.Online && cam && cam.isActiveAndEnabled,id+" offline camera loaded");
+        Check(Net.Online==online && cam && cam.isActiveAndEnabled,id+(online?" connected":" offline")+" camera loaded");
     }
     void Snap(string filename)
     {
@@ -602,6 +602,70 @@ public sealed class StudioCheck : MonoBehaviour
         Check(!drive.Coachwork.Spraying && sim.Nitrous==0,"flames out on lift");
     }
 
+    // Separate dry runs on the same flat lane. Time from the first throttle
+    // tick. Shift is released for all four packages, including the Falke.
+    IEnumerator TuneComparison(FreeRoamGame free)
+    {
+        deadline=Time.realtimeSinceStartup+135;
+        yield return new WaitForSeconds(1.25f);
+        var tick=new WaitForFixedUpdate();
+        float baseline=0;
+        foreach(string name in new[]{"E30 Classic","E30 Stage 2","E30 Club","Falke E3"}){
+            yield return KeyDown(Key.F1,6);
+            if(name=="E30 Classic")yield return WithUI("StageMenu");
+            Check(Click(name),"test menu "+name);
+            yield return new WaitForSeconds(.6f);
+            var car=free.Vehicle;
+            var d=car.Drive;
+            var sim=d.Sim;
+            bool stage=name=="E30 Stage 2";
+            Check(d.Model==name && d.OnColliders && (!sim || sim.Stage2==stage && sim.Weather==0 && sim.Assist && !sim.Manual),
+                "installed "+d.Model);
+            if(stage){
+                yield return KeyDown(Key.F9);
+                yield return new WaitForSeconds(1.1f);
+                Check(sim && sim.Stage2 && !sim.Club && Redline.E30.LimitRpm==7950 && sim.FinalDrive==3.25f &&
+                    Mathf.Abs(CarDrive.Stage2Torque(5500)*CarDrive.ToWheels-237)<.01f &&
+                    Mathf.Abs(CarDrive.Stage2Torque(7250)*CarDrive.ToWheels*7250*Mathf.PI/30/745.7f-225)<.1f,
+                    "Stage 2 curve and reset");
+                yield return WithUI("StageDash");
+            }
+            yield return OnPad(car);
+            InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W));
+            float end=Time.fixedTime+1;
+            while((sim ? sim.Throttle<.01f : d.gas<.01f) && Time.fixedTime<end)yield return tick;
+            int n=1;
+            float early=0,maxRpm=0,maxBoost=0;
+            int count=Mathf.RoundToInt(2.2f/Time.fixedDeltaTime);
+            while(n*Time.fixedDeltaTime<12){
+                if(n==count)early=d.Velocity.magnitude*3.6f;
+                if(sim)maxRpm=Mathf.Max(maxRpm,sim.Rpm);
+                maxBoost=Mathf.Max(maxBoost,d.Boost);
+                if((sim?sim.Speed:d.Speed)>=100f/3.6f)break;
+                n++;yield return tick;
+            }
+            Check(d.Speed>=27.5f && d.Down==4 && !d.turboRequested && (!sim || sim.Bottle>.999f) &&
+                (!stage || maxRpm>7100 && maxBoost<.001f && sim.Gear>1),
+                $"TUNE {name} 0-100={n*Time.fixedDeltaTime:F2}s at2.2={early:F1} peakRpm={maxRpm:F0} boost={maxBoost:F2}");
+            var heading=d.Body.rotation*Vector3.forward;
+            var driver=car.gameObject.AddComponent<SlalomDriver>();
+            driver.drive=d;driver.handTest=true;
+            int ticks=Mathf.RoundToInt(.5f/Time.fixedDeltaTime);
+            while(driver.step<ticks)yield return tick;
+            float angle=Vector3.SignedAngle(heading,d.Body.rotation*Vector3.forward,Vector3.up);
+            driver.enabled=false;
+            Destroy(driver);
+            InputSystem.QueueStateEvent(keys,new KeyboardState());
+            if(name=="E30 Classic")baseline=angle;
+            Check(angle>1 && (!stage || angle>baseline) && d.handbrake,
+                $"TUNE {name} yaw at 0.50 s={angle:F2} exit={d.Velocity.magnitude*3.6f:F1} km/h");
+            yield return new WaitForSeconds(.65f);
+            Check(!d.handbrake && (!sim || !sim.Handbrake),"release "+name);
+            yield return KeyDown(Key.F9);
+            yield return new WaitForSeconds(.75f);
+        }
+    }
+
     IEnumerator Roam()
     {
         Check(Click("FREE ROAM"),"Free Roam button");
@@ -609,6 +673,7 @@ public sealed class StudioCheck : MonoBehaviour
         var free=FindAnyObjectByType<FreeRoamGame>();
         Check(free && free.Ready && free.Vehicle && free.Vehicle.kind==CarKind.Redline && free.Vehicle==Car.Mine && !FindAnyObjectByType<RaidGame>(),"started in E30 without a raid");
         if(!free || !free.Vehicle)yield break;
+        if(args.Contains("-driverTune")) {yield return TuneComparison(free);yield break;}
         if(args.Contains("-plume")) {yield return Plume(free);yield break;}
         if(args.Contains("-shimmer")) {yield return Shimmer(free);yield break;}
         yield return new WaitForSeconds(1.25f);
@@ -757,7 +822,17 @@ public sealed class StudioCheck : MonoBehaviour
         InputSystem.settings=Instantiate(InputSystem.settings);
         InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
         keys=InputSystem.AddDevice<Keyboard>();
+        if(args.Contains("-raidPair")) Net.LocalRaidTest=true;
         yield return Ready("Menu","Menu");
+        if(Net.LocalRaidTest) {
+            yield return PrivateRaidCheck();
+            Net.Leave();
+            Check(!Net.Online && !Net.PrivateRaid && Net.Code=="","room cleaned up");
+            Debug.Log("DSTEST "+(failed?"FAILED":"PASS"));
+            deadline=0;
+            Application.Quit(failed?2:0);
+            yield break;
+        }
         Check(FindObjectsByType<Button>(FindObjectsInactive.Exclude).Any(b=>b.GetComponentInChildren<Text>()?.text.Contains("ALPINE CIRCUIT")==true),"circuit link");
         Check(DebugMenu.Available,"developer default");
         if(!DebugMenu.Available)DebugMenu.ToggleAvailability();
@@ -827,8 +902,13 @@ public sealed class SlalomDriver : MonoBehaviour
 {
     public CarDrive drive;
     public int step;
+    public bool handTest;
     void FixedUpdate()
     {
+        if(handTest){
+            drive.gas=0;drive.handbrake=true;drive.steer=1f;step++;
+            return;
+        }
         drive.steer = step<38 ? -1 : step<110 ? 1 : step<148 ? -1 : 0;
         step++;
     }
