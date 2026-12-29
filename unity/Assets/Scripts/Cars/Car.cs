@@ -33,11 +33,18 @@ namespace DeadSix
         const float LooksSide = 115f;                   // how far you can turn your head
 
         /// <summary>The line of keys on the screen while you're in one.</summary>
-        public static string Keys => Mine && Mine.Drive && Mine.Drive.Sim ?
-            "W S drive and brake     A D steer     SPACE handbrake     V cockpit     C views     E exit\nB Classic / Club     SHIFT Club nitrous     L lights     G assists     J transmission     [ ] shift" : "W S drive and brake     A D steer     SPACE handbrake     W + S burnout     " + (Mine && Mine.Drive && Mine.Drive.HasTurbo ? "SHIFT turbo     " : "") + "V camera     E get out when you stand still\nIn the air:  W nose down     S nose up     A D roll     SPACE + A D spin";
+        public static string Keys => Mine && Mine.Passenger ?
+            "PASSENGER     V cockpit     C views     E get out when stopped" : Mine && Mine.Drive && Mine.Drive.Sim ?
+            "W S drive and brake     A D steer     SPACE handbrake     V cockpit     C views     E exit\n" + (!Net.CanUseClub ? "Classic / Stage 2     " : "B Classic / Club     SHIFT Club nitrous     ") + "L lights     G assists     J transmission     [ ] shift" : "W S drive and brake     A D steer     SPACE handbrake     W + S burnout     " + (Mine && Mine.Drive && Mine.Drive.HasTurbo ? "SHIFT turbo     " : "") + "V camera     E get out when you stand still\nIn the air:  W nose down     S nose up     A D roll     SPACE + A D spin";
 
         /// <summary>The car you're sitting in, or null.</summary>
         public static Car Mine { get; private set; }
+        public bool Passenger { get; private set; }
+        public bool DrivingHere => Mine == this && !Passenger;
+        public Vector3 RightDoor => transform.TransformPoint(kind.size.x / 2f + 0.06f, kind.belt - 0.08f, driver.localPosition.z - 0.1f);
+        int DoorIndex => Passenger ? 1 : 0;
+        Vector3 EyeLocal(bool right) => right ? Vector3.Scale(driver.localPosition, new Vector3(-1,1,1)) : driver.localPosition;
+        public Vector3 HeadAt(bool right) => Mine == this && Passenger == right && anchor ? anchor.position : transform.TransformPoint(EyeLocal(right));
 
         public CarKind kind;
         public CarDrive Drive { get; private set; }     // null if nobody can drive it
@@ -211,24 +218,27 @@ namespace DeadSix
         public bool Seated => doing == Doing.Sitting || doing == Doing.GettingIn && (anchor.localPosition - toAt).magnitude < 0.35f || doing == Doing.GettingOut && (anchor.localPosition - fromAt).magnitude < 0.35f;
 
         /// <summary>The driver's head and chest, for whoever aims at them.</summary>
-        public Vector3 Head => Mine == this && anchor ? anchor.position : driver.position;
+        public Vector3 Head => HeadAt(false);
         public Vector3 Chest => Head - transform.up * 0.42f;
 
         /// <summary>You look at it from behind, not from the seat.</summary>
         public bool SeenFromBehind => behind != null && behind.Outside > 0.3f;
 
         /// <summary>Where the driver sits and what they hold on to. size: how big they are. The wheel is read from what you see, so the hands follow it whatever turns it.</summary>
-        public SoldierBody.Seat Seat(float size)
+        readonly SoldierBody.Seat passengerPose = new SoldierBody.Seat();
+        public SoldierBody.Seat Seat(float size, bool right = false)
         {
-            var x = -driver.localPosition.x;
+            var pose = right ? passengerPose : sits;
+            pose.passenger = right;
+            var x = -EyeLocal(right).x;
             var turn = Axes.Flip(Quaternion.Inverse(steeringRest) * steering.localRotation);
-            sits.hip = new Vector3(x, kind.seatHigh, kind.seatBack) / size;
-            sits.wheel = new Place(Axes.Flip(transform.InverseTransformPoint(steering.position)) / size, Axes.Flip(steeringRest));
-            sits.turned = -2f * Mathf.Atan2(turn.z, turn.w);
-            sits.rim = 0.185f / size;
-            sits.own = Mine == this && !SeenFromBehind;
-            sits.pedals = new Vector3(x, kind.floor, kind.dash) / size;
-            return sits;
+            pose.hip = new Vector3(x, kind.seatHigh, kind.seatBack) / size;
+            pose.wheel = new Place(Axes.Flip(transform.InverseTransformPoint(steering.position)) / size, Axes.Flip(steeringRest));
+            pose.turned = -2f * Mathf.Atan2(turn.z, turn.w);
+            pose.rim = 0.185f / size;
+            pose.own = Mine == this && Passenger == right && !SeenFromBehind;
+            pose.pedals = new Vector3(x, kind.floor, kind.dash) / size;
+            return pose;
         }
 
         // ================================================================= the parts that move
@@ -327,13 +337,23 @@ namespace DeadSix
         protected override Vector3 Spot => Handle;
         public override Vector3 Dot => Handle - transform.right * 0.06f;
 
-        public override string Prompt(Player p) => Mine == this ? doing == Doing.Sitting && MayGetOut ? "Press E to get out" : "" : !open || Mine || taken ? "" : whose != "" ? $"This is {whose}'s car" : Fallen ? "Press E to turn it back on its wheels" : $"Press E to get in the {kind.name}";
+        bool ClubReserved => !Net.CanUseClub && Drive && Drive.Sim && Drive.Sim.Club;
+        public override string Prompt(Player p)
+        {
+            if (Mine == this)
+                return doing == Doing.Sitting && MayGetOut ? "Press E to get out" : "";
+            if (!open || Mine) return "";
+            if (ClubReserved) return "Private Club   /   Use the right door to ride along";
+            if (taken) return Net.PrivateRaid ? "Use the right door to ride along" : "";
+            if (whose != "") return $"This is {whose}'s car";
+            return Fallen ? "Press E to turn it back on its wheels" : $"Press E to get in the {kind.name}";
+        }
 
         public override void Use(Player p)
         {
             if (Mine == this)
                 GetOut();
-            else if (!open || Mine || taken || whose != "")
+            else if (!open || Mine || taken || ClubReserved || whose != "")
                 return;
             else if (!Fallen)
                 GetIn(p);
@@ -365,6 +385,7 @@ namespace DeadSix
         /// <summary>You're in it from the beginning, without opening a door.</summary>
         public void StartIn(Player p)
         {
+            if (ClubReserved) return;
             p.move.Teleport(transform.position, transform.eulerAngles.y);
             GetIn(p, false);
             anchor.localPosition = driver.localPosition;
@@ -372,10 +393,12 @@ namespace DeadSix
             doing = Doing.Sitting;
         }
 
-        bool MayGetOut => Drive.Velocity.magnitude < ExitSpeed && Drive.AirTime < 0.1f;
+        bool MayGetOut => Drive.Velocity.magnitude < (Passenger ? 1f : ExitSpeed) && (Drive.Remote || Drive.AirTime < 0.1f);
 
-        public void GetIn(Player p, bool throughDoor = true)
+        public void GetIn(Player p, bool throughDoor = true, bool passenger = false)
         {
+            if (!passenger && ClubReserved) return;
+            Passenger = passenger;
             Mine = this;
             player = p;
             var eye = p.view.transform;
@@ -385,14 +408,14 @@ namespace DeadSix
                 anchor.SetParent(transform, false);
             }
             anchor.SetPositionAndRotation(p.head.position, transform.rotation);
-            (fromAt, toAt) = (anchor.localPosition, driver.localPosition);
+            (fromAt, toAt) = (anchor.localPosition, EyeLocal(Passenger));
             (doing, t) = (Doing.GettingIn, 0f);
             p.move.Sit(anchor, LooksSide);
             (fromYaw, fromPitch) = (p.move.seatLook, p.move.pitch);
             behind = new CarCamera(this, p);
             OwnBody.Of(p);
             if (throughDoor)
-                OpenDoor(0, true);
+                OpenDoor(DoorIndex, true);
         }
 
         public void GetOut()
@@ -402,8 +425,8 @@ namespace DeadSix
             (doing, t) = (Doing.GettingOut, 0f);
             behind.Inside(player);
             LetGo();
-            (fromAt, toAt) = (driver.localPosition, transform.InverseTransformPoint(Outside(out _) + Vector3.up * PlayerMove.EyeStand));
-            OpenDoor(0, true);
+            (fromAt, toAt) = (EyeLocal(Passenger), transform.InverseTransformPoint(Outside(out _) + Vector3.up * PlayerMove.EyeStand));
+            OpenDoor(DoorIndex, true);
         }
 
         /// <summary>A free place next to the car to stand on: your own door first.</summary>
@@ -411,6 +434,7 @@ namespace DeadSix
         {
             float side = kind.size.x / 2f + 0.62f, end = kind.size.z / 2f + 0.7f, z = driver.localPosition.z;
             // seen from above: the car may lie on its side or its roof
+            if (Passenger) side = -side;
             var turn = Level;
             var core = transform.TransformPoint(0, kind.size.y / 2f, 0);
             var feetHigh = core - Vector3.up * (kind.size.y / 2f);
@@ -441,6 +465,7 @@ namespace DeadSix
             behind = null;
             doing = Doing.Nothing;
             LetGo();
+            Passenger = false;
             foreach (var d in doors)
                 d.want = 0f;
             if (!p || !p.move.seat)
@@ -456,7 +481,7 @@ namespace DeadSix
         /// <summary>Nobody has their hands on it: it rolls out and stops.</summary>
         void LetGo()
         {
-            if (!Drive)
+            if (!Drive || Passenger)
                 return;
             if (Drive.Sim && Drive.driven) Drive.Sim.SetIgnition(false);
             Drive.driven = Drive.handbrake = Drive.both = Drive.turboRequested = false;
@@ -511,7 +536,12 @@ namespace DeadSix
             t += dt;
             if (doing == Doing.Sitting)
             {
-                Steering();
+                if (!Passenger) Steering();
+                else if (Controls.enabled)
+                {
+                    if (Controls.CarView) behind.Switch();
+                    if (Controls.Pressed(UnityEngine.InputSystem.Key.C)) behind.NextView();
+                }
                 return;
             }
             // the door opens, you go through it, and it shuts behind you
@@ -530,12 +560,12 @@ namespace DeadSix
                 return;
             if (doing == Doing.GettingIn)
             {
-                OpenDoor(0, false);
+                OpenDoor(DoorIndex, false);
                 doing = Doing.Sitting;
             }
             else
             {
-                OpenDoor(0, false);
+                OpenDoor(DoorIndex, false);
                 Leave(true);
             }
         }

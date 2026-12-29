@@ -72,6 +72,24 @@ namespace Redline
             Boost=Nitrous=0;
             ApplyTuning(Tuning);
         }
+
+        // Remote engines drive the dashboard, lights and sound only. Never feed
+        // network data into the local input path or integrate engine torque here.
+        internal void Observe(DeadSix.CarDrive drive, PowerSpec spec, bool running, bool braking, int gear, float boost, float spray, float bottle)
+        {
+            SetSpec(spec);
+            if (Running != running) SetIgnition(running);
+            Gear = running ? gear : 1;
+            crank = running ? Lerp(950f, LimitRpm, drive.Revs) / ToRpm : 0f;
+            EngineLoad = Throttle = running ? drive.Push : 0f;
+            Speed = drive.Velocity.magnitude;
+            RackDegrees = drive.Turned;
+            Brake = braking ? 1f : 0f;
+            Handbrake = drive.handbrake;
+            Boost = running && Club ? boost : 0f;
+            Nitrous = running && Club ? spray : 0f;
+            Bottle = bottle;
+        }
         public float Slip {get;private set;}
         public float RackDegrees {get;private set;}
         public float RequestedRack {get;private set;}

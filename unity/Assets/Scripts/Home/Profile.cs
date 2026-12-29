@@ -45,6 +45,14 @@ namespace DeadSix
 
         static Profile Open()
         {
+            #if DS_STUDIO_CHECK
+            if (Net.LocalRaidTest)
+            {
+                var temporary = new Profile();
+                temporary.FirstTime();
+                return temporary;
+            }
+#endif
             Profile p = null;
             if (File.Exists(Place))
                 try
@@ -108,6 +116,9 @@ namespace DeadSix
         public void Save(bool raid = false)
         {
             inRaid = raid;
+#if DS_STUDIO_CHECK
+            if (Net.LocalRaidTest) return;
+#endif
             string words;
             try
             {

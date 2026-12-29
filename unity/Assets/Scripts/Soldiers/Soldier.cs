@@ -41,6 +41,7 @@ namespace DeadSix
         public bool atEase;
         /// <summary>The car they sit in. Without one, somebody who sits isn't drawn.</summary>
         [NonSerialized] public Car ride;
+        [NonSerialized] public bool passenger;
         /// <summary>They sit at a table.</summary>
         [NonSerialized] public SoldierBody.Chair chair;
         public bool silent;                         // no sounds: for the soldier that shows yourself
@@ -198,8 +199,8 @@ namespace DeadSix
         public Transform Model => model;
 
         public Vector3 Muzzle => gun != null ? gun.muzzle.position : transform.position + Vector3.up * 1.4f;
-        public Vector3 Eye => Sits && ride ? ride.Head : transform.position + Vector3.up * (Crawls ? 0.62f : Mathf.Lerp(1.6f, 1.05f, crouch));
-        public Vector3 Chest => Sits && ride ? ride.Chest : transform.position + Vector3.up * (Crawls ? 0.5f : Mathf.Lerp(1.25f, 0.8f, crouch));
+        public Vector3 Eye => Sits && ride ? ride.HeadAt(passenger) : transform.position + Vector3.up * (Crawls ? 0.62f : Mathf.Lerp(1.6f, 1.05f, crouch));
+        public Vector3 Chest => Sits && ride ? ride.HeadAt(passenger) - ride.transform.up * 0.42f : transform.position + Vector3.up * (Crawls ? 0.5f : Mathf.Lerp(1.25f, 0.8f, crouch));
         /// <summary>Where a name goes, above the head.</summary>
         public Vector3 Above => transform.position + Vector3.up * (Crawls ? 1.05f : Mathf.Lerp(2.15f, 1.75f, crouch));
 
@@ -335,7 +336,7 @@ namespace DeadSix
                 model.localPosition = new Vector3(0, sits ? 0f : Sole, 0);
                 model.localScale = Vector3.one * (sits ? Size : standing);
             }
-            body.seat = sits ? ride.Seat(Size) : null;
+            body.seat = sits ? ride.Seat(Size, passenger) : null;
         }
 
         /// <summary>Whoever sits in a car goes where it goes, after it has moved.</summary>

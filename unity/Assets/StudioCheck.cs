@@ -13,7 +13,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.Rendering.Universal;
 
 [DefaultExecutionOrder(14550)]
-public sealed class StudioCheck : MonoBehaviour
+public sealed partial class StudioCheck : MonoBehaviour
 {
     static string[] args=Environment.GetCommandLineArgs();
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -54,7 +54,7 @@ public sealed class StudioCheck : MonoBehaviour
         InputSystem.QueueStateEvent(keys,new KeyboardState(key));yield return Frames(2);
         InputSystem.QueueStateEvent(keys,new KeyboardState());yield return Frames(frames);
     }
-    IEnumerator Ready(string scene,string id)
+    IEnumerator Ready(string scene,string id,bool online=false)
     {
         label=id;
         deadline=Time.realtimeSinceStartup+60;
@@ -70,7 +70,7 @@ public sealed class StudioCheck : MonoBehaviour
         cam=world.View;
         cam.targetTexture=target;
         yield return Frames(8);
-        Check(!Net.Online && cam && cam.isActiveAndEnabled,id+" offline camera loaded");
+        Check(Net.Online==online && cam && cam.isActiveAndEnabled,id+(online?" connected":" offline")+" camera loaded");
     }
     void Snap(string filename)
     {
@@ -815,7 +815,17 @@ public sealed class StudioCheck : MonoBehaviour
         InputSystem.settings=Instantiate(InputSystem.settings);
         InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
         keys=InputSystem.AddDevice<Keyboard>();
+        if(args.Contains("-raidPair")) Net.LocalRaidTest=true;
         yield return Ready("Menu","Menu");
+        if(Net.LocalRaidTest) {
+            yield return PrivateRaidCheck();
+            Net.Leave();
+            Check(!Net.Online && !Net.PrivateRaid && Net.Code=="","room cleaned up");
+            Debug.Log("DSTEST "+(failed?"FAILED":"PASS"));
+            deadline=0;
+            Application.Quit(failed?2:0);
+            yield break;
+        }
         Check(FindObjectsByType<Button>(FindObjectsInactive.Exclude).Any(b=>b.GetComponentInChildren<Text>()?.text.Contains("ALPINE CIRCUIT")==true),"circuit link");
         Check(DebugMenu.Available,"developer default");
         if(!DebugMenu.Available)DebugMenu.ToggleAvailability();

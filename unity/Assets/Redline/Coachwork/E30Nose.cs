@@ -13,13 +13,15 @@ namespace Redline
         static Material[] surfaces;
         const int Red=0, Rubber=1, Satin=2, Chrome=3, Reflector=4, Glass=5, Blue=6, Optical=7;
 
-        public static void Create(Transform parent,Material coat)
+        public static MeshRenderer Create(Transform parent,Material coat)
         {
             if(!trim || !surfaces[0]) Build(coat);
             var part=new GameObject("Front valance, optics and mirrors");
             part.transform.SetParent(parent,false);
             part.AddComponent<MeshFilter>().sharedMesh=trim;
-            part.AddComponent<MeshRenderer>().sharedMaterials=surfaces;
+            var renderer=part.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials=surfaces;
+            return renderer;
         }
 
         static void Build(Material coat)

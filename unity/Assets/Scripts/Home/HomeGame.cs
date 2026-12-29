@@ -15,6 +15,8 @@ namespace DeadSix
         const string Keys = "WASD walk     E use     TAB stash     ESC close or pause";
 
         public static HomeGame Now { get; private set; }
+        // One private raid only. The garage and equipped car in Profile are untouched.
+        public static bool BorrowRedline { get; internal set; }
 
         /// <summary>The scene has the garage. Editor/GarageBuilder.cs adds it to the ones from before, and looks for this in the file.</summary>
         [HideInInspector] public bool hasGarage;
@@ -32,7 +34,15 @@ namespace DeadSix
         Text cash;
         SearchDots dots;
         Garage garage;
-        bool readyToGo;                             // you pressed Go in, so the host's city may take you
+        float joinDeadline;
+        bool entering;
+        string guestRole = "squad";
+        internal bool Connecting => joinDeadline > 0;
+        internal bool Guest => Net.PrivateRaid && !Net.IsHost && !Connecting;
+        internal bool ReadyToGo { get; private set; }
+        internal string Role => Guest ? guestRole : Mine.role;
+        internal bool Police => Role == "cop" || Guest && Role == "squad" &&
+            Net.People.TryGetValue(Net.Host1, out var host) && host.role == "cop";
 
         protected override string[] Zombies => new string[0];
         protected override void FellOut() => player.StandUp(start.position, start.eulerAngles.y);       // nobody dies at home
@@ -59,6 +69,7 @@ namespace DeadSix
         protected override void SetUp()
         {
             Now = this;
+            BorrowRedline = false;
             hud.Help(Keys);
             cash = hud.Words("Cash", 34, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(40, -28), new Vector2(500, 46));
             cash.color = MenuScreen.gold;
@@ -76,10 +87,12 @@ namespace DeadSix
             Net.Started += Go;
             Net.NotYet += HostIsHome;
             Net.Left += Lost;
-            Net.Failed += Say;
+            Net.Failed += Lost;
             Net.Joined += Connected;
             Net.PeopleChanged += ShowGroup;
             Net.CodeReady += ShowGroup;
+            if (Guest && Net.People.TryGetValue(Net.MyId, out var me))
+                guestRole = me.role;
             if (Mine.news != null)
                 hud.Big("", Mine.news, 8f);
             else if (Mine.stats.raids == 0)
@@ -97,7 +110,7 @@ namespace DeadSix
             Net.Started -= Go;
             Net.NotYet -= HostIsHome;
             Net.Left -= Lost;
-            Net.Failed -= Say;
+            Net.Failed -= Lost;
             Net.Joined -= Connected;
             Net.PeopleChanged -= ShowGroup;
             Net.CodeReady -= ShowGroup;
@@ -117,6 +130,11 @@ namespace DeadSix
 
         protected override void Play(float dt)
         {
+            if (Connecting && Time.realtimeSinceStartup >= joinDeadline)
+            {
+                Net.Leave();
+                Lost("No answer. Check the invite, the host's network and the game version.");
+            }
             cash.text = Ui.Money(Mine.cash);
             hud.Help(Car.Mine ? Car.Keys : Keys);
             if (Car.Mine && Mine.Owns(Car.Mine.kind.id) && Car.Mine.kind.id != Mine.car)       // the one you sat in last is the one you take
@@ -125,7 +143,7 @@ namespace DeadSix
                 Mine.Save();
                 Tell($"You'll drive the {Car.Mine.kind.name} into The Trenches.");
             }
-            if (paused)
+            if (paused || entering || door && door.Typing)
                 return;
             DebugKeys();
             if (Controls.Pressed(Key.Tab))
@@ -229,6 +247,16 @@ namespace DeadSix
 
         void Close()
         {
+            // Leaving the door to repack should never take you into a raid unexpectedly.
+            if (door && !entering)
+            {
+                ReadyToGo = false;
+                if (Connecting)
+                {
+                    joinDeadline = 0;
+                    Net.Leave();
+                }
+            }
             if (ticket && ticket.PutAway() is var prize && prize > 0)
                 hud.Big("", $"Your lottery ticket won {Ui.Money(prize)}", 4f, MenuScreen.gold);
             ticket = null;
@@ -262,6 +290,7 @@ namespace DeadSix
 
         protected override void Leaving()
         {
+            BorrowRedline = false;
             Mine.Save();
             Net.Leave();
         }
@@ -276,42 +305,81 @@ namespace DeadSix
         }
 
         // ================================================================= going in, and friends
-        // No screen offers playing with others now: Muzz wants free public lobbies here instead of codes. Until those are there you
-        // play with the computer. What's below still works (tools/unity/mini tests it) and is what they can be built on.
-        /// <summary>Net asks this when the host's raid starts.</summary>
+        // A private group stays together between raids. Each guest opts in again at the door.
         bool MayGo(string mode)
         {
-            if (mode != "raid" || readyToGo)
+            if (mode != "raid" || !Guest || entering)
+                return false;
+            if (ReadyToGo)
                 return true;
-            Say("The host went into The Trenches. Press Go in at the door when you're ready.");
+            Say("The host is in The Trenches. Choose READY UP at the door to join.");
             return false;
         }
 
-        void HostIsHome() => Say("The host is still at home. You go in together when they do.");
-        void Connected() => Say("You're in. Go in whenever you like, or wait for the host.");
+        void HostIsHome()
+        {
+            if (ReadyToGo)
+                Say("Waiting for the host. Keep the door screen open to enter together.");
+        }
+
+        void Connected()
+        {
+            joinDeadline = 0;
+            guestRole = "squad";
+            Net.TellRole(guestRole);
+            ShowGroup();
+        }
 
         void Lost(string why)
         {
-            readyToGo = false;
-            Say(why);
+            joinDeadline = 0;
+            ReadyToGo = false;
+            BorrowRedline = false;
             ShowGroup();
+            Say(why);
         }
 
         void ShowGroup()
         {
+            if (Police)
+                BorrowRedline = false;
             if (door)
                 door.ShowOthers();
         }
 
+        internal void ChooseRole(string role)
+        {
+            if (Guest)
+                guestRole = role;
+            else
+            {
+                Mine.role = role;
+                Mine.Save();
+            }
+            if (Police)
+                BorrowRedline = false;
+            if (Net.PrivateRaid && !Connecting)
+                Net.TellRole(role);
+        }
+
         public void GoIn()
         {
+            if (Connecting || entering)
+                return;
+            if (ReadyToGo)
+            {
+                ReadyToGo = false;
+                ShowGroup();
+                return;
+            }
             Mine.Arm();
             Mine.Save();
             if (Net.Online)
-                Net.TellRole(Mine.role);
+                Net.TellRole(Role);
             if (!Net.IsHost)
             {
-                readyToGo = true;
+                ReadyToGo = true;
+                ShowGroup();
                 Net.AskIn();
             }
             else if (Net.Online)
@@ -322,8 +390,13 @@ namespace DeadSix
 
         void Go(string map, string mode)
         {
-            if (!MenuScreen.Load(map, mode))
+            // A simultaneous AskIn and StartGame can both deliver the same start.
+            if (entering)
+                return;
+            if (mode != "raid" || map != "City" || !MenuScreen.Load(map, mode))
                 Say("That game is something this version doesn't have.");
+            else
+                entering = true;
         }
 
         /// <summary>The motel, where nobody shoots.</summary>
@@ -334,6 +407,7 @@ namespace DeadSix
                 Say("The motel isn't built yet. In Unity: menu Dead Six, Build the motel again.");
                 return;
             }
+            BorrowRedline = false;
             Mine.Save();
             Net.Leave();
             Loading.Go("Hub");
@@ -341,21 +415,31 @@ namespace DeadSix
 
         public void Host()
         {
-            if (Net.Host(Net.MaxRaid))
+            if (!Net.Online && !Connecting && !entering && Net.HostPrivateRaid())
+            {
+                Net.TellRole(Mine.role);
                 ShowGroup();
+            }
         }
 
         public void Join(string code)
         {
-            readyToGo = false;
-            Say("Connecting...");
-            Net.Join(code);
+            if (Net.Online || Connecting || entering)
+                return;
+            ReadyToGo = false;
+            joinDeadline = Time.realtimeSinceStartup + 25f;
+            if (Net.JoinPrivateRaid(code.Trim()))
+                ShowGroup();
+            else
+                joinDeadline = 0;       // Net.Failed reports the reason
         }
 
         public void LeaveGroup()
         {
             Net.Leave();
-            readyToGo = false;
+            BorrowRedline = false;
+            ReadyToGo = false;
+            joinDeadline = 0;
             ShowGroup();
         }
     }

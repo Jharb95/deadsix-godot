@@ -86,7 +86,7 @@ namespace DeadSix
             {
                 shown = car;
                 panel.SetActive(car);
-                boostPanel.SetActive(car && (car.Drive.HasTurbo || car.Drive.Sim));
+                boostPanel.SetActive(car && !car.Passenger && (car.Drive.HasTurbo || car.Drive.Sim));
                 boostTitle.text = "TURBO";
                 kmh = percent = -1;
                 if (car)
@@ -99,6 +99,14 @@ namespace DeadSix
             var now = Mathf.RoundToInt(d.Velocity.magnitude * 3.6f);
             if (now != kmh)
                 speed.text = (kmh = now).ToString();
+            if (car.Passenger)
+            {
+                name.text = "PASSENGER  /  " + d.Model.ToUpperInvariant();
+                gear.text = "PAX";
+                brake.enabled = d.handbrake;
+                Light(revs, d.Revs, 20);
+                return;
+            }
             var g = sim ? sim.Gear<0 ? "R" : sim.Gear==0 ? "N" : (sim.Manual ? "M" : "D")+sim.Gear :
                 now <= 1 ? "N" : d.Speed < 0f ? "R" : d.Gear.ToString();
             if (gear.text != g)

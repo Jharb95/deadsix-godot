@@ -167,7 +167,7 @@ namespace DeadSix
         /// <summary>The host's join code, in the corner for the first half minute. After that it's with the scoreboard.</summary>
         void ShowCode() => codeLeft = CodeStays;
 
-        string CodeWords => !Net.Online || !Net.IsHost ? "" : Net.Code == "" ? "Getting your join code..."
+        string CodeWords => !Net.Online || !Net.IsHost ? "" : Net.PrivateRaid ? "Private raid   /   Esc to copy invite" : Net.Code == "" ? "Getting your join code..."
             : $"Friends can join with  {Net.Code}{(Net.FromOutside ? "" : "  (same Wi-Fi only)")}";
 
         // ================================================================= every frame

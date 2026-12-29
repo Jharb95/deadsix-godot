@@ -9,6 +9,8 @@ namespace Redline
     {
         public bool Lights = true;
         E30 car;
+        DeadSix.CarDrive drive;
+        Coupe.Parts parts;
         readonly Transform[] hubs = new Transform[4], brakes = new Transform[4];
         readonly MeshRenderer[][] spinning = new MeshRenderer[4][];
         MaterialPropertyBlock wheelProperties;
@@ -21,13 +23,12 @@ namespace Redline
         static readonly Vector3 ExhaustSize = new Vector3(.32f,.28f,.68f);
         internal bool Spraying => jets && jets.enabled;
         bool club;
-        static E30Visual owner;
 
         public void Build(E30 vehicle)
         {
             if (car || !vehicle) return;
             car = vehicle;
-            owner = this;
+            drive = car.GetComponent<DeadSix.CarDrive>();
             Transform Child(string label)
             {
                 var part = new GameObject(label).transform;
@@ -41,8 +42,8 @@ namespace Redline
                 hubs[i].localPosition = brakes[i].localPosition = car.Tires[i].rest;
             }
             club = car.Club;
-            Coupe.Create(transform,hubs,brakes,club);
-            gameObject.AddComponent<E30Mirrors>();
+            parts = Coupe.Create(transform,hubs,brakes,club);
+            gameObject.AddComponent<E30Mirrors>().glass = parts.RearGlass;
             wheelProperties = new MaterialPropertyBlock();
             for (int i=0;i<4;i++) spinning[i]=hubs[i].GetComponentsInChildren<MeshRenderer>();
             Light Beam(string name, Vector3 at, Quaternion turn, float range, float angle, float power)
@@ -101,12 +102,12 @@ namespace Redline
 
         void LateUpdate()
         {
-            if (owner == this && car && car.Body) UpdateParts();
+            if (parts != null && car && car.Body) UpdateParts();
         }
 
         void UpdateParts()
         {
-            if (club != car.Club) Coupe.Club(club = car.Club);
+            if (club != car.Club) parts.Club(club = car.Club);
             // Keep the driver's light preference for the next start.
             bool lights=car.Running && Lights;
             bool braking=car.Running && (car.Brake>.06f || car.Handbrake);
@@ -116,20 +117,41 @@ namespace Redline
             rear.intensity=reverse?5.6f:braking?2.8f:.48f;
             rear.color=reverse?new Color(1,.83f,.70f):new Color(1,.028f,.006f);
             UpdateExhaust();
-            Coupe.Lamps(braking,reverse,lights);
-            Shader.SetGlobalFloat("_R6Weather",car.Weather);
-            Coupe.Wipers(car.Running ? car.Weather : 0);
-            Coupe.SetSteer(car.RackDegrees*14.1f);
-            Coupe.Instruments(car.Speed*3.6f,car.Rpm);
+            parts.Lamps(braking,reverse,lights);
+            // Local diagnostics and the weather pass follow just the player's
+            // vehicle. Renderers carry their own package and lighting state.
+            if (!DeadSix.Net.PrivateRaid || DeadSix.Car.Mine && DeadSix.Car.Mine.Drive == drive)
+            {
+                Shader.SetGlobalFloat("_R6Club",club?1:0);
+                Shader.SetGlobalFloat("_R6Headlights",lights?1:0);
+                Shader.SetGlobalFloat("_R6StopLamps",braking?1:0);
+                Shader.SetGlobalFloat("_R6ReverseLamps",reverse?1:0);
+                Shader.SetGlobalFloat("_R6Weather",car.Weather);
+                Coupe.Wipers(car.Running ? car.Weather : 0);
+            }
+            parts.rim.localRotation=Quaternion.Euler(0,0,-car.RackDegrees*14.1f);
+            Coupe.Instruments(parts.pointers,car.Speed*3.6f,car.Rpm);
 
             // Match R6 interpolation, retaining the direction of every wheel at the wrap.
             float dt=Mathf.Max(.001f,Time.fixedDeltaTime);
             float fraction=car.Body && car.Body.interpolation==RigidbodyInterpolation.Interpolate
                 ? Mathf.Clamp01((float)((Time.timeAsDouble-Time.fixedTimeAsDouble)/dt)) : 1;
             float exposure=Mathf.Min(Time.deltaTime,.033f)/(360*dt);
+            wheelProperties.SetFloat("_R6Club",club?1:0);
             for(int i=0;i<4;i++)
             {
                 var t=car.Tires[i];
+                if (drive && drive.Remote)
+                {
+                    // CarDrive.Follow already computes wheel speeds from the
+                    // remote chassis velocity, yaw rate and handbrake state.
+                    var w=drive.wheels[i];
+                    t.toe=w.front ? drive.Turned : 0f;
+                    t.travel=w.up;
+                    float omega=drive.Silent < .25f ? w.spin : 0;
+                    t.angleStep=omega*dt*Mathf.Rad2Deg;
+                    t.angle=Mathf.Repeat(t.angle+omega*Time.deltaTime*Mathf.Rad2Deg,360f);
+                }
                 hubs[i].localScale=brakes[i].localScale=Vector3.one*(car.Tuning.radius/E30.Radius);
                 hubs[i].localPosition=brakes[i].localPosition=t.rest+Vector3.up*t.travel;
                 brakes[i].localRotation=Quaternion.Euler(0,t.toe,0);
@@ -142,7 +164,7 @@ namespace Redline
         {
             if (flame) Destroy(flame);
             if (volume) Destroy(volume);
-            if (owner == this) owner=null;
+            parts?.Dispose();
         }
     }
 }

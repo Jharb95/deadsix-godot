@@ -1,5 +1,7 @@
 # Redline review for Dead Six
 
+**Private playtest branch.** The [Extraction invite and passenger guide](REDLINE_PRIVATE_RAIDS.md) covers the additional multiplayer work on top of the original preview. Review private raids and the Falke Stage 2 comparison separately. The Club permission is specific to one playtester's Windows signing key. Decide on an account system before distributing it to a larger group.
+
 This branch is a playable Unity preview. The owner can keep the current game, try individual changes or adopt the complete Redline car and graphics setup. Start with a separate demo. Keep the production branch and player profiles untouched during the review.
 
 ## First review for the owner and their AI
@@ -40,7 +42,7 @@ Paths below are relative to `unity/Assets`. Preserve Unity `.meta` files and res
 
 The preview defaults to Enhanced, enables F1 with a saved toggle, includes a fullscreen migration for an older preview and uses a separate product identity. Decide on those defaults independently. To make effects opt-in, keep Original as the target default and review the preset change in `RoamWeather.SetCondition`. Keep the target's player settings and existing saves. Leave the preview-specific build tools, Alpine launcher, casino edits and debug access policy out of a car or graphics port unless independently selected.
 
-The E30 owns shared visual state and expects one active local E30. Its driver uses a 100 Hz physics clock. Check that the previous timestep returns when parked. Multiplayer vehicles, remote ownership, physical wheel hardware and performance on other GPUs need separate validation.
+The private raid build gives each E30 its own visual state. Awake E30s share a 100 Hz physics clock. Check that the previous timestep returns when the last one parks. Paired tests on one PC cover both driving roles. Assess latency across different networks, physical wheel hardware and performance on other GPUs separately.
 
 ## Demo checklist
 

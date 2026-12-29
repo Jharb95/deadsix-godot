@@ -37,6 +37,16 @@ namespace DeadSix
         {
             debug.Section("Spawn in front of you");
             if (!Net.Online) debug.Row(("Redline E30", () => SpawnCar(CarKind.Redline)));
+            if (Net.PrivateRaid && Net.IsHost)
+            {
+                var cars = new List<(string, Action)>
+                {
+                    ("E30 Classic", () => SpawnCar(CarKind.Redline)),
+                    ("E30 Stage 2", () => SpawnCar(CarKind.Redline, Redline.PowerSpec.Stage2))
+                };
+                if (Net.CanUseClub) cars.Add(("E30 Club", () => SpawnCar(CarKind.Redline, Redline.PowerSpec.Club)));
+                debug.Row(cars.ToArray());
+            }
             debug.Row(CarKind.All.Select(k => (k.name, (Action)(() => SpawnCar(k)))).ToArray());
             debug.Row(("Jump ramp", SpawnRamp), ("Remove these cars and ramps", () => Tell(new Msg("no cars"))));
             debug.Slide("How many people", 1, 8, () => spawnMany, to => spawnMany = Mathf.RoundToInt(to), to => to.ToString("0"));
@@ -119,10 +129,16 @@ namespace DeadSix
 
         // ================================================================= cars
         /// <summary>Across your way, with the driver's door towards you, or else pointing away from you.</summary>
-        void SpawnCar(CarKind kind)
+        void SpawnCar(CarKind kind, Redline.PowerSpec spec = Redline.PowerSpec.Classic)
         {
-            if (kind == CarKind.Redline && (Net.Online || spawned.Any(c => c && c.kind == kind))) {
+            if (Net.PrivateRaid && (!Net.IsHost || spec == Redline.PowerSpec.Club && !Net.CanUseClub)) return;
+            if (kind == CarKind.Redline && !Net.PrivateRaid && (Net.Online || spawned.Any(c => c && c.kind == kind))) {
                 hud.Say("An E30 is already in this session.");
+                return;
+            }
+            if (kind == CarKind.Redline && Net.PrivateRaid && spawned.Count(c => c && c.kind == kind && Of(c).owner == 0) >= RaidGame.Squad)
+            {
+                hud.Say("Clear the spawned cars before adding another E30.");
                 return;
             }
             foreach (var side in new[] { -90f, 0f })
@@ -132,7 +148,7 @@ namespace DeadSix
                     if (!RoomFor(kind.size, player.transform.position + Quaternion.Euler(0, player.move.yaw, 0) * Vector3.forward * far, yaw, out var at))
                         continue;
                     if (spawned.Count < MostCars)
-                        Tell(PutCar(new Msg("car"), kind, at, new Vector3(0, yaw, 0), 0));
+                        Tell(PutCar(new Msg("car"), kind, at, new Vector3(0, yaw, 0), 0, spec));
                     return;
                 }
             hud.Say("No room for a car here. Look along a street");
@@ -190,7 +206,19 @@ namespace DeadSix
             return true;
         }
 
-        static Msg PutCar(Msg m, CarKind kind, Vector3 at, Vector3 turn, int owner) => m.Put(kind == CarKind.Redline && !Net.Online ? "e30" : kind.id).Put(at).Put(turn).Put(owner);
+        static Msg PutCar(Msg m, CarKind kind, Vector3 at, Vector3 turn, int owner, Redline.PowerSpec spec = Redline.PowerSpec.Classic)
+        {
+            // Private raid IDs are separate from the save catalogue. An owned Falke
+            // uses its Redline upgrade but the stock F1 Falke stays available.
+            var id = kind.id;
+            if (Net.PrivateRaid && owner != 0 && spec == Redline.PowerSpec.Club && !Net.ClubDriver(owner))
+                spec = Redline.PowerSpec.Classic;
+            if (Net.PrivateRaid && (kind == CarKind.Redline || owner != 0 && id == "falke"))
+                id = spec == Redline.PowerSpec.Club ? "e30club" : spec == Redline.PowerSpec.Stage2 ? "e30stage2" : "e30";
+            else if (!Net.Online && kind == CarKind.Redline)
+                id = "e30";
+            return m.Put(id).Put(at).Put(turn).Put(owner);
+        }
 
         /// <summary>For somebody who comes in later.</summary>
         void PutCars(Msg m)
@@ -198,28 +226,36 @@ namespace DeadSix
             m.Put((byte)spawned.Count);
             foreach (var c in spawned)
                 if (c)
-                    PutCar(m, c.kind, c.transform.position, c.transform.eulerAngles, Of(c).owner);
+                    PutCar(m, c.kind, c.transform.position, c.transform.eulerAngles, Of(c).owner,
+                        c.Drive.Sim ? c.Drive.Sim.Spec : Redline.PowerSpec.Classic);
                 else
                     m.Put("").Put(Vector3.zero).Put(Vector3.zero).Put(0);           // one that's gone keeps its number
             m.Put((byte)ramps.Count);
             foreach (var r in ramps)
                 m.Put(r.transform.position).Put(r.transform.eulerAngles.y);
+            PutPassengers(m);
         }
 
         void ReadCars(Msg m)
         {
             NoCars(true);
             for (var left = (int)m.Byte(); left > 0; left--)
-                AddCar(m);
+                AddCar(m, true);
             for (var left = (int)m.Byte(); left > 0; left--)
                 AddRamp(m);
+            ReadPassengers(m);
         }
 
-        void AddCar(Msg m)
+        void AddCar(Msg m, bool snapshot = false)
         {
             var id = m.Text();
-            var kind = id=="e30" && !Net.Online ? CarKind.Redline : CarKind.Get(id);
+            bool redline = !Net.Online && id == "e30" || Net.PrivateRaid && (id == "e30" || id == "e30club" || id == "e30stage2");
+            var kind = redline ? CarKind.Redline : CarKind.Get(id);
             var (at, turn, owner) = (m.Vector(), m.Vector(), m.Int());
+            // A late snapshot can include a shared Classic that an authorized
+            // guest upgraded after the host placed it.
+            if (Net.PrivateRaid && id == "e30club" && (owner != 0 ? !Net.ClubDriver(owner) : !snapshot && !Net.ClubDriver(Net.Host1)))
+                id = "e30";
             if (kind == null)
             {
                 spawned.Add(null);
@@ -228,9 +264,12 @@ namespace DeadSix
             if (!Net.Online && owner != 0 && owner == Net.MyId && kind.id == "falke" &&
                 !spawned.Any(c => c && c.kind == CarKind.Redline)) kind = CarKind.Redline;
             var car = Car.Make(kind, at, turn.y, null, true);
+            if (car.Drive.Sim && Net.PrivateRaid)
+                car.Drive.Sim.SetSpec(id == "e30club" ? Redline.PowerSpec.Club : id == "e30stage2" ? Redline.PowerSpec.Stage2 : Redline.PowerSpec.Classic);
             car.transform.rotation = Quaternion.Euler(turn);        // somebody may have left it on its side
             Hole(car.gameObject, kind.size);
             spawned.Add(car);
+            InstallPassengerDoor(car);
             Of(car).owner = owner;
             if (owner == 0)
                 return;

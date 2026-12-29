@@ -145,7 +145,7 @@ namespace DeadSix
             if (!Net.Online || !Net.IsHost || Net.Code == "")
                 return;
             MenuScreen.Words(sheet, "Join code", Edge, down, 120, Tall, 22, MenuScreen.white);
-            MenuScreen.Words(sheet, Net.Code, Edge + 120, down, 220, Tall, 24, MenuScreen.gold, FontStyle.Bold);
+            MenuScreen.Words(sheet, Net.PrivateRaid ? "Private raid" : Net.Code, Edge + 120, down, 220, Tall, 24, MenuScreen.gold, FontStyle.Bold);
             Ui.Button(sheet, "Copy", Edge + Inside - 100, down, 100, Tall, Style.blue, () => GUIUtility.systemCopyBuffer = Net.Code, 22);
             down += Tall + Gap;
         }

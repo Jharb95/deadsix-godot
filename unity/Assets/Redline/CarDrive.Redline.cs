@@ -16,7 +16,8 @@ namespace DeadSix
         public string Model => !Sim ? kind.name : Sim.Club ? "E30 Club" : Sim.Stage2 ? "E30 Stage 2" : "E30 Classic";
         Hud messages;
         bool clockSet;
-        float oldStep;
+        static int activeE30s;
+        static float oldStep;
 
         internal void InstallRedline()
         {
@@ -37,7 +38,9 @@ namespace DeadSix
         void StartClock()
         {
             if (clockSet) return;
-            oldStep = Time.fixedDeltaTime;
+            // One Unity physics clock for all awake cars. A nearby parked car
+            // can briefly wake and settle while the driver keeps moving.
+            if (activeE30s++ == 0) oldStep = Time.fixedDeltaTime;
             Time.fixedDeltaTime = Redline.E30.Dt;
             clockSet = true;
         }
@@ -45,8 +48,17 @@ namespace DeadSix
         void RestoreClock()
         {
             if (!clockSet) return;
-            Time.fixedDeltaTime = oldStep;
+            if (--activeE30s == 0) Time.fixedDeltaTime = oldStep;
             clockSet = false;
+        }
+
+        internal void ObserveRedline(PowerSpec spec, bool running, bool braking, int selectedGear, float boost, float spray, float bottle)
+        {
+            // Ownership passed to another driver. Their rigidbody is authoritative.
+            // Never wake a second solver for the same vehicle on this computer.
+            RestoreClock();
+            Motor.Cockpit = false;
+            Sim.Observe(this, spec, running, braking, selectedGear, boost, spray, bottle);
         }
 
         void StopRedline()
@@ -73,7 +85,7 @@ namespace DeadSix
 
         public void Package(bool club, bool announce = true)
         {
-            if (!Sim) return;
+            if (!Sim || Net.PrivateRaid && (!Net.CanUseClub || !car.DrivingHere || car.whose != "")) return;
             Sim.SetClub(club);
             if (announce) Say(club ? "E30 Club    /    320 PS    /    Turbo + nitrous" : "E30 Classic    /    200 PS    /    Naturally aspirated");
         }
@@ -88,7 +100,7 @@ namespace DeadSix
         internal void RedlineKeys()
         {
             if (Time.timeScale <= 0f) return;
-            if (Controls.Pressed(Key.B)) Package(!Sim.Club);
+            if (Net.CanUseClub && Controls.Pressed(Key.B)) Package(!Sim.Club);
             if (Controls.Pressed(Key.G)) {
                 Sim.Assist = !Sim.Assist;
                 Say(Sim.Assist ? "Driving assists on" : "Driving assists off");
@@ -241,6 +253,7 @@ namespace DeadSix
 
         void RedlineStep(float dt)
         {
+            if (!driven && Sim.Running) Sim.SetIgnition(false);
             bool live = driven && (Controls.enabled || Controls.legsOnly);
             var input = new DriverInput {
                 gas = live ? (both ? 1f : Mathf.Max(gas,0f)) : 0,

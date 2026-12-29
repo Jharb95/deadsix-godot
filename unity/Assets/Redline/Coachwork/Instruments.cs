@@ -8,7 +8,6 @@ namespace Redline
         const int Vinyl=18, Hide=19, Scale=20, Fluorescent=21, Legend=22, Emboss=23, Textile=24, Piping=25;
         const float DialRadius=.057f, ArcDegrees=244;
         static Vector3 Dial(int dial)=>new(dial==0?-.435f:-.295f,.984f,.437f);
-        static readonly Transform[] pointers=new Transform[2];
         static Mesh needle;
 
         static void CabinMaterials()
@@ -164,7 +163,7 @@ namespace Redline
             Face(Fluorescent,-Y*.012f-X*.0018f,-Y*.012f+X*.0018f,
                 Y*.053f+X*.0007f,Y*.053f-X*.0007f,-Z);
         }
-        public static void Instruments(float kmh,float rpm)
+        internal static void Instruments(Transform[] pointers,float kmh,float rpm)
         {
             if(!pointers[0])return;
             pointers[0].localRotation=Quaternion.Euler(0,0,ArcDegrees*(.5f-Clamp01(Abs(kmh)/260)));
