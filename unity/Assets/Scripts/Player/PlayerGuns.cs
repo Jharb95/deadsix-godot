@@ -431,6 +431,13 @@ namespace DeadSix
         /// <summary>What others see your hands doing, and how far along it is.</summary>
         public Doing Now(out float progress)
         {
+            // "when you put your hands up, there isn't an animation for it when you're viewing the character in third person" (Muzz):
+            // only the raid told the others, so the soldier you watch from behind never heard of it
+            if (handsUp && stowed)
+            {
+                progress = -1f;
+                return Doing.HandsUp;
+            }
             var d = left.Now(out progress);
             if (d == 0 && ReloadShown >= 0f)
             {

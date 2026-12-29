@@ -34,6 +34,9 @@ namespace DeadSix
         /// <summary>Where the camera is on its way across: 1 over the right shoulder, -1 over the left.</summary>
         public float Side { get; private set; }
 
+        /// <summary>The soldier you watch.</summary>
+        public Soldier Me => me;
+
         Player player;
         Soldier me;
         Camera cam;
