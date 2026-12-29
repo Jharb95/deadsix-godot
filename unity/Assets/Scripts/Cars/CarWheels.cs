@@ -21,6 +21,7 @@ namespace DeadSix
         public float standing = 0.6f;                   // share of the grip sideways while it hardly moves: stiff tires shake a standing car
         public float brakes = 1.9f, frontBrakes = 0.72f;            // how hard it brakes, in g, and the share of the front wheels
         public float handbrake = 0.5f;                  // share of the grip sideways the rear tires keep while you pull it
+        public float handTurn = 2.4f, handPush = 0.7f;  // the handbrake turns it this fast (radians a second) towards where you steer, and how hard it is pushed there. 0: only the tires turn it
         public float caught = 0.3f;                     // seconds until they hold again after you let go
         public float agile = 5f, stability = 5f;        // how eagerly the nose follows your hands, and how hard a slide is calmed down
 
