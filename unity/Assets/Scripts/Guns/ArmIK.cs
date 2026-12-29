@@ -109,7 +109,9 @@ namespace DeadSix
         public float close;
         readonly Vector3[] bendAbout = new Vector3[Grips.Joints];      // the line across the knuckles, as each finger joint sees it
         const float SmallHand = 0.091f;                 // metres, as MadeFor
-        const float SmallThumbDown = 0.4f;
+        const float SmallThumbDown = 0.32f;
+        /// <summary>0 for the smallest hand there is, 1 for one as big as the grips were made for.</summary>
+        public float Big => Mathf.InverseLerp(SmallHand, MadeFor, fingersTo.magnitude);
         const float MostBent = 105f;                    // degrees: no joint is curled further than this
         /// <summary>
         /// 1: the first finger is on the trigger, inside the guard, and the thumb is wrapped around the grip below it. The grips
@@ -117,8 +119,11 @@ namespace DeadSix
         /// </summary>
         public float trigger;
         // degrees for each joint: about the line across the knuckles, about the line out of the palm, about the line along the hand
-        static readonly Vector3[] IndexIn = { new Vector3(16, 0, 0), new Vector3(36, 0, 0), new Vector3(16, 0, 0) };
-        static readonly Vector3[] ThumbDown = { new Vector3(-15, 30, 0), new Vector3(0, 0, 0), new Vector3(0, 0, 0) };
+        static readonly Vector3[] IndexIn = { new Vector3(16, 0, 0), new Vector3(0, 0, 0), new Vector3(0, 0, 0) };
+        // and then each joint of that finger about the line up the knuckles, towards the palm: it starts out along the frame, hooks
+        // in front of the trigger and comes back towards the wrist, instead of pointing out of the other side of the guard
+        static readonly float[] IndexHook = { -15f, 60f, 40f };
+        static readonly Vector3[] ThumbDown = { new Vector3(-15, 38, 0), new Vector3(0, 0, 0), new Vector3(0, 0, 0) };
         readonly Vector3[] outOfPalm = new Vector3[Grips.Joints], alongHand = new Vector3[Grips.Joints];
         readonly Vector3 palmWay;                       // out of the palm, as the hand was made
         const float MadeFor = 0.1154f;                  // the grips were fitted to a hand this long, from the wrist to the middle knuckle
@@ -165,13 +170,20 @@ namespace DeadSix
                     var by = (i < 3 ? ThumbDown[i] : IndexIn[i - 3]) * trigger;
                     if (i == 0)         // a small hand's thumb is already against the grip: brought in as far as a big one's, it's inside it
                     {
-                        var big = Mathf.InverseLerp(SmallHand, MadeFor, fingersTo.magnitude);
-                        by.x *= big;
-                        by.y *= Mathf.Lerp(SmallThumbDown, 1f, big);     // and brought down as far, it lies across the next finger
+                        by.x *= Big;
+                        by.y *= Mathf.Lerp(SmallThumbDown, 1f, Big);     // and brought down as far, it lies across the next finger
                     }
                     joint = joint * Quaternion.AngleAxis(by.x, bendAbout[i]) * Quaternion.AngleAxis(by.y, outOfPalm[i]) * Quaternion.AngleAxis(by.z, alongHand[i]);
                 }
                 fingers[i].localRotation = Axes.Flip(arm.fingerRests[i] * joint);
+            }
+            if (trigger > 0f)
+            {
+                var up = (fingers[3].position - fingers[12].position).normalized;
+                // which way round is towards the palm: the way the next finger is curled
+                var palm = Vector3.Dot(Vector3.Cross(up, fingers[4].position - fingers[3].position), fingers[8].position - fingers[6].position) > 0f ? 1f : -1f;
+                for (var i = 0; i < 3; i++)
+                    fingers[3 + i].rotation = Quaternion.AngleAxis(palm * IndexHook[i] * trigger, up) * fingers[3 + i].rotation;
             }
         }
 

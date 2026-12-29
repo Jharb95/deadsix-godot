@@ -637,7 +637,7 @@ namespace DeadSix
         static readonly Vector3 CarryElbow = new Vector3(-0.30f, -1f, -0.75f);
         const float CarryWrist = 0.6f;             // radians
         internal const float BareCurlFront = 1.2f, BareCloseFront = 0.010f;
-        internal const float BareCurlPistol = 1.2f;         // a pistol's grip is thicker than a rifle's
+        internal const float BareCurlPistol = 1.2f;         // a pistol's grip is thicker than a rifle's: a small hand's fingertips go into it
         internal const float BareCurl = 1.6f, BareClose = 0.02f;            // hands without gloves close further and sit closer, see ArmBones
         const float NeckMost = 0.14f;               // how far the neck bends to the sights, in radians: more than this and a bare neck looks stretched
         const float GunToEye = 0.22f;               // the gun comes the rest of the way, at most this far
@@ -701,7 +701,7 @@ namespace DeadSix
         void PoseArms(Place g, bool pistol, float sprint, float loading, Vector3 mix)
         {
             if (arms[1].curl != 1f)
-                arms[1].curl = pistol ? BareCurlPistol : BareCurl;
+                arms[1].curl = pistol ? Mathf.Lerp(BareCurlPistol, BareCurl, arms[1].Big) : BareCurl;
             var left = Grips.Get(gunId, "L");
             var right = Grips.Get(gunId, "R");
             var aim = Calc.Ease(aim01);

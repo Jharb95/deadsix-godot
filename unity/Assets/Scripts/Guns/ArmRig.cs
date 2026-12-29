@@ -66,7 +66,7 @@ namespace DeadSix
         {
             var id = gun.stats.id;
             if (right.curl != 1f)
-                right.curl = gun.stats.OneHanded ? SoldierBody.BareCurlPistol : SoldierBody.BareCurl;
+                right.curl = gun.stats.OneHanded ? Mathf.Lerp(SoldierBody.BareCurlPistol, SoldierBody.BareCurl, right.Big) : SoldierBody.BareCurl;
             var leftHand = gun.stats.OneHanded ? Resting(id, at) : Grips.Get(id, "L");
             var rightHand = Grips.Get(id, "R");
             if (reload >= 0f)
