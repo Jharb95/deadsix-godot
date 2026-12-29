@@ -35,7 +35,7 @@ namespace DeadSix
         /// <summary>The line of keys on the screen while you're in one.</summary>
         public static string Keys => Mine && Mine.Passenger ?
             "PASSENGER     V cockpit     C views     E get out when stopped" : Mine && Mine.Drive && Mine.Drive.Sim ?
-            "W S drive and brake     A D steer     SPACE handbrake     V cockpit     C views     E exit\n" + (!Net.CanUseClub ? "Classic / Stage 2     " : "B Classic / Club     SHIFT Club nitrous     ") + "L lights     G assists     J transmission     [ ] shift" : "W S drive and brake     A D steer     SPACE handbrake     W + S burnout     " + (Mine && Mine.Drive && Mine.Drive.HasTurbo ? "SHIFT turbo     " : "") + "V camera     E get out when you stand still\nIn the air:  W nose down     S nose up     A D roll     SPACE + A D spin";
+            "W S drive and brake     A D steer     SPACE handbrake     V cockpit     C views     E exit\n" + (!Net.CanUseClub ? "Classic / Stage 2     " : "B Classic / Club     SHIFT Club nitrous     ") + "U tune     L lights     G assists     J transmission     [ ] shift" : "W S drive and brake     A D steer     SPACE handbrake     W + S burnout     " + (Mine && Mine.Drive && Mine.Drive.HasTurbo ? "SHIFT turbo     " : "") + "V camera     E get out when you stand still\nIn the air:  W nose down     S nose up     A D roll     SPACE + A D spin";
 
         /// <summary>The car you're sitting in, or null.</summary>
         public static Car Mine { get; private set; }

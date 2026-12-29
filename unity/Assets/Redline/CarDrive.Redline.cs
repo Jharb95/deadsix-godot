@@ -87,7 +87,19 @@ namespace DeadSix
         {
             if (!Sim || Net.PrivateRaid && (!Net.CanUseClub || !car.DrivingHere || car.whose != "")) return;
             Sim.SetClub(club);
-            if (announce) Say(club ? "E30 Club    /    430 PS    /    Turbo + nitrous" : "E30 Classic    /    270 PS    /    Naturally aspirated");
+            if (announce) Say(club ? $"E30 Club    /    {Sim.Power}    /    Turbo + nitrous" : $"E30 Classic    /    {Sim.Power}    /    Naturally aspirated");
+        }
+
+        public static string TuneName(bool factory) => factory ? "Redline tune" : "Dead Six tune";
+
+        /// <summary>Ours or his, see Redline.E30.Factory. It is remembered for the next E30 too.</summary>
+        public void Tune(bool factory, bool announce = true)
+        {
+            if (!Sim) return;
+            Redline.E30.FactoryChosen = factory;
+            Sim.SetTune(factory);
+            if (announce) Say(factory ? $"Redline tune    /    {Sim.Litres} L   {Sim.Power}    /    its own springs and brakes"
+                                      : $"Dead Six tune    /    {Sim.Litres} L   {Sim.Power}    /    the Falke's springs, brakes and handbrake");
         }
 
         public void ToggleLog()
@@ -101,6 +113,7 @@ namespace DeadSix
         {
             if (Time.timeScale <= 0f) return;
             if (Net.CanUseClub && Controls.Pressed(Key.B)) Package(!Sim.Club);
+            if (Controls.Pressed(Key.U)) Tune(!Sim.Factory);
             if (Controls.Pressed(Key.G)) {
                 Sim.Assist = !Sim.Assist;
                 Say(Sim.Assist ? "Driving assists on" : "Driving assists off");
@@ -147,8 +160,19 @@ namespace DeadSix
                 c.transform.localPosition = w.rest + Vector3.up * tune.bump;
                 c.radius = w.radius;
                 var spring = c.suspensionSpring;
-                spring.spring = (w.front ? setup.frontSpring : setup.rearSpring) * Sim.SpringScale;
-                spring.damper = (w.front ? setup.frontDamper : setup.rearDamper) * Sim.DamperScale;
+                if (Sim.Factory)
+                {
+                    spring.spring = (w.front ? setup.frontSpring : setup.rearSpring) * Sim.SpringScale;
+                    spring.damper = (w.front ? setup.frontDamper : setup.rearDamper) * Sim.DamperScale;
+                }
+                else
+                {
+                    // our tune: the Falke's springs and dampers, as BuildColliders makes them. The Club's are still a little stiffer
+                    var carries = w.share * Sim.EffectiveMass;
+                    var stiff = carries * G / tune.droop;
+                    spring.spring = stiff * Sim.SpringScale;
+                    spring.damper = 2f * tune.damping * Mathf.Sqrt(stiff * carries) * Sim.DamperScale;
+                }
                 c.suspensionSpring = spring;
             }
             if (rolls[0].enabled) rolls[0].ResetSprungMasses();
@@ -237,7 +261,10 @@ namespace DeadSix
                 float toe = Turned * lockAngle / Lock;
                 Sim.Tires[i].toe = toe;
                 float torque = w.front ? 0f : axleTorque * .5f + w.side * Sim.Transfer;
-                float stop = (w.front ? setup.frontBrake : setup.rearBrake) * (Sim.Club ? 1.18f : 1f)
+                // our tune: the Falke's brakes, as strong as its tires (Roll in CarWheels.cs)
+                float most = Sim.Factory ? (w.front ? setup.frontBrake : setup.rearBrake)
+                    : tune.brakes * Sim.EffectiveMass * G * (w.front ? tune.frontBrakes : 1f - tune.frontBrakes) / 2f * w.radius;
+                float stop = most * (Sim.Club ? 1.18f : 1f)
                     * brake * Mathf.Lerp(1f, locks[i], RedlineAssist);
                 // A nonzero brake command at standstill engages PhysX's
                 // stationary brake. Apply rolling drag only to moving wheels.
@@ -247,8 +274,12 @@ namespace DeadSix
                 ApplyWheel(rolls[i], w, toe, torque, stop, weight, pulled, resting, moving,
                     RedlineGrip(w.front), setup.lateralGrip);
             }
-            LinkAxle(0, setup.frontAntiRoll);
-            LinkAxle(2, setup.rearAntiRoll);
+            // The Falke has no bars between left and right: its springs alone hold it up, and with a bar the tail slid much further (PR 180)
+            if (Sim.Factory)
+            {
+                LinkAxle(0, setup.frontAntiRoll);
+                LinkAxle(2, setup.rearAntiRoll);
+            }
         }
 
         void RedlineStep(float dt)
@@ -288,7 +319,8 @@ namespace DeadSix
             float axleTorque = Sim.StepPowertrain(Turned, request);
             DriveRedlineWheels(dt, axleTorque);
             if (driven && Down >= 2 && !Burning) Calm(turn, velocity);
-            if (driven && Down >= 3 && handbrake && !Burning && tune.handTurn > 0f) Swing(turn, tune.handTurn, tune.handPush);       // the Falke's slightly sharper handbrake turn
+            // the Falke's slightly sharper handbrake turn. On his tune only the Stage 2 has it, as he made it
+            if ((!Sim.Factory || Sim.Stage2) && driven && Down >= 3 && handbrake && !Burning && tune.handTurn > 0f) Swing(turn, tune.handTurn, tune.handPush);
             if (driven && Down >= 3 && !handbrake && !Burning) TurnIn(turn, velocity);
             if (!Flying) StayUp(turn);
             steer = rawSteer;
