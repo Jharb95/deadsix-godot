@@ -514,6 +514,7 @@ namespace DeadSix
 
         /// <summary>Another camera that's looking at the city, such as a body cam.</summary>
         public Vector3? alsoFrom;
+        internal bool Daylight { get; set; }
 
         public void See(Vector3 from)
         {
@@ -525,11 +526,19 @@ namespace DeadSix
             }
             foreach (var l in lamps)
                 l.enabled = (l.transform.position - from).sqrMagnitude < LampsOn * LampsOn || alsoFrom is Vector3 other && (l.transform.position - other).sqrMagnitude < LampsOn * LampsOn;
-            // people, guns and loose things get the light of where you are
+            SetAmbient(from);
+        }
+
+        // Keep a single ambient sample for the frame, including after travel.
+        internal void SetAmbient(Vector3 from)
+        {
             var here = LightAt(from);
+            bool outsideByDay = Daylight && file != null && file.RoomAt(from, out _) == 0;
+            if (outsideByDay)
+                here = Color.Lerp(here, new Color(.55f, .63f, .76f), Mathf.Clamp01(here.b / .56f));
             RenderSettings.ambientSkyColor = here * 1.15f;
             RenderSettings.ambientEquatorColor = here;
-            RenderSettings.ambientGroundColor = here * 0.55f;
+            RenderSettings.ambientGroundColor = here * (outsideByDay ? .54f : .55f);
         }
 
         /// <summary>How much light there is at a place, from the sky and from lamps that aren't real ones. The same sums as in CityLook.hlsl.</summary>

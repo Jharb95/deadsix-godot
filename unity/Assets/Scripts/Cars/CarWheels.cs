@@ -38,7 +38,7 @@ namespace DeadSix
         /// <summary>It stands on Unity's wheels.</summary>
         public bool OnColliders => rolls != null;
         /// <summary>Times its weight: what the tires hold in a bend.</summary>
-        float Holds => OnColliders ? tune.side : kind.grip * Setup.grip * Setup.corner;
+        float Holds => OnColliders ? tune.side * (Sim ? RedlineGrip(true) * Sim.Tuning.lateralGrip : 1f) : kind.grip * Setup.grip * Setup.corner;
 
         void BuildColliders()
         {
@@ -95,6 +95,7 @@ namespace DeadSix
                 c.GetWorldPose(out var middle, out _);
                 w.up = transform.InverseTransformPoint(middle).y - w.rest.y;
                 w.spin = c.rpm * (Mathf.PI / 30f);
+                w.along = w.across = 0f;
                 w.down = c.GetGroundHit(out var hit);
                 (w.press, w.slides) = (0f, 0f);
                 locks[i] = Mathf.MoveTowards(locks[i], 1f, Time.fixedDeltaTime * 6f);
@@ -103,8 +104,9 @@ namespace DeadSix
                 Down++;
                 (w.at, w.normal, w.press) = (hit.point, hit.normal, hit.force);
                 var v = Body.GetPointVelocity(hit.point);
-                var along = Vector3.Dot(v, hit.forwardDir);
-                w.slides = new Vector2(w.spin * w.radius - along, Vector3.Dot(v, hit.sidewaysDir)).magnitude;
+                var along = w.along = Vector3.Dot(v, hit.forwardDir);
+                w.across = Vector3.Dot(v, hit.sidewaysDir);
+                w.slides = new Vector2(w.spin * w.radius - along, w.across).magnitude;
                 // a wheel that stands while the road goes by has locked: let the brake go a little, as a real car does
                 if (Mathf.Abs(along) > 3f && Mathf.Abs(w.spin * w.radius) < Mathf.Abs(along) * 0.7f)
                     locks[i] = Mathf.MoveTowards(locks[i], 0.35f, Time.fixedDeltaTime * 14f);
@@ -139,8 +141,7 @@ namespace DeadSix
             var force = E30 && !Burning ? SportEngine(drive, speed, dt) : Engine(drive, parts > 0f ? turns / parts : speed, dt) * (Burning ? 1.3f : 1f);
             if (Boost > 0f)
                 force *= 1f + Boost * Setup.turboGain;
-            loose = Mathf.MoveTowards(loose, pulled ? 1f : 0f, dt / (pulled ? 0.08f : Mathf.Max(tune.caught, 0.02f)));
-            var moving = Mathf.InverseLerp(1.5f, 10f, Body.linearVelocity.magnitude);
+            float moving = TireResponse(dt, pulled);
             var resting = driven && drive == 0f && brake == 0f && Mathf.Abs(speed) < 0.6f;
             for (var i = 0; i < 4; i++)
             {
@@ -151,25 +152,39 @@ namespace DeadSix
                 var stop = brake * tune.brakes * kind.mass * G * (w.front ? tune.frontBrakes : 1f - tune.frontBrakes) / 2f * w.radius * locks[i];
                 if (drive == 0f)
                     stop += kind.mass * G * 0.05f * part * w.radius;            // the engine slows it down
-                if (!driven || resting)
-                    stop += weight * w.radius * 2f;                             // it stands, on a hill too
-                else if (pulled && !w.front)
-                    (torque, stop) = (0f, stop + weight * w.radius * tune.forward * 2f);        // locked
-                else if (Burning && w.front)
-                    stop += weight * w.radius * tune.forward * 2f;
-                c.steerAngle = w.front ? Turned : 0f;
-                c.motorTorque = torque;
-                c.brakeTorque = stop;
-                var side = tune.side * Mathf.Lerp(tune.standing, 1f, moving);
-                var ahead = tune.forward;
-                if (!w.front)
-                {
-                    side *= tune.rear * Mathf.Lerp(1f, tune.handbrake, loose) * (Burning ? 0.3f : 1f);
-                    ahead *= Burning ? 0.35f : 1f;      // they spin on the spot
-                }
-                c.sidewaysFriction = Curve(tune.sideBest, tune.sideGone, side);
-                c.forwardFriction = Curve(tune.forwardBest, tune.forwardGone, ahead);
+                ApplyWheel(c, w, w.front ? Turned : 0f, torque, stop, weight, pulled, resting, moving);
             }
+        }
+
+        // The Falke and both E30 packages share the same breakaway and
+        // recovery times, rear lock, low-speed response and slip curves.
+        float TireResponse(float dt, bool pulled)
+        {
+            loose = Mathf.MoveTowards(loose, pulled ? 1f : 0f, dt / (pulled ? 0.08f : Mathf.Max(tune.caught, 0.02f)));
+            return Mathf.InverseLerp(1.5f, 10f, Body.linearVelocity.magnitude);
+        }
+
+        void ApplyWheel(WheelCollider c, Wheel w, float steerAngle, float torque, float stop,
+            float weight, bool pulled, bool resting, float moving, float grip = 1f, float lateral = 1f)
+        {
+            if (!driven || resting)
+                stop += weight * w.radius * 2f;                             // it stands, on a hill too
+            else if (pulled && !w.front)
+                (torque, stop) = (0f, stop + weight * w.radius * tune.forward * 2f);        // locked
+            else if (Burning && w.front)
+                stop += weight * w.radius * tune.forward * 2f;
+            c.steerAngle = steerAngle;
+            c.motorTorque = torque;
+            c.brakeTorque = stop;
+            var side = tune.side * grip * lateral * Mathf.Lerp(tune.standing, 1f, moving);
+            var ahead = tune.forward * grip;
+            if (!w.front)
+            {
+                side *= tune.rear * Mathf.Lerp(1f, tune.handbrake, loose) * (Burning ? 0.3f : 1f);
+                ahead *= Burning ? 0.35f : 1f;      // they spin on the spot
+            }
+            c.sidewaysFriction = Curve(tune.sideBest, tune.sideGone, side);
+            c.forwardFriction = Curve(tune.forwardBest, tune.forwardGone, ahead);
         }
     }
 }

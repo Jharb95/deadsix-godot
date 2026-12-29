@@ -60,6 +60,7 @@ namespace DeadSix
             public bool down;                           // it touches the ground
             public Vector3 at, normal;
             public float press;                         // newtons
+            public float along, across;                      // road speed along each contact axis (m/s)
             public float slides;                        // metres a second between the tire and the road
         }
 
@@ -80,6 +81,7 @@ namespace DeadSix
 
         void Balance()
         {
+            if (Sim) { Sim.ApplyTuning(Sim.Tuning); return; }
             // A repeated assignment of the original vector can be a no-op after
             // the collider mass properties update. Reset before applying the fixed centre.
             Body.ResetCenterOfMass();
@@ -194,7 +196,7 @@ namespace DeadSix
         static void Forget() => all.Clear();
 
         void OnEnable() => all.Add(this);
-        void OnDisable() { ReleaseBrake(); ResetTurbo(); all.Remove(this); }
+        void OnDisable() { StopRedline(); ReleaseBrake(); ResetTurbo(); all.Remove(this); }
         void OnDestroy() => Destroy(slippery);
 
         /// <summary>hubs: the middles of the wheels in the car's own space: front left, front right, rear left, rear right.</summary>
@@ -227,13 +229,15 @@ namespace DeadSix
             Body.inertiaTensor = kind.mass / 12f * new Vector3(Setup.pitch * (s.y * s.y + s.z * s.z), Setup.yaw * (s.x * s.x + s.z * s.z), Setup.roll * (s.x * s.x + s.y * s.y));
             Body.inertiaTensorRotation = Quaternion.identity;
             stockCenter = Body.centerOfMass;
-            BuildColliders();
+            // InstallRedline builds its colliders after loading the E30 hub positions.
+            if (kind != CarKind.Redline) BuildColliders();
         }
 
         // ================================================================= standing still, and starting again
         /// <summary>From now on this computer moves it.</summary>
         public void Wake()
         {
+            if (Sim) StartClock();
             remote = false;
             still = 0f;
             if (!Parked)
@@ -252,6 +256,7 @@ namespace DeadSix
         {
             ReleaseBrake();
             Parked = true;
+            RestoreClock();
             ResetTurbo();
             Hold();
             gas = steer = Push = Revs = AirTime = 0f;
@@ -275,6 +280,7 @@ namespace DeadSix
             if (!Parked)
                 Park();
             transform.SetPositionAndRotation(at, turn);
+            if (Sim) { ResetRedlineWheels(); Sim.ResetAt(at,turn); Recorder.Reset(); }
             Down = Vector3.Dot(turn * Vector3.up, Vector3.up) > 0.7f ? 4 : 0;
             foreach (var w in wheels)
                 w.up = 0f;
@@ -295,6 +301,7 @@ namespace DeadSix
         {
             if (!Body || Parked && !remote)
                 return;
+            if (Sim && !remote) { RedlineStep(dt); return; }
             Vector3 at = Body.position;
             var turn = Body.rotation;
             Down = 0;
@@ -427,7 +434,7 @@ namespace DeadSix
         }
 
         // ================================================================= the engine and the tires
-        void TurnWheels(Vector3 going, float dt)
+        float TurnWheels(Vector3 going, float dt)
         {
             var speed = Mathf.Abs(going.z);
             var reduction = Mathf.InverseLerp(12.5f, 25f, speed) * (0.4f + 0.6f * Mathf.Abs(steer));
@@ -444,7 +451,10 @@ namespace DeadSix
             // in a slide the wheels turn into it by themselves, as real ones do
             var caster = Mathf.Abs(drift) > 3f && Down > 0 ? Mathf.Clamp(drift, -Lock, Lock) * 0.55f * (1f - Mathf.Abs(wheelSteer) * 0.6f) : 0f;
             if(E30 && !RearLocked) caster*=1.24f*Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(3f,7f,Mathf.Abs(drift)));
-            Turned = Mathf.MoveTowards(Turned, Mathf.Clamp(wheelSteer * most + caster, -Lock, Lock), dt * 190f * boost * Setup.hands);
+            if (Sim) caster *= RedlineAssist;
+            var target = Mathf.Clamp(wheelSteer * most + caster, -Lock, Lock);
+            Turned = Mathf.MoveTowards(Turned, target, dt * 190f * boost * Setup.hands);
+            return target;
         }
 
         /// <summary>Newtons at the wheels.</summary>
@@ -624,6 +634,18 @@ namespace DeadSix
             }
         }
 
+        // Share the Falke yaw response. Redline also exposes a driver assist
+        // strength and records the corrective torque about its local Y axis.
+        void HandlingYaw(Vector3 axis, float acceleration)
+        {
+            if (Sim)
+            {
+                acceleration *= RedlineAssist;
+                Sim.AssistYawTorque += acceleration * Body.inertiaTensor.y;
+            }
+            Body.AddTorque(axis * acceleration, ForceMode.Acceleration);
+        }
+
         /// <summary>Damp rotation into a slide, leaving the driver free to countersteer.</summary>
         void Calm(Quaternion turn, Vector3 velocity)
         {
@@ -634,7 +656,7 @@ namespace DeadSix
             {
                 float fade=Mathf.InverseLerp(6f,3f,going.z)*Mathf.InverseLerp(1.5f,4.5f,Mathf.Abs(going.x));
                 var axis=turn*Vector3.up;
-                Body.AddTorque(axis*(-Vector3.Dot(Body.angularVelocity,axis)*fade*7f),ForceMode.Acceleration);
+                HandlingYaw(axis, -Vector3.Dot(Body.angularVelocity,axis)*fade*7f);
             }
             if (going.z < 5f)
                 return;
@@ -647,7 +669,7 @@ namespace DeadSix
                 // Resist the return swing as the rear tires hook up. Driver
                 // steering takes priority. No heading or velocity is imposed.
                 if(E30 && !handbrake && Mathf.Abs(steer)<.1f)
-                    Body.AddTorque(up*(-spins*4f*Mathf.InverseLerp(1f,8f,Mathf.Abs(drift))),ForceMode.Acceleration);
+                    HandlingYaw(up, -spins*4f*Mathf.InverseLerp(1f,8f,Mathf.Abs(drift)));
                 return;
             }
             float damping = wild * 7f;
@@ -673,7 +695,7 @@ namespace DeadSix
                     damping+=(RearLocked ? held : catchGain)*input*Mathf.InverseLerp(5f,10f,going.z);
                 }
             }
-            Body.AddTorque(up * (-spins * damping), ForceMode.Acceleration);
+            HandlingYaw(up, -spins * damping);
         }
 
         /// <summary>
@@ -691,7 +713,7 @@ namespace DeadSix
             var now = Vector3.Dot(Body.angularVelocity, up);
             var drift = Mathf.Abs(Mathf.Atan2(going.x, going.z)) * Mathf.Rad2Deg;
             var eager = Agile * Mathf.InverseLerp(3f, 7f, going.z) * (1f - Mathf.InverseLerp(9f, 16f, drift));
-            Body.AddTorque(up * ((want - now) * eager), ForceMode.Acceleration);
+            HandlingYaw(up, (want - now) * eager);
         }
 
         /// <summary>The tail comes around, towards the side you steer: with the handbrake while you drive, or in a burnout on the spot.</summary>

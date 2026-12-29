@@ -15,6 +15,9 @@ namespace UnityEngine
         public static void SetGlobalFloat(string n, float v) { }
         public static void SetGlobalTexture(string n, Texture t) { if (!t) throw new ArgumentNullException(n); }
         public static void SetGlobalVectorArray(string n, Vector4[] v) { }
+        public static void SetGlobalVector(int id, Vector4 v) { }
+        public static void SetGlobalVector(string n, Vector4 v) { }
+        public bool isSupported => true;
     }
 
     public class Material : Object
@@ -37,6 +40,10 @@ namespace UnityEngine
         public bool HasTexture(string n) => HasTexture(Shader.PropertyToID(n));
         public void SetFloat(int id, float v) { }
         public void SetFloat(string n, float v) { }
+        public float GetFloat(int id) => 0f;
+        public float GetFloat(string n) => 0f;
+        public void SetMatrix(string n, Matrix4x4 m) { }
+        public Texture mainTexture { get; set; }
         public void SetVector(string n, Vector4 v) => SetVector(Shader.PropertyToID(n), v);
         public void SetVector(int id, Vector4 v) { }
         public void SetTexture(int id, Texture t) => kept[id] = t;
@@ -65,6 +72,8 @@ namespace UnityEngine
         internal Vector2[] uvs;
         public int vertexCount => points.Length;
         public void SetVertices(List<Vector3> v) => points = v.ToArray();
+        public void SetVertices(Vector3[] v) => points = (Vector3[])v.Clone();
+        public void SetTriangles(List<int> v, int i, bool bounds) => triangles = v.ToArray();
         public void Clear() => (points, uvs, triangles) = (new Vector3[0], new Vector2[0], new int[0]);
         public void SetNormals(List<Vector3> v) { }
         public void SetTangents(List<Vector4> v) => tangents = v.ToArray();
@@ -217,6 +226,7 @@ namespace UnityEngine
         public float spotAngle { get; set; }
         public float innerSpotAngle { get; set; }
         public LightShadows shadows { get; set; }
+        public float shadowStrength { get; set; } = 1f;
     }
 
     public enum CameraClearFlags { Skybox, SolidColor, Depth, Nothing }
@@ -250,7 +260,7 @@ namespace UnityEngine
     }
 
     public struct Ray { public Vector3 origin, direction; public Ray(Vector3 o, Vector3 d) => (origin, direction) = (o, d.normalized); }
-    public static class Screen { public static Resolution currentResolution => default; public static int width => 1920; public static int height => 1080; }
+    public static class Screen { public static Resolution currentResolution => default; public static int width => 1920; public static int height => 1080; public static bool fullScreen { get; set; } }
     public enum CursorLockMode { None, Locked, Confined }
     public static class Cursor { public static CursorLockMode lockState { get; set; } public static bool visible { get; set; } }
     public static class QualitySettings { public static int vSyncCount { get; set; } public static float lodBias { get; set; } public static int globalTextureMipmapLimit { get; set; } }
@@ -298,7 +308,8 @@ namespace UnityEngine
     public class ReflectionProbe : Behaviour { public int importance { get; set; } public Vector3 center { get; set; } public float blendDistance { get; set; } public Rendering.ReflectionProbeRefreshMode refreshMode { get; set; } public Rendering.ReflectionProbeTimeSlicingMode timeSlicingMode { get; set; } public Vector3 size { get; set; } public int resolution { get; set; } public bool hdr { get; set; } public int cullingMask { get; set; } public int RenderProbe() => 0; public Rendering.ReflectionProbeMode mode { get; set; } }
 
     // ---------------------------------------------------------------- sound
-    public class AudioClip : Object { public float length => 1f; }
+    public class AudioClip : Object { public float length => 1f; public static AudioClip Create(string name, int samples, int channels, int rate, bool stream) => new AudioClip { name = name }; }
+    public static class AudioSettings { public static int outputSampleRate => 48000; }
     public enum AudioRolloffMode { Logarithmic, Linear, Custom }
     public class AudioListener : Behaviour { public static bool pause { get; set; } public static float volume { get; set; } }
     public class AudioSource : Behaviour
@@ -436,11 +447,30 @@ namespace UnityEngine
         {
             var key = typeof(T).Name + path;
             if (!kept.TryGetValue(key, out var o))
-                kept[key] = o = Mini.File(() => Read(typeof(T), Path.Combine(Folder, path)));
+                kept[key] = o = Mini.File(() => Read(typeof(T), Where(path)));
             return (T)o;
         }
 
         public static void UnloadAsset(Object o) { }
+
+        static string[] others;
+
+        /// <summary>Unity looks in every folder called Resources. Ours is the first; the others (Redline, DeadSixGraphics) are only asked when it isn't there.</summary>
+        static string Where(string path)
+        {
+            var at = Path.Combine(Folder, path);
+            if (Directory.Exists(Path.GetDirectoryName(at)) && Directory.GetFiles(Path.GetDirectoryName(at), Path.GetFileName(at) + ".*").Length > 0)
+                return at;
+            others ??= Directory.GetDirectories(Path.Combine(Folder, ".."), "Resources", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
+                .Select(Path.GetFullPath).Where(f => f != Path.GetFullPath(Folder)).OrderBy(f => f, StringComparer.Ordinal).ToArray();
+            foreach (var f in others)
+            {
+                var there = Path.Combine(f, path);
+                if (Directory.Exists(Path.GetDirectoryName(there)) && Directory.GetFiles(Path.GetDirectoryName(there), Path.GetFileName(there) + ".*").Length > 0)
+                    return there;
+            }
+            return at;
+        }
 
         static readonly string[] Texts = { ".json", ".bytes", ".txt", ".csv", ".xml", ".html", ".hlsl", ".cginc", ".glslinc" };
 
@@ -469,7 +499,7 @@ namespace UnityEngine
                 o = new Shader();
             else if (typeof(Texture).IsAssignableFrom(kind) && (File.Exists(at + ".png") || File.Exists(at + ".jpg")))
                 o = new Texture2D(4, 4) { from = File.Exists(at + ".png") ? at + ".png" : at + ".jpg" };
-            if (o is null && at.Contains("/City/Cars/"))
+            if (o is null && (at.Contains("/City/Cars/") || kind == typeof(Redline.E30Profile)))
                 return null;                    // the game asks if they're there
             if (o is null)
                 Debug.LogError($"There is no {kind.Name} at {at}");

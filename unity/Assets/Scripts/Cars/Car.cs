@@ -33,7 +33,8 @@ namespace DeadSix
         const float LooksSide = 115f;                   // how far you can turn your head
 
         /// <summary>The line of keys on the screen while you're in one.</summary>
-        public static string Keys => "W S drive and brake     A D steer     SPACE handbrake     W + S burnout     " + (Mine && Mine.Drive && Mine.Drive.HasTurbo ? "SHIFT turbo     " : "") + "V camera     E get out when you stand still\nIn the air:  W nose down     S nose up     A D roll     SPACE + A D spin";
+        public static string Keys => Mine && Mine.Drive && Mine.Drive.Sim ?
+            "W S drive and brake     A D steer     SPACE handbrake     V cockpit     C views     E exit\nB Classic / Club     SHIFT Club nitrous     L lights     G assists     J transmission     [ ] shift" : "W S drive and brake     A D steer     SPACE handbrake     W + S burnout     " + (Mine && Mine.Drive && Mine.Drive.HasTurbo ? "SHIFT turbo     " : "") + "V camera     E get out when you stand still\nIn the air:  W nose down     S nose up     A D roll     SPACE + A D spin";
 
         /// <summary>The car you're sitting in, or null.</summary>
         public static Car Mine { get; private set; }
@@ -58,6 +59,16 @@ namespace DeadSix
                     return;
                 Drive = gameObject.AddComponent<CarDrive>();
                 Drive.Build(this, System.Array.ConvertAll(wheels.ToArray(), w => w.at));
+                if (kind == CarKind.Redline) {
+                    // Retain the seat, player hooks, shadows and collision rig. The
+                    // generated R6 body and spinning hubs replace both Falke LODs.
+                    foreach (var part in new[]{"Near","Far"})
+                        foreach (var r in Looks.Part(transform,part).GetComponentsInChildren<Renderer>(true))
+                            if (!r.transform.name.StartsWith("Shade")) r.forceRenderingOff = true;
+                    driver.localPosition = new Vector3(-.365f,1.166f,-.055f);
+                    steering.localPosition = new Vector3(-.365f,.94f,.35f);
+                    Drive.InstallRedline();
+                }
                 gameObject.AddComponent<CarSound>().Build(this);
             }
         }
@@ -110,6 +121,7 @@ namespace DeadSix
             car.kind = kind;
             car.Build(paint ?? kind.paint);
             car.open = open;
+            DeadSixGraphics.WorldLook.FinishCar(car);
             return car;
         }
 
@@ -446,7 +458,8 @@ namespace DeadSix
         {
             if (!Drive)
                 return;
-            Drive.driven = Drive.handbrake = Drive.both = false;
+            if (Drive.Sim && Drive.driven) Drive.Sim.SetIgnition(false);
+            Drive.driven = Drive.handbrake = Drive.both = Drive.turboRequested = false;
             Drive.gas = Drive.steer = 0f;
             Drive.lean = Vector2.zero;
         }
@@ -457,6 +470,7 @@ namespace DeadSix
         void Steering()
         {
             Drive.Wake();
+            if (Drive.Sim && !Drive.driven) Drive.Sim.SetIgnition(true);
             Drive.driven = true;
             Drive.gas = Controls.Gas;
             Drive.both = Controls.Burnout;
@@ -464,8 +478,11 @@ namespace DeadSix
             Drive.steer = Drive.lean.x;
             Drive.handbrake = Controls.Handbrake;
             Drive.turboRequested = Controls.Turbo;
-            if (Controls.CarView)
-                behind.Switch();
+            if (Controls.CarView) behind.Switch();
+            if (Drive.Sim && Controls.enabled) {
+                if (Controls.Pressed(UnityEngine.InputSystem.Key.C)) behind.NextView();
+                Drive.RedlineKeys();
+            }
         }
 
         void Update()

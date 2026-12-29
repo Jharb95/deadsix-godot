@@ -23,7 +23,15 @@ namespace DeadSix
         Action whenUsed;
         Action refresh;
 
-        public static bool Available => Application.isEditor || PlayerPrefs.GetInt("debug_unlocked") == 1;
+        const string Preference = "debug_unlocked";
+        public static bool Available => Application.isEditor || PlayerPrefs.GetInt(Preference) == 1;
+
+        public static void ToggleAvailability()
+        {
+            PlayerPrefs.SetInt(Preference, PlayerPrefs.GetInt(Preference) == 1 ? 0 : 1);
+            PlayerPrefs.Save();
+        }
+
         public static bool KeyPressed => Available && (Controls.Pressed(Key.F1) || Controls.Pressed(Key.Backquote));
 
         public bool Open => gameObject.activeSelf;
@@ -47,16 +55,14 @@ namespace DeadSix
             return m;
         }
 
-        /// <summary>The key combination that shows or hides it in finished copies. Returns what to tell the player, or null.</summary>
+        /// <summary>The key combination that locks it away or brings it back in finished copies. Returns what to tell the player, or null.</summary>
         public static string Unlock()
         {
             var k = Keyboard.current;
             if (k == null || !k.dKey.wasPressedThisFrame || !k.ctrlKey.isPressed || !k.altKey.isPressed || !k.shiftKey.isPressed)
                 return null;
-            var now = PlayerPrefs.GetInt("debug_unlocked") == 1 ? 0 : 1;
-            PlayerPrefs.SetInt("debug_unlocked", now);
-            PlayerPrefs.Save();
-            return now == 1 ? "Debug menu unlocked. Press F1 to open it." : "Debug menu locked";
+            ToggleAvailability();
+            return PlayerPrefs.GetInt(Preference) == 1 ? "Debug menu unlocked. Press F1 to open it." : "Debug menu locked";
         }
 
         void Frame()

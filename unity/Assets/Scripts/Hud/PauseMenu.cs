@@ -1,4 +1,5 @@
 using System;
+using DeadSixGraphics;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -10,7 +11,7 @@ namespace DeadSix
     /// </summary>
     public class PauseMenu : MonoBehaviour
     {
-        const float Wide = 520f, Edge = 32f, Inside = Wide - 2 * Edge, Tall = 54f, Gap = 10f;
+        const float Wide = 520f, Edge = 32f, Inside = Wide - 2 * Edge, Tall = 50f, Gap = 8f;
 
         static readonly string[] kinds = { "Guns", "Sound effects", "Zombies", "Vehicles", "Ambience", "Menu" };      // as Sfx.Kind
 
@@ -42,6 +43,8 @@ namespace DeadSix
             Slide("Field of view", 60f, 110f, () => Prefs.fieldOfView, v => Prefs.fieldOfView = Mathf.Round(v), v => v.ToString("0"));
             Pick("Crouch", () => Prefs.holdCrouch ? "Hold" : "Toggle", _ => Prefs.holdCrouch = !Prefs.holdCrouch);
             down += Gap;
+            Pick("Graphics", () => WorldLook.Label, WorldLook.Cycle);
+            Button(() => Screen.fullScreen ? "Windowed mode   (F11)" : "Fullscreen   (F11)", WorldLook.ToggleDisplay);
             Pick("Picture quality", () => Prefs.look.ToString(), way =>
             {
                 Prefs.look = (Smooth.Looks)Mathf.Clamp((int)Prefs.look + way, 0, 2);
@@ -56,6 +59,9 @@ namespace DeadSix
             sheet.sizeDelta = new Vector2(Wide, down);
             sheet.anchorMin = sheet.anchorMax = sheet.pivot = new Vector2(0, 0.5f);
             sheet.anchoredPosition = new Vector2(120, 0);
+            // Hosted matches can include extra team and join-code controls.
+            if (down > 1020f)
+                sheet.localScale = Vector3.one * (1020f / down);
             Sound();
             Update();
         }

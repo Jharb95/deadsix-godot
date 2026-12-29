@@ -106,16 +106,28 @@ void Surface(inout Surf s, float3 at, float3 n, float4 tint, float2 uv, int look
     float4 a = _CityLook[look * 4], b = _CityLook[look * 4 + 1], c = _CityLook[look * 4 + 2], d = _CityLook[look * 4 + 3];
     float2 place = uv * d.z;                            // in metres
     float4 soft = Blotch(place / 9.0), wide = Blotch(place / 31.0 + 0.37);
-    float3 color = SAMPLE_TEXTURE2D_ARRAY(_CitySurfaces, sampler_CitySurfaces, Down(uv), a.y).rgb;
-    float3 detail = SAMPLE_TEXTURE2D_ARRAY(_CitySurfaceDetail, sampler_CitySurfaces, Down(uv), a.y).rgb;
+    // At shallow angles a pixel covers many asphalt texels. Integrate a
+    // broader mip footprint for the colour and normal maps together. Leave
+    // close materials, other renderers and the map on their original samples.
+    #if defined(DSG_FILTER_CITY_SURFACES)
+    float patchSize = max(length(ddx(at)),length(ddy(at)));
+    float bias = (_CityFlat < .5 && _DSGCityFinish > .5 && (_DSRoamSky.x > 0 || _DSRoamSky.z > 0 || _DSGCityFinish > 1.5))
+        ? smoothstep(.0025,.014,patchSize) * (n.y > .94 && a.y < .5 && d.z > 2.6 ? 1.15 : .30) : 0;
+    #define CITY_LAYER(tex,coord) SAMPLE_TEXTURE2D_ARRAY_BIAS(tex, sampler_CitySurfaces, Down(coord), a.y, bias)
+    #else
+    #define CITY_LAYER(tex,coord) SAMPLE_TEXTURE2D_ARRAY(tex, sampler_CitySurfaces, Down(coord), a.y)
+    #endif
+    float3 color = CITY_LAYER(_CitySurfaces,uv).rgb;
+    float3 detail = CITY_LAYER(_CitySurfaceDetail,uv).rgb;
     if (d.y > 0.5)                                      // a second copy, turned, in patches: hides that the picture repeats
     {
         float2 uv2 = float2(uv.y, -uv.x) * 0.83 + 0.41;
         float k = smoothstep(0.42, 0.58, soft.g);
-        color = lerp(color, SAMPLE_TEXTURE2D_ARRAY(_CitySurfaces, sampler_CitySurfaces, Down(uv2), a.y).rgb, k);
-        float3 other = SAMPLE_TEXTURE2D_ARRAY(_CitySurfaceDetail, sampler_CitySurfaces, Down(uv2), a.y).rgb;
+        color = lerp(color, CITY_LAYER(_CitySurfaces,uv2).rgb, k);
+        float3 other = CITY_LAYER(_CitySurfaceDetail,uv2).rgb;
         detail = lerp(detail, float3(1.0 - other.g, other.r, other.b), k);
     }
+    #undef CITY_LAYER
     color *= b.rgb * tint.rgb;
     float big = (soft.r + wide.r - 1.0) * b.w;
     color *= 1.0 + big * 1.6;
@@ -306,7 +318,13 @@ Surf Window(float3 at, float3 n, float4 tint, float2 uv, float2 pane, int room, 
 
     // ---- the frame, painted on once the real one is too far away to be drawn
     float2 e = min(uv, pane - uv);
-    float bar = max(step(min(e.x, e.y), 0.06), step(abs(uv.y - pane.y * 0.5), 0.03));
+    // Integrate thin mullions across a pixel as the camera moves.
+    float2 halfPixel = max(.5 * fwidth(uv), .0001);
+    float2 rim = 1.0 - smoothstep(.06 - halfPixel, .06 + halfPixel, e);
+    float center = uv.y - pane.y * .5;
+    float crossbar = smoothstep(-.03-halfPixel.y,-.03+halfPixel.y,center)
+                   - smoothstep( .03-halfPixel.y, .03+halfPixel.y,center);
+    float bar = max(max(rim.x,rim.y),crossbar);
     bar *= smoothstep(52.0, 60.0, length(at - eye)) * (1.0 - shop);
 
     // ---- what the glass reflects: the sky, and a dark skyline under it

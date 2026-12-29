@@ -119,7 +119,7 @@ namespace DeadSix
         {
             cash.text = Ui.Money(Mine.cash);
             hud.Help(Car.Mine ? Car.Keys : Keys);
-            if (Car.Mine && Car.Mine.kind.id != Mine.car)       // the one you sat in last is the one you take
+            if (Car.Mine && Mine.Owns(Car.Mine.kind.id) && Car.Mine.kind.id != Mine.car)       // the one you sat in last is the one you take
             {
                 Mine.car = Car.Mine.kind.id;
                 Mine.Save();
@@ -177,6 +177,11 @@ namespace DeadSix
             if (!debug)
             {
                 debug = DebugMenu.Create(() => $"{Mine.stash.Count(s => s == null)} free places in your stash", () => { });
+                if (garage && !Net.Online) debug.Row(true, ("Test E30 in garage", () => {
+                    if (Net.Online || Car.Mine) { Tell("Leave the car or online group first."); return; }
+                    Menu(false);
+                    garage.TestRedline();
+                }));
                 RaidDebug.Money(debug);
                 debug.Section("What you choose below goes in your stash");
                 RaidDebug.Items(debug, s =>

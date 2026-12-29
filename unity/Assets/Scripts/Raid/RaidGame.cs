@@ -729,7 +729,7 @@ namespace DeadSix
                 Open(Board.Bag ? null : () => Board.OpenBag(null));
             else if (Controls.Pressed(Key.M))
                 Open(Board.MapOpen ? null : Board.OpenMap);
-            else if (Controls.Pressed(Key.B))
+            else if (Controls.Pressed(Key.B) && !(Car.Mine && Car.Mine.Drive.Sim))
                 Board.ToggleFootage();
             else if (menu)
                 return;

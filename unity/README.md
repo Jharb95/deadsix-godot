@@ -1,5 +1,7 @@
 # DEAD SIX in Unity
 
+See the [Redline integration guide](../REDLINE_REVIEW.md) for the optional E30, graphics and Free Roam changes, dependencies and demo checks.
+
 Four things to play so far: zombies mode on the Downtown map (on your own, or with up to three friends online), PvP (IDF against PLO, with bots and with friends
 online), extraction in The Trenches (with computer players), and a shooting range with all 13 guns.
 

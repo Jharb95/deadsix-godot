@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using DeadSixGraphics;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.InputSystem;
@@ -126,6 +127,10 @@ namespace DeadSix
             Controls.enabled = ready = true;
             Lock(true);
             Begin();
+            DeadSixGraphics.WorldLook.Attach(player.view);
+            // Check exact types here. Raids inherit from PvP and have their own host-only F1 tools.
+            var mode = GetType();
+            studioMode = !Net.Online && (mode == typeof(RangeGame) || mode == typeof(HubGame) || mode == typeof(PvpGame));
         }
 
         void CloseEdge()
@@ -236,7 +241,8 @@ namespace DeadSix
         {
             if (!ready)
                 return;
-            if (Controls.Pause)
+            bool handled = studioMode && StudioKeys();
+            if (!handled && Controls.Pause)
             {
                 if (ItemMenu.Shut())
                 {
@@ -250,6 +256,48 @@ namespace DeadSix
             LookDown();
             if (!paused || !StopsTime)
                 Play(Time.deltaTime);
+        }
+
+        // Local display diagnostics. Never share the mode's inventory, score or network actions.
+        bool studioMode;
+        DebugMenu studio;
+
+        bool StudioKeys()
+        {
+            bool open = studio && studio.Open;
+            if (!Net.Online && !paused && (open || !menu) && DebugMenu.Unlock() is string message)
+                hud.Say(message);
+            if (open)
+            {
+                if (Net.Online || paused || !CanPlay || !DebugMenu.Available || Controls.Pause || DebugMenu.KeyPressed)
+                    CloseStudio();
+                return true;
+            }
+            if (Net.Online || paused || menu || !CanPlay || !DebugMenu.KeyPressed)
+                return false;
+            if (!studio)
+            {
+                studio = DebugMenu.Create(() =>
+                    $"{WorldLook.Label}    {Screen.width} x {Screen.height}    Render {Smooth.Scale:P0}    FOV {player.view.fieldOfView:0}°\n" +
+                    $"CPU {Smooth.Game:0.0} ms    GPU {Smooth.Card:0.0} ms    Speed {Speed:0.00}x", () => { });
+                studio.Section("Graphics");
+                studio.Row(true, ("Original   F6", () => WorldLook.Select(0)), ("Enhanced   F7", () => WorldLook.Select(1)),
+                    ("Wet   F8", () => WorldLook.Select(2)));
+                studio.Section("Motion test");
+                studio.Slide("Game speed", .25f, 2f, () => Speed, x => Speed = x, x => $"{x:0.00}x", true);
+                studio.Row(true, ("Slow motion", () => Speed = .5f), ("Reset speed", () => Speed = 1f));
+                studio.Row(true, ("Close and reset speed   (F1 / Esc)", CloseStudio));
+            }
+            Menu(true);
+            studio.Show(true);
+            return true;
+        }
+
+        void CloseStudio()
+        {
+            Speed = 1f;
+            studio.Show(false);
+            Menu(false);
         }
 
         // ================================================================= falling out of the map
@@ -325,6 +373,8 @@ namespace DeadSix
 
         void OnApplicationFocus(bool focused)
         {
+            if (!focused && studio && studio.Open)
+                CloseStudio();
             if (ready && !focused && !menu)
                 Lock(false);
         }

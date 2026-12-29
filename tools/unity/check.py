@@ -27,7 +27,7 @@ DATA = "opt/unity/Editor/Data/"
 PACKAGES = DATA + "Resources/PackageManager/BuiltInPackages/"
 PARTS = ["Managed/UnityEngine", "NetStandard", "DotNetSdk"]
 MINORS = {2017: [1], 2018: [1, 2, 3, 4], 2019: [1, 2, 3, 4], 2020: [1, 2, 3], 2021: [1, 2, 3], 2022: [1, 2, 3], 2023: [1, 2, 3], 6000: range(8)}
-DEFINES = ["UNITY_6000", "UNITY_6000_7", "UNITY_6000_7_1", "UNITY_STANDALONE_WIN", "UNITY_STANDALONE", "ENABLE_INPUT_SYSTEM", "NET_STANDARD",
+DEFINES = ["UNITY_5_3_OR_NEWER", "UNITY_6000", "UNITY_6000_7", "UNITY_6000_7_1", "UNITY_STANDALONE_WIN", "UNITY_STANDALONE", "ENABLE_INPUT_SYSTEM", "NET_STANDARD",
            "NET_STANDARD_2_1", "CSHARP_7_3_OR_NEWER", "ENABLE_MONO", "UNITY_64", "TRACE", "DEBUG", "UNITY_ASSERTIONS"] + \
           [f"UNITY_{y}_{m}_OR_NEWER" for y, all_ in MINORS.items() for m in all_]
 EDITOR = ["UNITY_EDITOR", "UNITY_EDITOR_WIN"]
@@ -92,7 +92,7 @@ def compile(name, files, libraries, defines, ours):
         f.write("\n".join(lines))
     csc = [data + "DotNetSdk/dotnet", glob.glob(data + "DotNetSdk/sdk/*/Roslyn/bincore/csc.dll")[0]]
     said = subprocess.run(csc + ["@" + out + ".rsp"], capture_output=True, text=True).stdout.splitlines()
-    said = [re.sub(r"^.*/(Scripts|BuiltInPackages)/", "", x) for x in said if ": error" in x or ours and ": warning" in x]
+    said = [re.sub(r"^.*/(Scripts/\.\./|Scripts|BuiltInPackages)/", "", x) for x in said if ": error" in x or ours and ": warning" in x]
     print(f"{name}: {len(files)} files, {len(said)} messages")
     print("".join(x[:250] + "\n" for x in said[:60]), end="")
     return out
@@ -142,7 +142,7 @@ def play(folder):
                 failed.append(t)
 
     # the online ones all use the same port, so they take turns
-    lanes = [[["picture", os.path.abspath(folder)]]] if folder else [[["zombies"], ["zombies-more"], ["zombies-feet"], ["range"], ["bullets"], ["again"], ["downtown"]], [["pvp"], ["cars"], ["garage"], ["track"], ["body"], ["drive"], ["tumble"], ["wild"], ["own-car"], ["car-glass"], ["raid-ends"]], [["casino-rules"], ["hub", "roulette"], ["hub", "blackjack"], ["hub", "poker"]], [["raid"], ["stash"], ["furniture"], ["limbs"]], [["raid-bots"], ["raid-apart"], ["raid-old"], ["hatch"], ["heli"]],
+    lanes = [[["picture", os.path.abspath(folder)]]] if folder else [[["zombies"], ["zombies-more"], ["zombies-feet"], ["range"], ["bullets"], ["again"], ["downtown"]], [["pvp"], ["cars"], ["garage"], ["track"], ["body"], ["drive"], ["tumble"], ["wild"], ["own-car"], ["redline"], ["car-glass"], ["raid-ends"]], [["casino-rules"], ["hub", "roulette"], ["hub", "blackjack"], ["hub", "poker"]], [["raid"], ["stash"], ["furniture"], ["limbs"]], [["raid-bots"], ["raid-apart"], ["raid-old"], ["hatch"], ["heli"]],
                                                                           [["pvp-host"], ["zombies-host"], ["raid-host"], ["net"], ["net-router"], ["net-nobody"]]]
     threads = [threading.Thread(target=run, args=(x,)) for x in lanes]
     for t in threads:
@@ -180,7 +180,10 @@ if __name__ == "__main__":
     keys = library("Unity.InputSystem", "com.unity.inputsystem/InputSystem", [ui])
     # the render pipeline is a big package; the few things we use from it are described in a file
     urp = compile("urp", [os.path.join(HERE, "check_urp.cs")], [], DEFINES, False)
-    every = sources(SCRIPTS)
+    # Scripts, and the folders next to it that are part of the same game: DeadSixGraphics, Redline and StudioCheck.cs
+    assets = os.path.join(SCRIPTS, "..")
+    every = sources(SCRIPTS) + [f for x in sorted(os.listdir(assets)) if x not in ("Scripts", "Plugins") and os.path.isdir(os.path.join(assets, x))
+                                for f in sources(os.path.join(assets, x))] + glob.glob(os.path.join(assets, "*.cs"))
     others = [ui, keys, urp] + glob.glob(os.path.join(SCRIPTS, "..", "Plugins", "**", "*.dll"), recursive=True)
     game = compile("game", [f for f in every if "/Editor/" not in f], others, DEFINES + EDITOR, True)
     compile("editor", [f for f in every if "/Editor/" in f], others + [game], DEFINES + EDITOR, True)

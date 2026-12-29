@@ -85,6 +85,7 @@ namespace UnityEngine
         }
     }
 
+    public class MissingComponentException : Exception { public MissingComponentException(string what) : base(what) { } }
     public class MissingReferenceException : Exception { public MissingReferenceException(string what) : base($"The object of type '{what}' has been destroyed but you are still trying to access it.") { } }
 
     public class Behaviour : Component
@@ -388,6 +389,8 @@ namespace UnityEngine
     public class HideInInspector : Attribute { }
     public class SelectionBase : Attribute { }
     public class DisallowMultipleComponent : Attribute { }
+    public class DefaultExecutionOrder : Attribute { public DefaultExecutionOrder(int order) { } }
+    [AttributeUsage(AttributeTargets.Field)] public class RangeAttribute : Attribute { public RangeAttribute(float min, float max) { } }
     public class HeaderAttribute : Attribute { public HeaderAttribute(string words) { } }
     public class TooltipAttribute : Attribute { public TooltipAttribute(string words) { } }
     public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad, AfterAssembliesLoaded, BeforeSplashScreen, SubsystemRegistration }
@@ -464,6 +467,7 @@ namespace UnityEngine
         public Vector3 TransformPoint(Vector3 p) { Fresh(); return wp + wr * Vector3.Scale(ws, p); }
         public Vector3 TransformDirection(Vector3 v) => rotation * v;
         public Vector3 TransformVector(Vector3 v) { Fresh(); return wr * Vector3.Scale(ws, v); }
+        public Matrix4x4 worldToLocalMatrix => Matrix4x4.TRS(position, rotation, lossyScale).inverse;
         public Vector3 InverseTransformPoint(Vector3 p)
         {
             Fresh();
@@ -550,6 +554,8 @@ namespace UnityEngine
         public static float unscaledDeltaTime { get; internal set; }
         public static float fixedDeltaTime { get; set; } = 0.02f;
         public static float time { get; internal set; }
+        public static double timeAsDouble => time;
+        public static double fixedTimeAsDouble => time;         // the stand-in steps the physics once for every picture
         public static float unscaledTime { get; internal set; }
         public static float realtimeSinceStartup => unscaledTime;
         public static int frameCount { get; internal set; }
@@ -571,6 +577,7 @@ namespace UnityEngine
     public static class Application
     {
         public static bool isEditor => true;
+        public static string dataPath => System.IO.Path.GetFullPath("Assets");
         public static bool CanStreamedLevelBeLoaded(string name) => true;
         public delegate void LogCallback(string words, string trace, LogType kind);
         public static event LogCallback logMessageReceived;
@@ -816,3 +823,5 @@ namespace UnityEngine.SceneManagement
         public static Scene GetActiveScene() => new Scene { name = Now };
     }
 }
+
+namespace Unity.Scripting.LifecycleManagement { public class NoAutoStaticsCleanup : System.Attribute { } }
