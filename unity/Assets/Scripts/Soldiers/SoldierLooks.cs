@@ -58,7 +58,10 @@ namespace DeadSix
                     skin.rootBone = root;
                 skin.transform.SetParent(model.transform, false);
             }
-            Object.Destroy(worn);
+            if (Application.isPlaying)
+                Object.Destroy(worn);
+            else
+                Object.DestroyImmediate(worn);      // in the editor, outside play: Destroy refuses there, and the leftovers would stay in the open scene
             return skins;
         }
 
