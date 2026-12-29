@@ -514,7 +514,8 @@ namespace DeadSix
 
         /// <summary>Another camera that's looking at the city, such as a body cam.</summary>
         public Vector3? alsoFrom;
-        internal bool Daylight { get; set; }
+        /// <summary>How much daylight there is out of doors, 0 to 1: Free Roam's clock (RoamWeather). Everywhere else it's night.</summary>
+        internal float Day { get; set; }
 
         public void See(Vector3 from)
         {
@@ -533,9 +534,9 @@ namespace DeadSix
         internal void SetAmbient(Vector3 from)
         {
             var here = LightAt(from);
-            bool outsideByDay = Daylight && file != null && file.RoomAt(from, out _) == 0;
+            bool outsideByDay = Day > 0f && file != null && file.RoomAt(from, out _) == 0;
             if (outsideByDay)
-                here = Color.Lerp(here, new Color(.55f, .63f, .76f), Mathf.Clamp01(here.b / .56f));
+                here = Color.Lerp(here, new Color(.55f, .63f, .76f), Mathf.Clamp01(here.b / .56f) * Day);
             RenderSettings.ambientSkyColor = here * 1.15f;
             RenderSettings.ambientEquatorColor = here;
             RenderSettings.ambientGroundColor = here * (outsideByDay ? .54f : .55f);

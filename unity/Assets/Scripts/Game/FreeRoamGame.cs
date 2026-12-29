@@ -22,7 +22,7 @@ namespace DeadSix
         SearchDots dots;
         int entry;
         string driving, walking;
-        bool showToolsHint;
+        bool showToolsHint, wasNight = true;
         public RoamWeather Climate { get; private set; }
         static readonly string[] WeatherNames={"Dry","Wet","Rain","Snow"};
         const string RedlineKeys = "W S drive / brake     A D steer     SPACE handbrake     SHIFT Club nitrous     V cockpit     C views     E exit\nB Classic / Club     G assists     L lights     F5 weather     T time     F1 tools     M map     F9 reset     ESC pause";
@@ -95,6 +95,12 @@ namespace DeadSix
         {
             if (DebugMenu.Unlock() is string words) { hud.Say(words); Menu(false); }
             if (DebugMenu.Available != showToolsHint) Help();
+            if (Climate.Night != wasNight)
+            {
+                // the clock went past sunrise or sunset: the E30 turns its lights off or on
+                wasNight = Climate.Night;
+                if (Vehicle) Vehicle.Drive.Climate(Climate.Condition,wasNight,true);
+            }
             hud.Help(Car.Mine ? (Car.Mine.Drive.Sim && showToolsHint ? RedlineKeys : Car.Mine.Drive.Sim ? Car.Keys : driving) : walking);
             if (DebugMenu.KeyPressed)
             {
@@ -215,8 +221,20 @@ namespace DeadSix
         void TimeOfDay()
         {
             Climate.SetNight(!Climate.Night);
-            if (Vehicle) Vehicle.Drive.Climate(Climate.Condition,Climate.Night,true);
             hud.Say(Climate.Night ? "Night" : "Day");
+        }
+
+        /// <summary>The pause menu's own rows: the season, the weather, and the hour or a clock that runs.</summary>
+        protected override void PauseRows(PauseMenu rows)
+        {
+            if (!Climate) return;
+            rows.Pick("Season", () => RoamWeather.Seasons[Climate.Season], way =>
+            {
+                Climate.SetSeason((Climate.Season + way + 4) % 4);
+                Weather(Climate.Usual);
+            });
+            rows.Pick("Weather", () => WeatherNames[Climate.Condition], way => Weather((Climate.Condition + way + 4) % 4));
+            rows.Pick("Time of day", () => Climate.TimeLabel, way => Climate.SetTime((Climate.TimeChoice + way + 5) % 5));
         }
 
         void ShowTools()

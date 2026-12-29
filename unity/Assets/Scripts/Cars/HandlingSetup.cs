@@ -45,10 +45,10 @@ namespace DeadSix
             // What is left here: how the steering wheel turns, the turbo, and how hard it is to tip and spin (GTA's Sentinel Classic: 1.2, 1.1, 1.4)
             "falke" => new HandlingSetup(1f, 1f, 1f, 0.85f, 1.15f, true, stability: 5f, turboGain: 0.60f, e30: true,
                 hands: 1.77f, angle: 1f, nose: 0.85f, pitch: 1.2f, yaw: 1.1f, roll: 1.4f),
-            "kaze" => new HandlingSetup(3.4f, 2f, 1.11f, 0.63f, 1.20f, true, 6.00f, 6.00f, 0.18f, 7.00f, 1.06f,
-                corner: 1.17f, agile: 7.28f, stopping: 1.37f, hands: 1.65f, angle: 0.39f, nose: 0.75f, tail: 5.00f, hold: 1.14f, pull: 0.59f),
-            "hoshi" => new HandlingSetup(3.4f, 2.15f, 1.09f, 0.98f, 1.25f, true, 9.05f, 6.00f, 0.12f, 7.00f, 1.06f,
-                corner: 1.22f, agile: 8.68f, stopping: 1.25f, hands: 1.86f, angle: 0.41f, nose: 0.76f, tail: 5.38f, hold: 1.15f, pull: 0.54f),
+            // Muzz liked the Falke's tuning and asked for it on all cars: the same steering, stability and weight in a spin. Each keeps its own engine
+            // (CarKind.power). What they had before, on the wheels this game made itself, is in the history of this file.
+            "kaze" or "hoshi" => new HandlingSetup(1f, 1f, 1f, 0.85f, 1.15f, true, stability: 5f,
+                hands: 1.77f, angle: 1f, nose: 0.85f, pitch: 1.2f, yaw: 1.1f, roll: 1.4f),
             _ => Stock,
         };
     }
