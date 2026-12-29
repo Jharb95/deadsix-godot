@@ -5,11 +5,12 @@ namespace DeadSix
 {
     /// <summary>
     /// The pieces of a pane that was shot out: they leave the frame the way the bullet went, turn over as they fall, and lie flat where
-    /// they land, for a while. Every computer rolls its own. Made by Fx.GlassShatter.
+    /// they land. Two seconds after the pane broke they are gone. Every computer rolls its own. Made by Fx.GlassShatter.
     /// </summary>
     public class GlassShards : MonoBehaviour
     {
-        const float Falls = 9.8f, Stops = 5f, Stays = 45f;              // metres a second, each second; seconds
+        public const float Stays = 2f;                                  // seconds, from the pane breaking to the pieces being gone
+        const float Falls = 9.8f;                                       // metres a second, each second
         const float Each = 45f;                                         // pieces for a square metre of glass
         const int Fewest = 16, Most = 80;
 
@@ -23,7 +24,6 @@ namespace DeadSix
 
         readonly List<Shard> shards = new List<Shard>();
         Mesh[] meshes;                                                  // made here, so taken away here
-        float t;
 
         /// <summary>normal: out of the pane. along: the side of it the bullet came out of.</summary>
         public static GlassShards Throw(Transform parent, Vector3 middle, Vector3 normal, Vector2 size, Vector3 along)
@@ -71,7 +71,6 @@ namespace DeadSix
         void Update()
         {
             var dt = Mathf.Min(Time.deltaTime, 0.05f);
-            t += dt;
             foreach (var s in shards)
             {
                 if (s.lies)
@@ -95,12 +94,6 @@ namespace DeadSix
                 s.t.position += step;
                 s.t.Rotate(s.spin * dt, Space.World);
             }
-            if (t < Stops)
-                return;
-            foreach (var s in shards)
-                if (!s.lies)
-                    s.t.gameObject.SetActive(false);                    // fell out of the world, or is still bouncing down some stairs
-            enabled = false;
         }
 
         void OnDestroy()

@@ -359,7 +359,7 @@ namespace DeadSix
         }
 
         /// <summary>
-        /// A pane comes down: shards that fly the way the bullet went, fall, and lie on the ground for a while, and the sound.
+        /// A pane comes down: shards that fly the way the bullet went, fall, and are gone two seconds later, and the sound.
         /// normal: out of the pane, either side. size: how wide and how tall it was. way: where the bullet was going.
         /// </summary>
         public static void GlassShatter(Vector3 middle, Vector3 normal, Vector2 size, Vector3 way)
