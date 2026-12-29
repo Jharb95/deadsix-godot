@@ -1,8 +1,24 @@
 # Private Extraction raids
 
+## Host from this GitHub branch
+
+Use **local/redline-private-raids** for this playtest. The branch includes the Unity project. GitHub does not run the session. The person who chooses **Host Raid** runs it on their PC and keeps the game open. No Club key is required to host.
+
+1. Open a separate checkout of this branch so you can leave your working copy alone. From an existing clone, run the following in the repository root.
+
+   ```powershell
+   git fetch origin local/redline-private-raids
+   git worktree add --detach ../deadsix-private-playtest FETCH_HEAD
+   ```
+
+2. In Unity Hub choose **Add project from disk**, select the new checkout's **unity** folder and open it in **6000.7.1f1**. Wait for the first import and scene generation to finish.
+3. Press **Play** to host from the editor. For a standalone Windows player, use **Dead Six → Make the game (an .exe you can double-click)**. Open **unity/Build/Dead Six/Dead Six.exe** and keep its folder together.
+
+The tested Windows build **0444d4c** uses the same gameplay code. Two local players tested both hosting roles on one PC. A live connection across separate networks still needs testing.
+
 ## Start together
 
-Both players need the same Windows build. Keep the whole **Windows** folder together and open **DeadSixRedline.exe**. Pick **Extraction**. In the hideout go to the exit door and press **E** to open **Go to the Trenches**.
+Use the same private raid version on both PCs. If you have the prepared Windows folder, open **DeadSixRedline.exe**. Pick **Extraction**. In the hideout go to the exit door and press **E** to open **Go to the Trenches**.
 
 1. The host chooses **Robber → Host Raid**. When the invite is ready, use **Copy Invite** and send it privately to your friend. The code contains the host's network address and a room key.
 2. The guest chooses **Paste → Join** at the same door, then **Host's squad**. A robber squad has three places. Choose the same squad to share a ride.
