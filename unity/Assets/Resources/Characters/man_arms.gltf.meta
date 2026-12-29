@@ -1,0 +1,49 @@
+fileFormatVersion: 2
+guid: 3259244565c54644785f9ec3ffb0de24
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+  script: {fileID: 11500000, guid: 715df9372183c47e389bb6e19fbc3b52, type: 3}
+  editorImportSettings:
+    generateSecondaryUVSet: 0
+  importSettings:
+    nodeNameMethod: 1
+    animationMethod: 2
+    generateMipMaps: 1
+    texturesReadable: 0
+    defaultMinFilterMode: 9729
+    defaultMagFilterMode: 9729
+    anisotropicFilterLevel: 1
+  instantiationSettings:
+    mask: -1
+    layer: 0
+    skinUpdateWhenOffscreen: 1
+    lightIntensityFactor: 1
+    sceneObjectCreation: 2
+  assetDependencies:
+  - type: 0
+    originalUri: Assets\Resources\Characters\man_arms.bin
+    assetPath: Assets\Resources\Characters\man_arms.bin
+  - type: 1
+    originalUri: Assets\Resources\Characters\man_Superhero_Male_normal.jpg
+    assetPath: Assets\Resources\Characters\man_Superhero_Male_normal.jpg
+  - type: 1
+    originalUri: Assets\Resources\Characters\man_Superhero_Male_albedo.jpg
+    assetPath: Assets\Resources\Characters\man_Superhero_Male_albedo.jpg
+  - type: 1
+    originalUri: Assets\Resources\Characters\man_Superhero_Male_orm.jpg
+    assetPath: Assets\Resources\Characters\man_Superhero_Male_orm.jpg
+  - type: 1
+    originalUri: Assets\Resources\Characters\man_Hair_1_albedo.jpg
+    assetPath: Assets\Resources\Characters\man_Hair_1_albedo.jpg
+  - type: 1
+    originalUri: Assets\Resources\Characters\man_Eyes_albedo.jpg
+    assetPath: Assets\Resources\Characters\man_Eyes_albedo.jpg
+  - type: 1
+    originalUri: Assets\Resources\Characters\man_Hair_1.001_normal.jpg
+    assetPath: Assets\Resources\Characters\man_Hair_1.001_normal.jpg
+  reportItems: []

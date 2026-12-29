@@ -23,8 +23,8 @@ namespace DeadSix
             ["idf"] = new SoldierLooks { body = "soldier", extra = "armbands_blue", arms = "arms" },
             ["plo"] = new SoldierLooks { body = "plo", arms = "arms_plo" },
             // the base bodies, in underwear: clothes go on top (tools/soldier/build_base.py)
-            ["man"] = new SoldierLooks { body = "man", arms = "arms", bare = true },
-            ["woman"] = new SoldierLooks { body = "woman", arms = "arms", bare = true },
+            ["man"] = new SoldierLooks { body = "man", arms = "man_arms", bare = true },
+            ["woman"] = new SoldierLooks { body = "woman", arms = "woman_arms", bare = true },
         };
 
         public static SoldierLooks Get(string look) => all.TryGetValue(look, out var l) ? l : all[""];

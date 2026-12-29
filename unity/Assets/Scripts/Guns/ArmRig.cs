@@ -46,6 +46,11 @@ namespace DeadSix
                 skin.updateWhenOffscreen = true;        // the bones move the arms a long way from where the mesh was made
             right = new ArmBones(space, bones, "R");
             left = new ArmBones(space, bones, "L");
+            if (SoldierLooks.Get(look).bare)        // the same hands as on the body, see SoldierBody
+            {
+                right.curl = SoldierBody.BareCurl; right.close = SoldierBody.BareClose;
+                left.curl = SoldierBody.BareCurlFront; left.close = SoldierBody.BareCloseFront;
+            }
         }
 
         public void Remove() => Object.Destroy(model);
