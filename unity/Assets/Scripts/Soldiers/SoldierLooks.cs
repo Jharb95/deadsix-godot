@@ -27,6 +27,12 @@ namespace DeadSix
             ["woman"] = new SoldierLooks { body = "woman", arms = "woman_arms", bare = true },
         };
 
+        /// <summary>The body you picked for yourself.</summary>
+        public static string Mine => Prefs.body;
+
+        /// <summary>The body of somebody else: half of them are men and half women, and the same one is always the same.</summary>
+        public static string Other(int number) => (number & 1) == 0 ? "man" : "woman";
+
         public static SoldierLooks Get(string look) => all.TryGetValue(look, out var l) ? l : all[""];
 
         /// <summary>A new soldier in this look.</summary>

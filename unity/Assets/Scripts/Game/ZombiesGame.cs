@@ -148,6 +148,7 @@ namespace DeadSix
             map.Marking += Mark;
             if (Net.Online)
                 online = new ZombiesOnline(this, hud, presses, machines);
+            player.guns.Wear(SoldierLooks.Mine);
             debug = new ZombiesDebug(this, player, () => Menu(false));
             Sfx.Loop(gameObject, "ambience_wind", -16f);
         }

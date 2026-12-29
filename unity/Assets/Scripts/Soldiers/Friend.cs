@@ -20,7 +20,7 @@ namespace DeadSix
 
         public static Friend Join(ZombiesGame game, Person who)
         {
-            var f = Make<Friend>(who.id, who.name, "", false, Vector3.down * 50f, 0f);
+            var f = Make<Friend>(who.id, who.name, SoldierLooks.Other(who.id), false, Vector3.down * 50f, 0f);
             f.Enter(game);
             f.Model.gameObject.SetActive(false);
             return f;

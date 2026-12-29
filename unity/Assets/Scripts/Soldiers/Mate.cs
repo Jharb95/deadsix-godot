@@ -36,7 +36,7 @@ namespace DeadSix
 
         public static Mate Join(ZombiesGame game, int number)
         {
-            var m = Make<Mate>(-1 - number, names[number], "", false, game.PlaceBeside(places[number]), game.You.move.yaw);
+            var m = Make<Mate>(-1 - number, names[number], SoldierLooks.Other(number + 1), false, game.PlaceBeside(places[number]), game.You.move.yaw);
             m.number = number;
             m.Give(guns[number]);
             m.Enter(game);

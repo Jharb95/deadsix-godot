@@ -133,6 +133,7 @@ namespace DeadSix
         public static bool fewerPixels = PlayerPrefs.GetInt("fewerPixels", 1) == 1;         // when that's needed to keep it smooth, see Smooth
         public static Smooth.Looks look = (Smooth.Looks)Mathf.Clamp(PlayerPrefs.GetInt("look", 1), 0, 2);
         public static bool waitForScreen = PlayerPrefs.GetInt("waitForScreen", 0) == 1;     // v-sync
+        public static string body = PlayerPrefs.GetString("body", "man") == "woman" ? "woman" : "man";      // which of the base bodies is you, see SoldierLooks
         public static bool holdCrouch = PlayerPrefs.GetInt("holdCrouch", 0) == 1;           // or you stay down until you press it again
         public const float AimMouseSpeed = 0.7f;        // share of that while aiming
 
@@ -157,6 +158,7 @@ namespace DeadSix
             PlayerPrefs.SetInt("look", (int)look);
             PlayerPrefs.SetInt("waitForScreen", waitForScreen ? 1 : 0);
             PlayerPrefs.SetInt("holdCrouch", holdCrouch ? 1 : 0);
+            PlayerPrefs.SetString("body", body);
             PlayerPrefs.Save();
             AudioListener.volume = volume;
             Sfx.Refresh();

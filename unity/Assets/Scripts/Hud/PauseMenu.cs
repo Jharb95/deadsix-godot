@@ -42,6 +42,13 @@ namespace DeadSix
             Slide("Mouse speed", 0.02f, 1f, () => Prefs.mouseSpeed, v => Prefs.mouseSpeed = Mathf.Round(v * 100f) / 100f, v => v.ToString("0.00"));
             Slide("Field of view", 60f, 110f, () => Prefs.fieldOfView, v => Prefs.fieldOfView = Mathf.Round(v), v => v.ToString("0"));
             Pick("Crouch", () => Prefs.holdCrouch ? "Hold" : "Toggle", _ => Prefs.holdCrouch = !Prefs.holdCrouch);
+            Pick("Body", () => Prefs.body == "woman" ? "Woman" : "Man", _ =>
+            {
+                var was = Prefs.body;
+                Prefs.body = was == "woman" ? "man" : "woman";
+                if (Player.Here && Player.Here.guns.Wears == was)       // not while a team or a job dresses you
+                    Player.Here.guns.Wear(Prefs.body);
+            });
             down += Gap;
             Pick("Graphics", () => WorldLook.Label, WorldLook.Cycle);
             Button(() => Screen.fullScreen ? "Windowed mode   (F11)" : "Fullscreen   (F11)", WorldLook.ToggleDisplay);
