@@ -193,14 +193,16 @@ namespace DeadSix
             return false;
         }
 
-        void RedlineCar(bool club)
+        void RedlineCar(Redline.PowerSpec spec)
         {
             if (!(Car.Mine && Car.Mine.kind == CarKind.Redline) && !StartCar(CarKind.Redline,entry)) {
                 hud.Say("Choose another entrance on the map.");
                 return;
             }
-            Vehicle.Drive.Package(club, false);
-            hud.Big(Vehicle.Drive.Model.ToUpperInvariant(), club ? "Turbo   /   320 PS" : "Naturally aspirated   /   200 PS", 2f);
+            Vehicle.Drive.Sim.SetSpec(spec);
+            string engine = spec == Redline.PowerSpec.Stage2 ? "Falke tune   /   2.5 L   /   225 whp" :
+                spec == Redline.PowerSpec.Club ? "Turbo   /   320 PS" : "Naturally aspirated   /   200 PS";
+            hud.Big(Vehicle.Drive.Model.ToUpperInvariant(), engine, 2f);
             Menu(false);
         }
 
@@ -225,8 +227,10 @@ namespace DeadSix
             if (!tools)
             {
                 tools = DebugMenu.Create(() => Vehicle ? $"{Vehicle.Drive.Model}    /    {Vehicle.Drive.Velocity.magnitude*3.6f:0} km/h    /    {ramps.Count} ramps\n{WeatherNames[Climate.Condition]}    /    {(Climate.Night ? "Night" : "Day")}" : "Free Roam", () => {});
-                tools.Section("Redline   /   B switches while driving");
-                tools.Row(("E30 Classic",()=>RedlineCar(false)),("E30 Club",()=>RedlineCar(true)));
+                tools.Section("Redline   /   B for Classic and Club");
+                tools.Row(("E30 Classic",()=>RedlineCar(Redline.PowerSpec.Classic)),
+                    ("E30 Stage 2",()=>RedlineCar(Redline.PowerSpec.Stage2)),
+                    ("E30 Club",()=>RedlineCar(Redline.PowerSpec.Club)));
                 tools.Row(("Falke E3",()=>SelectCar("falke")),("Kaze S5",()=>SelectCar("kaze")),("Hoshi RS9",()=>SelectCar("hoshi")));
                 tools.Row(("Reset car  (F9)", () => Travel(entry)),("City map  (M)", ShowMap));
                 tools.Section("Travel to a street");

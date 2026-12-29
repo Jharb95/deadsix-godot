@@ -190,11 +190,13 @@ namespace Redline
             engineOpen=EditorGUILayout.Foldout(engineOpen,"Engine and chassis",true,EditorStyles.foldoutHeader);
             if(engineOpen)
             {
-                EditorGUILayout.LabelField(car.Club?"Club   /   turbo + nitrous":"Classic   /   naturally aspirated",EditorStyles.boldLabel);
+                EditorGUILayout.LabelField(car.Club?"Club   /   turbo + nitrous":car.Stage2?"Stage 2   /   Falke 2.5 L":"Classic   /   naturally aspirated",EditorStyles.boldLabel);
                 EditorGUILayout.LabelField($"{car.EffectiveMass:F0} kg    Final drive {car.FinalDrive:F2}    Grip x{car.TireScale:F2}");
                 if(car.Club)EditorGUILayout.LabelField($"Boost {car.Boost:P0}    Nitrous remaining {car.Bottle:P0}");
                 EditorGUILayout.HelpBox("Edit shared base values. Club adds its package after loading the setup.", MessageType.Info);
-                Field("peakTorque","Base torque (Nm)");Field("boostGain","Club turbo gain");Field("mass","Base mass (kg)");
+                if (!car.Stage2) { Field("peakTorque","Base torque (Nm)");Field("boostGain","Club turbo gain"); }
+                else EditorGUILayout.LabelField("Falke curve   /   237 Nm at wheels");
+                Field("mass","Base mass (kg)");
             }
             suspensionOpen=EditorGUILayout.Foldout(suspensionOpen,"Suspension",true,EditorStyles.foldoutHeader);
             if(suspensionOpen)

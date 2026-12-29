@@ -13,7 +13,7 @@ namespace DeadSix
         public DriveLog Recorder { get; private set; }
         public MotorSound Motor { get; private set; }
         public bool Dark { get; private set; } = true;
-        public string Model => !Sim ? kind.name : Sim.Club ? "E30 Club" : "E30 Classic";
+        public string Model => !Sim ? kind.name : Sim.Club ? "E30 Club" : Sim.Stage2 ? "E30 Stage 2" : "E30 Classic";
         Hud messages;
         bool clockSet;
         float oldStep;
@@ -275,13 +275,17 @@ namespace DeadSix
             float axleTorque = Sim.StepPowertrain(Turned, request);
             DriveRedlineWheels(dt, axleTorque);
             if (driven && Down >= 2 && !Burning) Calm(turn, velocity);
+            // PR 170's extra rotation only applies to the test package. Swing
+            // uses HandlingYaw so the assist toggle and logger still work.
+            if (Sim.Stage2 && driven && Down >= 3 && handbrake && !Burning && OnColliders && tune.handTurn > 0f)
+                Swing(turn, tune.handTurn, tune.handPush);
             if (driven && Down >= 3 && !handbrake && !Burning) TurnIn(turn, velocity);
             if (!Flying) StayUp(turn);
             steer = rawSteer;
             handbrake = rawHand;
             gear = Mathf.Max(0,Sim.Gear-1);
             Braking = Sim.Brake > .06f || RearLocked;
-            Revs = Mathf.InverseLerp(950f,7300f,Sim.Rpm);
+            Revs = Mathf.InverseLerp(950f,Sim.LimitRpm,Sim.Rpm);
             Boost = Sim.Boost;
             Push = Sim.EngineLoad;
             if (driven && Sim.Speed > 1f && Time.frameCount % 5 == 0) WakeOthers();

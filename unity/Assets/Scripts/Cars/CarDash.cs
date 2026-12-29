@@ -108,9 +108,10 @@ namespace DeadSix
             Light(revs, d.Revs, 20);
             if (sim) {
                 name.text = d.Model.ToUpperInvariant() + (d.Recorder.Active ? "   /   REC" : sim.Assist ? "" : "   /   RAW");
-                boostTitle.text = sim.Club ? "TURBO" : "S14   /   2.3";
+                boostTitle.text = sim.Club ? "TURBO" : sim.Stage2 ? "S14   /   2.5" : "S14   /   2.3";
                 boost.color = sim.Nitrous > 0f ? sun : quiet;
-                boost.text = sim.Club ? $"{sim.Boost:P0}    NOS  {sim.Bottle*8f:F1} s" : $"{sim.Rpm:0} RPM    /    200 PS";
+                boost.text = sim.Club ? $"{sim.Boost:P0}    NOS  {sim.Bottle*8f:F1} s" : sim.Stage2 ?
+                    $"{sim.Rpm:0} RPM   /   225 whp" : $"{sim.Rpm:0} RPM    /    200 PS";
                 Light(blows, sim.Club ? sim.Boost : sim.Throttle, Lights);
                 return;
             }

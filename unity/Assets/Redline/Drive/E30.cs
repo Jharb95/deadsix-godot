@@ -1,8 +1,11 @@
 using UnityEngine;
+using Falke = DeadSix.CarDrive;
 using static UnityEngine.Mathf;
 
 namespace Redline
 {
+    public enum PowerSpec { Classic, Stage2, Club }
+
     public struct DriverInput
     {
         public float gas, brake, steer, clutch;
@@ -46,7 +49,10 @@ namespace Redline
         public float Brake {get;private set;}
         public float Skid {get;private set;}
         public float Boost {get;private set;}
-        public bool Club {get;private set;}
+        public PowerSpec Spec {get;private set;}
+        public bool Club => Spec==PowerSpec.Club;
+        public bool Stage2 => Spec==PowerSpec.Stage2;
+        public float LimitRpm => Stage2 ? Falke.RevLimit : 7300f;
         public float Nitrous {get;private set;}
         public float Bottle {get;private set;}
         public float FinalDrive => Club?3.15f:3.25f;
@@ -57,10 +63,12 @@ namespace Redline
 
         // The Inspector stores a shared base setup. Compute all package changes
         // from that setup, never from an already upgraded copy.
-        public void SetClub(bool club)
+        public void SetClub(bool club) => SetSpec(club ? PowerSpec.Club : PowerSpec.Classic);
+
+        public void SetSpec(PowerSpec spec)
         {
-            if(Club==club)return;
-            Club=club;
+            if(Spec==spec)return;
+            Spec=spec;
             Boost=Nitrous=0;
             ApplyTuning(Tuning);
         }
@@ -165,14 +173,14 @@ namespace Redline
             int next=Clamp(Gear+(step>0?1:-1),-1,5);
             if(next==Gear || (next<0 && Speed>1.5f))return false;
             float road=Vector3.Dot(Body.linearVelocity,Body.rotation*Vector3.forward);
-            if(next>0 && (road< -1.5f || road*ratios[next+1]*FinalDrive/Tuning.radius*ToRpm>7550))return false;
+            if(next>0 && (road< -1.5f || road*ratios[next+1]*FinalDrive/Tuning.radius*ToRpm>LimitRpm+250))return false;
             SelectGear(next);
             return true;
         }
         void SelectGear(int value)
         {
             Gear=value;
-            shiftTime=Manual?.105f:.125f;
+            shiftTime=Manual?.105f:Stage2?.19f:.125f;
             cooldown=.37f;
             Clutch=1;
         }
@@ -201,7 +209,12 @@ namespace Redline
                     float roadSpeed=Assist?Lerp(Max(0,local.z),Speed,InverseLerp(6,20,Abs(Slip))*Tuning.assistStrength):Max(0,local.z);
                     float coupled=roadSpeed/Tuning.radius*ToRpm*FinalDrive;
                     float r=coupled*ratios[Gear+1];
-                    if(Gear<5 && (r>7030 || (r>5750 && Rpm>7060 && Clutch<.05f) || (gas<.55f && r>4800 && gas>.18f)))SelectGear(Gear+1);
+                    if(Stage2)
+                    {
+                        if(Gear<5 && r>=Falke.ShiftAt && gas>0)SelectGear(Gear+1);
+                        else if(Gear>1 && coupled*ratios[Gear] < (gas>.5f?6100f:4350f))SelectGear(Gear-1);
+                    }
+                    else if(Gear<5 && (r>7030 || (r>5750 && Rpm>7060 && Clutch<.05f) || (gas<.55f && r>4800 && gas>.18f)))SelectGear(Gear+1);
                     else if(Gear>1 && (r<1900 || (gas>.75f && r<3800 && coupled*ratios[Gear]<6200)))SelectGear(Gear-1);
                 }
             }
@@ -260,8 +273,8 @@ namespace Redline
         float Powertrain()
         {
             float rpm=Rpm;
-            if(rpm>7300)cut=true;
-            if(rpm<7110)cut=false;
+            if(rpm>LimitRpm)cut=true;
+            if(rpm<LimitRpm-190)cut=false;
             float foot=cut || shiftTime>0 || Handbrake?0:Throttle;
             float requestedCut=0, requestedClutchCut=0;
             if(Assist && Gear!=0 && !Handbrake)
@@ -289,7 +302,10 @@ namespace Redline
             clutchCut=MoveTowards(clutchCut,requestedClutchCut,Sub*(requestedClutchCut>clutchCut?17:9));
             foot*=1-tractionCut;
             EngineLoad=foot;
-            float engineTorque=Curve(rpm)*(Tuning.peakTorque/240f)*(1+Tuning.boostGain*Boost);
+            // Keep the test engine on the upstream torque curve. Neither the
+            // shared Classic base-torque slider nor Club boost multiplies it.
+            float engineTorque=Stage2 ? Falke.Stage2Torque(rpm) :
+                Curve(rpm)*(Tuning.peakTorque/240f)*(1+Tuning.boostGain*Boost);
             float added=37000*ToRpm/Max(3000,rpm)*Nitrous;
             float combustion=(engineTorque+added)*foot;
             float drag=(1-foot)*(16+rpm*.0068f);
@@ -314,13 +330,14 @@ namespace Redline
             // Feed forward the torque required to accelerate the connected
             // road load. Correct crank speed error using the two free wheels'
             // inertia, so brief wheelspin cannot amplify itself on the next tick.
-            float reflected=ratio*ratio*.928f;
+            float efficiency=Stage2 ? Falke.ToWheels : .928f;
+            float reflected=ratio*ratio*efficiency;
             float roadLoad=Tires[2].down && Tires[3].down ? EffectiveMass*Tuning.radius*Tuning.radius : 0f;
             float coupled=net*roadLoad/(roadLoad+FlywheelI*reflected);
             float correction=mismatch/(Dt*(1/FlywheelI+reflected/(2*WheelI)));
             float torque=Clamp(coupled+correction,-capacity,capacity);
             crank-=torque*Sub/FlywheelI;
-            return torque*ratio*.928f;
+            return torque*ratio*efficiency;
         }
 
         // CarDrive supplies actual wheel speeds before the crank advances. Only
@@ -345,7 +362,7 @@ namespace Redline
             for(int n=0;n<Substeps;n++)
             {
                 drive+=Powertrain()/Substeps;
-                crank=Clamp(crank,650/ToRpm,7900/ToRpm);
+                crank=Clamp(crank,650/ToRpm,(LimitRpm+600)/ToRpm);
             }
             // Equal and opposite torque transfer across the rear axle. Never
             // engage the differential against a locked handbrake.
