@@ -68,6 +68,7 @@ namespace Redline
         public float RackDegrees {get;private set;}
         public float RequestedRack {get;private set;}
         public float AssistYawTorque {get;internal set;}
+        public bool Running {get; private set;}
         public float Rpm => crank*ToRpm;
         public float Transfer {get;private set;}
         public float Roll => Asin(Clamp((Body.rotation*Vector3.right).y,-1,1))*Rad2Deg;
@@ -121,15 +122,27 @@ namespace Redline
             ResetDrive();
         }
 
-        void ResetDrive()
+        // Leaving the seat cuts combustion without resetting wheel motion,
+        // the selected package, or the amount left in the nitrous bottle.
+        internal void SetIgnition(bool running)
         {
+            Running=running;
             Gear=Manual?0:1;
             Input=default;
-            crank=930/ToRpm;
-            EngineLoad=Throttle=Brake=Skid=Boost=Slip=Steer=RackDegrees=RequestedRack=AssistYawTorque=Speed=Transfer=0;
-            shiftTime=cooldown=catchTime=directionTimer=Transfer=tractionCut=clutchCut=0;
-            cut=Handbrake=false; Clutch=1;
-            Nitrous=0;Bottle=1;
+            crank=running?930/ToRpm:0;
+            EngineLoad=Throttle=Boost=Nitrous=Transfer=0;
+            shiftTime=cooldown=catchTime=directionTimer=tractionCut=clutchCut=0;
+            cut=false;
+            Clutch=1;
+            Brake=running?0:1;
+            Handbrake=!running;
+        }
+
+        void ResetDrive()
+        {
+            SetIgnition(Running);
+            Skid=Slip=Steer=RackDegrees=RequestedRack=AssistYawTorque=Speed=0;
+            Bottle=1;
             foreach(var t in Tires)
             {
                 t.previousOmega=t.omega=t.angle=t.angleStep=t.travel=t.toe=t.scrub=t.load=0;
@@ -321,9 +334,12 @@ namespace Redline
             RequestedRack=requestedRack;
             Steer=rack/36f;
             AssistYawTorque=0;
-            Controls(local);
             Skid=0;
             foreach(var t in Tires)Skid=Max(Skid,t.scrub);
+            // An empty car may still roll or be woken by a collision. Keep
+            // the parking brakes applied and bypass reverse pedal mapping.
+            if(!Running)return 0;
+            Controls(local);
 
             float drive=0;
             for(int n=0;n<Substeps;n++)

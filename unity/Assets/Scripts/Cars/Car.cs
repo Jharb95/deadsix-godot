@@ -458,7 +458,8 @@ namespace DeadSix
         {
             if (!Drive)
                 return;
-            Drive.driven = Drive.handbrake = Drive.both = false;
+            if (Drive.Sim && Drive.driven) Drive.Sim.SetIgnition(false);
+            Drive.driven = Drive.handbrake = Drive.both = Drive.turboRequested = false;
             Drive.gas = Drive.steer = 0f;
             Drive.lean = Vector2.zero;
         }
@@ -469,6 +470,7 @@ namespace DeadSix
         void Steering()
         {
             Drive.Wake();
+            if (Drive.Sim && !Drive.driven) Drive.Sim.SetIgnition(true);
             Drive.driven = true;
             Drive.gas = Controls.Gas;
             Drive.both = Controls.Burnout;

@@ -66,15 +66,17 @@ namespace Redline
         void UpdateParts()
         {
             if (club != car.Club) Coupe.Club(club = car.Club);
-            bool braking=car.Brake>.06f || car.Handbrake;
-            bool reverse=car.Gear<0;
-            left.enabled=right.enabled=Lights;
-            rear.enabled=reverse || braking || Lights;
+            // Keep the driver's light preference for the next start.
+            bool lights=car.Running && Lights;
+            bool braking=car.Running && (car.Brake>.06f || car.Handbrake);
+            bool reverse=car.Running && car.Gear<0;
+            left.enabled=right.enabled=lights;
+            rear.enabled=reverse || braking || lights;
             rear.intensity=reverse?5.6f:braking?2.8f:.48f;
             rear.color=reverse?new Color(1,.83f,.70f):new Color(1,.028f,.006f);
-            Coupe.Lamps(braking,reverse,Lights);
+            Coupe.Lamps(braking,reverse,lights);
             Shader.SetGlobalFloat("_R6Weather",car.Weather);
-            Coupe.Wipers(car.Weather);
+            Coupe.Wipers(car.Running ? car.Weather : 0);
             Coupe.SetSteer(car.RackDegrees*14.1f);
             Coupe.Instruments(car.Speed*3.6f,car.Rpm);
 
