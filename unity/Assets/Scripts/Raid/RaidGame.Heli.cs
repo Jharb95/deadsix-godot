@@ -22,6 +22,7 @@ namespace DeadSix
         Helicopter flight;                          // the one that has you on its rope
         Helicopter.Rider ride;
         float calledAt = -9f;
+        bool toldTaken;                             // that others have the helicopter of the exit you stand in
 
         /// <summary>You're on the rope.</summary>
         public bool Riding => ride != null;
@@ -188,10 +189,29 @@ namespace DeadSix
             var here = exits.Find(e => e.Holds(player.transform.position));
             if (!here)
                 wentAway = true;
+            TellTaken(here);
             if (!here || !wentAway || handsUp || here.Called || Time.time - calledAt < 1f)
                 return;
             calledAt = Time.time;
             Net.Send(new Msg("call heli").Put((byte)exits.IndexOf(here)), Net.Host1);
+        }
+
+        /// <summary>
+        /// Others took the helicopter here before you: until it's out of sight no other can come, so you'd stand in the smoke and nothing
+        /// would happen. You're told once, each time you walk in, that the next one comes by itself.
+        /// </summary>
+        void TellTaken(ExitZone here)
+        {
+            if (!here || handsUp || !here.Called || !here.heli.Taken)
+            {
+                toldTaken = toldTaken && here && here.Called;        // a new one, or you went away: next time you're told again
+                return;
+            }
+            if (toldTaken || !wentAway)
+                return;
+            toldTaken = true;
+            hud.Big("HELICOPTER TAKEN", $"Stay in the smoke: the next one is called for you in about {Mathf.Max(1, Mathf.RoundToInt(here.heli.GoneIn))} seconds",
+                5f, Color.Lerp(ExitZone.green, Color.white, 0.25f));
         }
 
         void Ride()

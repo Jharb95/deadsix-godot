@@ -20,6 +20,10 @@ static partial class Program
         if (e.heli.riders.Count >= Helicopter.Room || e.heli.since > e.heli.leaves - 3f)
         {
             Console.WriteLine($"{e.title}: others are leaving, {e.heli.riders.Count} on the rope, {e.heli.since - e.heli.leaves:0.0} s after it went");
+            Wait(0.1f);
+            var told = Inside<UnityEngine.UI.Text>(Only<Hud>(), "title").text + ": " + Inside<UnityEngine.UI.Text>(Only<Hud>(), "under").text;
+            Console.WriteLine(told);
+            Expect(told.StartsWith("HELICOPTER TAKEN: Stay in the smoke") && new[] { 0, 1 }.Any(d => told.Contains($" {Mathf.RoundToInt(e.heli.GoneIn) + d} seconds")), "you're told that the next one comes: " + told);
             Until("the helicopter that others took is out of sight", () => !e.Called, 30f);
             Expect(Usable.InReach(p) is not RopePoint, "there's no rope to take in between");
             Until("another one is called for you", () => e.Called && e.heli.riders.Count == 0 && e.heli.since < 2f, 3f);

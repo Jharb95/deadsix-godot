@@ -18,7 +18,7 @@ namespace DeadSix
         public const float RopeDown = 20f;              // you can take the rope
         public const float Stays = 40f;                 // with nobody on the rope it waits this long, and flies off
         const float Drops = Arrives + 0.9f;             // the rope goes out of the door
-        const float Leaving = 14f;                      // after this it's out of sight
+        public const float Leaving = 14f;                      // after this it's out of sight
 
         // ---- seconds since somebody took the rope
         public const float Sling = 0.55f;               // the gun is on their back
@@ -80,6 +80,9 @@ namespace DeadSix
         bool dropped, landed;
 
         public bool Ready => since >= RopeDown && since < leaves - 1f && riders.Count < Room;
+        /// <summary>Its rope was down, and now it's full or on its way out: no use to anybody who comes now. Seconds until it's out of sight.</summary>
+        public bool Taken => since >= RopeDown && !Ready;
+        public float GoneIn => Mathf.Max(0f, leaves + Leaving - since);
         /// <summary>Metres from the ground to the bar.</summary>
         public float High => hover.y + ropeAt.y - ground.y;
         float GripAtGround => High - GripHigh;
