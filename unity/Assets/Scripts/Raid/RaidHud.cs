@@ -21,7 +21,7 @@ namespace DeadSix
         static readonly (string, string)[] how =
         {
             ("Go in", "Pack at home, then go into The Trenches with your squad of three. Everybody else in there is after the same loot."),
-            ("Loot", "A small white dot shows what you can search when you're close to it: press E. Tab opens your bag, and M the map. Click on the map to place a waypoint: your squad sees it in your color, in the city too. Click it again and it's gone."),
+            ("Loot", "A small white dot shows what you can search when you're close to it: press E. Tab opens your bag, and M the map. Click on the map to place a waypoint: your squad sees it in your color, in the city too. Click it again and it's gone. Click a name in the list beside the map, and your waypoint goes to the nearest place of that kind."),
             ("Safes", "The small light on a safe shows the key it needs. Green keys lie in drawers, tills and bags, purple keys in green safes, gold keys in purple ones. An orange light needs a drill: the trader sells them, and some lie on workbenches. It takes a minute, and everybody hears it."),
             ("The bank", "Its front doors are always locked, and there's no other way in. Only C4 opens them, and you hardly ever find any. Plant it with E and get well back: it goes off after 30 seconds. The vault inside still takes a bank vault drill."),
             ("Tickets", "You find lottery tickets now and then, not in first aid cabinets. Right click one in your bag to scratch it. A winner is worth money once you get it out."),
@@ -51,6 +51,7 @@ namespace DeadSix
         RectTransform sign;                              // says what the mouse is on, on the big map
         Text signWords, keys;
         readonly List<Text> mapNames = new List<Text>();
+        readonly List<(Vector2 at, Text words, string name, Color color)> mapList = new List<(Vector2, Text, string, Color)>();    // what the pictures mean, beside the map. at: its picture, from the middle of the map
 
         public bool Bag => bag;
         public bool MapOpen => mapSheet;
@@ -210,6 +211,7 @@ namespace DeadSix
             bag = null;
             mapSheet = null;
             mapNames.Clear();
+            mapList.Clear();
         }
 
         ShopScreen pawn;
@@ -314,7 +316,8 @@ namespace DeadSix
                 var i = Picture(sheet, p);
                 i.anchorMin = i.anchorMax = new Vector2(0, 1);
                 i.anchoredPosition = new Vector2(Side + 54, -y - Line * 0.5f);
-                Ui.Words(sheet, p.needs, Side + 80, y + 3, List - 80, 18);
+                var words = Ui.Words(sheet, p.needs, Side + 80, y + 3, List - 80, 18);
+                mapList.Add((new Vector2(Side * 0.5f + 34f, Side * 0.5f + 20f - y - Line * 0.5f), words, p.name, words.color));       // the map is 17 above the middle of the sheet, and the list's width to the left
                 y += Line;
             }
             RectTransform Picture(Transform on, CityFile.Mark p)
@@ -376,12 +379,46 @@ namespace DeadSix
                 Raid.PlaceMark(Raid.Map.Center + new Vector3(mouse.x, 0, mouse.y) * (Raid.Map.Metres / Side));
         }
 
+        const float ListWide = 240f, ListLine = 32f;    // of a line in the list beside the map, from the left of its picture
+
+        /// <summary>The line of the list beside the map that the mouse is on, or -1.</summary>
+        int ListLineAt(Vector2 screenPoint)
+        {
+            Vector2 on = sign.parent.InverseTransformPoint(screenPoint);
+            for (var i = 0; i < mapList.Count; i++)
+            {
+                var mouse = on - mapList[i].at;
+                if (mouse.x > -ListLine * 0.5f && mouse.x < ListWide - ListLine * 0.5f && Mathf.Abs(mouse.y) < ListLine * 0.5f)
+                    return i;
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// The list beside the map: the line under the mouse lights up, and a click with the left button on it puts your waypoint
+        /// on the nearest place of that kind, from where you stand. Again on the same one: it's gone, like on the map itself.
+        /// </summary>
+        void PickFromList()
+        {
+            var m = UnityEngine.InputSystem.Mouse.current;
+            var on = m == null ? -1 : ListLineAt(m.position.ReadValue());
+            for (var i = 0; i < mapList.Count; i++)
+                mapList[i].words.color = i == on && Raid.Inside ? MenuScreen.gold : mapList[i].color;
+            if (on < 0 || !Raid.Inside || !m.leftButton.wasPressedThisFrame)
+                return;
+            float Far(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
+            var you = Raid.You.transform.position;
+            var near = CityMap.Now.places.Where(p => p.name == mapList[on].name).OrderBy(p => Far(p.at, you)).First();
+            Sfx.Play("ui_click", -8f);
+            Raid.PlaceMark(Raid.MyMark is Vector3 old && Far(old, near.at) < 1f ? (Vector3?)null : near.at);
+        }
+
         /// <summary>The line below the map: who has which color.</summary>
         string Colors()
         {
             var squad = Raid.fighters.Where(f => Raid.Me != null && f.team == Raid.Me.team && (f.alive || f == Raid.Me))
                 .OrderBy(f => f == Raid.Me ? 0 : 1).Select(f => $"<color=#{ColorUtility.ToHtmlStringRGB(Raid.MateColor(f))}>{(f == Raid.Me ? "You" : f.name)}</color>");
-            return $"Click: waypoint     {string.Join("  ", squad)}     Green: exits     Red: body cam{(Raid.cop ? "     Orange: alarm" : "")}";
+            return $"Click: waypoint     Click a name: the nearest one     {string.Join("  ", squad)}     Green: exits     Red: body cam{(Raid.cop ? "     Orange: alarm" : "")}";
         }
 
         void DrawMap()
@@ -390,6 +427,7 @@ namespace DeadSix
                 return;
             if (Raid.Inside)
                 PlaceWaypoint();
+            PickFromList();
             NameWhatYouPointAt();
             keys.text = Colors();
             var used = 0;

@@ -1203,7 +1203,7 @@ static partial class Program
         Expect(raid.Marks.Count() == 1 && raid.MyMark is Vector3 two && Vector3.Distance(two, police.at) < 4f, $"only the last one stays: {raid.MyMark}");
         ClickMap(police.at, Mouse.current.leftButton);
         Expect(raid.MyMark == null, "click it again and it's gone");
-        Mouse.current.position.v = paper.TransformPoint(new Vector3(500f, 0, 0));
+        Mouse.current.position.v = paper.TransformPoint(new Vector3(438f, 0, 0));       // between the map and the list
         Mouse.current.leftButton.Set(true);
         Mini.Frame(Frame);
         Mouse.current.leftButton.Set(false);
@@ -1211,6 +1211,31 @@ static partial class Program
         Expect(raid.MyMark == null, "beside the map isn't on it");
         ClickMap(club.at, Mouse.current.leftButton);
         Expect(raid.MyMark != null, "and back again");
+        // the list beside the map: a left click on a name puts your waypoint on the nearest place of that kind
+        var listed = places.GroupBy(p => p.name).OrderByDescending(g => g.Count()).First().ToArray();
+        float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
+        var nearest = listed.OrderBy(p => Flat(p.at, raid.You.transform.position)).First();
+        var line = paper.parent.GetComponentsInChildren<UnityEngine.UI.Text>().First(t => t.transform.parent == paper.parent && t.text == listed[0].needs);
+        var picture = Inside<List<(Vector2 at, UnityEngine.UI.Text words, string name, Color color)>>(Only<RaidHud>(), "mapList").First(l => l.words == line).at;
+        void ClickList(Press button)
+        {
+            Mouse.current.position.v = paper.TransformPoint(picture + new Vector2(60f, 0));
+            Mini.Frame(Frame);
+            button.Set(true);
+            Mini.Frame(Frame);
+            button.Set(false);
+            Wait(0.1f);
+        }
+        var held = raid.MyMark;
+        ClickList(Mouse.current.middleButton);
+        Expect(raid.MyMark == held, "the wheel on the list does nothing");
+        ClickList(Mouse.current.leftButton);
+        Expect(line.color == MenuScreen.gold, "the name under the mouse lights up");
+        Expect(raid.Marks.Count() == 1 && raid.MyMark is Vector3 pick && Flat(pick, nearest.at) < 0.5f, $"a click on '{listed[0].needs}' in the list: your waypoint on the nearest of {listed.Length}, {raid.MyMark} = {nearest.at}");
+        ClickList(Mouse.current.leftButton);
+        Expect(raid.MyMark == null, "the same name again and it's gone");
+        ClickList(Mouse.current.leftButton);
+        Expect(raid.MyMark != null, "and back again from the list");
         Press(Key.Escape);
         Wait(0.1f);
         var pins = Only<Waypoints>();
