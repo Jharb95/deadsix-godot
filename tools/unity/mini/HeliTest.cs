@@ -15,6 +15,15 @@ static partial class Program
         Wait(0.1f);
         p.move.Teleport(e.transform.position + Vector3.up * 0.1f, 0f);
         Until("the helicopter is called", () => e.Called, 3f);
+        // robbers leave this way too. If theirs is full or about to go, it's no use to you: you wait in the smoke until it's out of
+        // sight, and then one comes for you
+        if (e.heli.riders.Count >= Helicopter.Room || e.heli.since > e.heli.leaves - 3f)
+        {
+            Console.WriteLine($"{e.title}: others are leaving, {e.heli.riders.Count} on the rope, {e.heli.since - e.heli.leaves:0.0} s after it went");
+            Until("the helicopter that others took is out of sight", () => !e.Called, 30f);
+            Expect(Usable.InReach(p) is not RopePoint, "there's no rope to take in between");
+            Until("another one is called for you", () => e.Called && e.heli.riders.Count == 0 && e.heli.since < 2f, 3f);
+        }
         e.heli.since = Mathf.Max(e.heli.since, Helicopter.RopeDown - 1f);
         Until("the rope is down", () => e.heli.Ready, 2f);
         Turn(e.RopeSpot + Vector3.up * 1.3f);
