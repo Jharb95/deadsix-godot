@@ -76,6 +76,7 @@ namespace DeadSix
                 p.stash = Kit.CheckAll(p.stash, StashSize);
                 p.kit = (p.kit ?? new Kit()).Checked();
                 p.stats ??= new Stats();
+                p.cash += Kit.Bank(p.stash) + p.kit.Bank();      // bills that were lying around from before the pawn shop: at home, money is money
                 p.cars = (p.cars ?? new string[0]).Where(id => CarKind.Get(id) != null).Distinct().ToArray();
                 if (p.car != "" && !p.Owns(p.car))
                     p.car = p.cars.FirstOrDefault() ?? "?";
@@ -170,7 +171,7 @@ namespace DeadSix
             if (left > 0)
             {
                 Kit.Out(stash, id, n - left);       // all or nothing
-                return "Your stash is full. Sell something first";
+                return "Your stash is full";
             }
             cash -= cost;
             Save();
@@ -198,16 +199,5 @@ namespace DeadSix
             return null;
         }
 
-        public void Sell(Func<Stack, bool> which)
-        {
-            for (var i = 0; i < stash.Length; i++)
-            {
-                if (stash[i] == null || !which(stash[i]))
-                    continue;
-                cash += Items.Worth(stash[i]);
-                stash[i] = null;
-            }
-            Save();
-        }
     }
 }

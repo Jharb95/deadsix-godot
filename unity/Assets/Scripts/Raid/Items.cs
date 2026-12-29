@@ -11,13 +11,13 @@ namespace DeadSix
     {
         public string id;
         public int n;
-        public int mag;                 // guns: rounds in the magazine. A winning ticket: what it pays
+        public int mag;                 // guns: rounds in the magazine. A winning ticket: what it pays. A cash roll: the money in it
         public float armor;             // vests: what's left of the plates
 
         public Stack Copy(int count = -1) => new Stack { id = id, n = count < 0 ? n : count, mag = mag, armor = armor };
 
         /// <summary>Guns and vests are never put on top of each other, since every one is different.</summary>
-        public bool Alone => Items.Kind(id) == "gun" || Items.Kind(id) == "vest" || id == Tickets.Winner;
+        public bool Alone => Items.Kind(id) == "gun" || Items.Kind(id) == "vest" || Items.Priced(id);
 
         public static Stack Of(string id, int n = 1) => new Stack { id = id, n = n };
         public static Stack Loaded(string gun) => new Stack { id = gun, n = 1, mag = WeaponData.Get(gun).mag };
@@ -51,6 +51,13 @@ namespace DeadSix
     public static class Items
     {
         public const float Markup = 1.6f;           // buying costs this many times what selling brings in
+        /// <summary>
+        /// What the pawn shop in The Trenches pays you with: one roll of bills that holds any amount, in your bag like everything
+        /// else. Whoever kills you finds it, the police take it, and it only becomes money of yours once you're out of the city.
+        /// </summary>
+        public const string Roll = "roll";
+        public const string Pawn = "Gold & Pawn";            // the sign over its door
+        public const int RollMost = 50000;          // in one roll: what's sent to other computers stops at 65535
 
         public class Item
         {
@@ -97,6 +104,7 @@ namespace DeadSix
             New("medicine", "Prescription pills", "valuable", 220, 3),
             New("ticket", "Lottery ticket", "ticket", 60, 5),
             New(Tickets.Winner, "Winning ticket", "valuable", 0, 1),
+            New(Roll, "Cash roll", "valuable", 0, 1),
             New("key_green", "Green key", "key", 300, 3),
             New("key_purple", "Purple key", "key", 1000, 3),
             New("key_gold", "Gold key", "key", 2600, 3),
@@ -153,9 +161,13 @@ namespace DeadSix
         public static int Most(string id) => known[id].most;
         public static int Price(string id) => Mathf.CeilToInt(known[id].value * Markup);
         /// <summary>What a whole stack sells for.</summary>
-        public static int Worth(Stack s) => s == null ? 0 : s.id == Tickets.Winner ? s.mag : known[s.id].value * s.n;
+        public static int Worth(Stack s) => s == null ? 0 : Priced(s.id) ? s.mag : known[s.id].value * s.n;
+        /// <summary>Every one has its own worth, written on it.</summary>
+        public static bool Priced(string id) => id == Tickets.Winner || id == Roll;
+        /// <summary>Bills: nobody has to buy these from you. Out of the city they count as money right away.</summary>
+        public static bool Money(string id) => id == Roll || id == "cash" || id == "cash_bundle";
         public static int Total(IEnumerable<Stack> all) => all.Sum(Worth);
-        public static Texture2D Picture(string id) => Resources.Load<Texture2D>("Raid/item_" + id);
+        public static Texture2D Picture(string id) => Resources.Load<Texture2D>("Raid/item_" + (id == Roll ? "cash_bundle" : id));
         public static bool Quick(string id) => Kind(id) == "ammo" || Kind(id) == "heal" || Kind(id) == "plate";
 
         /// <summary>Something read from a file or sent by another computer: null if it isn't real, and never more than fits.</summary>
@@ -168,7 +180,7 @@ namespace DeadSix
             {
                 id = s.id,
                 n = Mathf.Min(s.n, Most(s.id)),
-                mag = kind == "gun" ? Mathf.Clamp(s.mag, 0, WeaponData.Get(s.id).mag) : s.id == Tickets.Winner ? Tickets.Real(s.mag) : 0,
+                mag = kind == "gun" ? Mathf.Clamp(s.mag, 0, WeaponData.Get(s.id).mag) : s.id == Tickets.Winner ? Tickets.Real(s.mag) : s.id == Roll ? Mathf.Clamp(s.mag, 1, RollMost) : 0,
                 armor = kind == "vest" && s.armor > 0f ? Mathf.Min(s.armor, Vitals.VestPlates * Vitals.Plate) : 0f,
             };
         }
@@ -186,14 +198,16 @@ namespace DeadSix
                 case "vest": return $"{s.armor:0} of {Vitals.VestPlates * Vitals.Plate:0} armor left. Holds {Vitals.VestPlates} plates";
                 case "bag": return $"{item.slots} more places to put things";
                 case "ticket": return "Right click it and scratch it. About one in four wins";
-                case "valuable" when s.id == Tickets.Winner: return $"Pays {Ui.Money(s.mag)}. Get it out and sell it to the trader";
-                case "valuable": return "Get it out of the city and sell it";
+                case "valuable" when s.id == Tickets.Winner: return $"Pays {Ui.Money(s.mag)} at {Pawn} in The Trenches";
+                case "valuable" when s.id == Roll: return $"{Ui.Money(s.mag)} from the pawn shop. It's yours once you get out of the city with it";
+                case "valuable" when Money(s.id): return "Money. It's yours once you get out of the city with it";
+                case "valuable": return $"{Pawn} in The Trenches buys it";
                 case "key": return $"Opens one {Title(s.id).Split(' ')[0].ToLowerInvariant()} safe";
                 case "tool" when s.id == "vault_drill": return $"Opens the bank's vault in {Locks.VaultTime:0} seconds. Everybody nearby hears it";
                 case "tool" when s.id == "c4": return $"Blows open the bank's front door {Locks.FuseTime:0} seconds after you plant it, or a hidden escape hatch after {Locks.HatchFuse:0}. Stand back";
                 case "tool": return $"Opens one big safe in {Locks.DrillTime:0} seconds. Everybody nearby hears it";
-                case "food": return "Sell it for now";
-                default: return "Sell it, or keep it for building later";
+                case "food": return $"{Pawn} buys it, for now";
+                default: return $"{Pawn} buys it. Or keep it for building later";
             }
         }
     }

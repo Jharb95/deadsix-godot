@@ -20,7 +20,7 @@ namespace DeadSix
             switch (what)
             {
                 case What.Stash: return "Press E to open your stash";
-                case What.Trader: return "Press E to buy and sell";
+                case What.Trader: return "Press E to buy";
                 case What.Door: return "Press E to go to The Trenches";
                 default: return "Workbench: crafting and building come later";
             }

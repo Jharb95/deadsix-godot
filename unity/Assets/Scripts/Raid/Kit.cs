@@ -170,6 +170,47 @@ namespace DeadSix
             return left;
         }
 
+        /// <summary>
+        /// Money in your hand, from the pawn shop: on a roll you already have, or as a new one. Returns the rolls there was no
+        /// room for.
+        /// </summary>
+        public List<Stack> Pay(int money)
+        {
+            foreach (var s in pockets.Concat(pack))
+            {
+                if (money <= 0 || s == null || s.id != Items.Roll)
+                    continue;
+                var by = Math.Min(money, Items.RollMost - s.mag);
+                s.mag += by;
+                money -= by;
+            }
+            var none = new List<Stack>();
+            for (; money > 0; money -= Math.Min(money, Items.RollMost))
+            {
+                var roll = new Stack { id = Items.Roll, n = 1, mag = Math.Min(money, Items.RollMost) };
+                if (Fill(pack, roll, 1) > 0 && Fill(pockets, roll, 1) > 0)
+                    none.Add(roll);
+            }
+            Tell();
+            return none;
+        }
+
+        /// <summary>You're out of the city: the bills you carry are money now. Returns how much.</summary>
+        public int Bank() => Bank(pockets) + Bank(pack);
+
+        public static int Bank(Stack[] list)
+        {
+            var money = 0;
+            for (var i = 0; i < list.Length; i++)
+            {
+                if (list[i] == null || !Items.Money(list[i].id))
+                    continue;
+                money += Items.Worth(list[i]);
+                list[i] = null;
+            }
+            return money;
+        }
+
         public List<Stack> Everything => worn.Concat(pockets).Concat(pack).Where(s => s != null).ToList();
         public List<Stack> Loot => pockets.Concat(pack).Where(s => s != null).ToList();
 

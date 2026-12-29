@@ -442,7 +442,7 @@ namespace DeadSix
             var prize = Pay();
             if (prize > 0)
             {
-                Say($"You won {Ui.Money(prize)}!  Sell the ticket to the trader", MenuScreen.gold);
+                Say($"You won {Ui.Money(prize)}!  Sell the ticket at Gold & Pawn", MenuScreen.gold);
                 Sfx.Play("buy", -4f);
                 if (prize >= 1000)
                     Sfx.Play("power_perk", -5f);

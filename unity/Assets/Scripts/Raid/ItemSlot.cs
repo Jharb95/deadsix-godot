@@ -71,7 +71,7 @@ namespace DeadSix
             words.text = s == null ? hint : unseen ? "?" : "";
             words.fontSize = unseen ? 26 : 14;
             picture.enabled = there;
-            count.text = !there ? "" : Items.Kind(s.id) == "gun" ? s.mag.ToString() : s.id == Tickets.Winner ? Ui.Money(s.mag) : s.n > 1 ? "\u00d7" + s.n : "";
+            count.text = !there ? "" : Items.Kind(s.id) == "gun" ? s.mag.ToString() : Items.Priced(s.id) ? Ui.Money(s.mag) : s.n > 1 ? "\u00d7" + s.n : "";
             var plate = (wide - 16f) / armor.Length;
             for (var i = 0; i < armor.Length; i++)
             {
