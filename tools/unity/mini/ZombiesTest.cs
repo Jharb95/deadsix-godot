@@ -185,14 +185,14 @@ static partial class Program
     }
 
     /// <summary>For picture.mjs: putting your hands up for the police, as you see it and as a cop does. Then down again.</summary>
-    static void SurrenderPictures(string folder, string gun)
+    static void SurrenderPictures(string folder, string gun, string look)
     {
         UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
         Until("the range starts", () => Only<Player>());
         Wait(0.5f);
         var p = Only<Player>();
         p.guns.Carry(gun);
-        var s = Soldier.Make<Soldier>(0, "", "", false, p.transform.position + Vector3.forward * 3f, 90f);
+        var s = Soldier.Make<Soldier>(0, "", look, false, p.transform.position + Vector3.forward * 3f, 90f);
         s.now.gun = gun;
         Wait(1.5f);
         var n = 0;
@@ -201,6 +201,9 @@ static partial class Program
             Picture.Write($"{folder}/{gun}_own{n:00}.json");
             Picture.Write($"{folder}/{gun}_front{n:00}.json", s.Feet + new Vector3(2.6f, 1.45f, 0.5f), s.Feet + Vector3.up * 1.2f);
             Picture.Write($"{folder}/{gun}_back{n:00}.json", s.Feet + new Vector3(-2.3f, 1.6f, -1.3f), s.Feet + Vector3.up * 1.2f);
+            // close under the arms: nothing may be pulled out between the arm and the ribs
+            Picture.Write($"{folder}/{gun}_pit{n:00}.json", s.Feet + new Vector3(-1.1f, 1.45f, -0.75f), s.Feet + Vector3.up * 1.38f, 30f);
+            Picture.Write($"{folder}/{gun}_chest{n:00}.json", s.Feet + new Vector3(1.3f, 1.4f, 0.25f), s.Feet + Vector3.up * 1.38f, 30f);
             n++;
         }
         Shoot();
