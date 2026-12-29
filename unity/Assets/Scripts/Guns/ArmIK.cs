@@ -109,6 +109,15 @@ namespace DeadSix
         public float close;
         readonly Vector3[] bendAbout = new Vector3[Grips.Joints];      // the line across the knuckles, as each finger joint sees it
         const float MostBent = 105f;                    // degrees: no joint is curled further than this
+        /// <summary>
+        /// 1: the first finger is on the trigger, inside the guard, and the thumb is wrapped around the grip below it. The grips
+        /// themselves keep that finger straight along the frame and the thumb up beside it.
+        /// </summary>
+        public float trigger;
+        // degrees for each joint: about the line across the knuckles, about the line out of the palm, about the line along the hand
+        static readonly Vector3[] IndexIn = { new Vector3(16, 0, 0), new Vector3(36, 0, 0), new Vector3(16, 0, 0) };
+        static readonly Vector3[] ThumbDown = { new Vector3(-15, 30, 0), new Vector3(0, 0, 0), new Vector3(0, 0, 0) };
+        readonly Vector3[] outOfPalm = new Vector3[Grips.Joints], alongHand = new Vector3[Grips.Joints];
         readonly Vector3 palmWay;                       // out of the palm, as the hand was made
         const float MadeFor = 0.1154f;                  // the grips were fitted to a hand this long, from the wrist to the middle knuckle
 
@@ -128,9 +137,14 @@ namespace DeadSix
             arm.Measure();
             fingersTo = Axes.Read(fingers[6], space).at - arm.rests[4].at;
             knuckles = Axes.Read(fingers[3], space).at - Axes.Read(fingers[12], space).at;
-            for (var i = 0; i < Grips.Joints; i++)
-                bendAbout[i] = Quaternion.Inverse(Axes.Read(fingers[i], space).turn) * knuckles.normalized;
             palmWay = Vector3.Cross(fingersTo, knuckles).normalized * (side == "L" ? 1f : -1f);
+            for (var i = 0; i < Grips.Joints; i++)
+            {
+                var seen = Quaternion.Inverse(Axes.Read(fingers[i], space).turn);
+                bendAbout[i] = seen * knuckles.normalized;
+                outOfPalm[i] = seen * palmWay;
+                alongHand[i] = seen * fingersTo.normalized;
+            }
         }
 
         public void Reach(Vector3 shoulder, Hand hand, Vector3 elbow, bool fixedShoulder = false)
@@ -142,7 +156,15 @@ namespace DeadSix
             for (var i = 0; i < 5; i++)
                 bones[i].SetPositionAndRotation(space.TransformPoint(Axes.Flip(arm.pose[i].at)), space.rotation * Axes.Flip(arm.pose[i].turn));
             for (var i = 0; i < Grips.Joints; i++)
-                fingers[i].localRotation = Axes.Flip(arm.fingerRests[i] * (curl == 1f || i < 6 ? hand.fingers[i] : Curled(hand.fingers[i], bendAbout[i])));
+            {
+                var joint = curl == 1f || i < 6 ? hand.fingers[i] : Curled(hand.fingers[i], bendAbout[i]);
+                if (trigger > 0f && i < 6)
+                {
+                    var by = (i < 3 ? ThumbDown[i] : IndexIn[i - 3]) * trigger;
+                    joint = joint * Quaternion.AngleAxis(by.x, bendAbout[i]) * Quaternion.AngleAxis(by.y, outOfPalm[i]) * Quaternion.AngleAxis(by.z, alongHand[i]);
+                }
+                fingers[i].localRotation = Axes.Flip(arm.fingerRests[i] * joint);
+            }
         }
 
         /// <summary>

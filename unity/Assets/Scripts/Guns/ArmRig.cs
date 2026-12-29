@@ -49,6 +49,7 @@ namespace DeadSix
             if (SoldierLooks.Get(look).bare)        // the same hands as on the body, see SoldierBody
             {
                 right.curl = SoldierBody.BareCurl; right.close = SoldierBody.BareClose;
+                right.trigger = 1f;
                 left.curl = SoldierBody.BareCurlFront; left.close = SoldierBody.BareCloseFront;
             }
         }
@@ -64,6 +65,8 @@ namespace DeadSix
         public void Pose(GunModel gun, Place held, Place at, float reload, float pumping, float kick, bool empty, LeftHand busy, Vector3 swing, float givenUp = 0f, float walking = 0f)
         {
             var id = gun.stats.id;
+            if (right.curl != 1f)
+                right.curl = gun.stats.OneHanded ? SoldierBody.BareCurlPistol : SoldierBody.BareCurl;
             var leftHand = gun.stats.OneHanded ? Resting(id, at) : Grips.Get(id, "L");
             var rightHand = Grips.Get(id, "R");
             if (reload >= 0f)
