@@ -22,8 +22,8 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 FOLDER = os.path.join(HERE, "..", "..", "unity", "Assets", "Resources", "Characters")
 ARMPIT = -0.006, -0.060             # metres from the shoulder joint, outwards and up: where the bottom of the armhole comes to lie
-POCKET = 0.035, 0.11                # metres around it that come along: all the way, and not at all
-PAST = -0.01, 0.06                  # metres along the arm from the seam: from here to here, what the arm holds comes along less and less
+REACH = 1.1                         # the cloth that comes along reaches at least this many times as far as the seam moves
+POCKET = 0.03, 0.08                 # metres around it that come along: all the way, and not at all
 DEEP = 0.07, 0.12                   # the same to the front and the back
 KINDS = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 COUNT = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -66,7 +66,7 @@ def smooth(lo, hi, x):
 
 
 def skinned(g):
-    """Every skinned piece of a file: the names of its bones, and its points, bones and weights as arrays that write through."""
+    """Every skinned piece of a file: the names of its bones, and where its points, bones and weights are."""
     for node in g["nodes"]:
         if "mesh" not in node or "skin" not in node:
             continue
@@ -127,19 +127,16 @@ def fix(path, holes, write=True):
     at = places(g)
     changed = 0
     for names, has in skinned(g):
-        points, joints, weights = (rows(g, data, has[k]) for k in ("POSITION", "JOINTS_0", "WEIGHTS_0"))
+        points = rows(g, data, has["POSITION"])
         p = points.astype(float)
         moved = p.copy()
         for side, (was_out, was_high) in holes.items():
             shoulder = at["upperarm01" + side][:3, 3]
             way = np.sign(shoulder[0])
             out, high = (p[:, 0] - shoulder[0]) * way, p[:, 1] - shoulder[1]
-            near = (1 - smooth(*POCKET, np.hypot(out - was_out, high - was_high))) * (1 - smooth(*DEEP, np.abs(p[:, 2] - shoulder[2])))
-            # what's further out along the arm than the seam and held by the arm stays where it is: armbands, pockets, and the sleeve under them
-            elbow = at["lowerarm01" + side][:3, 3]
-            along = (elbow - shoulder) / np.linalg.norm(elbow - shoulder)
-            seam = np.array([was_out * way, was_high, 0]) @ along
-            near *= 1 - pulls(names, side, joints, weights) * smooth(seam + PAST[0], seam + PAST[1], (p - shoulder) @ along)
+            wide = max(1.0, np.hypot(ARMPIT[0] - was_out, ARMPIT[1] - was_high) / POCKET[1] * REACH)       # a long way up takes more cloth along
+            near = ((1 - smooth(POCKET[0] * wide, POCKET[1] * wide, np.hypot(out - was_out, high - was_high)))
+                    * (1 - smooth(*DEEP, np.abs(p[:, 2] - shoulder[2]))))
             moved[:, 0] += (ARMPIT[0] - was_out) * near * way
             moved[:, 1] += (ARMPIT[1] - was_high) * near
         far = np.abs(moved - p).max(1) > 1e-5
