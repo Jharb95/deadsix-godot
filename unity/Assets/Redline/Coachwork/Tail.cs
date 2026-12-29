@@ -5,6 +5,10 @@ namespace Redline
 {
     public static partial class Coupe
     {
+        // Local-space centers of the two rolled exhaust tips.
+        internal static readonly Vector3 Outlet = new Vector3(-.4685f,.268f,-2.211f);
+        internal const float OutletOffset = .0385f;
+
         static void TailWork()
         {
             // A continuous urethane bumper and black insert wrap into the rear
@@ -145,18 +149,18 @@ namespace Redline
             foreach(float y in new[]{.074f,.5f,.926f})Stroke(Chrome,.705f,y,.951f,y,.0041f);
             Stroke(Chrome,.945f,.11f,.945f,.89f,.0052f);
             Pad(Cavity,new(-.472f,.275f,-2.131f),new(.218f,.096f,.029f),.012f);
-            foreach(float x in new[]{-.43f,-.507f})
+            foreach(float x in new[]{Outlet.x+OutletOffset,Outlet.x-OutletOffset})
             {
                 // Rolled stainless outlet with a dark, hollow inner wall.
                 void Tube(int metal,float r0,float z0,float r1,float z1)
                     =>Grid(metal,36,1,Vector3.zero,(u,v)=>{
                         float r=Lerp(r0,r1,v);
-                        return new Vector3(x+r*Cos(Tau*u),.268f+r*Sin(Tau*u),Lerp(z0,z1,v));
+                        return new Vector3(x+r*Cos(Tau*u),Outlet.y+r*Sin(Tau*u),Lerp(z0,z1,v));
                     });
                 Tube(Chrome,.035f,-2.209f,.035f,-2.046f);
-                Tube(Chrome,.034f,-2.211f,.035f,-2.209f);
-                Tube(Chrome,.031f,-2.211f,.034f,-2.211f);
-                Tube(Steel,.030f,-2.205f,.031f,-2.211f);
+                Tube(Chrome,.034f,Outlet.z,.035f,-2.209f);
+                Tube(Chrome,.031f,Outlet.z,.034f,Outlet.z);
+                Tube(Steel,.030f,-2.205f,.031f,Outlet.z);
                 Tube(Seal,.030f,-2.162f,.030f,-2.205f);
                 Tube(Cavity,0,-2.163f,.030f,-2.163f);
             }

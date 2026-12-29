@@ -13,7 +13,13 @@ namespace Redline
         readonly MeshRenderer[][] spinning = new MeshRenderer[4][];
         MaterialPropertyBlock wheelProperties;
         static readonly int TreadTurns = Shader.PropertyToID("_TreadTurns");
-        Light left, right, rear;
+        Light left, right, rear, spill;
+        MeshRenderer jets;
+        Material flame;
+        Mesh volume;
+        static readonly int Pulse = Shader.PropertyToID("_Pulse");
+        static readonly Vector3 ExhaustSize = new Vector3(.32f,.28f,.68f);
+        internal bool Spraying => jets && jets.enabled;
         bool club;
         static E30Visual owner;
 
@@ -55,7 +61,42 @@ namespace Redline
             left=Beam("Left dipped beam",new Vector3(-.637f,.656f,2.18f),Quaternion.Euler(5.7f,-3,0),41,45,355);
             right=Beam("Right dipped beam",new Vector3(.637f,.656f,2.18f),Quaternion.Euler(5.7f,3,0),41,45,355);
             rear=Beam("Tail light spill",new Vector3(0,.56f,-2.18f),Quaternion.Euler(46,180,0),4,140,.45f);
+            var shader = Resources.Load<Shader>("E30/Nitrous");
+            if (shader && shader.isSupported)
+            {
+                // One small additive volume around both outlets, no particles
+                // or colliders left in world space when the car moves.
+                var exhaust = Child("Twin exhaust plumes");
+                exhaust.localPosition = Coupe.Outlet + Vector3.back * (.5f*ExhaustSize.z);
+                volume = DeadSix.Shapes.Box(ExhaustSize, 1f);
+                exhaust.gameObject.AddComponent<MeshFilter>().sharedMesh = volume;
+                jets = exhaust.gameObject.AddComponent<MeshRenderer>();
+                jets.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                jets.receiveShadows = false;
+                flame = new Material(shader);
+                flame.SetVector("_Exhaust",new Vector4(ExhaustSize.x*.5f,ExhaustSize.y*.5f,ExhaustSize.z*.5f,Coupe.OutletOffset));
+                jets.sharedMaterial = flame;
+                spill = Child("Exhaust glow").gameObject.AddComponent<Light>();
+                spill.transform.localPosition = Coupe.Outlet + Vector3.back*.13f;
+                spill.type = LightType.Point;
+                spill.range = 1.13f;
+                spill.shadows = LightShadows.None;
+                spill.color = new Color(.17f,.35f,1);
+            }
             UpdateParts();
+        }
+
+        void UpdateExhaust()
+        {
+            if (!jets) return;
+            // Use measured injection rather than the button or turbo boost.
+            float flow = car.Running && car.Club ? car.Nitrous : 0f;
+            jets.enabled = spill.enabled = flow > .001f;
+            if (!jets.enabled) return;
+            float t = Time.time;
+            float pulse = .86f + .09f*Mathf.Sin(t*43f) + .05f*Mathf.Sin(t*67f);
+            flame.SetVector(Pulse,new Vector4(flow, pulse, Mathf.Clamp01(car.Speed/48f), t));
+            spill.intensity = .58f * flow * pulse;
         }
 
         void LateUpdate()
@@ -74,6 +115,7 @@ namespace Redline
             rear.enabled=reverse || braking || lights;
             rear.intensity=reverse?5.6f:braking?2.8f:.48f;
             rear.color=reverse?new Color(1,.83f,.70f):new Color(1,.028f,.006f);
+            UpdateExhaust();
             Coupe.Lamps(braking,reverse,lights);
             Shader.SetGlobalFloat("_R6Weather",car.Weather);
             Coupe.Wipers(car.Running ? car.Weather : 0);
@@ -98,6 +140,8 @@ namespace Redline
         }
         void OnDestroy()
         {
+            if (flame) Destroy(flame);
+            if (volume) Destroy(volume);
             if (owner == this) owner=null;
         }
     }
