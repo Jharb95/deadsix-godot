@@ -634,3 +634,6 @@ if __name__ == "__main__":
             "soldiers": lambda: people({"Soldier": "soldier", "Plo": "plo", "armbands_blue": "armbands_blue"}, "soldiers")}
     for job in ARGS.what or JOBS:
         JOBS[job]()
+    if not ARGS.what or {"soldiers", "far"} & set(ARGS.what):
+        import armpits
+        armpits.all_of(os.path.join(OUT, "Resources", "Characters"))        # jackets that don't stretch under a raised arm

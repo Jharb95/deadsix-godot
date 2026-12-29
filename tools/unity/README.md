@@ -11,6 +11,7 @@ Never edit the copies by hand: change the original (see the other folders in `to
    (OFF in `pack.py`). After changing a soldier or a gun, `pack.py far` makes the simple version that is drawn from
    further away. New parked cars need `python tools/unity/pack.py seams` afterwards, for the light on mirrored parts.
    Add names to make only some: `guns arms soldiers zombies props things map surfaces sounds data moves raid`.
+   Soldiers get their armholes moved up into the armpit at the end (`armpits.py`, which says why); after making a soldier's pieces again with `tools/gore`, run `python3 tools/unity/armpits.py` yourself.
 4. `python tools/unity/metas.py` gives new scripts and folders their Unity ids. Commit those `.meta` files too. Pictures, sounds and models must not have one.
 
 Downtown is built inside Unity from `unity/Assets/Downtown/map.json`. After changing the map in Godot, write that file again:
