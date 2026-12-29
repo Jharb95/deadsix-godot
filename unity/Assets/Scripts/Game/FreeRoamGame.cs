@@ -206,7 +206,7 @@ namespace DeadSix
                 return;
             }
             Vehicle.Drive.Package(club, false);
-            hud.Big(Vehicle.Drive.Model.ToUpperInvariant(), club ? "Turbo   /   320 PS" : "Naturally aspirated   /   200 PS", 2f);
+            hud.Big(Vehicle.Drive.Model.ToUpperInvariant(), club ? "Turbo   /   430 PS" : "Naturally aspirated   /   270 PS", 2f);
             Menu(false);
         }
 

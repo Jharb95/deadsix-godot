@@ -26,8 +26,8 @@ namespace Redline
         public float steerRR = 0f;
         [Range(0.265f, 0.375f), Tooltip("Loaded tire radius for all four wheels (m). Changing radius changes ride height and effective gearing.")]
         public float radius = 0.31f;
-        [Range(100f, 390f), Tooltip("Engine torque at 4750 rpm before turbo boost (Nm). Scales the whole torque curve.")]
-        public float peakTorque = 240f;
+        [Range(100f, 390f), Tooltip("Engine torque at 5500 rpm before turbo boost (Nm). Scales the whole torque curve.")]
+        public float peakTorque = E30.PeakTorque;
         [Range(0f, 0.9f), Tooltip("Extra torque at full boost, as a fraction of engine torque.")]
         public float boostGain = 0.6f;
         [Range(0.55f, 1.5f), Tooltip("Front grip relative to the factory WheelCollider tune at 1.065.")]
@@ -87,7 +87,7 @@ namespace Redline
             steerRL=Limit(steerRL,-12f,12f,0f);
             steerRR=Limit(steerRR,-12f,12f,0f);
             radius=Limit(radius,0.265f,0.375f,0.31f);
-            peakTorque=Limit(peakTorque,100f,390f,240f);
+            peakTorque=Limit(peakTorque,100f,390f,E30.PeakTorque);
             boostGain=Limit(boostGain,0f,0.9f,0.6f);
             frontFriction=Limit(frontFriction,0.55f,1.5f,1.065f);
             rearFriction=Limit(rearFriction,0.55f,1.5f,1.115f);
