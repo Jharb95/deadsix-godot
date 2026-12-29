@@ -608,8 +608,8 @@ namespace DeadSix
             return new Place(where - turned * hold, turned);
         }
 
-        const float NeckMost = 0.30f;               // how far the neck bends to the sights, in radians: more than this and a bare neck looks stretched
-        const float GunToEye = 0.17f;               // the gun comes the rest of the way, at most this far
+        const float NeckMost = 0.14f;               // how far the neck bends to the sights, in radians: more than this and a bare neck looks stretched
+        const float GunToEye = 0.22f;               // the gun comes the rest of the way, at most this far
 
         Vector3 EyeNow() => OnChest(Rest("neck01")) + X(-shownPitch * 0.6f) * (eye - Rest("neck01"));
 
@@ -626,7 +626,7 @@ namespace DeadSix
             var down = Mathf.Lerp(0f, 0.22f, loading) + 0.05f * Calc.Ease(sprint01);
             // with nothing to do, the soldier keeps glancing around a little
             var glance = (0.10f * Mathf.Sin(time * 0.53f) + 0.06f * Mathf.Sin(time * 1.27f)) * (1f - aim) * (1f - loading) * (1f - Calc.Ease(move01));
-            var head = Y(0.10f * loading + glance) * X(-shownPitch * 0.95f + down + 0.20f * weld) * Z(0.26f * weld);
+            var head = Y(0.10f * loading + glance) * X(-shownPitch * 0.95f + down + 0.12f * weld) * Z(0.13f * weld);
             if (bandage >= 0f)                      // eyes on the arm
                 head *= X(0.45f * BandageMoves.InHands(bandage));
             // too weak to hold it up, but they look where they're going
