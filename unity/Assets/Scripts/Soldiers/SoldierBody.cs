@@ -631,6 +631,8 @@ namespace DeadSix
             return new Place(where - turned * hold, turned);
         }
 
+        static readonly Vector3 AimElbow = new Vector3(-1f, -0.6f, -0.2f);
+        const float AimWrist = 0.5f;               // radians: aiming, the gun hand turns about its knuckles this far, so the wrist bends less
         static readonly Vector3 CarryElbow = new Vector3(-0.30f, -1f, -0.75f);
         const float CarryWrist = 0.6f;             // radians
         const float BareCurlFront = 1.2f, BareCloseFront = 0.010f;
@@ -734,7 +736,7 @@ namespace DeadSix
             if (!pistol && reload < 0f)
             {
                 // carried low, the gun hand relaxes: it turns about its knuckles until the wrist is lower, in line with the forearm
-                var ease = (1f - aim) * (1f - sprint) * (1f - loading) * CarryWrist;
+                var ease = (1f - sprint) * (1f - loading) * Mathf.Lerp(CarryWrist, AimWrist, aim);
                 if (ease > 0f)
                 {
                     var knuckle = wr.wrist.at + wr.wrist.turn * Quaternion.Inverse(arms[1].arm.rests[4].turn) * arms[1].fingersTo;
@@ -796,7 +798,11 @@ namespace DeadSix
 
             var elbowR = Vector3.Lerp(new Vector3(-0.62f, -1f, -0.15f), new Vector3(-0.75f, -0.75f, -0.55f), pistol ? 0f : sprint);
             if (!pistol)                    // carried low, the elbow hangs back beside the ribs: out to the side it cocks the wrist up
+            {
                 elbowR = Vector3.Lerp(elbowR, CarryElbow, (1f - aim) * (1f - sprint) * (1f - loading));
+                // aiming, it's back and out: straight below the hand, the forearm meets the hand at a right angle
+                elbowR = Vector3.Lerp(elbowR, AimElbow, aim * (1f - sprint) * (1f - loading));
+            }
             var elbowL = Vector3.Lerp(new Vector3(0.45f, -1f, -0.05f), new Vector3(0.7f, -0.9f, -0.15f), Mathf.Max(sprint, loading));
             if (pistol)                     // held low, the elbow stays back beside the ribs
             {
