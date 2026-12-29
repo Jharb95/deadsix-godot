@@ -29,10 +29,17 @@ namespace DeadSix
             body.transform.SetParent(transform, false);
             Coachwork = body.AddComponent<E30Visual>();
             Coachwork.Build(Sim);
+            InstallMotor();
+            Recorder = new DriveLog();
+        }
+
+        /// <summary>The E30's engine sound. The Falke E3 has it too (CarSound), fed from this file's own numbers.</summary>
+        internal void InstallMotor()
+        {
+            if (Motor) return;
             var power = new GameObject("S14");
             power.transform.SetParent(transform, false);
             Motor = power.AddComponent<MotorSound>();
-            Recorder = new DriveLog();
         }
 
         void StartClock()
@@ -69,12 +76,14 @@ namespace DeadSix
 
         public void Climate(int condition, bool night, bool autoLights)
         {
+            if (Motor) {
+                Motor.Weather = condition;
+                Motor.WeatherActive = true;
+            }
             if (!Sim) return;
             Dark = night;
             Sim.SetWeather(condition);
             if (autoLights) Coachwork.Lights = night;
-            Motor.Weather = condition;
-            Motor.WeatherActive = true;
         }
 
         void Say(string message)

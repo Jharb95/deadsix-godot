@@ -88,6 +88,10 @@ namespace DeadSix
             Body.centerOfMass = Setup.useAuthoredCenter ? authoredCenter : stockCenter;
         }
         public int Gear => gear + 1;
+        /// <summary>Turns a minute, for the engine sound. Only the Falke's engine has real ones; the others' are as CarSound takes them.</summary>
+        public float EngineRpm => E30 ? Mathf.Max(950f, Revs * RevLimit) : Mathf.Lerp(950f, 7000f, Revs);
+        /// <summary>0: the engine turns the wheels. 1: the clutch is open.</summary>
+        public float ClutchOpen => 1f - clutch;
         bool E30 => Setup.e30 && kind.id=="falke";
         /// <summary>The Falke's handbrake, steering in a slide and catch afterwards: every car on Unity's wheels has them. Its engine stays its own (E30).</summary>
         bool Lever => E30 || OnColliders;
