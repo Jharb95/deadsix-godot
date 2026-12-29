@@ -1,0 +1,250 @@
+"""The base bodies of the players: the man and the woman of Quaternius' Universal Base Characters (CC0), hung on the game's own
+skeleton, so every pose, grip and reload the game works out for the soldier fits them too.
+
+  MH_DATA=<makehuman/data> python build_base.py <male|female> <out_dir> <pack_dir> [--export=<dir>] [--look]
+
+<pack_dir> is the unpacked "Universal Base Characters[Standard]". What happens:
+  1. the game's skeleton is built as for every soldier (build_body.py), around a MakeHuman body of about the same build
+  2. the pack's body comes in standing in a T, with its own skeleton. That skeleton is posed until shoulders, elbows, wrists,
+     fingers, hips, knees and ankles are where the game's are, and the mesh is kept in that shape
+  3. the pack's skeleton is thrown away. Each point of the body takes its bones from the nearest skin of the MakeHuman body
+  4. eyes, eyebrows and hair follow the head
+"""
+import bpy, os, sys, json, shutil, tempfile
+from mathutils import Vector, Matrix
+
+ARGS = sys.argv[:]
+KIND = next(a for a in ARGS[1:] if a in ("male", "female"))
+PATHS = [a for a in ARGS[2:] if not a.startswith("--") and a != KIND]
+OUT, PACK = os.path.abspath(PATHS[0]), os.path.abspath(PATHS[1])
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.argv = ["build_body", KIND, OUT, "--nohair"]
+import build_body as bb
+bz = bb.bz
+
+FILE = {"male": "Superhero_Male_FullBody", "female": "Superhero_Female_FullBody"}[KIND]
+NAME = {"male": "man", "female": "woman"}[KIND]
+HAIR = {"male": "Hair_Buzzed", "female": "Hair_Long"}[KIND]
+HAIR_TINT = (0.16, 0.10, 0.07, 1)
+FINGERS = {"thumb": 1, "index": 2, "middle": 3, "ring": 4, "pinky": 5}
+
+
+def load(path):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    keep = [o for o in new if not (o.type == "MESH" and o.name.startswith("Icosphere"))]
+    for o in new:
+        if o not in keep:                                               # the importer's shape for bones
+            bpy.data.objects.remove(o)
+    return keep
+
+
+def fit(q, rig):
+    """Poses the pack's skeleton so its joints are where the game's are."""
+    W = rig.matrix_world
+    H = lambda b: W @ rig.data.bones[b].head_local
+    T = lambda b: W @ rig.data.bones[b].tail_local
+    rest = {b.name: (q.matrix_world @ b.head_local, q.matrix_world @ b.tail_local, (q.matrix_world @ b.matrix_local).to_3x3()) for b in q.data.bones}
+    hip_q = rest["thigh_l"][0].copy(); hip_q.x = 0
+    hip_m = H("upperleg01.L").copy(); hip_m.x = 0
+    shift = hip_m - hip_q
+    want = {}                                                           # bone: (where its joint goes, where it points to)
+    for s, S in (("l", "L"), ("r", "R")):
+        ankle = H(f"foot.{S}").copy()
+        ankle.z = rest[f"foot_{s}"][0].z                               # soles stay on the ground
+        want[f"upperarm_{s}"] = (H(f"upperarm01.{S}"), H(f"lowerarm01.{S}"))
+        want[f"lowerarm_{s}"] = (H(f"lowerarm01.{S}"), H(f"wrist.{S}"))
+        want[f"hand_{s}"] = (H(f"wrist.{S}"), H(f"finger3-1.{S}"), H(f"finger2-1.{S}") - H(f"finger5-1.{S}"))
+        for f, n in FINGERS.items():
+            for i in (1, 2, 3):
+                want[f"{f}_0{i}_{s}"] = (H(f"finger{n}-{i}.{S}"), T(f"finger{n}-{i}.{S}"))
+        want[f"thigh_{s}"] = (H(f"upperleg01.{S}"), H(f"lowerleg01.{S}"))
+        want[f"calf_{s}"] = (H(f"lowerleg01.{S}"), ankle)
+        want[f"foot_{s}"] = (ankle, None)
+    turn = {}                                                           # how far each bone has been turned from how it came
+    for b in q.data.bones:
+        b.inherit_scale = "NONE"
+    bpy.context.view_layer.objects.active = q
+    bpy.ops.object.mode_set(mode="POSE")
+    for b in q.data.bones:                                              # parents come first
+        pb = q.pose.bones[b.name]
+        head, tail, rot = rest[b.name]
+        R = turn[b.parent.name] if b.parent else Matrix.Identity(3)
+        if b.name == "pelvis":
+            pb.matrix = q.matrix_world.inverted() @ Matrix.Translation(head + shift) @ rot.to_4x4()
+        elif b.name in want:
+            w = want[b.name]
+            at, to = w[0], w[1]
+            scale = 1.0
+            if b.name.startswith("hand"):                               # a hand is measured to the middle knuckle, as in the game
+                tail = rest["middle_01_" + b.name[-1]][0]
+            if to is not None:
+                was = R @ (tail - head).normalized()
+                R = was.rotation_difference((to - at).normalized()).to_matrix() @ R
+                if b.name.startswith("hand"):                           # and the knuckles lie the same way
+                    s = b.name[-1]
+                    across = rest[f"index_01_{s}"][0] - rest[f"pinky_01_{s}"][0]
+                    axis = (to - at).normalized()
+                    a = R @ across
+                    a = (a - axis * a.dot(axis)).normalized()
+                    c = (w[2] - axis * w[2].dot(axis)).normalized()
+                    R = a.rotation_difference(c).to_matrix() @ R
+                scale = (to - at).length / (tail - head).length
+            pb.matrix = q.matrix_world.inverted() @ Matrix.Translation(at) @ (R @ rot).to_4x4() @ Matrix.Diagonal((1, scale, 1, 1))
+        else:
+            turn[b.name] = R
+            continue
+        turn[b.name] = R
+        bpy.context.view_layer.update()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return shift
+
+
+def keep_shape(o):
+    """The mesh stays as its skeleton holds it now, and lets go of the skeleton."""
+    bpy.context.view_layer.objects.active = o
+    for x in bpy.context.scene.objects:
+        x.select_set(x == o)
+    for m in list(o.modifiers):
+        if m.type == "ARMATURE":
+            bpy.ops.object.modifier_apply(modifier=m.name)
+    world = o.matrix_world.copy()
+    o.parent = None
+    o.matrix_world = world
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    o.vertex_groups.clear()
+
+
+def hang(o, rig, source=None):
+    """On the game's skeleton: like the nearest skin of the MakeHuman body, or all on the head."""
+    if source:
+        for g in source.vertex_groups:
+            o.vertex_groups.new(name=g.name)
+        m = o.modifiers.new("w", "DATA_TRANSFER")
+        m.object, m.use_vert_data, m.data_types_verts = source, True, {"VGROUP_WEIGHTS"}
+        m.vert_mapping, m.layers_vgroup_select_src, m.layers_vgroup_select_dst = "POLYINTERP_NEAREST", "ALL", "NAME"
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.modifier_apply(modifier=m.name)
+    else:
+        o.vertex_groups.new(name="head").add(range(len(o.data.vertices)), 1.0, "REPLACE")
+    o.parent = rig
+    a = o.modifiers.new("Armature", "ARMATURE")
+    a.object = rig
+
+
+def tint(o, col):
+    for m in o.data.materials:
+        nt = m.node_tree
+        b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+        l = b.inputs["Base Color"].links
+        if l and not m.get("tinted"):
+            m["tinted"] = True
+            src = l[0].from_socket
+            mx = nt.nodes.new("ShaderNodeMix")
+            mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+            mx.inputs[0].default_value = 1
+            mx.inputs[7].default_value = col
+            nt.links.new(src, mx.inputs[6])
+            nt.links.new(mx.outputs[2], b.inputs["Base Color"])
+
+
+def export(rig, objs, dest):
+    os.makedirs(dest, exist_ok=True)
+    for o in objs:
+        bpy.context.view_layer.objects.active = o
+        for x in bpy.context.scene.objects:
+            x.select_set(x == o)
+        bpy.ops.object.vertex_group_limit_total(group_select_mode="ALL", limit=4)
+        bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
+    for x in bpy.context.scene.objects:
+        x.select_set(x in objs or x == rig)
+    tmp = tempfile.mkdtemp()
+    bpy.ops.export_scene.gltf(filepath=f"{tmp}/{NAME}.gltf", export_format="GLTF_SEPARATE", use_selection=True, export_animations=False,
+                              export_image_format="JPEG", export_jpeg_quality=92, export_skins=True, export_yup=True)
+    g = json.load(open(f"{tmp}/{NAME}.gltf"))
+    for m in g["materials"]:
+        pbr = m.get("pbrMetallicRoughness", {})
+        for slot, tag in ((pbr.get("baseColorTexture"), "albedo"), (pbr.get("metallicRoughnessTexture"), "orm"), (m.get("normalTexture"), "normal")):
+            if slot:
+                im = g["images"][g["textures"][slot["index"]]["source"]]
+                if not im["uri"].startswith(NAME + "_"):
+                    name = f"{NAME}_{m['name']}_{tag}"
+                    ext = im["uri"].rsplit(".", 1)[1]
+                    shutil.copy(f"{tmp}/{im['uri']}", f"{dest}/{name}.{ext}")
+                    im["uri"], im["name"] = f"{name}.{ext}", name
+    json.dump(g, open(f"{dest}/{NAME}.gltf", "w", newline="\n"), separators=(",", ":"))
+    shutil.copy(f"{tmp}/{NAME}.bin", f"{dest}/{NAME}.bin")
+    shutil.rmtree(tmp)
+    print("EXPORTED", f"{dest}/{NAME}.gltf")
+
+
+def main():
+    bz.clear()
+    vs, vts, faces = bz.load_obj()
+    bb.shape(vs)
+    mh, remap, scale, zmin, groups = bb.build_mesh(vs, vts, faces)
+    rig = bz.build_rig(mh, vs, remap, scale, zmin)
+    new = load(f"{PACK}/Base Characters/Godot - UE/{FILE}.gltf")
+    q = next(o for o in new if o.type == "ARMATURE")
+    meshes = [o for o in new if o.type == "MESH"]
+    shift = fit(q, rig)
+    print("SHIFT", [round(v, 3) for v in shift])
+    for o in meshes:
+        keep_shape(o)
+    bpy.data.objects.remove(q)
+    hair = load(f"{PACK}/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/{HAIR}.gltf")
+    for o in [x for x in hair if x.type == "MESH"]:
+        keep_shape(o)
+        o.location = shift
+        bpy.ops.object.transform_apply(location=True)
+        meshes.append(o)
+    for o in [x for x in hair if x.type != "MESH"]:
+        bpy.data.objects.remove(o)
+    body = max(meshes, key=lambda o: len(o.data.vertices))
+    body.name = "Body"
+    for o in meshes:
+        hang(o, rig, mh if o == body else None)
+        if o.name.startswith(("Hair", "Eyebrows")):
+            tint(o, HAIR_TINT)
+        for m in o.data.materials:
+            m.name = m.name.replace("MI_", "").replace(".001", "")
+    print("TRIS", {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in meshes},
+          "TOP", round(max((body.matrix_world @ v.co).z for v in body.data.vertices), 3))
+    mh.hide_render = True
+    os.makedirs(OUT, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=f"{OUT}/{NAME}.blend")
+    dest = next((a[9:] for a in ARGS if a.startswith("--export=")), None)
+    if dest:
+        export(rig, meshes, dest)
+    if "--look" in ARGS:
+        mh.hide_viewport = True
+        mh.hide_set(True)
+        cam = bb.studio((900, 1500))
+        top = 1.86
+        bz.shoot(cam, (0, -5.2, top * 0.52), (0, 0, top * 0.5), 70, f"{OUT}/{NAME}_front.png")
+        bz.shoot(cam, (4.2, -3.0, top * 0.55), (0, 0, top * 0.5), 70, f"{OUT}/{NAME}_side.png")
+        # arms forward and bent, a knee up: shows whether the skin follows the game's bones
+        bpy.context.view_layer.objects.active = rig
+        bpy.ops.object.mode_set(mode="POSE")
+        from math import radians
+        def bend(name, x=0, y=0, z=0):
+            pb = rig.pose.bones[name]
+            pb.rotation_mode = "XYZ"
+            pb.rotation_euler = (radians(x), radians(y), radians(z))
+        for s, k in ((".L", 1), (".R", -1)):
+            bend("upperarm01" + s, x=-55, z=k * 10)
+            bend("lowerarm01" + s, x=70)
+            for f in range(1, 6):
+                for i in (1, 2, 3):
+                    bend(f"finger{f}-{i}{s}", x=35 if f > 1 else 15)
+        bend("upperleg01.L", x=-60)
+        bend("lowerleg01.L", x=75)
+        bend("spine03", x=12)
+        bend("neck02", z=25)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        bz.shoot(cam, (3.0, -4.3, top * 0.6), (0, 0, top * 0.52), 70, f"{OUT}/{NAME}_bent.png")
+
+
+if __name__ == "__main__":
+    main()
