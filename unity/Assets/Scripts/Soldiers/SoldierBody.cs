@@ -629,6 +629,8 @@ namespace DeadSix
             return new Place(where - turned * hold, turned);
         }
 
+        static readonly Vector3 CarryElbow = new Vector3(-0.30f, -1f, -0.75f);
+        const float CarryWrist = 0.6f;             // radians
         const float BareCurl = 1.6f, BareClose = 0.02f;            // hands without gloves close further and sit closer, see ArmBones
         const float NeckMost = 0.14f;               // how far the neck bends to the sights, in radians: more than this and a bare neck looks stretched
         const float GunToEye = 0.22f;               // the gun comes the rest of the way, at most this far
@@ -726,6 +728,21 @@ namespace DeadSix
 
             var wl = new Hand(g * left.wrist, left.fingers);
             var wr = new Hand(g * right.wrist, right.fingers);
+            if (!pistol && reload < 0f)
+            {
+                // carried low, the gun hand relaxes: it turns about its knuckles until the wrist is lower, in line with the forearm
+                var ease = (1f - aim) * (1f - sprint) * (1f - loading) * CarryWrist;
+                if (ease > 0f)
+                {
+                    var knuckle = wr.wrist.at + wr.wrist.turn * Quaternion.Inverse(arms[1].arm.rests[4].turn) * arms[1].fingersTo;
+                    var about = Vector3.Cross(wr.wrist.at - knuckle, Vector3.up);
+                    if (about.sqrMagnitude > 1e-8f)
+                    {
+                        var turn = Calc.About(about.normalized, -ease);
+                        wr.wrist = new Place(knuckle + turn * (wr.wrist.at - knuckle), turn * wr.wrist.turn);
+                    }
+                }
+            }
             var oneHand = !pistol ? 0f : atEase ? 1f : sprint;      // pistols: run with the gun arm swinging too
             if (oneHand > 0f)
             {
@@ -775,6 +792,8 @@ namespace DeadSix
             }
 
             var elbowR = Vector3.Lerp(new Vector3(-0.62f, -1f, -0.15f), new Vector3(-0.75f, -0.75f, -0.55f), pistol ? 0f : sprint);
+            if (!pistol)                    // carried low, the elbow hangs back beside the ribs: out to the side it cocks the wrist up
+                elbowR = Vector3.Lerp(elbowR, CarryElbow, (1f - aim) * (1f - sprint) * (1f - loading));
             var elbowL = Vector3.Lerp(new Vector3(0.45f, -1f, -0.05f), new Vector3(0.7f, -0.9f, -0.15f), Mathf.Max(sprint, loading));
             if (pistol)                     // held low, the elbow stays back beside the ribs
             {
