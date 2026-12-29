@@ -259,6 +259,7 @@ static partial class Program
         AtHome();
         GoIntoTheCity();
         LookAround();
+        OverShoulder("in a raid");
         foreach (var f in raid.fighters)
             f.shield = 1e9f;                                    // nobody dies while we try things
         Dots();

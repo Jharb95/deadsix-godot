@@ -1057,7 +1057,7 @@ namespace UnityEngine.InputSystem
         public Press spaceKey => this[Key.Space]; public Press tabKey => this[Key.Tab]; public Press escapeKey => this[Key.Escape];
         public Press leftShiftKey => this[Key.LeftShift]; public Press rightShiftKey => this[Key.RightShift]; public Press leftCtrlKey => this[Key.LeftCtrl]; public Press enterKey => this[Key.Enter];
         public Press aKey => this[Key.A]; public Press cKey => this[Key.C]; public Press dKey => this[Key.D]; public Press eKey => this[Key.E]; public Press fKey => this[Key.F];
-        public Press gKey => this[Key.G]; public Press qKey => this[Key.Q]; public Press rKey => this[Key.R]; public Press sKey => this[Key.S]; public Press tKey => this[Key.T];
+        public Press gKey => this[Key.G]; public Press pKey => this[Key.P]; public Press qKey => this[Key.Q]; public Press rKey => this[Key.R]; public Press sKey => this[Key.S]; public Press tKey => this[Key.T];
         public Press vKey => this[Key.V]; public Press wKey => this[Key.W]; public Press xKey => this[Key.X]; public Press yKey => this[Key.Y]; public Press zKey => this[Key.Z];
         public Press f3Key => this[Key.F3]; public Press digit1Key => this[Key.Digit1]; public Press digit2Key => this[Key.Digit2]; public Press digit3Key => this[Key.Digit3];
     }

@@ -51,6 +51,15 @@ namespace DeadSixGraphics
             active.Configure();
         }
 
+        /// <summary>You look through another camera now: the look and its effects go with you.</summary>
+        public static void Move(Camera camera)
+        {
+            if (!active || !camera || active.View == camera) return;
+            active.Clear();
+            active.View = camera;
+            active.Configure();
+        }
+
         string level;
         float noteUntil;
         GameObject effects, driver;

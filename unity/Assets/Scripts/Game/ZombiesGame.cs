@@ -527,26 +527,6 @@ namespace DeadSix
                     mate.god = on;
         }
 
-        ThirdPerson behind;
-
-        /// <summary>For testing: watch yourself from behind.</summary>
-        public bool FromBehind
-        {
-            get => behind;
-            set
-            {
-                if (value == (bool)behind)
-                    return;
-                if (value)
-                    behind = ThirdPerson.Create(player, "");
-                else
-                {
-                    Destroy(behind.gameObject);
-                    behind = null;
-                }
-            }
-        }
-
         /// <summary>The debug menu changed something. What you did up to now still counts, the rest of this game doesn't.</summary>
         public void StopCounting()
         {

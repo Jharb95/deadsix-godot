@@ -12,6 +12,7 @@ namespace DeadSixGraphics
         public static void Select(int value) { if (value >= 0 && value < Names.Length) preset = value; }
         public static void ToggleDisplay() { }
         public static void Attach(Camera camera) { }
+        public static void Move(Camera camera) { }
         public static void FinishCar(DeadSix.Car car) { }
     }
 }

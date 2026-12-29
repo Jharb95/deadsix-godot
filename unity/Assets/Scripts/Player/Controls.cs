@@ -65,6 +65,9 @@ namespace DeadSix
         public static bool Knife => Keys != null && (Keys.vKey.wasPressedThisFrame || Keys.fKey.wasPressedThisFrame);
         public static bool Plate => Keys != null && Keys.gKey.isPressed;
 
+        /// <summary>Out of your eyes, or over your shoulder.</summary>
+        public static bool ChangeView => Keys != null && Keys.pKey.wasPressedThisFrame;
+
         /// <summary>In third person: the camera goes to your other shoulder.</summary>
         public static bool SwapShoulder => Keys != null && Keys.yKey.wasPressedThisFrame;
 
