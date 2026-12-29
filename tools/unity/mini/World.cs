@@ -315,6 +315,7 @@ namespace UnityEngine
         bool still;
         public bool isKinematic { get => still; set { still = value; if (value) linear = turns = push = twist = Vector3.zero; } }
         public bool useGravity { get; set; } = true;
+        public float sleepThreshold { get; set; } = 0.005f;
         public bool detectCollisions { get; set; } = true;
         public float mass { get; set; } = 1f;
         public float linearDamping { get; set; }

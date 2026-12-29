@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using DeadSixGraphics;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -37,6 +38,7 @@ namespace DeadSix
         Text lobbyCode, lobbyPeople;
         Image lobbyStart;
         public Action refresh;                                  // shows the choices again, after every button
+        Action refreshStudio;
 
         void Start()
         {
@@ -53,6 +55,7 @@ namespace DeadSix
                 probe.RenderProbe();
             Soldiers();
             Canvas();
+            DeadSixGraphics.WorldLook.Attach(Camera.main);
             Net.Started += Go;
             Net.Failed += Tell;
             Net.Left += Kicked;
@@ -74,6 +77,13 @@ namespace DeadSix
             Net.Joined -= Connected;
             Net.PeopleChanged -= Refresh;
             Net.CodeReady -= Refresh;
+        }
+
+        // Reflect keyboard shortcuts without refreshing the lobby's editable fields.
+        void LateUpdate()
+        {
+            if (home && home.gameObject.activeInHierarchy)
+                refreshStudio?.Invoke();
         }
 
         /// <summary>One of each team, breathing and looking around.</summary>
@@ -178,11 +188,16 @@ namespace DeadSix
             Words(go.transform, "DEAD <color=#D6332B>SIX</color>", Left, 80, Wide, 110, 100, white, FontStyle.Bold);
 
             home = Page(go.transform);
-            Button(home, "ZOMBIES", 0, 0, 460, 84, Style.red, () => Open(zombies), 34);
-            Button(home, "PVP", 0, 100, 460, 84, Style.blue, () => Open(pvp), 34);
-            Button(home, "EXTRACTION", 0, 200, 460, 84, Style.chosen, () => Loading.Go("Home"), 34);
-            Button(home, "SHOOTING RANGE", 0, 300, 460, 84, Style.plain, () => Loading.Go("Range"), 34);
-            Button(home, "QUIT", 0, 400, 460, 60, Style.plain, Style.Quit, 24);
+            var roam = Button(home, "FREE ROAM", 0, 0, 460, 98, Style.main, FreeRoamGame.Launch, 35);
+            Put(roam.GetComponentInChildren<Text>().rectTransform, 0, 5, 460, 51);
+            Words(roam.transform, "Redline E30   /   The Trenches", 0, 54, 460, 32, 20,
+                Style.On(Style.main)).alignment = TextAnchor.MiddleCenter;
+            Button(home, "ZOMBIES", 0, 110, 460, 72, Style.red, () => Open(zombies), 32);
+            Button(home, "PVP", 0, 194, 460, 72, Style.blue, () => Open(pvp), 32);
+            Button(home, "EXTRACTION", 0, 278, 460, 72, Style.chosen, () => Loading.Go("Home"), 32);
+            Button(home, "SHOOTING RANGE", 0, 362, 460, 72, Style.plain, () => Loading.Go("Range"), 32);
+            StudioControls();
+            Button(home, "QUIT", 0, 650, 460, 56, Style.plain, Style.Quit, 23);
 
             pvp = Page(go.transform);
             Panel(pvp, 720);
@@ -221,6 +236,57 @@ namespace DeadSix
 
             Lobby(go.transform);
             Open(home);
+        }
+
+        void StudioControls()
+        {
+            var panel = Style.Rim(Style.Round(Box(home, 0, 454, 460, 180, Style.panel))).transform;
+            panel.name = "Studio controls";
+            Words(panel, "GRAPHICS", 16, 8, 300, 32, 20, white, FontStyle.Bold);
+            string[] modes = { "Original", "Enhanced", "Wet" };
+            var cards = new Image[modes.Length];
+            var captions = new Text[modes.Length];
+            for (int i = 0; i < modes.Length; ++i)
+            {
+                int index = i;
+                string label = modes[i];
+                void Choose()
+                {
+                    int current = Array.IndexOf(modes, WorldLook.Label);
+                    if (current >= 0 && index != current)
+                        WorldLook.Cycle((index - current + modes.Length) % modes.Length == 1 ? 1 : -1);
+                }
+                var card = Button(panel, $"F{i + 6}   {label}", 16 + 146 * i, 48, 136, 50, Style.plain, Choose, 20);
+                card.name = label;
+                cards[i] = card;
+                captions[i] = card.GetComponentInChildren<Text>();
+            }
+            // No switch for the debug menu here: in a finished copy it stays hidden behind Ctrl + Alt + Shift + D
+            var display = Button(panel, "Fullscreen", 16, 112, 428, 52, Style.plain, WorldLook.ToggleDisplay, 21);
+            Put(display.GetComponentInChildren<Text>().rectTransform, 16, 0, 260, 52);
+            display.GetComponentInChildren<Text>().alignment = TextAnchor.MiddleLeft;
+            var screen = Words(display.transform, "", 268, 0, 144, 52, 20, gold, FontStyle.Bold);
+            screen.alignment = TextAnchor.MiddleRight;
+
+            string last = null;
+            bool fullLast = false;
+            refreshStudio = () =>
+            {
+                string look = WorldLook.Label;
+                bool fullscreen = Screen.fullScreen;
+                if (last == look && fullLast == fullscreen)
+                    return;
+                for (int i = 0; i < modes.Length; ++i)
+                {
+                    Color shade = modes[i] == look ? Style.main : Style.plain;
+                    cards[i].color = shade;
+                    captions[i].color = Style.On(shade);
+                }
+                screen.text = fullscreen ? "F11     ON" : "F11     OFF";
+                screen.color = fullscreen ? gold : dim;
+                (last, fullLast) = (look, fullscreen);
+            };
+            refreshStudio();
         }
 
         /// <summary>Your name, hosting, and joining with a code.</summary>

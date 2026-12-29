@@ -36,6 +36,7 @@ namespace DeadSix
         void SpawnButtons()
         {
             debug.Section("Spawn in front of you");
+            if (!Net.Online) debug.Row(("Redline E30", () => SpawnCar(CarKind.Redline)));
             debug.Row(CarKind.All.Select(k => (k.name, (Action)(() => SpawnCar(k)))).ToArray());
             debug.Row(("Jump ramp", SpawnRamp), ("Remove these cars and ramps", () => Tell(new Msg("no cars"))));
             debug.Slide("How many people", 1, 8, () => spawnMany, to => spawnMany = Mathf.RoundToInt(to), to => to.ToString("0"));
@@ -120,6 +121,10 @@ namespace DeadSix
         /// <summary>Across your way, with the driver's door towards you, or else pointing away from you.</summary>
         void SpawnCar(CarKind kind)
         {
+            if (kind == CarKind.Redline && (Net.Online || spawned.Any(c => c && c.kind == kind))) {
+                hud.Say("An E30 is already in this session.");
+                return;
+            }
             foreach (var side in new[] { -90f, 0f })
                 foreach (var far in new[] { 5f, 6.5f, 8f, 10f, 12f })
                 {
@@ -157,7 +162,7 @@ namespace DeadSix
         bool RoomFor(Vector3 size, Vector3 near, float yaw, out Vector3 at, float level = Level) =>
             Fits(size, near, yaw, out at, level) && Bot.Clear(player.transform.position + Vector3.up * 1.4f, at + Vector3.up * (Mathf.Min(size.x / 2f, 1.05f) + 0.3f));
 
-        static bool Fits(Vector3 size, Vector3 near, float yaw, out Vector3 at, float level = Level)
+        internal static bool Fits(Vector3 size, Vector3 near, float yaw, out Vector3 at, float level = Level)
         {
             at = near;
             var turn = Quaternion.Euler(0, yaw, 0);
@@ -185,7 +190,7 @@ namespace DeadSix
             return true;
         }
 
-        static Msg PutCar(Msg m, CarKind kind, Vector3 at, Vector3 turn, int owner) => m.Put(kind.id).Put(at).Put(turn).Put(owner);
+        static Msg PutCar(Msg m, CarKind kind, Vector3 at, Vector3 turn, int owner) => m.Put(kind == CarKind.Redline && !Net.Online ? "e30" : kind.id).Put(at).Put(turn).Put(owner);
 
         /// <summary>For somebody who comes in later.</summary>
         void PutCars(Msg m)
@@ -212,7 +217,8 @@ namespace DeadSix
 
         void AddCar(Msg m)
         {
-            var kind = CarKind.Get(m.Text());
+            var id = m.Text();
+            var kind = id=="e30" && !Net.Online ? CarKind.Redline : CarKind.Get(id);
             var (at, turn, owner) = (m.Vector(), m.Vector(), m.Int());
             if (kind == null)
             {

@@ -35,7 +35,7 @@ CLEAN = {"HOME": os.path.expanduser("~"), "PATH": os.environ["PATH"], "WINEDEBUG
 
 
 def fetch():
-    parts = [f"com.unity.render-pipelines.{p}" for p in ("core/ShaderLibrary", "universal/ShaderLibrary", "universal/Shaders", "universal-config")]
+    parts = [f"com.unity.render-pipelines.{p}" for p in ("core/ShaderLibrary", "core/Runtime/Utilities", "universal/ShaderLibrary", "universal/Shaders", "universal-config")]
     check.fetch(os.path.join(KEPT, "raw"), [check.PACKAGES + p for p in parts])
     shutil.copytree(os.path.join(KEPT, "raw", check.PACKAGES), LIBRARIES, dirs_exist_ok=True)
     # to this compiler half and float are the same, so functions written for both would be there twice
@@ -61,7 +61,7 @@ def expand(code, here, stage, defines, work):
     """What Unity does first: puts in the #includes and the macros."""
     a = os.path.join(work, "a.hlsl")
     open(a, "w").write("".join(f"#define {d}\n" for d in ALWAYS + [f"SHADER_STAGE_{'VERTEX' if stage == 'vert' else 'FRAGMENT'} 1"] + [d + " 1" for d in defines]) + code)
-    c = subprocess.run(["cpp", "-P", "-undef", "-w", "-I" + KEPT, "-I" + here, "-I" + os.path.join(HERE, "mini/shaders"), a], capture_output=True, text=True)
+    c = subprocess.run(["cpp", "-P", "-undef", "-w", "-I" + KEPT, "-I" + here, "-I" + os.path.join(ASSETS, ".."), "-I" + os.path.join(HERE, "mini/shaders"), a], capture_output=True, text=True)
     return [x for x in c.stdout.splitlines() if not x.startswith("#pragma")], [x for x in c.stderr.splitlines() if "error" in x]
 
 
