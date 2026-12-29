@@ -103,7 +103,7 @@ namespace DeadSix
         readonly Transform[] fingers = new Transform[Grips.Joints];
         /// <summary>As the hand was made: from the wrist to the middle finger's knuckle, and from the little finger's knuckle to the first finger's.</summary>
         public readonly Vector3 fingersTo, knuckles;
-        /// <summary>Bare fingers are thinner than gloved ones: they close this much further around what they hold. 1: as the grips were made.</summary>
+        /// <summary>Bare fingers are thinner than gloved ones: all but the thumb and the trigger finger close this much further around what they hold. 1: as the grips were made.</summary>
         public float curl = 1f;
         /// <summary>And their palm is this much closer to it, in metres: there's no glove in between.</summary>
         public float close;
@@ -138,7 +138,7 @@ namespace DeadSix
             for (var i = 0; i < 5; i++)
                 bones[i].SetPositionAndRotation(space.TransformPoint(Axes.Flip(arm.pose[i].at)), space.rotation * Axes.Flip(arm.pose[i].turn));
             for (var i = 0; i < Grips.Joints; i++)
-                fingers[i].localRotation = Axes.Flip(arm.fingerRests[i] * (curl == 1f || i < 3 ? hand.fingers[i] : Quaternion.SlerpUnclamped(Quaternion.identity, hand.fingers[i], curl)));
+                fingers[i].localRotation = Axes.Flip(arm.fingerRests[i] * (curl == 1f || i < 6 ? hand.fingers[i] : Quaternion.SlerpUnclamped(Quaternion.identity, hand.fingers[i], curl)));
         }
     }
 }

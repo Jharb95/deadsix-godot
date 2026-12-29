@@ -629,7 +629,7 @@ namespace DeadSix
             return new Place(where - turned * hold, turned);
         }
 
-        const float BareCurl = 1.4f, BareClose = 0.016f;            // hands without gloves close further and sit closer, see ArmBones
+        const float BareCurl = 1.6f, BareClose = 0.02f;            // hands without gloves close further and sit closer, see ArmBones
         const float NeckMost = 0.14f;               // how far the neck bends to the sights, in radians: more than this and a bare neck looks stretched
         const float GunToEye = 0.22f;               // the gun comes the rest of the way, at most this far
 
