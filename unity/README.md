@@ -177,6 +177,7 @@ The buildings themselves are one packed file (`Resources/City/city.bytes`) and c
 | G, held | Put armor plates in your vest (zombies mode and extraction) |
 | In a car: W S, A D, Space, Shift, V | Drive and brake or reverse (both: burnout), steer, handbrake, turbo (Falke), from behind or from the driver's seat |
 | In a car, with a controller | Triggers, left stick, right shoulder, View button; Y gets in and out |
+| Y | In third person: the camera goes over your other shoulder, and back (your soldier doesn't lean) |
 | Tab, held | Scores (PvP) |
 | Tab, M, B, H, X | Bag, map, body cam, heal, hands up or (as a cop) "stop, police" (extraction) |
 | Mouse, with the map open | Names of the places on the map. You can keep walking meanwhile |
