@@ -65,7 +65,7 @@ namespace DeadSix
         // aiming a pistol in one hand: the gun side leads, and the free hand is a fist against the chest, clear of the barrel
         const float PistolYaw = 38f;
         static readonly Vector3 fistAt = new Vector3(0.075f, 1.335f, 0.275f), fistForearm = new Vector3(-0.72f, 0.42f, 0.42f);      // forearm: elbow to hand
-        static readonly Vector3 eye = new Vector3(-0.032f, 1.695f, 0.145f);         // the right eye
+        Vector3 eye = new Vector3(-0.032f, 1.695f, 0.145f);         // the right eye: the soldier's, unless the body has eyes of its own to measure
         static readonly Vector3 pouch = new Vector3(0.13f, 1.10f, 0.235f);          // full magazines are on the front of the vest
         static readonly Vector3 shellBelt = new Vector3(0.12f, 1.02f, 0.22f);
 
@@ -161,6 +161,26 @@ namespace DeadSix
                 straight[i] = Quaternion.identity;
             leg = Span("upperleg01.L", "lowerleg01.L") + Span("lowerleg01.L", "foot.L");
             time = Random.value * 10f;              // so a group doesn't breathe in step
+            FindEye(model);
+        }
+
+        /// <summary>Bodies with eyes as a part of their own ("Eyes") aren't the soldier's size: where their right eye is, is measured.</summary>
+        void FindEye(Transform model)
+        {
+            foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var mesh = skin.sharedMesh;
+                if (!mesh || !skin.name.Contains("Eyes") || skin.bones.Length == 0)
+                    continue;
+                var weights = mesh.boneWeights;
+                var bone = weights.Length > 0 ? weights[0].boneIndex0 : 0;
+                var toSpace = space.worldToLocalMatrix * skin.bones[bone].localToWorldMatrix * mesh.bindposes[bone];
+                var box = mesh.bounds;
+                var middle = Axes.Flip(toSpace.MultiplyPoint3x4(box.center));
+                var size = toSpace.MultiplyVector(box.size);
+                eye = new Vector3(middle.x - Mathf.Abs(size.x) * 0.25f, middle.y, middle.z + Mathf.Abs(size.z) * 0.5f);
+                return;
+            }
         }
 
         static float Out(int s) => s == 0 ? 1f : -1f;
@@ -588,6 +608,9 @@ namespace DeadSix
             return new Place(where - turned * hold, turned);
         }
 
+        const float NeckMost = 0.30f;               // how far the neck bends to the sights, in radians: more than this and a bare neck looks stretched
+        const float GunToEye = 0.17f;               // the gun comes the rest of the way, at most this far
+
         Vector3 EyeNow() => OnChest(Rest("neck01")) + X(-shownPitch * 0.6f) * (eye - Rest("neck01"));
 
         /// <summary>
@@ -628,11 +651,11 @@ namespace DeadSix
                         bend = Calc.About(by.normalized, Mathf.Min(by.magnitude, 0.3f)) * bend;
                     var fromChest = Quaternion.Inverse(chest) * bend;
                     var angle = Quaternion.Angle(Quaternion.identity, fromChest) * Mathf.Deg2Rad;
-                    if (angle > 0.95f)
-                        bend = chest * Quaternion.Slerp(Quaternion.identity, fromChest, 0.95f / angle);
+                    if (angle > NeckMost)
+                        bend = chest * Quaternion.Slerp(Quaternion.identity, fromChest, NeckMost / angle);
                 }
                 bend = Quaternion.Slerp(half, bend, weld);
-                g = g.Moved(-Vector3.ClampMagnitude(Miss(), 0.05f) * weld);
+                g = g.Moved(-Vector3.ClampMagnitude(Miss(), GunToEye) * weld);
             }
             for (var i = 0; i < 3; i++)
             {
