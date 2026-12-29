@@ -257,7 +257,10 @@ namespace Redline
                     float r=coupled*ratios[Gear+1];
                     if(FalkeEngine)
                     {
-                        if(Gear<5 && r>=Falke.ShiftAt && gas>0)SelectGear(Gear+1);
+                        // The Falke shifts by road speed. Here the rear tires slip a few percent under full power (seen in Unity: 7860 rpm at
+                        // a road speed worth 7345), so the engine reached its limiter before the road said 7650 and hung there for half a
+                        // second in every gear. So the engine's own revs count too, once the clutch has closed.
+                        if(Gear<5 && gas>0 && (r>=Falke.ShiftAt || (r>Falke.ShiftAt-1400 && Rpm>=Falke.ShiftAt && Clutch<.05f)))SelectGear(Gear+1);
                         else if(Gear>1 && coupled*ratios[Gear] < (gas>.5f?6100f:4350f))SelectGear(Gear-1);
                     }
                     else if(Gear<5 && (r>7030 || (r>5750 && Rpm>7060 && Clutch<.05f) || (gas<.55f && r>4800 && gas>.18f)))SelectGear(Gear+1);
