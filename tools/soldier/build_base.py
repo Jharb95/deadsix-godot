@@ -113,10 +113,32 @@ def keep_shape(o):
     o.parent = None
     o.matrix_world = world
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    hands = own_hands(o)
     o.vertex_groups.clear()
+    return hands
 
 
-def hang(o, rig, source=None):
+def own_hands(o):
+    """How the pack skinned its own hands, under the game's bone names: {vertex: {bone: weight}}.
+    Fingers this thin can't borrow their skin from another body's: the nearest skin is often the next finger's."""
+    names = {}
+    for g in o.vertex_groups:
+        part, _, side = g.name.rpartition("_")
+        if side not in ("l", "r"):
+            continue
+        if part == "hand":
+            names[g.index] = "wrist." + side.upper()
+        elif part[:-3] in FINGERS and part[-2:] in ("01", "02", "03"):
+            names[g.index] = "finger%d-%d.%s" % (FINGERS[part[:-3]], int(part[-1]), side.upper())
+    hands = {}
+    for v in o.data.vertices:
+        w = {names[g.group]: g.weight for g in v.groups if g.group in names and g.weight > 0.001}
+        if w:
+            hands[v.index] = w
+    return hands
+
+
+def hang(o, rig, source=None, hands=None):
     """On the game's skeleton: like the nearest skin of the MakeHuman body, or all on the head."""
     if source:
         for g in source.vertex_groups:
@@ -126,6 +148,12 @@ def hang(o, rig, source=None):
         m.vert_mapping, m.layers_vgroup_select_src, m.layers_vgroup_select_dst = "POLYINTERP_NEAREST", "ALL", "NAME"
         bpy.context.view_layer.objects.active = o
         bpy.ops.object.modifier_apply(modifier=m.name)
+        for i, own in (hands or {}).items():
+            rest = max(0.0, 1.0 - sum(own.values()))
+            for g in o.data.vertices[i].groups:
+                o.vertex_groups[g.group].add([i], g.weight * rest, "REPLACE")
+            for name, w in own.items():
+                o.vertex_groups[name].add([i], w, "ADD")
     else:
         o.vertex_groups.new(name="head").add(range(len(o.data.vertices)), 1.0, "REPLACE")
     o.parent = rig
@@ -190,8 +218,7 @@ def main():
     meshes = [o for o in new if o.type == "MESH"]
     shift = fit(q, rig)
     print("SHIFT", [round(v, 3) for v in shift])
-    for o in meshes:
-        keep_shape(o)
+    hands = {o: keep_shape(o) for o in meshes}
     bpy.data.objects.remove(q)
     hair = load(f"{PACK}/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/{HAIR}.gltf")
     for o in [x for x in hair if x.type == "MESH"]:
@@ -204,7 +231,7 @@ def main():
     body = max(meshes, key=lambda o: len(o.data.vertices))
     body.name = "Body"
     for o in meshes:
-        hang(o, rig, mh if o == body else None)
+        hang(o, rig, mh if o == body else None, hands.get(o))
         if o.name.startswith(("Hair", "Eyebrows")):
             tint(o, HAIR_TINT)
         for m in o.data.materials:

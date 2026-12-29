@@ -157,6 +157,11 @@ namespace DeadSix
                 bones[b.Key] = new Bone { t = b.Value, rest = Axes.Read(b.Value, space) };
             arms[0] = new ArmBones(space, all, "L");
             arms[1] = new ArmBones(space, all, "R");
+            if (SoldierLooks.Get(look).bare)
+            {
+                arms[0].curl = arms[1].curl = BareCurl;
+                arms[0].close = arms[1].close = BareClose;
+            }
             for (var i = 0; i < straight.Length; i++)
                 straight[i] = Quaternion.identity;
             leg = Span("upperleg01.L", "lowerleg01.L") + Span("lowerleg01.L", "foot.L");
@@ -624,6 +629,7 @@ namespace DeadSix
             return new Place(where - turned * hold, turned);
         }
 
+        const float BareCurl = 1.4f, BareClose = 0.016f;            // hands without gloves close further and sit closer, see ArmBones
         const float NeckMost = 0.14f;               // how far the neck bends to the sights, in radians: more than this and a bare neck looks stretched
         const float GunToEye = 0.22f;               // the gun comes the rest of the way, at most this far
 

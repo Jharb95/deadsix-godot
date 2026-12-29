@@ -103,6 +103,12 @@ namespace DeadSix
         readonly Transform[] fingers = new Transform[Grips.Joints];
         /// <summary>As the hand was made: from the wrist to the middle finger's knuckle, and from the little finger's knuckle to the first finger's.</summary>
         public readonly Vector3 fingersTo, knuckles;
+        /// <summary>Bare fingers are thinner than gloved ones: they close this much further around what they hold. 1: as the grips were made.</summary>
+        public float curl = 1f;
+        /// <summary>And their palm is this much closer to it, in metres: there's no glove in between.</summary>
+        public float close;
+        readonly Vector3 palmWay;                       // out of the palm, as the hand was made
+        const float MadeFor = 0.1154f;                  // the grips were fitted to a hand this long, from the wrist to the middle knuckle
 
         public ArmBones(Transform space, Dictionary<string, Transform> all, string side)
         {
@@ -120,15 +126,19 @@ namespace DeadSix
             arm.Measure();
             fingersTo = Axes.Read(fingers[6], space).at - arm.rests[4].at;
             knuckles = Axes.Read(fingers[3], space).at - Axes.Read(fingers[12], space).at;
+            palmWay = Vector3.Cross(fingersTo, knuckles).normalized * (side == "L" ? 1f : -1f);
         }
 
         public void Reach(Vector3 shoulder, Hand hand, Vector3 elbow, bool fixedShoulder = false)
         {
+            // a smaller hand holds the same thing: its knuckles go where the bigger hand's would be, so the wrist comes closer
+            var turned = hand.wrist.turn * Quaternion.Inverse(arm.rests[4].turn);
+            hand.wrist = hand.wrist.Moved(turned * (fingersTo * (MadeFor / fingersTo.magnitude - 1f) + palmWay * close));
             ArmIK.Solve(arm, shoulder, hand.wrist, elbow, fixedShoulder);
             for (var i = 0; i < 5; i++)
                 bones[i].SetPositionAndRotation(space.TransformPoint(Axes.Flip(arm.pose[i].at)), space.rotation * Axes.Flip(arm.pose[i].turn));
             for (var i = 0; i < Grips.Joints; i++)
-                fingers[i].localRotation = Axes.Flip(arm.fingerRests[i] * hand.fingers[i]);
+                fingers[i].localRotation = Axes.Flip(arm.fingerRests[i] * (curl == 1f || i < 3 ? hand.fingers[i] : Quaternion.SlerpUnclamped(Quaternion.identity, hand.fingers[i], curl)));
         }
     }
 }

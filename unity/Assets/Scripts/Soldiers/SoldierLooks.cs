@@ -12,6 +12,7 @@ namespace DeadSix
         public string body;             // what others see
         public string extra;            // something worn on top of it (with the same bones), or null
         public string arms;             // your own arms in first person
+        public bool bare;               // no gloves: thinner fingers, which close further around what they hold
 
         /// <summary>The body, and what's worn on it.</summary>
         public string[] Files => extra == null ? new[] { "Characters/" + body } : new[] { "Characters/" + body, "Characters/" + extra };
@@ -22,8 +23,8 @@ namespace DeadSix
             ["idf"] = new SoldierLooks { body = "soldier", extra = "armbands_blue", arms = "arms" },
             ["plo"] = new SoldierLooks { body = "plo", arms = "arms_plo" },
             // the base bodies, in underwear: clothes go on top (tools/soldier/build_base.py)
-            ["man"] = new SoldierLooks { body = "man", arms = "arms" },
-            ["woman"] = new SoldierLooks { body = "woman", arms = "arms" },
+            ["man"] = new SoldierLooks { body = "man", arms = "arms", bare = true },
+            ["woman"] = new SoldierLooks { body = "woman", arms = "arms", bare = true },
         };
 
         public static SoldierLooks Get(string look) => all.TryGetValue(look, out var l) ? l : all[""];
