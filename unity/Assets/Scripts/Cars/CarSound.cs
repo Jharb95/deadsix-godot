@@ -13,6 +13,7 @@ namespace DeadSix
         const float Idle = 950f, Most = 7000f;
         const float Near = 5f, Far = 85f;               // metres
 
+        Car car;
         CarDrive drive;
         float tone;                                     // every car sounds a bit different
         Sfx.Looped[] engine;
@@ -21,7 +22,12 @@ namespace DeadSix
 
         public void Build(Car car)
         {
+            this.car = car;
             drive = car.Drive;
+            // Muzz, 2026-12-29: "take the sound effects that my friend has for his E30 and apply it to my E3". So the Falke's engine, turbo,
+            // tires, road and wind are his Redline.MotorSound, made as it runs, and none of the recorded loops below
+            if (car.kind.id == "falke" && !drive.Sim)
+                drive.InstallMotor();
             tone = car.kind.id == "falke" ? 0.94f : car.kind.id == "kaze" ? 1.05f : 0.88f;
             drive.Landed += hard => Sfx.PlayAt("car_land", transform.position, Mathf.Lerp(-16f, 0f, hard / 9f), Random.Range(0.94f, 1.06f));
             drive.Crashed += Crash;
@@ -54,6 +60,11 @@ namespace DeadSix
         void Update()
         {
             if (drive.Sim) return; // only collision and landing cues use the original mixer
+            if (drive.Motor)
+            {
+                drive.Motor.Cockpit = Car.Mine == car && !car.SeenFromBehind;
+                return;
+            }
             var runs = drive.driven || drive.Remote;
             on = Mathf.MoveTowards(on, runs ? 1f : 0f, Time.deltaTime * 2.5f);
             if (engine == null)

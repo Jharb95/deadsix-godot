@@ -10,6 +10,7 @@ namespace Redline
     {
         E30 car;
         DeadSix.CarDrive drive;
+        DeadSix.Car rider;
         AudioSource source;
         AudioClip carrier;
         volatile float targetRpm, targetLoad, targetSpeed, targetBoost, targetNitrous;
@@ -26,6 +27,7 @@ namespace Redline
         {
             car = GetComponentInParent<E30>();
             drive = GetComponentInParent<DeadSix.CarDrive>();
+            rider = GetComponentInParent<DeadSix.Car>();
             source = GetComponent<AudioSource>();
             source.playOnAwake = false;
             // Let the game's listener own the master level and pause behavior.
@@ -49,7 +51,10 @@ namespace Redline
         {
             if (!source || !source.isActiveAndEnabled || !carrier) return;
             bool remote = drive && drive.Remote;
-            bool running = car && drive && (remote ? car.Running && drive.Silent < .65f : drive.driven && !drive.Parked);
+            // No E30 under it: this is the Falke E3, see Falke() below
+            bool falke = !car && drive;
+            bool running = falke ? (remote ? rider && rider.taken && drive.Silent < .65f : drive.driven)
+                : car && drive && (remote ? car.Running && drive.Silent < .65f : drive.driven && !drive.Parked);
             source.spatialBlend = remote ? 1f : 0f;
             float channel = DeadSix.Prefs.loud[(int)DeadSix.Sfx.Kind.Vehicles];
             source.volume = Mathf.MoveTowards(source.volume,running ? (remote ? .57f : .84f) * channel : 0f,Time.unscaledDeltaTime*6f);
@@ -58,9 +63,10 @@ namespace Redline
                 if (source.isPlaying) source.Stop();
                 return;
             }
-            if (!car) return;
+            if (!car && !falke) return;
             if (!source.isPlaying && !AudioListener.pause) source.Play();
             sampleRate = Math.Max(8000,AudioSettings.outputSampleRate);
+            if (falke) { Falke(); return; }
             targetRpm = Limit(car.Rpm,10000);
             // Combustion can be cut by a shift or traction control while
             // the driver's foot stays down. Keep the two signals separate.
@@ -74,6 +80,35 @@ namespace Redline
             targetGear = car.Gear;
             targetLeft = Limit(Math.Max(car.Tires[0].scrub,car.Tires[2].scrub),1);
             targetRight = Limit(Math.Max(car.Tires[1].scrub,car.Tires[3].scrub),1);
+        }
+
+        // Muzz, 2026-12-29: "take the sound effects that my friend has for his E30 and apply it to my E3". The Falke E3 has no E30 solver
+        // under it, so the same engine is fed from CarDrive: it is the Classic's voice (open throttle bodies, as the Falke's stroked S14
+        // has), and the Club's turbo whistle and blow-off while the Falke's own SHIFT turbo blows.
+        float blown;                                    // seconds left of the Club's pipes after the turbo let go, so its blow-off is heard
+        void Falke()
+        {
+            float boost = drive.Remote || drive.HasTurbo ? Limit(drive.Boost,1) : 0;
+            blown = boost > 0f ? .7f : Math.Max(0f,blown-Time.deltaTime);
+            targetRpm = Limit(drive.EngineRpm,10000);
+            targetLoad = Limit(drive.Push,1);
+            targetPedal = drive.Remote ? targetLoad : Limit(Math.Abs(drive.gas),1);
+            targetClutch = Limit(drive.ClutchOpen,1);
+            targetSpeed = Limit(Math.Abs(drive.Speed),90);
+            targetClub = blown > 0f;
+            targetBoost = boost;
+            targetNitrous = 0;
+            targetGear = drive.Gear;
+            targetLeft = Limit(Math.Max(Scrub(drive.wheels[0]),Scrub(drive.wheels[2])),1);
+            targetRight = Limit(Math.Max(Scrub(drive.wheels[1]),Scrub(drive.wheels[3])),1);
+        }
+
+        // As CarDrive.ReadRedlineTires hands it to the E30's tires.
+        static float Scrub(DeadSix.CarDrive.Wheel w)
+        {
+            if (w == null || !w.down) return 0f;
+            float slip = w.slides / Mathf.Max(4f, Mathf.Abs(w.along));
+            return Mathf.InverseLerp(.12f, .42f, slip) * Mathf.InverseLerp(.7f, 5f, w.slides);
         }
 
         void OnDisable()
