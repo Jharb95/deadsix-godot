@@ -13,7 +13,7 @@ namespace Redline
     {
         const string Header="utc,time_s,run,event,x_m,z_m,distance_m,height_m,kmh,steer,rack_deg,gas,brake,hand,clutch,nitro_input,gear,assist,yaw_dps,slip_deg,rl_deg,rr_deg,rl_rpm,rr_rpm,rl_lock,rr_lock,fl_grip,fr_grip,rl_grip,rr_grip,weather,club,boost,nitrous,bottle,night,lights,engine_load,rack_target_deg,assist_yaw_nm"
             +",fl_rpm,fr_rpm,fl_ground_mps,fl_slip_mps,fr_ground_mps,fr_slip_mps"
-            +",rl_ground_mps,rl_slip_mps,rr_ground_mps,rr_slip_mps,engine_rpm,clutch_disengagement,radius_m";
+            +",rl_ground_mps,rl_slip_mps,rr_ground_mps,rr_slip_mps,engine_rpm,clutch_disengagement,radius_m,stage2";
         // Even a signed float.MaxValue in F4 needs at most 46 chars with its comma.
         readonly char[] row=new char[3072];
         StreamWriter output;
@@ -134,7 +134,7 @@ namespace Redline
                 Field(tire.down?tire.forward:0,"F3");
                 Field(tire.down?tire.omega*radius-tire.forward:0,"F3");
             }
-            Field(c.Rpm,"F1");Field(c.Clutch,"F3");Field(radius,"F4");
+            Field(c.Rpm,"F1");Field(c.Clutch,"F3");Field(radius,"F4");Flag(c.Stage2);
             output.WriteLine(row,0,used);
         }
     }

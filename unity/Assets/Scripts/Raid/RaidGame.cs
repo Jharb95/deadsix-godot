@@ -671,7 +671,9 @@ namespace DeadSix
                 hud.Big("YOU'RE ON DUTY", "Find wanted people. Press X to order them to stop, then arrest them", 6f, new Color(0.55f, 0.75f, 1f));
             else
                 hud.Big("LOOT THE TRENCHES", "Walk into green smoke to call a helicopter, before the time runs out", 6f, MenuScreen.gold);
-            if (!cop && Profile.Me.Drives is CarKind mine)
+            if (!cop && Net.PrivateRaid && HomeGame.BorrowRedline)
+                Net.Send(new Msg("my car").Put("e30"), Net.Host1);         // a loaner. The Falke you own stays a Falke
+            else if (!cop && Profile.Me.Drives is CarKind mine)
                 Net.Send(new Msg("my car").Put(mine.id), Net.Host1);        // the host finds a place for it
         }
 
@@ -1153,6 +1155,7 @@ namespace DeadSix
 
         protected override void PauseRows(PauseMenu rows)
         {
+            if (Net.PrivateRaid) rows.JoinCode();
             rows.Note(() => quitting ? $"If you give up, you lose {(cop ? "this shift's pay" : "everything you're carrying, guns and armor too")}. Press the button again to do it."
                 : RaidHud.Rules, 84);
         }

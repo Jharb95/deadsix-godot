@@ -15,6 +15,7 @@ namespace DeadSix
             public Vector3 hip;                     // the middle of the cushion
             public Place wheel;                     // the middle of the steering wheel; z is the way the column goes
             public float turned, rim;               // radians, to the left; the radius
+            public bool passenger;
             public bool own;                        // you look out of their eyes
             public Vector3 pedals;                  // on the floor in front of the seat, below the edge of the dashboard
         }
@@ -60,7 +61,9 @@ namespace DeadSix
 
             for (var s = 0; s < 2; s++)
             {
-                var hand = OnRim(s);
+                var hand = seat.passenger
+                    ? Around(s, hip + new Vector3(Out(s)*0.16f, 0.15f, 0.3f), Vector3.up)
+                    : OnRim(s);
                 Reach(s, hand, new Vector3(0.55f * Out(s), -1f, -0.1f));
                 // the right foot on the gas, the left one on its rest beside the pedals
                 var foot = seat.pedals + new Vector3(s == 0 ? 0.17f : -0.115f, 0.105f, s == 0 ? 0.04f : 0.05f);

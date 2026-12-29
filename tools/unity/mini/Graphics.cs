@@ -28,5 +28,5 @@ namespace Redline
     }
 
     /// <summary>The mirrors are pictures from Unity's render pipeline, so here they're only there.</summary>
-    public class E30Mirrors : MonoBehaviour { }
+    public class E30Mirrors : MonoBehaviour { internal Material glass; }
 }

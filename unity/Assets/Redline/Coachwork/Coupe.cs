@@ -17,30 +17,82 @@ namespace Redline
         static readonly Vector3 X=Vector3.right,Y=Vector3.up,Z=Vector3.forward;
         static Material[] materials;
         static readonly Dictionary<Mesh,Material[]> assignments=new Dictionary<Mesh,Material[]>();
-        static Mesh shell, modified, classic, tires, calipers, wheel;
+        static Mesh modified, classic, tires, calipers, wheel;
         static bool club;
-        static MeshFilter mountedBody;
-        public static void Club(bool enabled)
-        {
-            club=enabled;
-            E30Wheels.SetClub(enabled);
-            Shader.SetGlobalFloat("_R6Club",club?1:0);
-            shell=club?modified:classic;
-            mountedBody.sharedMesh=shell;
-            mountedBody.GetComponent<MeshRenderer>().sharedMaterials=assignments[shell];
-        }
-        static Transform rim;
 
-        public static void SetSteer(float degrees)
+        // Meshes are shared, but changing one player's package, mirrors, lights
+        // or steering must never mutate another car in the same scene.
+        internal sealed class Parts
         {
-            if(rim) rim.localRotation=Quaternion.Euler(0,0,-degrees);
+            internal MeshFilter body;
+            internal Transform rim;
+            internal readonly Transform[] pointers = new Transform[2];
+            internal readonly MeshFilter[] rims = new MeshFilter[4];
+            readonly Dictionary<Material,Material> own = new Dictionary<Material,Material>();
+            readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
+            MeshRenderer[] renderers;
+            int state = -1;
+
+            internal Material RearGlass => own[materials[Mirror]];
+
+            Material[] Local(Material[] originals)
+            {
+                var result = (Material[])originals.Clone();
+                for (int i=0;i<result.Length;i++)
+                    if (own.TryGetValue(result[i],out var local)) result[i]=local;
+                return result;
+            }
+
+            internal void Fit(Transform root, MeshRenderer nose, bool custom)
+            {
+                foreach (int index in new[]{Brake,Tail,Reverse,Ivory,Mirror})
+                    own.Add(materials[index],new Material(materials[index]));
+                own.Add(E30Nose.Bulb,new Material(E30Nose.Bulb));
+                own[E30Nose.Bulb].EnableKeyword("_EMISSION");
+                nose.sharedMaterials=Local(nose.sharedMaterials);
+                renderers=root.GetComponentsInChildren<MeshRenderer>(true);
+                Club(custom);
+            }
+
+            internal void Club(bool custom)
+            {
+                var shell = custom ? modified : classic;
+                E30Wheels.SetClub(rims,custom);
+                body.sharedMesh=shell;
+                body.GetComponent<MeshRenderer>().sharedMaterials=Local(assignments[shell]);
+                properties.SetFloat("_R6Club",custom?1:0);
+                state=-1;
+            }
+
+            internal void Lamps(bool brake,bool reverse,bool lights)
+            {
+                int next=(brake?1:0)|(reverse?2:0)|(lights?4:0);
+                if (state==next) return;
+                state=next;
+                properties.SetFloat("_R6Headlights",lights?1:0);
+                properties.SetFloat("_R6StopLamps",brake?1:0);
+                properties.SetFloat("_R6ReverseLamps",reverse?1:0);
+                foreach (var renderer in renderers) renderer.SetPropertyBlock(properties);
+                Color red=new Color(1,.007f,.0015f);
+                own[materials[Brake]].SetColor("_EmissionColor",red*(brake?4.95f:0));
+                own[materials[Tail]].SetColor("_EmissionColor",red*(lights?.55f:0));
+                own[materials[Reverse]].SetColor("_EmissionColor",new Color(1,.92f,.77f)*(reverse?3.75f:0));
+                own[materials[Ivory]].SetColor("_EmissionColor",new Color(1,.37f,.056f)*(lights?.74f:.054f));
+                own[E30Nose.Bulb].SetColor("_EmissionColor",new Color(1,.843f,.584f)*(lights?4.1f:0));
+            }
+
+            internal void Dispose()
+            {
+                foreach (var material in own.Values) UnityEngine.Object.Destroy(material);
+                own.Clear();
+            }
         }
         static List<Vector3> vertices;
         static List<int>[] indices;
 
-        public static void Create(Transform body, Transform[] hubs, Transform[] brakes, bool startClub)
+        internal static Parts Create(Transform body, Transform[] hubs, Transform[] brakes, bool startClub)
         {
-            if(!shell || !materials[Paint])
+            if(!classic || !modified || !materials[Paint])
             {
                 Finish();
                 assignments.Clear();
@@ -62,32 +114,32 @@ namespace Redline
                 vertices=null;
                 indices=null;
             }
-            mountedBody=Mount(startClub?modified:classic,body);
-            Club(startClub);
+            var parts=new Parts { body=Mount(startClub?modified:classic,body) };
             var column=new GameObject("Column").transform;
             column.SetParent(body,false);
             column.localPosition=new Vector3(-.365f, .940f,.35f);
             column.localRotation=Quaternion.Euler(20,0,0);
-            rim=new GameObject("Rim").transform;
+            var rim=parts.rim=new GameObject("Rim").transform;
             rim.SetParent(column,false);
             Mount(wheel,rim);
             for(int j=0;j<2;j++)
             {
-                var pointer=pointers[j]=new GameObject("Gauge").transform;
+                var pointer=parts.pointers[j]=new GameObject("Gauge").transform;
                 pointer.SetParent(body,false);
                 pointer.localPosition=Dial(j)-.002f*Z;
                 Mount(needle,pointer);
             }
             MountWipers(body);
-            E30Nose.Create(body,materials[Paint]);
-            E30Wheels.Create(hubs);
+            var nose=E30Nose.Create(body,materials[Paint]);
+            E30Wheels.Create(hubs,parts.rims);
             for(int i=0;i<4;i++)
             {
                 Mount(tires,hubs[i],(i&1)==0);
                 var brake=Mount(calipers,brakes[i]);
                 if((i&1)==0)brake.transform.localRotation=Quaternion.Euler(0,0,180);
             }
-            Lamps(false,false,false);
+            parts.Fit(body,nose,startClub);
+            return parts;
         }
         static MeshFilter Mount(Mesh mesh,Transform parent,bool flip=false)
         {
@@ -165,28 +217,6 @@ namespace Redline
             window.shader=Resources.Load<Shader>("E30/EnamelGTGlass");
             window.SetColor("_Color",glassColor);
             foreach(int i in new[]{Brake,Tail,Reverse,Ivory}) materials[i].EnableKeyword("_EMISSION");
-        }
-
-        static int state=-1;
-        static Material source;
-        public static void Lamps(bool brake,bool reverse,bool lights)
-        {
-            if(!shell)return;
-            Shader.SetGlobalFloat("_R6Headlights",lights?1:0);
-            Shader.SetGlobalFloat("_R6StopLamps",brake?1:0);
-            Shader.SetGlobalFloat("_R6ReverseLamps",reverse?1:0);
-            int next=(brake?1:0)|(reverse?2:0)|(lights?4:0);
-            if(next==state && source==materials[Brake])return;
-            source=materials[Brake]; state=next;
-            // The upper running filament and the lower stop bulb occupy
-            // separate reflectors. The lower cells stay dark until braking.
-            Color red=new Color(1,.007f,.0015f);
-            materials[Brake].SetColor("_EmissionColor",red*(brake?4.95f:0));
-            materials[Tail].SetColor("_EmissionColor",red*(lights?.55f:0));
-            materials[Reverse].SetColor("_EmissionColor",new Color(1,.92f,.77f)*(reverse?3.75f:0));
-            materials[Ivory].SetColor("_EmissionColor",new Color(1,.37f,.056f)*(lights?.74f:.054f));
-            E30Nose.Bulb.EnableKeyword("_EMISSION");
-            E30Nose.Bulb.SetColor("_EmissionColor",new Color(1,.843f,.584f)*(lights?4.1f:0));
         }
 
         static void Begin()
