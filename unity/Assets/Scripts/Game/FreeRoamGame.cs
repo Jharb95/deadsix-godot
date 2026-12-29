@@ -25,7 +25,7 @@ namespace DeadSix
         bool showToolsHint, wasNight = true;
         public RoamWeather Climate { get; private set; }
         static readonly string[] WeatherNames={"Dry","Wet","Rain","Snow"};
-        const string RedlineKeys = "W S drive / brake     A D steer     SPACE handbrake     SHIFT Club nitrous     V cockpit     C views     E exit\nB Classic / Club     G assists     L lights     F5 weather     T time     F1 tools     M map     F9 reset     ESC pause";
+        const string RedlineKeys = "W S drive / brake     A D steer     SPACE handbrake     SHIFT Club nitrous     V cockpit     C views     E exit\nB Classic / Club     U tune     G assists     L lights     F5 weather     T time     F1 tools     M map     F9 reset     ESC pause";
 
         public bool Ready => ready && player;
         public Car Vehicle { get; private set; }
@@ -206,9 +206,17 @@ namespace DeadSix
                 return;
             }
             Vehicle.Drive.Sim.SetSpec(spec);
+            var sim = Vehicle.Drive.Sim;
             string engine = spec == Redline.PowerSpec.Stage2 ? "Falke tune   /   2.5 L   /   225 whp" :
-                spec == Redline.PowerSpec.Club ? "Turbo   /   430 PS" : "Naturally aspirated   /   270 PS";
+                spec == Redline.PowerSpec.Club ? $"Turbo   /   {sim.Power}" : $"Naturally aspirated   /   {sim.Litres} L   /   {sim.Power}";
             hud.Big(Vehicle.Drive.Model.ToUpperInvariant(), engine, 2f);
+            Menu(false);
+        }
+
+        void RedlineTune(bool factory)
+        {
+            if (Vehicle && Vehicle.Drive.Sim) Vehicle.Drive.Tune(factory);
+            else { Redline.E30.FactoryChosen = factory; hud.Say(CarDrive.TuneName(factory) + " for the next E30"); }
             Menu(false);
         }
 
@@ -237,6 +245,9 @@ namespace DeadSix
             });
             rows.Pick("Weather", () => WeatherNames[Climate.Condition], way => Weather((Climate.Condition + way + 4) % 4));
             rows.Pick("Time of day", () => Climate.TimeLabel, way => Climate.SetTime((Climate.TimeChoice + way + 5) % 5));
+            // ours, or the one his maker gave it: see Redline.E30.Factory
+            if (Vehicle && Vehicle.Drive.Sim)
+                rows.Pick("E30 tune", () => CarDrive.TuneName(Vehicle.Drive.Sim.Factory), way => Vehicle.Drive.Tune(!Vehicle.Drive.Sim.Factory, false));
         }
 
         void ShowTools()
@@ -250,6 +261,7 @@ namespace DeadSix
                 tools.Row(("E30 Classic",()=>RedlineCar(Redline.PowerSpec.Classic)),
                     ("E30 Stage 2",()=>RedlineCar(Redline.PowerSpec.Stage2)),
                     ("E30 Club",()=>RedlineCar(Redline.PowerSpec.Club)));
+                tools.Row(("Redline tune",()=>RedlineTune(true)),("Dead Six tune  (U)",()=>RedlineTune(false)));
                 tools.Row(("Falke E3",()=>SelectCar("falke")),("Kaze S5",()=>SelectCar("kaze")),("Hoshi RS9",()=>SelectCar("hoshi")));
                 tools.Row(("Reset car  (F9)", () => Travel(entry)),("City map  (M)", ShowMap));
                 tools.Category("Travel");

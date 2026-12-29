@@ -61,19 +61,68 @@ static partial class Program
         Mini.Frame(Frame);
         e30.GetIn(p);
         Wait(2f);
+        // Each has two tunes (U): ours, which is the Falke's, and the one its maker gave it. So on ours the numbers have to be the Falke's above.
+        var d = e30.Drive;
+        Expect(d.Sim.Factory && global::Redline.E30.FactoryChosen, "it starts on the tune its maker gave it");
+        var stops = new float[2];
+        var slides = new float[2];
+        var tops = new float[2];
+        foreach (var factory in new[] { false, true })
         foreach (var club in new[] { false, true })
         {
-            foreach (var k in new[] { Key.W, Key.S, Key.Space })
-                Hold(k, false);
-            e30.Drive.Place(new Vector3(0, floor, 0), Quaternion.identity);
-            e30.Drive.Package(club, false);
-            Wait(1.5f);
-            var t = HoldUntil(new[] { Key.W }, () => e30.Drive.Speed > 100f / 3.6f, 20f);
+            void Again()
+            {
+                foreach (var k in new[] { Key.W, Key.S, Key.D, Key.Space })
+                    Hold(k, false);
+                d.Place(new Vector3(0, floor, 0), Quaternion.identity);
+                Wait(1.5f);
+            }
+            d.Tune(factory, false);
+            d.Package(club, false);
+            Again();
+            var name = $"{d.Model}, {CarDrive.TuneName(factory)}";
+            Expect(d.Sim.Factory == factory && d.Sim.Club == club && global::Redline.E30.FactoryChosen == factory, "the tune is the one you picked: " + name);
+            Expect(Mathf.Abs(e30.transform.position.y - floor) < 0.06f && d.Down == 4, $"it stands level on either springs: {e30.transform.position.y - floor}");
+            var t = HoldUntil(new[] { Key.W }, () => d.Speed > 100f / 3.6f, 20f);
             var far = e30.transform.position.z;
             HoldUntil(new[] { Key.W }, () => false, 25f);
-            Console.WriteLine($"  {e30.Drive.Model}: 0 to 100 km/h in {t:0.0} s and {far:0} m, top speed {e30.Drive.Speed * 3.6f:0} km/h in gear {e30.Drive.Sim.Gear} at {e30.Drive.Sim.Rpm:0} rpm");
-            Expect(t > 2.5f && t < 9f && e30.Drive.Speed > 50f && e30.transform.up.y > 0.95f && Mathf.Abs(e30.transform.position.x) < 3f, "it gets going, straight ahead");
+            Console.WriteLine($"  {name}: 0 to 100 km/h in {t:0.0} s and {far:0} m, top speed {d.Speed * 3.6f:0} km/h in gear {d.Sim.Gear} at {d.Sim.Rpm:0} rpm");
+            Expect(t > 2.5f && t < 9f && d.Speed > 50f && e30.transform.up.y > 0.95f && Mathf.Abs(e30.transform.position.x) < 3f, "it gets going, straight ahead");
+            Expect(d.Sim.Rpm < d.Sim.Limit + 100f && d.Sim.Limit == (factory ? 7300f : 7950f), $"and revs as far as its engine does: {d.Sim.Rpm} of {d.Sim.Limit}");
+            if (!club)
+                tops[factory ? 1 : 0] = d.Speed;
+            HoldUntil(new Key[0], () => d.Speed < 27.8f, 60f);
+            var from = e30.transform.position;
+            HoldUntil(new[] { Key.S }, () => d.Speed < 0.5f);
+            var stop = (e30.transform.position - from).magnitude;
+            Again();
+            HoldUntil(new[] { Key.W }, () => d.Speed * 3.6f > 100f, 40f);
+            float lean = 0f, rise = 0f;
+            for (var s2 = 0f; s2 < 4f; s2 += Frame)
+            {
+                Hold(Key.D, true);
+                Hold(Key.W, d.Speed * 3.6f < 100f);
+                Mini.Frame(Frame);
+                lean = Mathf.Max(lean, Mathf.Abs(Leans(e30)));
+                rise = Mathf.Max(rise, e30.transform.position.y - floor);
+            }
+            Again();
+            HoldUntil(new[] { Key.W }, () => d.Speed * 3.6f > 70f);
+            var most = 0f;
+            HoldUntil(new[] { Key.D, Key.Space }, () => { most = Mathf.Max(most, Vector3.Angle(d.Velocity, e30.transform.forward)); return false; }, 1.2f);
+            Console.WriteLine($"  {name}: stops from 100 km/h in {stop:0} m, leans {lean:0.0} degrees and rises {rise * 100f:0.0} cm in a bend at 100 km/h, handbrake slides {most:0} degrees");
+            Expect(stop is > 15f and < 40f && lean < 9f && e30.transform.up.y > 0.95f, "it brakes, and stays on its wheels in a bend");
+            if (!club)
+                (stops[factory ? 1 : 0], slides[factory ? 1 : 0]) = (stop, most);
         }
+        Expect(tops[0] > tops[1] + 2f, $"our engine is the stronger one: {tops[0] * 3.6f:0} and {tops[1] * 3.6f:0} km/h");
+        Press(Key.U);
+        Mini.Frame(Frame);
+        Expect(!d.Sim.Factory && !global::Redline.E30.FactoryChosen, "U switches to ours");
+        Press(Key.U);
+        Mini.Frame(Frame);
+        Expect(d.Sim.Factory && global::Redline.E30.FactoryChosen, "and back to his");
+        d.Package(false, false);
         UnityEngine.Object.Destroy(e30.gameObject);
         Mini.Frame(Frame);
     }
