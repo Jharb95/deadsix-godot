@@ -625,6 +625,16 @@ static partial class Program
         Press(Key.Y);
         Wait(0.5f);
         Expect(Mathf.Abs(Beside() - right) < 0.02f, "Y again: back over the right shoulder");
+        // hands up, seen from behind: the soldier you watch puts them up too
+        p.guns.stowed = p.guns.handsUp = true;
+        Wait(SurrenderMoves.Up + 0.6f);
+        var seen = SoldierLooks.Bones(Only<ThirdPerson>().Me.Model);
+        foreach (var side in new[] { ".L", ".R" })
+            Expect(seen["wrist" + side].position.y > seen["head"].position.y, $"from behind: your {side} hand is up beside your head");
+        p.guns.stowed = p.guns.handsUp = false;
+        Wait(SurrenderMoves.Back + 0.6f);
+        foreach (var side in new[] { ".L", ".R" })
+            Expect(seen["wrist" + side].position.y < seen["head"].position.y - 0.1f, $"from behind: your {side} hand is back on the gun");
         game.FromBehind = false;
         Wait(0.1f);
         Expect(Camera.main == p.view && p.view.enabled, "and back in your eyes");
