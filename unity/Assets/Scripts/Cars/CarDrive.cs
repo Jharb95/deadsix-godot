@@ -89,6 +89,8 @@ namespace DeadSix
         }
         public int Gear => gear + 1;
         bool E30 => Setup.e30 && kind.id=="falke";
+        /// <summary>The Falke's handbrake, steering in a slide and catch afterwards: every car on Unity's wheels has them. Its engine stays its own (E30).</summary>
+        bool Lever => E30 || OnColliders;
         public bool RearLocked { get; private set; }
         float clutch = 1f;
         float brakeRecovery;
@@ -444,13 +446,13 @@ namespace DeadSix
             var fast = Mathf.Max(going.z * going.z, 1f);
             // as much as the tires can use at this speed: at walking pace all of it, on the highway a few degrees
             var most = Mathf.Min(Lock, Mathf.Atan(wheelbase * Holds * G / fast) * Mathf.Rad2Deg + BestSlide * (handbrake ? (Assisted ? .90f : 1.4f) : Setup.angle));
-            var drift = E30 ? Mathf.Atan2(going.x,Mathf.Max(going.z,2f))*Mathf.Rad2Deg*Mathf.InverseLerp(.5f,5f,going.z)
+            var drift = Lever ? Mathf.Atan2(going.x,Mathf.Max(going.z,2f))*Mathf.Rad2Deg*Mathf.InverseLerp(.5f,5f,going.z)
                             : going.z > 4f ? Mathf.Atan2(going.x, going.z) * Mathf.Rad2Deg : 0f;
             if (Mathf.Abs(drift) > 6f && drift * wheelSteer > 0f)
                 most = Mathf.Min(Lock, Mathf.Max(most, Mathf.Abs(drift) + BestSlide));          // steering against a slide: take what you need
             // in a slide the wheels turn into it by themselves, as real ones do
             var caster = Mathf.Abs(drift) > 3f && Down > 0 ? Mathf.Clamp(drift, -Lock, Lock) * 0.55f * (1f - Mathf.Abs(wheelSteer) * 0.6f) : 0f;
-            if(E30 && !RearLocked) caster*=1.24f*Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(3f,7f,Mathf.Abs(drift)));
+            if(Lever && !RearLocked) caster*=1.24f*Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(3f,7f,Mathf.Abs(drift)));
             if (Sim) caster *= RedlineAssist;
             var target = Mathf.Clamp(wheelSteer * most + caster, -Lock, Lock);
             Turned = Mathf.MoveTowards(Turned, target, dt * 190f * boost * Setup.hands);
@@ -528,7 +530,7 @@ namespace DeadSix
                 clutch = handbrake ? 0f : Mathf.MoveTowards(clutch, 1f, dt / .14f);
                 return;
             }
-            if (E30 && driven && !Burning)
+            if (Lever && driven && !Burning)
             {
                 // Space is a firm lever pull. Disengage rear drive immediately.
                 // Releasing reconnects the engine through a short clutch take-up.
@@ -668,7 +670,7 @@ namespace DeadSix
             {
                 // Resist the return swing as the rear tires hook up. Driver
                 // steering takes priority. No heading or velocity is imposed.
-                if(E30 && !handbrake && Mathf.Abs(steer)<.1f)
+                if(Lever && !handbrake && Mathf.Abs(steer)<.1f)
                     HandlingYaw(up, -spins*4f*Mathf.InverseLerp(1f,8f,Mathf.Abs(drift)));
                 return;
             }
@@ -680,7 +682,7 @@ namespace DeadSix
                 damping += gain*Mathf.InverseLerp(5f,10f,going.z);
                 // Relax the ordinary stability damping as the rear wheels lock.
                 damping *= 1f - Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.15f,.75f,HandPressure));
-                if (E30 && (RearLocked || brakeRecovery>0f) && wheels[2].down && wheels[3].down)
+                if (Lever && (RearLocked || brakeRecovery>0f) && wheels[2].down && wheels[3].down)
                 {
                     // Only oppose yaw that is increasing sideslip. A small amount
                     // during breakaway leaves full steering for a sustained pull.
@@ -723,7 +725,7 @@ namespace DeadSix
             var want = wheelSteer * (Burning ? BurnTurn : fast * Mathf.InverseLerp(2f, 8f, Velocity.magnitude) * Mathf.InverseLerp(-0.5f, 0.5f, Vector3.Dot(Velocity.normalized, turn * Vector3.forward)));
             var now = Vector3.Dot(Body.angularVelocity, up);
             if (Mathf.Abs(wheelSteer) > 0.1f && (want - now) * want > 0f)
-                Body.AddTorque(up * ((want - now) * hard), ForceMode.Acceleration);
+                HandlingYaw(up, (want - now) * hard);
         }
 
         /// <summary>

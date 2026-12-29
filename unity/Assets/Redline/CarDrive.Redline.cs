@@ -275,6 +275,7 @@ namespace DeadSix
             float axleTorque = Sim.StepPowertrain(Turned, request);
             DriveRedlineWheels(dt, axleTorque);
             if (driven && Down >= 2 && !Burning) Calm(turn, velocity);
+            if (driven && Down >= 3 && handbrake && !Burning && tune.handTurn > 0f) Swing(turn, tune.handTurn, tune.handPush);       // the Falke's slightly sharper handbrake turn
             if (driven && Down >= 3 && !handbrake && !Burning) TurnIn(turn, velocity);
             if (!Flying) StayUp(turn);
             steer = rawSteer;
