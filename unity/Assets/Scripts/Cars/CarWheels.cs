@@ -25,7 +25,8 @@ namespace DeadSix
         public float caught = 0.3f;                     // seconds until they hold again after you let go
         public float agile = 5f, stability = 5f;        // how eagerly the nose follows your hands, and how hard a slide is calmed down
 
-        public static WheelSetup For(string id) => id == "falke" ? new WheelSetup() : null;
+        // Muzz, 2026-12-28: "add the tuning for the e3 to all the cars". So they all stand on the same wheels, with the same handbrake.
+        public static WheelSetup For(string id) => new WheelSetup();
     }
 
     public partial class CarDrive
