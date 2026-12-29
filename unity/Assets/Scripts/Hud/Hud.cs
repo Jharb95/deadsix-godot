@@ -223,7 +223,10 @@ namespace DeadSix
             message.color = new Color(0.93f, 0.92f, 0.88f, Mathf.Clamp01(messageLeft * 2f));
 
             // the crosshair is as wide as your shots can go
-            var seen = player.alive && player.guns.slung <= 0f ? 0.9f * (1f - player.guns.aim) * (player.move.sprinting ? 0.2f : 1f) : 0f;
+            // Muzz: "When we switch to third person and we aim down sight, since we can't see the red dot, allow the
+            // crosshair to stay static on the screen only when you're in third person." Out of your own eyes the sight takes over.
+            var sight = ThirdPerson.Showing ? 0f : player.guns.aim;
+            var seen = player.alive && player.guns.slung <= 0f ? 0.9f * (1f - sight) * (player.move.sprinting ? 0.2f : 1f) : 0f;
             hitLeft -= Time.deltaTime;
             var gap = 11f + player.guns.Spread * 420f;
             for (var i = 0; i < 4; i++)
