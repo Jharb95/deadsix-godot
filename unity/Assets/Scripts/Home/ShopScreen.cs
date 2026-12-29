@@ -6,7 +6,10 @@ using UnityEngine.UI;
 
 namespace DeadSix
 {
-    /// <summary>The trader: buy on the left, sell what's in your stash on the right.</summary>
+    /// <summary>
+    /// The trader at your hideout: buy on the left, your stash on the right. He doesn't buy anything from you. For that you
+    /// have to go to the pawn shop in The Trenches, with what you want to sell in your bag: OpenPawn is its counter.
+    /// </summary>
     public class ShopScreen : MonoBehaviour
     {
         static readonly (string name, string[] kinds)[] tabs =
@@ -24,6 +27,22 @@ namespace DeadSix
         Text cash, about, all;
         Image allButton;
         int tab;
+        Kit selling;                                // at the pawn shop: what you carry. Null at home
+        Action<List<Stack>> noRoom;                 // there: rolls of money you couldn't hold
+
+        /// <summary>What the pawn shop looks at: your pockets and your bag, not what you wear.</summary>
+        Stack[] Mine => selling != null ? selling.pockets.Concat(selling.pack).ToArray() : Profile.Me.stash;
+        static bool Sells(Stack s) => s != null && !Items.Money(s.id);
+        static bool Valuable(Stack s) => Sells(s) && Items.Kind(s.id) == "valuable";
+
+        /// <summary>The counter of the pawn shop, in a raid: click what you carry to sell it. You're paid in a roll of cash in your bag.</summary>
+        public static ShopScreen OpenPawn(Transform canvas, Kit kit, Action<List<Stack>> noRoom, Action closed)
+        {
+            var s = Ui.Dim(canvas, 0.45f).gameObject.AddComponent<ShopScreen>();
+            (s.selling, s.noRoom) = (kit, noRoom);
+            s.Build(closed);
+            return s;
+        }
 
         public static ShopScreen Open(Transform canvas, Action closed)
         {
@@ -34,6 +53,20 @@ namespace DeadSix
 
         void Build(Action closed)
         {
+            if (selling != null)
+            {
+                sell = Ui.Sheet(transform, SellWide, PawnTall);
+                Ui.Words(sell, Items.Pawn.ToUpperInvariant() + ": click what you want to sell", Ui.Edge, 14, 600, 24, null, true);
+                cash = Ui.Words(sell, "", Ui.Edge, 46, 600, 22, MenuScreen.gold, true);
+                Ui.Button(sell, "Close", SellWide - Ui.Edge - 130, 14, 130, 46, Style.plain, closed, 20);
+                Ui.Note(sell, "You're paid in cash, in your bag. It isn't yours until you're out of the city: die and whoever finds you takes it.",
+                    Ui.Edge, PawnTall - 184, SellWide - 2 * Ui.Edge, 50, 18);
+                about = Ui.Note(sell, "", Ui.Edge, PawnTall - 130, SellWide - 2 * Ui.Edge, 50, 18);
+                allButton = Ui.Button(sell, " ", Ui.Edge, PawnTall - 72, 420, 50, Style.main, SellValuables, 20);
+                all = allButton.GetComponentInChildren<Text>();
+                Refresh();
+                return;
+            }
             buy = Ui.Sheet(transform, BuyWide, Tall, -SellWide / 2 - 9);
             sell = Ui.Sheet(transform, SellWide, Tall, BuyWide / 2 + 9);
             Ui.Words(buy, "TRADER", Ui.Edge, 14, 300, 30, null, true);
@@ -44,13 +77,15 @@ namespace DeadSix
                 tab = i;
                 Refresh();
             });
-            Ui.Words(sell, "Your stash: click what you want to sell", Ui.Edge, 14, 600, 24, null, true);
+            Ui.Words(sell, "Your stash", Ui.Edge, 14, 600, 24, null, true);
             Ui.Button(sell, "Close", SellWide - Ui.Edge - 130, 14, 130, 46, Style.plain, closed, 20);
             about = Ui.Note(sell, "", Ui.Edge, Tall - 130, SellWide - 2 * Ui.Edge, 50, 18);
-            allButton = Ui.Button(sell, " ", Ui.Edge, Tall - 72, 420, 50, Style.main, SellValuables, 20);
-            all = allButton.GetComponentInChildren<Text>();
+            Ui.Note(sell, NoSale, Ui.Edge, Tall - 76, SellWide - 2 * Ui.Edge, 50, 18);
             Refresh();
         }
+
+        const float PawnTall = 640f;
+        public const string NoSale = "The trader doesn't buy. " + Items.Pawn + " in The Trenches does: take it with you and sell it at the counter there.";
 
         /// <summary>An empty layer over a sheet, for what is made anew every time.</summary>
         static Transform Fresh(ref Transform old, Transform on)
@@ -65,23 +100,31 @@ namespace DeadSix
         void Refresh()
         {
             var me = Profile.Me;
-            cash.text = Ui.Money(me.cash);
-            Fresh(ref shelf, buy);
+            var pawn = selling != null;
+            var list = Mine;
+            cash.text = pawn ? "Cash on you   " + Ui.Money(list.Where(s => s != null && Items.Money(s.id)).Sum(Items.Worth)) : Ui.Money(me.cash);
             Fresh(ref mine, sell);
-            var offers = Items.Everything.Where(i => tabs[tab].kinds.Contains(i.kind)).OrderBy(i => i.value).ToArray();
-            for (var i = 0; i < offers.Length; i++)
-                Offer(offers[i].id, packs.TryGetValue(offers[i].id, out var n) ? n : 1, Ui.Edge + i % 3 * (OfferWide + 6), 136 + i / 3 * (OfferTall + 6));
-            for (var i = 0; i < me.stash.Length; i++)
+            if (!pawn)
             {
-                if (me.stash[i] == null)
-                    continue;
-                var n = i;
-                var s = me.stash[i];
-                float x = Ui.Edge + i % Columns * Step, y = 76 + i / Columns * (Step + 18);
-                Tile(mine, s, x, y, ItemSlot.Size, ItemSlot.Size, () => Sell(n), $"{Items.Title(s.id)}: {Items.About(s)}");
-                Price(mine, Ui.Money(Items.Worth(s)), x, y + ItemSlot.Size, ItemSlot.Size, MenuScreen.gold);
+                Fresh(ref shelf, buy);
+                var offers = Items.Everything.Where(i => tabs[tab].kinds.Contains(i.kind)).OrderBy(i => i.value).ToArray();
+                for (var i = 0; i < offers.Length; i++)
+                    Offer(offers[i].id, packs.TryGetValue(offers[i].id, out var n) ? n : 1, Ui.Edge + i % 3 * (OfferWide + 6), 136 + i / 3 * (OfferTall + 6));
             }
-            var total = me.stash.Where(s => s != null && Items.Kind(s.id) == "valuable").Sum(Items.Worth);
+            for (var i = 0; i < list.Length; i++)
+            {
+                if (list[i] == null)
+                    continue;
+                var s = list[i];
+                float x = Ui.Edge + i % Columns * Step, y = (pawn ? 92 : 76) + i / Columns * (Step + 18);
+                var sells = pawn && Sells(s);
+                Tile(mine, s, x, y, ItemSlot.Size, ItemSlot.Size, sells ? () => Sell(s) : (Action)null, $"{Items.Title(s.id)}: {Items.About(s)}");
+                if (sells || !pawn)
+                    Price(mine, Ui.Money(Items.Worth(s)), x, y + ItemSlot.Size, ItemSlot.Size, pawn ? MenuScreen.gold : MenuScreen.dim);
+            }
+            if (!pawn)
+                return;
+            var total = list.Where(Valuable).Sum(Items.Worth);
             all.text = "Sell all valuables   " + Ui.Money(total);
             allButton.GetComponent<Button>().interactable = total > 0;
         }
@@ -91,6 +134,8 @@ namespace DeadSix
             var slot = ItemSlot.Make(on, x, y, "", 0, wide, tall);
             slot.Show(s);
             slot.pointed = over => about.text = over ? words : "";
+            if (click == null)
+                return;
             var b = slot.gameObject.AddComponent<Button>();
             b.transition = Selectable.Transition.None;
             b.navigation = new Navigation { mode = Navigation.Mode.None };
@@ -122,10 +167,9 @@ namespace DeadSix
             about.text = why ?? Items.Title(id) + " is in your stash";
         }
 
-        void Sell(int i)
+        void Sell(Stack one)
         {
-            var one = Profile.Me.stash[i];
-            Profile.Me.Sell(s => s == one);
+            Sold(s => s == one);
             Sfx.Play("buy", -8f, 1.15f);
             about.text = "";
             Refresh();
@@ -133,9 +177,26 @@ namespace DeadSix
 
         void SellValuables()
         {
-            Profile.Me.Sell(s => Items.Kind(s.id) == "valuable");
+            Sold(Valuable);
             Sfx.Play("buy", -6f);
             Refresh();
+        }
+
+        /// <summary>The pawn shop takes these out of your pockets and bag, and puts the money for them there.</summary>
+        void Sold(Func<Stack, bool> which)
+        {
+            var money = 0;
+            foreach (var list in new[] { selling.pockets, selling.pack })
+                for (var i = 0; i < list.Length; i++)
+                {
+                    if (!Sells(list[i]) || !which(list[i]))
+                        continue;
+                    money += Items.Worth(list[i]);
+                    list[i] = null;
+                }
+            var left = selling.Pay(money);            // tells the kit it changed, too
+            if (left.Count > 0)
+                noRoom?.Invoke(left);
         }
     }
 }

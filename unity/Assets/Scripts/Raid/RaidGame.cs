@@ -236,6 +236,7 @@ namespace DeadSix
             player.vitals.lastChance = FallDown;
             dots = SearchDots.Make(hud, player);
             Waypoints.Make(hud, this);
+            PawnCounter.Make(this, CityMap.Now);
         }
 
         protected override PvpHud MakeBoard()
@@ -759,6 +760,13 @@ namespace DeadSix
 
         public void CloseMenu() => Menu(false);
 
+        /// <summary>The counter of the pawn shop: what you carry, to sell. The raid goes on behind your back.</summary>
+        public void Pawn()
+        {
+            if (Free && !cop)
+                Open(Board.OpenPawn);
+        }
+
         /// <summary>A lottery ticket out of your bag. You can walk on meanwhile.</summary>
         public void Scratch() => Open(Board.OpenTicket);
 
@@ -1068,6 +1076,9 @@ namespace DeadSix
 
         // ================================================================= the end of your raid
         /// <summary>Your raid is over. What you keep is saved right away, before anything can go wrong.</summary>
+        public List<Stack> carriedOut;              // what you had on you when you got out, for the last screen
+        public int banked;                          // how much of it was cash, which is in your money at home now
+
         void Finish(string ending)
         {
             if (how != "")
@@ -1091,6 +1102,8 @@ namespace DeadSix
             {
                 home.stats.escaped++;
                 home.stats.best = Mathf.Max(home.stats.best, found);
+                carriedOut = kit.Loot;
+                home.cash += banked = kit.Bank();       // bills are money, now that you're out with them
             }
             else if (how == "arrested" || how == "lockdown")
                 home.stats.arrested++;

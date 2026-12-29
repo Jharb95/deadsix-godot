@@ -266,6 +266,7 @@ static partial class Program
         TakeADrill();
         MapOfPlaces();
         Showroom();
+        PawnShop();
         Loot1();
         TakeAll();
         Locked();
@@ -395,11 +396,17 @@ static partial class Program
                 b.onClick.Invoke();
                 Wait(0.05f);
             }
-        // Muzz's case: selling the AK-47 by hand makes $4,100, and then a SCAR and a pistol
+        // Muzz: "It shouldn't be that easy": the trader at home doesn't buy any more, only the pawn shop in the city does (PawnShop)
         me.cash = 2500;
-        TileOf("ak47", true).onClick.Invoke();
+        Expect(!TileOf("ak47", true) && me.stash.Any(s => s?.id == "ak47"), "you can't sell a gun at home");
+        Expect(UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsInactive.Exclude).Any(t => t.text == ShopScreen.NoSale), "it says where you can");
+        Expect(!UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsInactive.Exclude).Any(t => t.text.StartsWith("Sell all")), "and there's no button to sell everything");
+        // $4,100, as when the AK-47 could still be sold here: then a SCAR and a pistol
+        (me.cash, me.stash[Array.FindIndex(me.stash, s => s?.id == "ak47")]) = (4100, null);
+        Click("Close");
         Wait(0.1f);
-        Expect(me.cash == 4100 && !me.stash.Any(s => s?.id == "ak47"), $"you can sell a gun: {me.cash}");
+        Home.Use(HomeSpot.What.Trader);
+        Wait(0.1f);
         TileOf("scar", false).onClick.Invoke();
         Wait(0.1f);
         Expect(me.cash == 260 && me.stash.Any(s => s?.id == "scar"), $"you can buy a SCAR: {me.cash}");
@@ -638,9 +645,17 @@ static partial class Program
         Profile.Forget();
         me = Profile.Me;
         Expect(Won() == had + 2500, "a winning ticket is still worth that after reading the file");
+        // only the pawn shop pays it out. Bills that were still lying around at home are money when the file is read
         var cash = me.cash;
-        me.Sell(s => Items.Kind(s.id) == "valuable");
-        Expect(me.cash >= cash + had + 2500 && me.stash[45].n == 1, "the trader pays it, and doesn't take the ones you didn't scratch");
+        me.stash[46] = Stack.Of("cash_bundle", 2);
+        me.stash[47] = new Stack { id = Items.Roll, n = 1, mag = 730 };
+        me.Save();
+        Profile.Forget();
+        me = Profile.Me;
+        Expect(me.cash == cash + 2730 && me.stash[46] == null && me.stash[47] == null && Won() == had + 2500, $"bills at home are money, a winning ticket isn't yet: {me.cash - cash}");
+        for (var i = 0; i < me.stash.Length; i++)
+            if (me.stash[i] != null && Items.Kind(me.stash[i].id) == "valuable")
+                (me.cash, me.stash[i]) = (me.cash + Items.Worth(me.stash[i]), null);
         me.stash[45] = null;
         Press(Key.Tab);
         Wait(0.1f);
@@ -1046,6 +1061,105 @@ static partial class Program
         Expect(drill.empty && !raid.lookingIn && !drill.GetComponentsInChildren<Renderer>().Any(), "and the table is empty");
         Expect(Usable.InReach(Only<Player>()) != drill, "so there's nothing to take");
         raid.kit.Take("drill", 1);
+    }
+
+    /// <summary>
+    /// Muzz: selling at the hideout is too easy, "the player should have some risk". The pawn shop in the city is the only place that
+    /// buys, and what it pays is cash in your bag until you're out.
+    /// </summary>
+    static void PawnShop()
+    {
+        var p = Only<Player>();
+        var counter = Only<PawnCounter>();
+        var shop = CityMap.Now.places.First(x => x.name == "pawnshop");
+        Expect(counter && UnityEngine.Object.FindObjectsByType<PawnCounter>(FindObjectsInactive.Exclude).Length == 1, "the pawn shop has a counter");
+        var spot = SpotOf(counter);
+        var till = Boxes.Values.Where(b => b.kind == "register").OrderBy(b => (b.transform.position - spot).magnitude).First();
+        Console.WriteLine($"pawn shop: middle {shop.at}, counter {spot}, till {till.transform.position}, facing {counter.transform.forward}");
+        Expect((spot - shop.at).magnitude < 12f && (spot - till.transform.position).magnitude < 0.6f, "in front of its till");
+        // from the customers' side, with nothing to sell and then with a bag full
+        var kit = raid.kit;
+        var had = kit.pack.ToArray();
+        var pockets = kit.pockets.ToArray();
+        Array.Clear(kit.pack, 0, kit.pack.Length);
+        Array.Clear(kit.pockets, 0, kit.pockets.Length);
+        kit.Tell();
+        Expect(Physics.Raycast(spot + counter.transform.forward * 0.7f, Vector3.down, out var floor, 3f, 1 << Layers.World) && floor.distance > 0.9f && floor.distance < 1.5f, $"there's a floor in front of it: {floor.distance}");
+        Expect(UnityEngine.AI.NavMesh.SamplePosition(floor.point, out _, 0.5f, -1), "where people can walk");
+        p.move.Teleport(floor.point + Vector3.up * 0.05f, 0f);
+        Mini.Frame(Frame);
+        Turn(spot);
+        Mini.Frame(Frame);
+        Turn(spot);
+        Mini.Frame(Frame);
+        Expect(Usable.InReach(p) == counter && Says(p).Contains("nothing to sell"), "with empty hands it says so: " + Says(p));
+        Press(Key.E);
+        Wait(0.1f);
+        Expect(Only<ShopScreen>(), "it opens anyway, to look");
+        Press(Key.Escape);
+        Wait(0.1f);
+        Expect(!Only<ShopScreen>() && Controls.enabled && Time.timeScale > 0f, "ESC closes it, without pausing");
+        kit.Add(Stack.Of("gold", 2));
+        kit.Add(Stack.Of("watch"));
+        kit.Add(Stack.Of("scrap", 5));
+        kit.Add(Stack.Of("cash_bundle", 3));
+        kit.Add(new Stack { id = Tickets.Winner, n = 1, mag = 500 });
+        kit.Add(Stack.Loaded("glock"));
+        var carried = Items.Total(kit.Everything);
+        var home = Profile.Me.cash;
+        Mini.Frame(Frame);
+        Expect(Usable.InReach(p) == counter && Says(p) == "Press E to sell at Gold & Pawn", "with loot: " + Says(p));
+        Turn(SpotOf(till));
+        Mini.Frame(Frame);
+        Mini.Frame(Frame);
+        Expect(Usable.InReach(p) == counter, "from the customers' side you sell, also when you look at the till");
+        Press(Key.E);
+        Wait(0.1f);
+        var screen = Only<ShopScreen>();
+        Expect(screen && !Controls.enabled, "E opens the counter");
+        Expect(!TileOf("cash_bundle", true), "money isn't sold");
+        TileOf("scrap", true).onClick.Invoke();
+        Wait(0.1f);
+        int Rolls() => kit.Loot.Where(s => s.id == Items.Roll).Sum(s => s.mag);
+        Expect(kit.Count("scrap") == 0 && Rolls() == 200 && kit.Loot.Count(s => s.id == Items.Roll) == 1, $"scrap is paid in a roll of cash: {Rolls()}");
+        TileOf("glock", true).onClick.Invoke();
+        Wait(0.1f);
+        Expect(Rolls() == 700 && kit.Loot.Count(s => s.id == Items.Roll) == 1 && !kit.Loot.Any(s => s.id == "glock"), $"a gun from your bag goes on the same roll: {Rolls()}");
+        Expect(kit.worn[0] != null && Only<Player>().guns.Count > 0, "what you wear isn't on the counter");
+        UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Exclude).First(b => b.GetComponentInChildren<UnityEngine.UI.Text>()?.text == "Sell all valuables   $6,400").onClick.Invoke();
+        Wait(0.1f);
+        Expect(Rolls() == 7100 && kit.Count("gold") == 0 && kit.Count("watch") == 0 && !kit.Loot.Any(s => s.id == Tickets.Winner) && kit.Count("cash_bundle") == 3, $"everything of value at once, but not your bills: {Rolls()}");
+        Expect(Items.Total(kit.Everything) == carried && Profile.Me.cash == home, "you carry as much as before, and none of it is at home yet");
+        Expect(UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsInactive.Exclude).Any(t => t.text == "Cash on you   $10,100"), "it says what you have on you");
+        Click("Close");
+        Wait(0.1f);
+        Expect(!Only<ShopScreen>() && Controls.enabled, "Close closes it");
+        // a second roll when one is full, and what there's no room for
+        var roll = kit.Loot.First(s => s.id == Items.Roll);
+        roll.mag = Items.RollMost - 100;
+        Expect(kit.Pay(300).Count == 0 && roll.mag == Items.RollMost && kit.Loot.Count(s => s.id == Items.Roll) == 2 && Rolls() == Items.RollMost + 200, "a full roll starts a second one");
+        Expect(Items.RollMost <= ushort.MaxValue && Items.Check(roll).mag == Items.RollMost && Items.Worth(Items.Check(roll)) == Items.RollMost, "a full roll gets to another computer whole");
+        Expect(Items.Check(new Stack { id = Items.Roll, n = 1, mag = 9999999 }).mag == Items.RollMost, "and nobody sends one that's fuller");
+        // behind the counter the till is a till
+        GoTo(till);
+        Expect(Usable.InReach(p) == till, "from behind the counter you get at the till: " + Says(p));
+        p.move.Teleport(floor.point + Vector3.up * 0.05f, 0f);
+        Mini.Frame(Frame);
+        Turn(spot);
+        Mini.Frame(Frame);
+        Turn(spot);
+        Mini.Frame(Frame);
+        Expect(Usable.InReach(p) == counter, "and from the front at the counter again");
+        // a cop has nothing to sell
+        raid.cop = true;
+        Mini.Frame(Frame);
+        Expect(Usable.InReach(p) != counter, "the police don't sell");
+        raid.cop = false;
+        // back to what you had, with one roll and the bundles: Leave looks at what becomes of them
+        Array.Copy(had, kit.pack, had.Length);
+        Array.Copy(pockets, kit.pockets, pockets.Length);
+        kit.Tell();
+        Expect(kit.Add(new Stack { id = Items.Roll, n = 1, mag = 7100 }) == 0 && kit.Add(Stack.Of("cash_bundle", 3)) == 0, "room for the money");
     }
 
     static void MapOfPlaces()
@@ -1761,12 +1875,16 @@ static partial class Program
     static void Leave()
     {
         var kit = Items.Total(raid.kit.Everything);
+        var cash = Profile.Me.cash;
         FlyOut(0);
+        var banked = raid.banked;
+        Expect(raid.carriedOut.Any(s => s.id == Items.Roll) && UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsInactive.Exclude).Any(t => t.text.Contains("in cash is in your money now")), "the last screen shows the roll, and says where it went");
         Expect(raid.how == "left", $"you left: {raid.how} {raid.byWhom} {Inside<string>(raid, "lastGun")} {Only<Player>().transform.position}");
         Wait(1f);
         Click("Go home");
         Until("you're home", () => Home && Controls.enabled, 20f);
-        Expect(Mathf.Abs(Items.Total(Profile.Me.kit.Everything) - kit) < 50, $"with everything: {kit}, {Items.Total(Profile.Me.kit.Everything)}");
+        Expect(Mathf.Abs(Items.Total(Profile.Me.kit.Everything) + banked - kit) < 50, $"with everything: {kit}, {Items.Total(Profile.Me.kit.Everything)} and {banked}");
+        Expect(banked >= 10100 && Profile.Me.cash == cash + banked && !Profile.Me.kit.Everything.Any(s => Items.Money(s.id)), $"the pawn shop's roll and your bills are money at home now: {banked}");
         Expect(Profile.Me.stats.escaped == 1 && !Profile.Me.inRaid, "it's written down");
         Wait(1f);
     }

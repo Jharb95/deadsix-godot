@@ -16,7 +16,7 @@ namespace DeadSix
         static readonly Vector2 top = new Vector2(0.5f, 1f), middle = new Vector2(0.5f, 0.5f), topLeft = new Vector2(0, 1), bottomRight = new Vector2(1, 0);
 
         /// <summary>For the pause screen.</summary>
-        public const string Rules = "Get your loot to green smoke: a helicopter comes and pulls you out. Die and everything you carry is gone.\nArrested: the loot is gone, but you keep your guns, armor and backpack.";
+        public const string Rules = "Sell your loot at Gold & Pawn, then get to green smoke: a helicopter comes and pulls you out. Die and everything you carry is gone.\nArrested: the loot is gone, but you keep your guns, armor and backpack.";
 
         static readonly (string, string)[] how =
         {
@@ -25,7 +25,8 @@ namespace DeadSix
             ("Safes", "The small light on a safe shows the key it needs. Green keys lie in drawers, tills and bags, purple keys in green safes, gold keys in purple ones. An orange light needs a drill: the trader sells them, and some lie on workbenches. It takes a minute, and everybody hears it."),
             ("The bank", "Its front doors are always locked, and there's no other way in. Only C4 opens them, and you hardly ever find any. Plant it with E and get well back: it goes off after 30 seconds. The vault inside still takes a bank vault drill."),
             ("Tickets", "You find lottery tickets now and then, not in first aid cabinets. Right click one in your bag to scratch it. A winner is worth money once you get it out."),
-            ("Get out", "Walk into green smoke and a helicopter comes. After 20 seconds its rope is down: hold on to it with E, and it pulls you up. On the rope you can still be shot. Once you sit inside and its doors are shut nothing can happen to you any more, and everything you carry is yours: use it, or sell it."),
+            ("Get out", "Walk into green smoke and a helicopter comes. After 20 seconds its rope is down: hold on to it with E, and it pulls you up. On the rope you can still be shot. Once you sit inside and its doors are shut nothing can happen to you any more, and everything you carry is yours."),
+            ("Sell", "Only Gold & Pawn in The Trenches buys what you find: it's on the map. Press E at its counter. You're paid in cash, in your bag, and the raid goes on around you meanwhile. Cash becomes your money once you're out. Die on the way and whoever finds you takes it. What you bring home unsold waits in your stash until you carry it back in."),
             ("The other way out", "There are hidden hatches in the back alleys. They only show on the small map, and only when you're close. C4 opens one in seconds. Climb down and you're out, without waiting."),
             ("Go down", "Without health you go down on hands and knees. You can crawl, and a squadmate can help you up with E, which takes 7 seconds. After a minute you bleed out. If you're wanted, a cop can arrest you there."),
             ("Die", "Everything you're carrying is gone, and somebody else can take it from your body."),
@@ -201,12 +202,25 @@ namespace DeadSix
             ticket = null;
             if (bag)
                 Destroy(bag.gameObject);
+            if (pawn)
+                Destroy(pawn.gameObject);
+            pawn = null;
             if (mapSheet)
                 Destroy(mapSheet.gameObject);
             bag = null;
             mapSheet = null;
             mapNames.Clear();
         }
+
+        ShopScreen pawn;
+
+        /// <summary>The pawn shop buys what you carry. Money there's no room for lands at your feet.</summary>
+        public void OpenPawn() => pawn = ShopScreen.OpenPawn(screens, Raid.kit, rolls =>
+        {
+            foreach (var roll in rolls)
+                Raid.Drop(roll);
+            hud.Big("", "Your inventory is full: the money is on the ground in front of you", 5f, MenuScreen.gold);
+        }, Raid.CloseMenu);
 
         /// <summary>b: the container next to it, or null.</summary>
         public void OpenBag(LootBox b)
@@ -482,7 +496,9 @@ namespace DeadSix
             };
             result = Ui.Dim(screens, 0.8f);
             var gotOut = Raid.how == "left" || Raid.how == "lost";
-            var things = Raid.cop ? new List<Stack>() : gotOut ? Raid.kit.Loot : Raid.seized;
+            var things = Raid.cop ? new List<Stack>() : gotOut ? Raid.carriedOut ?? Raid.kit.Loot : Raid.seized;
+            if (gotOut && Raid.banked > 0)
+                words += $" The {Ui.Money(Raid.banked)} in cash is in your money now.";
             const int across = 10;
             var rows = Mathf.Min((things.Count + across - 1) / across, 3);
             var sheet = Ui.Sheet(result, 880, 330 + rows * (ItemSlot.Size + ItemSlot.Gap) + (rows > 0 ? 36 : 0) + (Raid.OthersInside ? 66 : 0));
