@@ -35,10 +35,12 @@ namespace DeadSix
 
         void SpawnButtons()
         {
-            debug.Section("Spawn in front of you");
+            debug.Category("Spawn");
+            debug.Section("Cars and ramps, in front of you");
             if (!Net.Online) debug.Row(("Redline E30", () => SpawnCar(CarKind.Redline)));
             debug.Row(CarKind.All.Select(k => (k.name, (Action)(() => SpawnCar(k)))).ToArray());
             debug.Row(("Jump ramp", SpawnRamp), ("Remove these cars and ramps", () => Tell(new Msg("no cars"))));
+            debug.Section("People, in front of you");
             debug.Slide("How many people", 1, 8, () => spawnMany, to => spawnMany = Mathf.RoundToInt(to), to => to.ToString("0"));
             debug.Row(("Cops", () => SpawnPeople(Cops, false)), ("Robbers", () => SpawnPeople(FreeGang(), false)), ("Wanted robbers", () => SpawnPeople(FreeGang(), true)));
             debug.Row(("Remove these people", RemoveExtras));

@@ -17,10 +17,11 @@ namespace DeadSix
         };
 
         /// <summary>A button for everything in the game that you can carry. New items turn up here by themselves.</summary>
-        public static void Items(DebugMenu menu, Action<Stack> give)
+        public static void Items(DebugMenu menu, Action<Stack> give, string where = "Give me")
         {
             var many = 1;
-            menu.Section("Give me");
+            menu.Category("Items");
+            menu.Section(where);
             menu.Slide("How many", 1, 10, () => many, to => many = Mathf.RoundToInt(to), to => to.ToString("0"));
             foreach (var (name, kinds) in groups)
             {
@@ -52,6 +53,7 @@ namespace DeadSix
                 Profile.Me.cash += much;
                 added?.Invoke();
             });
+            menu.Category("Money");
             menu.Section(added == null ? "Money at home" : "Money at home  (also buys cars here)");
             menu.Row(More(10000), More(100000));
         }
@@ -64,6 +66,7 @@ namespace DeadSix
                 for (var left = thousands; left > 0; left -= DeadSix.Items.Most("cash_bundle"))
                     give(Stack.Of("cash_bundle", Mathf.Min(left, DeadSix.Items.Most("cash_bundle"))));
             });
+            menu.Category("Money");
             menu.Section("Cash in your bag");
             menu.Row(Bundles(1), Bundles(10), Bundles(50));
         }

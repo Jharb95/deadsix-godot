@@ -286,13 +286,15 @@ namespace DeadSix
                 studio = DebugMenu.Create(() =>
                     $"{WorldLook.Label}    {Screen.width} x {Screen.height}    Render {Smooth.Scale:P0}    FOV {player.view.fieldOfView:0}°\n" +
                     $"CPU {Smooth.Game:0.0} ms    GPU {Smooth.Card:0.0} ms    Speed {Speed:0.00}x", () => { });
+                studio.Category("Graphics");
                 studio.Section("Graphics");
                 studio.Row(true, ("Original   F6", () => WorldLook.Select(0)), ("Enhanced   F7", () => WorldLook.Select(1)),
                     ("Wet   F8", () => WorldLook.Select(2)));
+                studio.Category("Motion");
                 studio.Section("Motion test");
                 studio.Slide("Game speed", .25f, 2f, () => Speed, x => Speed = x, x => $"{x:0.00}x", true);
                 studio.Row(true, ("Slow motion", () => Speed = .5f), ("Reset speed", () => Speed = 1f));
-                studio.Row(true, ("Close and reset speed   (F1 / Esc)", CloseStudio));
+                studio.Close("Close and reset speed   (F1 / Esc)", CloseStudio);
             }
             Menu(true);
             studio.Show(true);
