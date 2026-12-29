@@ -53,6 +53,29 @@ static partial class Program
             UnityEngine.Object.Destroy(c.gameObject);
             Mini.Frame(Frame);
         }
+        if (only != null && only != "e30")
+            return;
+        // ---- the Redline E30 has an engine of its own: how fast both of them are, on the same flat floor
+        var e30 = Car.Make(CarKind.Redline, new Vector3(0, floor, 0), 0f, null, true);
+        p.move.Teleport(new Vector3(-3f, floor, 0f), 90f);
+        Mini.Frame(Frame);
+        e30.GetIn(p);
+        Wait(2f);
+        foreach (var club in new[] { false, true })
+        {
+            foreach (var k in new[] { Key.W, Key.S, Key.Space })
+                Hold(k, false);
+            e30.Drive.Place(new Vector3(0, floor, 0), Quaternion.identity);
+            e30.Drive.Package(club, false);
+            Wait(1.5f);
+            var t = HoldUntil(new[] { Key.W }, () => e30.Drive.Speed > 100f / 3.6f, 20f);
+            var far = e30.transform.position.z;
+            HoldUntil(new[] { Key.W }, () => false, 25f);
+            Console.WriteLine($"  {e30.Drive.Model}: 0 to 100 km/h in {t:0.0} s and {far:0} m, top speed {e30.Drive.Speed * 3.6f:0} km/h in gear {e30.Drive.Sim.Gear} at {e30.Drive.Sim.Rpm:0} rpm");
+            Expect(t > 2.5f && t < 9f && e30.Drive.Speed > 50f && e30.transform.up.y > 0.95f && Mathf.Abs(e30.transform.position.x) < 3f, "it gets going, straight ahead");
+        }
+        UnityEngine.Object.Destroy(e30.gameObject);
+        Mini.Frame(Frame);
     }
 
     /// <summary>What it looks like after a trip over the network.</summary>
@@ -140,7 +163,7 @@ static partial class Program
         {
             Again();
             HoldUntil(new[] { Key.W }, () => d.Speed * 3.6f > kmh, 40f);
-            float lean = 0f, slide = 0f, side = 0f;
+            float lean = 0f, slide = 0f, side = 0f, rise = 0f;
             var turned = 0f;
             var soon = 0f;
             var was = c.transform.forward;
@@ -154,11 +177,12 @@ static partial class Program
                 was = c.transform.forward;
                 soon = s < 0.5f ? turned : soon;
                 lean = Mathf.Max(lean, Mathf.Abs(Leans(c)));
+                rise = Mathf.Max(rise, At().y - floor);
                 slide = Mathf.Max(slide, Vector3.Angle(d.Velocity, c.transform.forward));
                 if (s > 1.5f)
                     side = Mathf.Max(side, Vector3.ProjectOnPlane(d.Velocity - v0, d.Velocity.normalized).magnitude / Frame);
             }
-            Say($"right at {kmh} km/h: {turned:0} degrees in 4 s, {soon:0} in the first half second, {side / 9.81f:0.00} g, leans {lean:0.0}, slides {slide:0}, now {d.Speed * 3.6f:0} km/h");
+            Say($"right at {kmh} km/h: {turned:0} degrees in 4 s, {soon:0} in the first half second, {side / 9.81f:0.00} g, leans {lean:0.0} and rises {rise * 100f:0.0} cm, slides {slide:0}, now {d.Speed * 3.6f:0} km/h");
             Expect(turned > 25f && lean < 9f && slide < 50f && c.transform.up.y > 0.9f, "it turns right and stays on its wheels");
         }
 

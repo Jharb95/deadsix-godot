@@ -10,7 +10,10 @@ namespace DeadSix
     /// </summary>
     public class WheelSetup
     {
-        public float bump = 0.08f, droop = 0.11f;       // metres a wheel goes up from where it stands, and down
+        // metres a wheel goes up from where it stands, and down. Down was 0.11: the less, the stiffer the springs. On the soft ones the Falke leaned
+        // 6.5 degrees in a bend, its outer wheels went up as far as they can and the body was lifted over them. Muzz: "the car looks like it
+        // lifts up slightly depending on the turn direction"
+        public float bump = 0.08f, droop = 0.06f;
         public float damping = 0.55f;                   // 1: it comes to rest without swinging back once
         public float leansFrom = 0.16f;                 // metres above the road where the tires push. The lower, the more the body leans
         public float side = 1.9f, forward = 2.0f;       // times the weight on a tire: what it holds in a bend, and pulling or braking

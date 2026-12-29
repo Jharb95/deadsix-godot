@@ -165,7 +165,7 @@ namespace Redline
             int next=Clamp(Gear+(step>0?1:-1),-1,5);
             if(next==Gear || (next<0 && Speed>1.5f))return false;
             float road=Vector3.Dot(Body.linearVelocity,Body.rotation*Vector3.forward);
-            if(next>0 && (road< -1.5f || road*ratios[next+1]*FinalDrive/Tuning.radius*ToRpm>7550))return false;
+            if(next>0 && (road< -1.5f || road*ratios[next+1]*FinalDrive/Tuning.radius*ToRpm>8150))return false;
             SelectGear(next);
             return true;
         }
@@ -201,7 +201,7 @@ namespace Redline
                     float roadSpeed=Assist?Lerp(Max(0,local.z),Speed,InverseLerp(6,20,Abs(Slip))*Tuning.assistStrength):Max(0,local.z);
                     float coupled=roadSpeed/Tuning.radius*ToRpm*FinalDrive;
                     float r=coupled*ratios[Gear+1];
-                    if(Gear<5 && (r>7030 || (r>5750 && Rpm>7060 && Clutch<.05f) || (gas<.55f && r>4800 && gas>.18f)))SelectGear(Gear+1);
+                    if(Gear<5 && (r>7650 || (r>6250 && Rpm>7680 && Clutch<.05f) || (gas<.55f && r>4800 && gas>.18f)))SelectGear(Gear+1);
                     else if(Gear>1 && (r<1900 || (gas>.75f && r<3800 && coupled*ratios[Gear]<6200)))SelectGear(Gear-1);
                 }
             }
@@ -215,7 +215,7 @@ namespace Redline
             // The separate bottle supplies a nominal 37 kW under load. Close
             // instantly on a lift, shift, clutch, braking or limiter event.
             bool spray=Input.nitro && underPower && Input.gas>.9f && Throttle>.9f &&
-                       Input.brake<.03f && Clutch<.12f && Rpm>3000 && Rpm<7050;
+                       Input.brake<.03f && Clutch<.12f && Rpm>3000 && Rpm<7700;
             Nitrous=spray?Min(Bottle*8/Dt,MoveTowards(Nitrous,1,Dt*12)):0;
             Bottle=Max(0,Bottle-Nitrous*Dt/8);
             // Assisted clutch prevents stalling but still permits an independent clutch pedal.
@@ -238,14 +238,18 @@ namespace Redline
             Clutch=pedal>=Clutch?pedal:Max(pedal,Clutch-Dt*(Manual?6.6f:8.2f));
         }
 
-        // Engine torque samples near the published 240 Nm peak and 147 kW power point.
+        // The Falke's engine, as Muzz asked ("the tuning we did i also want it for the redline m3"): a real tuned E30 M3, an S14 stroked to
+        // 2.5 litres with a stage 2 head, Schrick 284/276 cams and 48 mm throttle bodies
+        // (fastcar.co.uk/cars/tuned-e30-m3-with-stroker-engine-great-white). 288 Nm at 5500 rpm and 204 kW at 7250 at the engine, see
+        // SportEngine in CarDrive.cs. Before, this was the factory 2.3: 240 Nm at 4750 and 147 kW at 6750, cut at 7300.
+        public const float PeakTorque=288, ShiftRpm=7650, LimitRpm=7950;
         public static float Curve(float rpm)
         {
-            if(rpm<2500)return Lerp(135,202,InverseLerp(800,2500,rpm));
-            if(rpm<4750)return Lerp(202,240,InverseLerp(2500,4750,rpm));
-            if(rpm<6100)return Lerp(240,227,InverseLerp(4750,6100,rpm));
-            if(rpm<6750)return Lerp(227,208,InverseLerp(6100,6750,rpm));
-            return Lerp(208,172,InverseLerp(6750,7450,rpm));
+            if(rpm<2500)return Lerp(155,222,InverseLerp(800,2500,rpm));
+            if(rpm<4000)return Lerp(222,262,InverseLerp(2500,4000,rpm));
+            if(rpm<5500)return Lerp(262,288,InverseLerp(4000,5500,rpm));
+            if(rpm<7250)return Lerp(288,269,InverseLerp(5500,7250,rpm));
+            return Lerp(269,236,InverseLerp(7250,8100,rpm));
         }
 
         // A grounded wheel is compared to its own contact velocity. The
@@ -260,8 +264,8 @@ namespace Redline
         float Powertrain()
         {
             float rpm=Rpm;
-            if(rpm>7300)cut=true;
-            if(rpm<7110)cut=false;
+            if(rpm>LimitRpm)cut=true;
+            if(rpm<LimitRpm-190)cut=false;
             float foot=cut || shiftTime>0 || Handbrake?0:Throttle;
             float requestedCut=0, requestedClutchCut=0;
             if(Assist && Gear!=0 && !Handbrake)
@@ -289,7 +293,7 @@ namespace Redline
             clutchCut=MoveTowards(clutchCut,requestedClutchCut,Sub*(requestedClutchCut>clutchCut?17:9));
             foot*=1-tractionCut;
             EngineLoad=foot;
-            float engineTorque=Curve(rpm)*(Tuning.peakTorque/240f)*(1+Tuning.boostGain*Boost);
+            float engineTorque=Curve(rpm)*(Tuning.peakTorque/PeakTorque)*(1+Tuning.boostGain*Boost);
             float added=37000*ToRpm/Max(3000,rpm)*Nitrous;
             float combustion=(engineTorque+added)*foot;
             float drag=(1-foot)*(16+rpm*.0068f);

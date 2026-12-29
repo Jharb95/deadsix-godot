@@ -75,7 +75,7 @@ namespace DeadSix
         {
             if (!Sim) return;
             Sim.SetClub(club);
-            if (announce) Say(club ? "E30 Club    /    320 PS    /    Turbo + nitrous" : "E30 Classic    /    200 PS    /    Naturally aspirated");
+            if (announce) Say(club ? "E30 Club    /    430 PS    /    Turbo + nitrous" : "E30 Classic    /    270 PS    /    Naturally aspirated");
         }
 
         public void ToggleLog()
@@ -282,7 +282,7 @@ namespace DeadSix
             handbrake = rawHand;
             gear = Mathf.Max(0,Sim.Gear-1);
             Braking = Sim.Brake > .06f || RearLocked;
-            Revs = Mathf.InverseLerp(950f,7300f,Sim.Rpm);
+            Revs = Mathf.InverseLerp(950f,Redline.E30.LimitRpm,Sim.Rpm);
             Boost = Sim.Boost;
             Push = Sim.EngineLoad;
             if (driven && Sim.Speed > 1f && Time.frameCount % 5 == 0) WakeOthers();
