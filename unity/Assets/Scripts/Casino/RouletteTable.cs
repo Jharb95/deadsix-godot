@@ -13,6 +13,7 @@ namespace DeadSix
     public class RouletteTable : CasinoTable
     {
         const int MostInside = 1000, MostOutside = 5000;
+        const float Slowly = 0.4f;                                    // how fast time goes while the ball lands
         const float Seconds = 25f;                                    // seconds to bet
         const float WheelX = -0.62f, LineX = -0.03f, TopZ = 0.28f;  // on the cloth: the wheel, the zero's line and the edge of the numbers
 
@@ -43,7 +44,7 @@ namespace DeadSix
                 if (!lies)
                     return (eye, middle + ball.at * 0.7f, 34f);
                 // it rides around with the wheel, and your eyes follow slowly (Follows): look that much ahead, or it's never in the middle
-                var w = ball.spin / Follows;
+                var w = ball.spin * slow / Follows;
                 var ahead = Quaternion.Euler(0, -Mathf.Atan(w) * Mathf.Rad2Deg, 0) * ball.at * Mathf.Sqrt(1f + w * w);
                 return (eye, middle + new Vector3(ahead.x, ball.at.y, ahead.z), 19f);
             }
@@ -63,7 +64,7 @@ namespace DeadSix
         ChipPile hint;
         Roulette.Spot over;
         bool betting, go, watching, spins, inPlay, rolled;
-        float left;
+        float left, slow = 1f;
         int chip = 25;
 
         const int You = -1;
@@ -95,7 +96,13 @@ namespace DeadSix
             if (!rotor)
                 return;
             if (spins)
-                ball.Run(Time.deltaTime);
+            {
+                // real hops of a ball this small take a tenth of a second: too quick to follow from close by. So from the ring of numbers
+                // inwards the ball and the wheel go in slow motion, until it lies. What number it becomes is the same
+                var landing = ball.pocket < 0 && new Vector2(ball.at.x, ball.at.z).magnitude < RouletteBall.Turns;
+                slow = Mathf.MoveTowards(slow, landing ? Slowly : 1f, Time.deltaTime * (landing ? 4f : 0.8f));
+                ball.Run(Time.deltaTime * slow);
+            }
             else
                 ball.Idle(Time.deltaTime);
             ShowWheel();
@@ -297,6 +304,7 @@ namespace DeadSix
             marker.gameObject.SetActive(false);
             yield return Wait(0.7f);
             ball.Launch(() => (float)dice.NextDouble());
+            slow = 1f;
             spins = rolled = true;
             while (ball.pocket < 0)
                 yield return null;
