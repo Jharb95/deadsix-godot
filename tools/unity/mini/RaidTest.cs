@@ -652,10 +652,24 @@ static partial class Program
         Wait(0.2f);
         var menu = Only<DebugMenu>();
         Expect(menu && menu.Open && !Controls.enabled, "F1 opens the debug menu");
-        UnityEngine.UI.Button B(string words) => menu.GetComponentsInChildren<UnityEngine.UI.Button>().First(b => b.GetComponentInChildren<UnityEngine.UI.Text>().text is string t && (t == words || t.StartsWith(words) && words.Length > 2));
+        UnityEngine.UI.Button B(string words) => menu.GetComponentsInChildren<UnityEngine.UI.Button>(true).First(b => b.GetComponentInChildren<UnityEngine.UI.Text>().text is string t && (t == words || t.StartsWith(words) && words.Length > 2));
         void Do(string words) { B(words).onClick.Invoke(); Wait(0.1f); }
         foreach (var i in Items.Everything)
-            Expect(menu.GetComponentsInChildren<UnityEngine.UI.Text>().Any(t => t.text == i.name), "there's a button for " + i.name);
+            Expect(menu.GetComponentsInChildren<UnityEngine.UI.Text>(true).Any(t => t.text == i.name), "there's a button for " + i.name);
+        // categories: tabs across the top, and only the chosen one's options are there
+        bool Shown(string words) => menu.GetComponentsInChildren<UnityEngine.UI.Text>().Any(t => t.text == words);
+        Expect(string.Join(", ", menu.Categories) == "You, Money, Spawn, Go to, Raid, Police, Items", "the categories of the raid: " + string.Join(", ", menu.Categories));
+        Expect(menu.Categories.All(c => Shown(c.ToUpperInvariant())), "every category has a tab");
+        Expect(menu.Chosen == "You" && Shown("God mode:  off") && !Shown("Give me C4") && !Shown("Laptop"), "it opens on the first category, without the options of the others");
+        Press(Key.E);
+        Wait(0.1f);
+        Expect(menu.Chosen == "Money" && !Shown("God mode:  off") && Shown("+$10,000"), "E goes to the next category");
+        Press(Key.Q);
+        Press(Key.Q);
+        Wait(0.1f);
+        Expect(menu.Chosen == "Items" && Shown("Laptop") && !Shown("+$10,000"), "Q goes back, and around to the last");
+        Expect(menu.Find("Give me C4") && menu.Chosen == "Go to" && Shown("Give me C4") && !Shown("Laptop"), "an option is found in its category");
+        Expect(Shown("Close  (F1)") && menu.Go("Police") && Shown("Close  (F1)") && !menu.Go("Nothing"), "the close button is there in every category");
         Do("Empty my backpack");
         Do("Empty my pockets");
         Do("Lottery ticket");
@@ -732,6 +746,7 @@ static partial class Program
         Wait(0.1f);
         menu = Only<DebugMenu>();
         var cash = Profile.Me.cash;
+        Expect(string.Join(", ", menu.Categories) is "Money, Items" or "Garage, Money, Items", "the categories at home: " + string.Join(", ", menu.Categories));
         Do("+$10,000");
         Do("Laptop");
         Expect(Profile.Me.cash == cash + 10000 && Profile.Me.stash.Any(s => s?.id == "laptop"), "at home it goes in your stash");
@@ -1447,7 +1462,7 @@ static partial class Program
         Expect(!b.Drilling, "without it nothing happens");
         Press(Key.F1);
         Wait(0.2f);
-        Only<DebugMenu>().GetComponentsInChildren<UnityEngine.UI.Button>().First(x => x.GetComponentInChildren<UnityEngine.UI.Text>().text == "Give me C4").onClick.Invoke();
+        Only<DebugMenu>().GetComponentsInChildren<UnityEngine.UI.Button>(true).First(x => x.GetComponentInChildren<UnityEngine.UI.Text>(true).text == "Give me C4").onClick.Invoke();
         Press(Key.F1);
         Wait(0.2f);
         Expect(kit.Count("c4") == 1, "the debug menu gives you one");

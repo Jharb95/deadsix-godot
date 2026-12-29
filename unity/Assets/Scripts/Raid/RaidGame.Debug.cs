@@ -43,6 +43,7 @@ namespace DeadSix
             var v = player.vitals;
             var guns = player.guns;
 
+            debug.Category("You");
             debug.Section("You");
             debug.Switch("God mode", () => v.god, on => v.god = on);
             debug.Switch("Infinite ammo", () => guns.endlessMag, on => guns.endlessMag = on);
@@ -58,6 +59,7 @@ namespace DeadSix
                 foreach (var g in kit.worn.Take(2).Where(g => g != null).ToArray())
                     Get(Stack.Of(Items.AmmoOf[g.id], Items.Most(Items.AmmoOf[g.id])));
             }));
+            debug.Section("Your bag");
             debug.Row(("Empty my backpack", () =>
             {
                 Array.Clear(kit.pack, 0, kit.pack.Length);
@@ -68,6 +70,7 @@ namespace DeadSix
                 kit.Tell();
             }));
 
+            debug.Section("Down and up");
             debug.Row(("Put me on the ground", () =>
             {
                 if (!v.god)
@@ -83,6 +86,7 @@ namespace DeadSix
             RaidDebug.Money(debug, () => hud.Say($"You have {Ui.Money(Profile.Me.cash)} at home"));
             SpawnButtons();
 
+            debug.Category("Go to");
             debug.Section("Go to");
             var places = CityMap.Now.places;
             debug.Pick(places.Length, i => places[i].needs, () => goTo, i => goTo = i, "Go", () => Go(OnGround(places[goTo].at), null));
@@ -93,6 +97,7 @@ namespace DeadSix
             debug.Row(("Bank front door  (needs C4)", () => NextBox("bank", b => b.IsEntrance)), ("Give me C4", () => Get(Stack.Of("c4"))));
             debug.Row(("Next escape hatch  (needs C4)", () => NextBox("hatch", b => b.IsHatch)));
 
+            debug.Category("Raid");
             debug.Section("Containers");
             debug.Row(("Open every lock", () =>
             {
@@ -109,6 +114,7 @@ namespace DeadSix
                 }
             }));
 
+            debug.Category("Police");
             debug.Section("Police and others");
             debug.Switch("You're wanted", () => Mine.Is(Raider.Wanted), on => Tell(new Msg("flags").Put(Me.id).Put(on ? Me.flags | Raider.Wanted : Me.flags & ~Raider.Wanted).Put(on ? "The debug menu says so" : "")));
             debug.Row(("Ring an alarm here", () => RingAlarm(player.transform.position)), ("Call the cops here", () =>
@@ -124,6 +130,7 @@ namespace DeadSix
                     Kill(Mine, R(f), Known(guns.Current.stats.id), false, Vector3.forward, Limb.None, Loot.OfBot(f.gun, R(f).armor, 1));
             }));
 
+            debug.Category("Raid");
             debug.Section("The raid");
             debug.Slide("Minutes left", 1, RaidTime / 60f, () => Mathf.Max(timeLeft / 60f, 1f), to => timeLeft = to * 60f, to => to.ToString("0"));
             if (!Net.Online)
@@ -137,8 +144,7 @@ namespace DeadSix
             }));
 
             RaidDebug.Items(debug, Get);
-            debug.Section("");
-            debug.Row(true, ("Close  (F1)", CloseMenu));
+            debug.Close("Close  (F1)", CloseMenu);
         }
 
         /// <summary>Into your bag, or on the ground in front of you when it's full. What you can wear and don't have yet, you wear.</summary>

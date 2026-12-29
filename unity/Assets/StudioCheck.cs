@@ -101,6 +101,13 @@ public sealed class StudioCheck : MonoBehaviour
     }
     bool Click(string name)
     {
+        // An option of the debug menu is only there while its category is chosen.
+        if(Pressed(name))return true;
+        return FindObjectsByType<DebugMenu>(FindObjectsInactive.Exclude).Any(d=>d.Open && d.Find(name)) && Pressed(name);
+    }
+
+    bool Pressed(string name)
+    {
         foreach(var b in FindObjectsByType<Button>(FindObjectsInactive.Exclude)){
             var t=b.GetComponentInChildren<Text>();
             if(!b.isActiveAndEnabled || !b.interactable || !(b.name==name || (t && t.text==name)))continue;

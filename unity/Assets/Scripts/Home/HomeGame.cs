@@ -177,21 +177,20 @@ namespace DeadSix
             if (!debug)
             {
                 debug = DebugMenu.Create(() => $"{Mine.stash.Count(s => s == null)} free places in your stash", () => { });
+                if (garage && !Net.Online) debug.Category("Garage");
                 if (garage && !Net.Online) debug.Row(true, ("Test E30 in garage", () => {
                     if (Net.Online || Car.Mine) { Tell("Leave the car or online group first."); return; }
                     Menu(false);
                     garage.TestRedline();
                 }));
                 RaidDebug.Money(debug);
-                debug.Section("What you choose below goes in your stash");
                 RaidDebug.Items(debug, s =>
                 {
                     s.n = Mine.Store(s);
                     if (s.n > 0)
                         hud.Say("Your stash is full");
-                });
-                debug.Section("");
-                debug.Row(true, ("Close  (F1)", () => Menu(false)));
+                }, "What you choose here goes in your stash");
+                debug.Close("Close  (F1)", () => Menu(false));
             }
             var show = !debug.Open;
             Close();

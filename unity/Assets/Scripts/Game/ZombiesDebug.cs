@@ -27,15 +27,7 @@ namespace DeadSix
             var v = player.vitals;
             var guns = player.guns;
 
-            menu.Section("Tuning  (1x = normal)");
-            foreach (var s in Tuning.Sliders)
-                menu.Slide(s.name, s.low, s.high, () => Tuning.Of(s.id), to => Tuning.Put(s.id, to), Tuning.Number);
-            menu.Row(true, ("Reset all to 1x", Tuning.Reset), ("Copy my numbers", () =>
-            {
-                GUIUtility.systemCopyBuffer = Tuning.AsText();
-                game.Tell("Copied. Paste it in the chat to keep these numbers.");
-            }));
-
+            menu.Category("Player");
             menu.Section("Player");
             menu.Row(("+5,000 points", () => player.Earn(5000)), ("+50,000", () => player.Earn(50000)));
             menu.Switch("Infinite points", () => v.endlessPoints, on => v.endlessPoints = on);
@@ -51,30 +43,37 @@ namespace DeadSix
                 v.armor = Vitals.VestPlates * Vitals.Plate;
             }), ("Fill up plates", () => v.plates = Vitals.MostPlates));
 
+            menu.Category("Rounds");
             menu.Section("Rounds");
             menu.Slide("Round", 1, 50, () => round, to => round = Mathf.RoundToInt(to), to => to.ToString("0"), true);
             menu.Row(("Go to that round", () => GoTo(round)), ("Skip 1", () => GoTo(game.Rounds.Now + 1)), ("Skip 5", () => GoTo(game.Rounds.Now + 5)));
+            menu.Section("Game speed");
             menu.Slide("Game speed", 0.1f, 4f, () => game.Speed, to => game.Speed = to, Tuning.Number);
             menu.Row(("Slow", () => game.Speed = 0.3f), ("Normal", () => game.Speed = 1f), ("2x", () => game.Speed = 2f), ("4x", () => game.Speed = 4f));
 
-            menu.Section("Zombies");
+            menu.Category("Zombies");
+            menu.Section("Spawn in front of you");
             menu.Slide("How many to spawn", 1, 24, () => howMany, to => howMany = Mathf.RoundToInt(to), to => to.ToString("0"), true);
             menu.Row(("Walker", () => Spawn("walker", howMany)), ("Runner", () => Spawn("runner", howMany)), ("Brute", () => Spawn("brute", howMany)));
             menu.Row(("The boss (Big Weld)", () => Spawn("boss", 1)),
                 ("Go to a boss round", () => GoTo((game.Rounds.Now / Rounds.BossEvery + 1) * Rounds.BossEvery)));
+            menu.Section("The ones that are here");
             menu.Row(("Despawn all", Despawn), ("Kill all", KillAll));
             menu.Switch("Stop new zombies coming", () => game.Rounds.hold, on => game.Rounds.hold = on);
             menu.Switch("Freeze zombies", () => Zombie.frozen, on => Zombie.frozen = on);
             menu.Switch("Show hitboxes", () => hitboxes, on => hitboxes = on);
 
+            menu.Category("Teammates");
             menu.Section("AI teammates  (up to 3)");
             menu.Row(("Add teammate", game.AddMate), ("Remove all", game.RemoveMates));
             menu.Switch("Teammates can't be hurt", () => game.matesGod, game.MatesGod);
 
+            menu.Category("Power-ups");
             menu.Section("Power-ups  (dropped in front of you)");
             menu.Row(("Max ammo", () => Drop("ammo")), ("Double points", () => Drop("double")));
             menu.Row(("Instant kill", () => Drop("skull")), ("Nuke", () => Drop("nuke")));
 
+            menu.Category("Perks");
             menu.Section("Perks");
             for (var i = 0; i < Perks.All.Length; i += 2)
             {
@@ -97,6 +96,7 @@ namespace DeadSix
                 GoTo(all[machine].transform, 1.5f);
             }));
 
+            menu.Category("Machines");
             menu.Section("Mystery Box");
             menu.Row(("Teleport to box", () => GoTo(game.Box.transform, 1.6f)), ("Move box", game.Box.Move));
             menu.Switch("Box always free", () => game.Box.free, on => game.Box.free = on);
@@ -111,7 +111,17 @@ namespace DeadSix
 
             menu.Section("World");
             menu.Row(("Teleport to start", () => player.move.Teleport(game.start.position, game.start.eulerAngles.y)));
-            menu.Row(true, ("Close  (F1)", close));
+
+            menu.Category("Tuning");
+            menu.Section("Tuning  (1x = normal)");
+            foreach (var s in Tuning.Sliders)
+                menu.Slide(s.name, s.low, s.high, () => Tuning.Of(s.id), to => Tuning.Put(s.id, to), Tuning.Number);
+            menu.Row(true, ("Reset all to 1x", Tuning.Reset), ("Copy my numbers", () =>
+            {
+                GUIUtility.systemCopyBuffer = Tuning.AsText();
+                game.Tell("Copied. Paste it in the chat to keep these numbers.");
+            }));
+            menu.Close("Close  (F1)", close);
         }
 
         static string Proper(string name) => name[0] + name.Substring(1).ToLowerInvariant();

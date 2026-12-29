@@ -225,26 +225,31 @@ namespace DeadSix
             if (!tools)
             {
                 tools = DebugMenu.Create(() => Vehicle ? $"{Vehicle.Drive.Model}    /    {Vehicle.Drive.Velocity.magnitude*3.6f:0} km/h    /    {ramps.Count} ramps\n{WeatherNames[Climate.Condition]}    /    {(Climate.Night ? "Night" : "Day")}" : "Free Roam", () => {});
+                tools.Category("Cars");
                 tools.Section("Redline   /   B switches while driving");
                 tools.Row(("E30 Classic",()=>RedlineCar(false)),("E30 Club",()=>RedlineCar(true)));
                 tools.Row(("Falke E3",()=>SelectCar("falke")),("Kaze S5",()=>SelectCar("kaze")),("Hoshi RS9",()=>SelectCar("hoshi")));
                 tools.Row(("Reset car  (F9)", () => Travel(entry)),("City map  (M)", ShowMap));
+                tools.Category("Travel");
                 tools.Section("Travel to a street");
                 for (int i=0;i<Roads.Length;i++)
                 {
                     int index=i*2;
                     tools.Row((Roads[i],() => Travel(index)),("Other end",() => Travel(index+1)));
                 }
+                tools.Category("Weather");
                 tools.Section("Weather   /   E30 tire grip");
                 tools.Row(("Dry",()=>Weather(0)),("Wet",()=>Weather(1)),("Rain",()=>Weather(2)),("Snow",()=>Weather(3)));
                 tools.Row(("Day / night    T",TimeOfDay),("Lights    L",()=> { if (Vehicle && Vehicle.Drive.Sim) Vehicle.Drive.Coachwork.Lights = !Vehicle.Drive.Coachwork.Lights; else hud.Say("Select an E30 for light controls."); }));
+                tools.Category("Stunts");
                 tools.Section("Stunts");
                 tools.Row(("Add ramp ahead", AddRamp),("Clear ramps", ClearRamps));
                 tools.Slide("Game speed",.25f,1f,()=>Speed,v=>Speed=v,v=>v.ToString("0.00")+"x");
+                tools.Category("E30");
                 tools.Section("E30   /   J manual    [ ] gears    Ctrl clutch");
                 tools.Row(("Record / stop    F2",()=>{if (Vehicle && Vehicle.Drive.Sim) Vehicle.Drive.ToggleLog();else hud.Say("Select an E30 to record.");}),
                     ("Mark corner    F4",()=>{if (Vehicle && Vehicle.Drive.Sim && Vehicle.Drive.Recorder.Active) {Vehicle.Drive.Recorder.Mark();hud.Say("Corner marked");}else hud.Say("Start recording the E30 first.");}));
-                tools.Row(("Close  (F1)",()=>Menu(false)));
+                tools.Close("Close  (F1)",()=>Menu(false));
             }
             Menu(true);
             tools.Show(true);

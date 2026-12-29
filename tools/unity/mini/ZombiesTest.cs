@@ -119,6 +119,24 @@ static partial class Program
         Picture.Write($"{folder}/hudboss.json");
     }
 
+    /// <summary>For picture.mjs: the debug menu with each of its categories chosen.</summary>
+    static void DebugPictures(string folder)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
+        Until("zombies mode starts", () => Controls.enabled && Only<Player>());
+        Only<ZombiesGame>().Rounds.hold = true;
+        Wait(1f);
+        Press(Key.F1);
+        Wait(0.2f);
+        var menu = Only<DebugMenu>();
+        foreach (var c in menu.Categories.ToArray())
+        {
+            menu.Go(c);
+            Wait(0.1f);
+            Picture.Write($"{folder}/debug-{c}.json");
+        }
+    }
+
     /// <summary>For picture.mjs: another soldier doing it, from the front and the side.</summary>
     static void InjectOutside(string folder)
     {
