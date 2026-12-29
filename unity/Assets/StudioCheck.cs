@@ -560,6 +560,41 @@ public sealed class StudioCheck : MonoBehaviour
         yield return new WaitForSecondsRealtime(.25f);
     }
 
+    // Capture the real injection pulse on the street. The normal handling tests
+    // use an invisible pad and cannot show the light reflected onto the road.
+    IEnumerator Plume(FreeRoamGame free)
+    {
+        yield return new WaitForSeconds(1.25f);
+        var drive = free.Vehicle.Drive;
+        var sim = drive.Sim;
+        Check(!sim.Club && !drive.Coachwork.Spraying,"no effect on Classic");
+        yield return KeyDown(Key.B,8);
+        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W));
+        yield return new WaitForSeconds(1.45f);
+        Check(sim.Boost>.05f && !drive.Coachwork.Spraying,"no flames on turbo alone");
+        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W,Key.LeftShift));
+        float until=Time.time+2.5f;
+        int seen=0;
+        while(Time.time<until && seen<6){
+            yield return null;
+            if(sim.Nitrous<.9f || !drive.Coachwork.Spraying)continue;
+            seen++;
+            if(seen!=1 && seen!=6)continue;
+            var eye=cam.transform;
+            var pos=eye.position;var rot=eye.rotation;float fov=cam.fieldOfView;
+            if(seen==1){cam.Render();Snap("NitrousDrive");}
+            eye.position=sim.transform.TransformPoint(-2.34f,.68f,-4.65f);
+            eye.LookAt(sim.transform.TransformPoint(-.18f,.56f,-1.91f));
+            cam.fieldOfView=35;
+            cam.Render();Snap(seen==1?"Nitrous":"NitrousNext");
+            eye.SetPositionAndRotation(pos,rot);cam.fieldOfView=fov;
+        }
+        Check(seen>=6,"two active exhaust frames");
+        InputSystem.QueueStateEvent(keys,new KeyboardState());
+        yield return new WaitForSeconds(.15f);
+        Check(!drive.Coachwork.Spraying && sim.Nitrous==0,"flames out on lift");
+    }
+
     IEnumerator Roam()
     {
         Check(Click("FREE ROAM"),"Free Roam button");
@@ -567,6 +602,7 @@ public sealed class StudioCheck : MonoBehaviour
         var free=FindAnyObjectByType<FreeRoamGame>();
         Check(free && free.Ready && free.Vehicle && free.Vehicle.kind==CarKind.Redline && free.Vehicle==Car.Mine && !FindAnyObjectByType<RaidGame>(),"started in E30 without a raid");
         if(!free || !free.Vehicle)yield break;
+        if(args.Contains("-plume")) {yield return Plume(free);yield break;}
         if(args.Contains("-shimmer")) {yield return Shimmer(free);yield break;}
         yield return new WaitForSeconds(1.25f);
         yield return Looks();
@@ -644,6 +680,68 @@ public sealed class StudioCheck : MonoBehaviour
         WorldLook.Select(1);
     }
 
+    IEnumerator RaidCars()
+    {
+        yield return KeyDown(Key.F1,5);
+        for(int retry=0;retry<4;retry++){
+            Check(Click("Redline E30"),"raid E30 button");
+            yield return Frames(12);
+            if(FindAnyObjectByType<Redline.E30>())break;
+            Player.Here.move.yaw+=90;
+            yield return Frames(2);
+        }
+        var sim=FindAnyObjectByType<Redline.E30>();
+        Check(sim && !sim.Club && sim.GetComponent<Car>().open,"solo raid E30 Classic placed");
+        if(!sim)yield break;
+        var car=sim.GetComponent<Car>();
+        var drive=car.Drive;
+        var source=drive.Motor.GetComponent<AudioSource>();
+        bool Dark() => !drive.Coachwork.GetComponentsInChildren<Light>(true).Any(l=>l.enabled) &&
+            Shader.GetGlobalFloat("_R6Headlights")==0 && Shader.GetGlobalFloat("_R6StopLamps")==0 && Shader.GetGlobalFloat("_R6ReverseLamps")==0;
+        Check(!sim.Running && sim.Rpm==0 && Dark(),"parked raid E30 ignition off");
+        Beauty(car,"RaidE30");
+        yield return KeyDown(Key.F1);
+        car.StartIn(Player.Here);
+        yield return Frames(6);
+        yield return KeyDown(Key.B);
+        Check(sim.Club && Mathf.Abs(sim.Body.mass-1230)<1 && Shader.GetGlobalFloat("_R6Club")==1,
+            "B switches the raid E30 to Club");
+        yield return OnPad(car);
+        Check(sim.Running && sim.Rpm>600 && !Dark(),"Club starts with lights on");
+        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W));
+        float start=Time.time, peak=0;
+        while(Time.time-start<1.5f){peak=Mathf.Max(peak,sim.Boost);yield return null;}
+        Check(peak>.1f && sim.Bottle>.999f && !drive.Coachwork.Spraying,"raid Club turbo without flames");
+        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.W,Key.LeftShift));
+        start=Time.time;
+        bool flame=false;
+        while(Time.time-start<1.4f){
+            flame |= sim.Nitrous>.2f && drive.Coachwork.Spraying;
+            yield return null;
+        }
+        Check(sim.Bottle<.999f && sim.Speed>5 && flame,"raid Club nitrous with exhaust flames");
+        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.S));
+        start=Time.time;
+        while(sim.Gear>=0 && Time.time-start<6)yield return null;
+        Check(sim.Gear<0 && !drive.Coachwork.Spraying,"raid Club reverse with flames off before shutdown");
+        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Space));
+        yield return new WaitForSeconds(.6f);
+        var remaining=sim.Bottle;
+        foreach(bool club in new[]{true,false}){
+            yield return KeyDown(Key.E);
+            yield return new WaitForSeconds(1.65f);
+            Check(!Car.Mine && !drive.driven && !sim.Running && sim.Rpm==0 && sim.Boost==0 && sim.Nitrous==0 && sim.Throttle==0 &&
+                sim.Brake>0 && drive.Parked && Dark() && source.volume==0 && !source.isPlaying,
+                $"raid {drive.Model} exited engine={sim.Rpm} throttle={sim.Throttle} parked={drive.Parked} dark={Dark()} audio={source.isPlaying}");
+            if(Car.Mine)yield break;
+            car.Use(Player.Here);
+            yield return new WaitForSeconds(1.6f);
+            Check(Car.Mine==car && drive.driven && sim.Running && sim.Rpm>600 && sim.Club==club &&
+                !Dark() && sim.Bottle==remaining && sim.Gear==1,"raid "+drive.Model+" restarts without nitrous refill");
+            if(club)yield return KeyDown(Key.B);
+        }
+    }
+
     IEnumerator Start()
     {
         Application.runInBackground=true; Prefs.fewerPixels=false; AudioListener.volume=0;
@@ -702,22 +800,7 @@ public sealed class StudioCheck : MonoBehaviour
                         eye.SetPositionAndRotation(pos,rot);
                     }
                 }
-                if(mode=="raid"){
-                    yield return KeyDown(Key.F1,5);
-                    Check(Click("Redline E30"),"raid E30 button");
-                    yield return Frames(12);
-                    if(!FindAnyObjectByType<Redline.E30>()) {
-                        for(int retry=0;retry<3 && !FindAnyObjectByType<Redline.E30>();retry++){
-                            Player.Here.move.yaw += 90;
-                            yield return Frames(2);
-                            Click("Redline E30");yield return Frames(8);
-                        }
-                    }
-                    var spawned=FindAnyObjectByType<Redline.E30>();
-                    Check(spawned && spawned.gameObject.GetComponent<Car>().open,"solo raid E30 placed");
-                    if (spawned) Beauty(spawned.GetComponent<Car>(),"RaidE30");
-                    yield return KeyDown(Key.F1);
-                }
+                if(mode=="raid")yield return RaidCars();
                 Loading.Go("Menu");yield return Ready("Menu","Return"+mode);
             }
         }
