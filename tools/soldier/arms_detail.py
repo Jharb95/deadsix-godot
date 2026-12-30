@@ -224,7 +224,7 @@ for S in ("L", "R"):
             over = np.zeros_like(h)
             for c, deep in ((-0.0024, 0.7), (0.0, 1.0), (0.0023, 0.8)):
                 over = np.maximum(over, deep * bump(t2 - c * big * (1.5 if first else 1.0), 0.00060 * big))
-            over *= near * onBack * (0.55 if first else 1.0)
+            over *= near * onBack * (0.2 if first else 1.0)       # deep ones there read as a dent in the knuckle
             under = np.maximum(bump(t2, 0.00055 * big), 0.6 * bump(t2 - 0.0021 * big, 0.00045 * big)) * near * inPalm * (0.0 if first else 1.0)
             h -= over * 0.00045 * big + under * 0.00050 * big
             fold[:] = np.maximum(fold, np.maximum(over, under))
@@ -234,7 +234,7 @@ for S in ("L", "R"):
     # ---- the back of the hand: tendons to the knuckles, veins between them
     s = (rel @ along) / length                          # 0 at the wrist, 1 at the knuckles
     q = (rel @ across) / length
-    on = onBack * step(-0.05, 0.1, s) * step(1.05, 0.9, s) * step(0.62, 0.5, np.abs(q))
+    on = onBack * step(-0.05, 0.1, s) * step(0.97, 0.72, s) * step(0.62, 0.5, np.abs(q))      # gone before the knuckles: a ridge that stops on one leaves a notch
     for f in (2, 3, 4, 5):
         end = (knuckle[f] - wrist) @ across / length
         line = end * (0.25 + 0.75 * s)                  # they fan out from the wrist
