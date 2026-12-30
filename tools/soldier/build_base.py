@@ -138,6 +138,62 @@ def own_hands(o):
     return hands
 
 
+def blend_wrists(o, rig, reach=0.09, rounds=30):
+    """The pack's hand skin meets the borrowed forearm skin in one hard line around the wrist: when the hand turns or bends,
+    the skin folds along it, and where the mesh is split there (two corners in one place) it even opens up. Around each wrist,
+    every corner's weights become the average of its neighbours', again and again, so the forearm's skin gives way to the hand's
+    gradually; corners in one place count as one corner. Finger skin is left alone."""
+    me = o.data
+    one = {}
+    spot = [one.setdefault(tuple(round(c, 5) for c in v.co), v.index) for v in me.vertices]
+    near = {}
+    for e in me.edges:
+        a, c = spot[e.vertices[0]], spot[e.vertices[1]]
+        if a != c:
+            near.setdefault(a, set()).add(c)
+            near.setdefault(c, set()).add(a)
+    name = {g.index: g.name for g in o.vertex_groups}
+    for side in ("L", "R"):
+        at = o.matrix_world.inverted() @ (rig.matrix_world @ rig.data.bones["wrist." + side].head_local)
+        members, ws, fixed = {}, {}, set()
+        for v in me.vertices:
+            if (v.co - at).length > reach:
+                continue
+            members.setdefault(spot[v.index], []).append(v.index)
+        for k, vs in members.items():
+            w = {}
+            for i in vs:
+                for g in me.vertices[i].groups:
+                    if g.weight > 0:
+                        w[name[g.group]] = w.get(name[g.group], 0.0) + g.weight / len(vs)
+            ws[k] = w
+            # fingers keep their own skin, and the rim stays as it was so nothing jumps at the edge
+            if sum(x for n, x in w.items() if n.startswith("finger")) > 0.05 or (me.vertices[k].co - at).length > reach * 0.85:
+                fixed.add(k)
+        for _ in range(rounds):
+            new = {}
+            for k, w in ws.items():
+                ns = [ws[j] for j in near.get(k, ()) if j in ws]
+                if k in fixed or not ns:
+                    continue
+                mix = {}
+                for n in ns + [w]:
+                    for b, x in n.items():
+                        mix[b] = mix.get(b, 0.0) + x / (len(ns) + 1)
+                new[k] = mix
+            ws.update(new)
+        for k, w in ws.items():
+            if k in fixed and len(members[k]) == 1:
+                continue
+            total = sum(w.values()) or 1.0
+            for i in members[k]:
+                for g in list(me.vertices[i].groups):
+                    o.vertex_groups[g.group].remove([i])
+                for b, x in w.items():
+                    if x / total > 0.002:
+                        o.vertex_groups[b].add([i], x / total, "REPLACE")
+
+
 def hang(o, rig, source=None, hands=None):
     """On the game's skeleton: like the nearest skin of the MakeHuman body, or all on the head."""
     if source:
@@ -154,6 +210,7 @@ def hang(o, rig, source=None, hands=None):
                 o.vertex_groups[g.group].add([i], g.weight * rest, "REPLACE")
             for name, w in own.items():
                 o.vertex_groups[name].add([i], w, "ADD")
+        blend_wrists(o, rig)
     else:
         o.vertex_groups.new(name="head").add(range(len(o.data.vertices)), 1.0, "REPLACE")
     o.parent = rig
