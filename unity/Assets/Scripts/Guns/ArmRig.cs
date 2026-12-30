@@ -12,10 +12,12 @@ namespace DeadSix
     {
         // where the shoulders and elbows are, seen from the eyes
         static readonly Vector3 shoulderR = new Vector3(0.20f, -0.25f, 0.10f);
-        static readonly Vector3 shoulderAim = new Vector3(0.07f, -0.30f, 0.10f);    // one-handed aiming: the arm is stretched out right behind the pistol
+        // Aiming a pistol: both hands on it, pushed out in front of the face, the arms coming up from the two bottom corners
+        // (Call of Duty's view down a pistol's sights was the reference).
+        static readonly Vector3 shoulderAim = new Vector3(0.19f, -0.27f, 0.08f), shoulderAimL = new Vector3(-0.19f, -0.27f, 0.08f);
         static readonly Vector3 shoulderL = new Vector3(-0.10f, -0.36f, -0.06f);
         static readonly Vector3 elbowR = new Vector3(0.55f, -1.0f, 0.15f);
-        static readonly Vector3 elbowAim = new Vector3(0.05f, -1.0f, 0.15f);
+        static readonly Vector3 elbowAim = new Vector3(0.45f, -1.0f, 0.15f), elbowAimL = new Vector3(-0.45f, -1.0f, 0.15f);
         static readonly Vector3 elbowL = new Vector3(-0.45f, -1.0f, 0.0f);
 
         // where the left hand goes for a full magazine, in the gun's space: down off the screen
@@ -25,6 +27,8 @@ namespace DeadSix
         // with a pistol the left hand hangs here, off the screen, until it's needed (seen from the eyes)
         static readonly Vector3 leftRest = new Vector3(-0.24f, -0.46f, -0.22f);
 
+        // a bare left hand wrapped over the hand on a pistol's grip, see ArmBones.curl and close (looked at with tools/soldier/bare_hands.py other=L)
+        const float BareCurlOver = 2.0f, BareCloseOver = 0.01f;
         const float BoltKick = 0.034f;          // how far the bolt jumps back when you fire
 
         readonly ArmBones right, left;
@@ -68,7 +72,16 @@ namespace DeadSix
             right.TriggerOn(id);
             if (right.curl != 1f)
                 right.curl = gun.stats.OneHanded ? Mathf.Lerp(SoldierBody.BareCurlPistol, SoldierBody.BareCurl, right.Big) : SoldierBody.BareCurl;
-            var leftHand = gun.stats.OneHanded ? Resting(id, at) : Grips.Get(id, "L");
+            // a pistol is carried in one hand; the other comes up under it as it is brought up to the eye
+            var aimed = gun.stats.OneHanded ? 1f - Calc.Smooth(0f, GunModel.HipPistol.x, Mathf.Abs(held.at.x)) : 0f;
+            var twoHands = gun.stats.OneHanded && Grips.Has(id, "L") ? Calc.Smooth(0.25f, 0.9f, aimed) : 0f;
+            if (left.curl != 1f)            // on a pistol the other hand closes around the hand that holds it
+            {
+                left.curl = gun.stats.OneHanded ? BareCurlOver : SoldierBody.BareCurlFront;
+                left.close = gun.stats.OneHanded ? BareCloseOver : SoldierBody.BareCloseFront;
+            }
+            var leftHand = !gun.stats.OneHanded ? Grips.Get(id, "L")
+                : twoHands > 0f ? Grips.Blend(Resting(id, at), Grips.Get(id, "L"), twoHands) : Resting(id, at);
             var rightHand = Grips.Get(id, "R");
             if (reload >= 0f)
             {
@@ -92,11 +105,13 @@ namespace DeadSix
 
             var shoulder = shoulderR;
             var elbow = elbowR;
+            Vector3 fromL = shoulderL, toL = elbowL;
             if (gun.stats.OneHanded)
             {
-                var aimed = 1f - Calc.Smooth(0f, GunModel.HipPistol.x, Mathf.Abs(held.at.x));
                 shoulder = Vector3.Lerp(shoulder, shoulderAim, aimed);
                 elbow = Vector3.Lerp(elbow, elbowAim, aimed);
+                fromL = Vector3.Lerp(fromL, shoulderAimL, twoHands);
+                toL = Vector3.Lerp(toL, elbowAimL, twoHands);
             }
             if (busy.Wrapping)
             {
@@ -105,7 +120,6 @@ namespace DeadSix
             }
             var onRight = new Hand(at * rightHand.wrist, rightHand.fingers);
             var onLeft = busy.Hold(new Hand(at * leftHand.wrist, leftHand.fingers));
-            Vector3 fromL = shoulderL, toL = elbowL;
             if (givenUp > 0f)
             {
                 var pistol = gun.stats.OneHanded;

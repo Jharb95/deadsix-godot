@@ -1,8 +1,8 @@
 """
 Works out how a bare hand's thumb and trigger finger sit on every gun, against the gun's real shape.
 
-  python bare_hands.py all <unity/Assets/Resources> [--look=<dir>]
-  python bare_hands.py <arms.gltf> <gun.gltf> <grips.json> <gun id> <out prefix> [fit=<file.json>] [views=left,ref,aim] [curl=1.6] ...
+  python bare_hands.py all <unity/Assets/Resources> [--look=<dir>] [--only=glock,jericho]
+  python bare_hands.py <arms.gltf> <gun.gltf> <grips.json> <gun id> <out prefix> [fit=<file.json>] [views=left,ref,aim] [curl=1.6] [other=L] [arm=<file>] ...
 
 The grips (solve_grips.py, grips.json) were fitted to a gloved hand that keeps its first finger straight along the frame and
 its thumb up beside it. A bare hand has its finger on the trigger and its thumb wrapped round the grip, and how far each has
@@ -10,9 +10,9 @@ to turn for that depends on the gun and on the size of the hand. This poses the 
 game (ArmIK.cs: keep the two in step), tries the turns out, and keeps the ones where the pad of the first finger is on the
 front of the trigger and the thumb lies on the grip without going into it or into the other fingers.
 
-"all" does every gun for the man's and the woman's arms and writes Data/bare_hands.json: for each gun, for a hand as big as the
-grips were made for ("big") and for the smallest ("small"): thumb in, thumb down, and the three joints of the trigger finger,
-in degrees. --look also renders each hand from the left and from behind.
+"all" does every gun for the man's and the woman's arms and writes Data/bare_hands.json: for each gun, for the man's hand
+("big") and for the woman's ("small"): thumb in, thumb down, and the three joints of the trigger finger,
+in degrees; and how far the whole hand is turned about the grip ("turn", about the line through "about" that runs along "way"). --look also renders each hand from the left and from behind.
 """
 import bpy, sys, json, math, os, subprocess
 from mathutils import Matrix, Vector, Quaternion as BQ
@@ -20,7 +20,11 @@ from mathutils.bvhtree import BVHTree
 a = sys.argv[1:]
 PISTOLS = ("glock", "jericho")
 # as SoldierBody.BareCurl, BareCurlPistol and BareClose
-CURL, CURL_PISTOL, CLOSE = 1.6, 1.2, 0.02
+CURL, CURL_PISTOL, CLOSE = 1.6, 1.6, 0.02
+# A pistol's grip was fitted with the hand far round its right side: with the wrist straight, the forearm would come from the
+# left of the gun, and with the arm where it really is the wrist was bent as far as it goes. A bare hand is turned this many
+# degrees about the grip, so the forearm runs back along the gun more, and the heel of the hand still covers the backstrap.
+TURN_PISTOL = 12.0
 
 if a[0] == "all":
     res = os.path.abspath(a[1])
@@ -28,19 +32,25 @@ if a[0] == "all":
     guns = [x["id"] for x in json.load(open(res + "/Data/grips.json"))["guns"]
             if any(p["which"] == "R" for p in x["poses"]) and os.path.exists("%s/Guns/%s.gltf" % (res, x["id"]))
             and "Trigger" in open("%s/Guns/%s.gltf" % (res, x["id"])).read()]
+    only = next((x[7:].split(",") for x in a if x.startswith("--only=")), None)
+    was = {x["id"]: x for x in json.load(open(res + "/Data/bare_hands.json"))["guns"]} if only else {}
     out = []
     for gid in guns:
+        if only and gid not in only:
+            out.append(was[gid])
+            continue
         row = {"id": gid}
         for body, size in (("man", "big"), ("woman", "small")):
             tmp = "%s/Data/_fit.json" % res
-            # the woman's hand is the smallest there is: it holds a pistol less tightly (ArmRig.Pose)
-            curl = CURL_PISTOL if gid in PISTOLS and size == "small" else CURL
+            curl = CURL_PISTOL if gid in PISTOLS else CURL
+            turn = TURN_PISTOL if gid in PISTOLS else 0.0
             cmd = [sys.executable, __file__, "%s/Characters/%s_arms.gltf" % (res, body), "%s/Guns/%s.gltf" % (res, gid),
-                   res + "/Data/grips.json", gid, "%s/%s_%s" % (look or ".", body, gid), "fit=" + tmp, "curl=%s" % curl,
+                   res + "/Data/grips.json", gid, "%s/%s_%s" % (look or ".", body, gid), "fit=" + tmp, "curl=%s" % curl, "turn=%s" % turn,
                    "views=" + ("left,ref" if look else "none")]
             subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
             fit = json.load(open(tmp)); os.remove(tmp)
             row[size] = fit["thumb"] + fit["hook"]
+            row.update(turn=turn, about=fit["about"], way=fit["way"])
             print(gid, body, row[size], flush=True)
         out.append(row)
     with open(res + "/Data/bare_hands.json", "w", newline="\n") as f:
@@ -49,14 +59,14 @@ if a[0] == "all":
 
 ARMS, GUN, GRIPS, GID, OUT = a[:5]
 OUT = os.path.abspath(OUT)
-P = dict(curl=CURL, close=CLOSE, trigger=1.0, side="R", views="ref,aim,left")
-STR = ("side", "views", "hook", "thumb", "indexin", "fit")
+P = dict(curl=CURL, close=CLOSE, trigger=1.0, turn=0.0, side="R", views="ref,aim,left", other="", ocurl=CURL, oclose=CLOSE, omove="0,0,0")
+STR = ("side", "views", "hook", "thumb", "indexin", "fit", "other", "omove", "arm")
 for kv in a[5:]:
     k, v = kv.split("="); P[k] = v if k in STR else float(v)
 S = P["side"]
 # as in ArmBones
 C = dict(IndexIn=[(16, 0, 0), (0, 0, 0), (0, 0, 0)], IndexHook=[0, 0, 0], ThumbDown=[(0, 0, 0), (0, 0, 0), (0, 0, 0)],
-         SmallHand=0.091, MostBent=105.0, MadeFor=0.1154)
+         SmallHand=0.0809, BigHand=0.1037, MostBent=105.0, MadeFor=0.1154)
 if "hook" in P: C["IndexHook"] = [float(x) for x in P["hook"].split(",")]
 if "thumb" in P: C["ThumbDown"][0] = tuple(float(x) for x in P["thumb"].split(","))
 if "indexin" in P: C["IndexIn"][0] = (float(P["indexin"]), 0, 0)
@@ -92,7 +102,7 @@ bendAbout, outOfPalm, alongHand = [], [], []
 for i in F:
     seen = rest[i].to_quaternion().inverted()
     bendAbout.append(seen @ knuckles.normalized()); outOfPalm.append(seen @ palmWay); alongHand.append(seen @ fingersTo.normalized())
-Big = min(1, max(0, (fingersTo.length - C["SmallHand"]) / (C["MadeFor"] - C["SmallHand"])))
+Big = min(1, max(0, (fingersTo.length - C["SmallHand"]) / (C["BigHand"] - C["SmallHand"])))
 
 gr = next(x for x in json.load(open(GRIPS))["guns"] if x["id"] == GID)
 gp = next(p for p in gr["poses"] if p["which"] == S)
@@ -101,8 +111,17 @@ wt = Matrix(((w[0], w[1], w[2]), (w[4], w[5], w[6]), (w[8], w[9], w[10]))).to_qu
 joints = [BQ() for _ in range(15)]
 for k, b in enumerate(gp["bones"]):
     joints[(int(b[6]) - 1) * 3 + int(b[8]) - 1] = q(*gp["turns"][k * 4:k * 4 + 4]).normalized()
+wat = Vector((w[3], w[7], w[11]))
+# the whole hand, turned about the grip (Grip_R in the gun's file: the middle of the grip, and the way it runs), see ArmBones.Reach
+gripNode = next(n for n in json.load(open(GUN))["nodes"] if n.get("name") == "Grip_R")
+GRIP_AT = Vector(gripNode["translation"])
+GRIP_WAY = q(*gripNode.get("rotation", (0, 0, 0, 1))) @ Vector((0, 1, 0))
+if P["turn"]:
+    about = aa(P["turn"], GRIP_WAY)
+    wt = about @ wt
+    wat = GRIP_AT + about @ (wat - GRIP_AT)
 turned = wt @ wr.to_quaternion().inverted()
-wat = Vector((w[3], w[7], w[11])) + turned @ (fingersTo * (C["MadeFor"] / fingersTo.length - 1) + palmWay * P["close"])
+wat = wat + turned @ (fingersTo * (C["MadeFor"] / fingersTo.length - 1) + palmWay * P["close"])
 
 def curled(j, about):
     bent = math.degrees(2 * math.atan2(Vector((j.x, j.y, j.z)).dot(about), j.w))
@@ -134,6 +153,36 @@ def solve_pose():
             rots[n] = now[parent[n]].to_quaternion().inverted() @ newq
             now = fk()
     return now
+
+def other_hand(side, which):
+    """The other hand, on the same gun: as ArmBones.Reach puts a hand that isn't on a trigger. For looking at both together."""
+    Fo = [idx["finger%d-%d.%s" % (i // 3 + 1, i % 3 + 1, side)] for i in range(15)]
+    Wo = idx["wrist." + side]
+    subo = below(Wo, [])
+    wro = rest[Wo]
+    to = rest[Fo[6]].to_translation() - wro.to_translation()
+    kn = rest[Fo[3]].to_translation() - rest[Fo[12]].to_translation()
+    palm = to.cross(kn).normalized() * (1 if side == "L" else -1)
+    po = next(p for p in gr["poses"] if p["which"] == which)
+    wo = po["wrist"]
+    wto = Matrix(((wo[0], wo[1], wo[2]), (wo[4], wo[5], wo[6]), (wo[8], wo[9], wo[10]))).to_quaternion()
+    js = [BQ() for _ in range(15)]
+    for k, b in enumerate(po["bones"]):
+        js[(int(b[6]) - 1) * 3 + int(b[8]) - 1] = q(*po["turns"][k * 4:k * 4 + 4]).normalized()
+    t = wto @ wro.to_quaternion().inverted()
+    at = Vector((wo[3], wo[7], wo[11])) + Vector([float(x) for x in P["omove"].split(",")]) + t @ (to * (C["MadeFor"] / to.length - 1) + palm * P["oclose"])
+    was = P["curl"]
+    P["curl"] = P["ocurl"]
+    rots = {}
+    for i in range(15):
+        about = rest[Fo[i]].to_quaternion().inverted() @ kn.normalized()
+        rots[Fo[i]] = q(*nodes[Fo[i]]["rotation"]) @ (js[i] if P["ocurl"] == 1 or i < 6 else curled(js[i], about))
+    P["curl"] = was
+    out = {Wo: Matrix.Translation(at) @ wto.to_matrix().to_4x4()}
+    for i in subo[1:]:
+        out[i] = out[parent[i]] @ local(i, rots.get(i))
+    return out, Wo
+
 
 def chain(now, f):
     pts = [now[F[f * 3 + k]].to_translation() for k in range(3)]
@@ -212,7 +261,8 @@ if "fit" in P:
     C["ThumbDown"][0] = (th[0], th[1], 0)
     print("FIT %s %s Big=%.2f thumb=%s hook=%s costs %.6f %.6f" % (GID, P["fit"], Big, list(th), list(hook), thumb_cost(th), index_cost(hook)))
     if P["fit"] not in ("1", ""):
-        json.dump({"gun": GID, "thumb": list(th), "hook": list(hook)}, open(P["fit"], "w"))
+        json.dump({"gun": GID, "thumb": list(th), "hook": list(hook), "about": [round(x, 4) for x in GRIP_AT],
+                   "way": [round(x, 4) for x in GRIP_WAY]}, open(P["fit"], "w"))
 now = solve_pose()
 for f in (0, 1, 2):
     pts = chain(now, f)
@@ -221,10 +271,18 @@ for f in (0, 1, 2):
 A = rig.matrix_world
 want = {}
 wristD = now[W] @ rest[W].inverted()
+now2, wristD2 = {}, Matrix.Translation((0, -5, 0))
+if P["other"]:
+    now2, W2 = other_hand("L" if S == "R" else "R", P["other"])
+    wristD2 = now2[W2] @ rest[W2].inverted()
+if P.get("arm"):         # every arm bone where the game itself put it (mini.dll pistol-picture writes them down)
+    now, now2 = {}, {}
+    for name, v in json.load(open(P["arm"])).items():
+        now[idx[name]] = Matrix.Translation(v[:3]) @ q(*v[3:]).to_matrix().to_4x4()
 for i in order:
     name = nodes[i].get("name")
     if name not in rig.pose.bones: continue
-    D = now[i] @ rest[i].inverted() if i in now else wristD if name.endswith("." + S) else Matrix.Translation((0, -5, 0))
+    D = now[i] @ rest[i].inverted() if i in now else now2[i] @ rest[i].inverted() if i in now2 else wristD if name.endswith("." + S) else wristD2
     want[name] = A.inverted() @ Cv @ D @ Cv.inverted() @ A @ rig.data.bones[name].matrix_local
 for pb in rig.pose.bones:
     b = pb.bone
@@ -258,6 +316,9 @@ V = {  # eye, target (gun space: x right, y up, -z forward), lens
     "back": ((-0.13, 0.20, 0.24), grip, 110),         # the back of the hand, close
     "top": ((0.0, 0.45, -0.02), (0, 0, -0.02), 70),
     "front": ((-0.1, 0.02, -0.45), grip, 70),
+    "eye": ((0, 0.016, 0.43), (0, -0.05, -0.3), 45),   # down the sights, from where the game's eye is
+    "sights": ((0, 0.016, 0.43), (0, -0.05, -0.3), 85),  # the same, closer
+    "low": ((0.12, -0.35, -0.25), grip, 70),          # from below, in front and to the right: where the two hands meet
 }
 for v in P["views"].split(","):
     eye, tgt, lens = V[v]
