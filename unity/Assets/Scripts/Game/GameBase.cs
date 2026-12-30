@@ -264,9 +264,13 @@ namespace DeadSix
                 Play(Time.deltaTime);
         }
 
-        // Local display diagnostics. Never share the mode's inventory, score or network actions.
+        // The debug menu of the modes that have no menu of their own (the shooting range, the motel, PvP alone). Not in online
+        // games: what it changes is only on this computer.
         bool studioMode;
         DebugMenu studio;
+
+        /// <summary>For a mode to add its own categories to the debug menu that every mode has.</summary>
+        protected virtual void DebugRows(DebugMenu menu) { }
 
         bool StudioKeys()
         {
@@ -286,14 +290,22 @@ namespace DeadSix
                 studio = DebugMenu.Create(() =>
                     $"{WorldLook.Label}    {Screen.width} x {Screen.height}    Render {Smooth.Scale:P0}    FOV {player.view.fieldOfView:0}°\n" +
                     $"CPU {Smooth.Game:0.0} ms    GPU {Smooth.Card:0.0} ms    Speed {Speed:0.00}x", () => { });
-                studio.Category("Graphics");
-                studio.Section("Graphics");
-                studio.Row(true, ("Original   F6", () => WorldLook.Select(0)), ("Enhanced   F7", () => WorldLook.Select(1)),
-                    ("Wet   F8", () => WorldLook.Select(2)));
+                var armed = !player.guns.stowed;        // in the motel your gun stays put away
+                studio.Category("Player");
+                DebugTools.You(studio, this, player, armed);
+                studio.Row(true, ("Teleport to start", () => player.move.Teleport(start.position, start.eulerAngles.y)));
+                if (armed)
+                {
+                    DebugTools.Zombies(studio, player);
+                    DebugTools.Perks(studio, player);
+                }
+                DebugRows(studio);
+                DebugTools.Graphics(studio);
                 studio.Category("Motion");
                 studio.Section("Motion test");
                 studio.Slide("Game speed", .25f, 2f, () => Speed, x => Speed = x, x => $"{x:0.00}x", true);
                 studio.Row(true, ("Slow motion", () => Speed = .5f), ("Reset speed", () => Speed = 1f));
+                DebugTools.Tuning(studio, hud.Say);
                 studio.Close("Close and reset speed   (F1 / Esc)", CloseStudio);
             }
             Menu(true);

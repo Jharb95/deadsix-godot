@@ -206,7 +206,6 @@ namespace DeadSix
                 else
                     Tell("Only the host can use the debug menu");
             }
-            debug.Tick();
             playing += dt;
             if (playing > KeysStay)
                 hud.Help("");
