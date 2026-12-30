@@ -40,8 +40,31 @@ def load(path):
     return keep
 
 
+def own_little_fingers(q, rig):
+    """The MakeHuman skeleton's little finger is a third shorter than the pack's, and a finger squeezed that much along its
+    length, at its full thickness, is a crumpled stub with a dent at the knuckle. So on these bodies the game's skeleton takes
+    the length of the pack's little finger: it starts at the same knuckle and points the same way, and the joints sit further out."""
+    Q = q.matrix_world
+    at = lambda b: Q @ q.data.bones[b].head_local
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    for s, S in (("l", "L"), ("r", "R")):
+        b = [rig.data.edit_bones[f"finger5-{i}.{S}"] for i in (1, 2, 3)]
+        way = [(x.tail - x.head).normalized() for x in b]
+        tip = (b[2].tail - b[2].head).length
+        long = [(at(f"pinky_0{i + 1}_{s}") - at(f"pinky_0{i}_{s}")).length for i in (1, 2)] + [tip]
+        for i in range(3):
+            if i:
+                b[i].use_connect = False
+                b[i].head = b[i - 1].tail
+            b[i].tail = b[i].head + way[i] * long[i]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.context.view_layer.update()
+
+
 def fit(q, rig):
     """Poses the pack's skeleton so its joints are where the game's are."""
+    own_little_fingers(q, rig)
     W = rig.matrix_world
     H = lambda b: W @ rig.data.bones[b].head_local
     T = lambda b: W @ rig.data.bones[b].tail_local
@@ -101,11 +124,19 @@ def fit(q, rig):
     return shift
 
 
+CAME = {}
+
+
 def keep_shape(o):
     """The mesh stays as its skeleton holds it now, and lets go of the skeleton."""
     bpy.context.view_layer.objects.active = o
     for x in bpy.context.scene.objects:
         x.select_set(x == o)
+    q = next((m.object for m in o.modifiers if m.type == "ARMATURE"), None)
+    if q and "hand_l" in q.pose.bones:                                 # for ease_knuckles: where it stood, and how each hand was moved
+        Q = q.matrix_world
+        CAME[o] = ([o.matrix_world @ v.co for v in o.data.vertices],
+                   {S: Q @ q.pose.bones["hand_" + S.lower()].matrix @ q.data.bones["hand_" + S.lower()].matrix_local.inverted() @ Q.inverted() for S in "LR"})
     for m in list(o.modifiers):
         if m.type == "ARMATURE":
             bpy.ops.object.modifier_apply(modifier=m.name)
@@ -194,9 +225,55 @@ def blend_wrists(o, rig, reach=0.09, rounds=30):
                         o.vertex_groups[b].add([i], x / total, "REPLACE")
 
 
+def ease_knuckles(o, rig, rounds=20):
+    """The pack's fingers start a little apart from where the game's do, so moving each to its place shears the skin between
+    the finger and the hand. On the little finger that is a pinched ridge and a dent at the knuckle. Around that knuckle,
+    how far each corner was moved, beyond what the whole hand was, becomes the average of its neighbours', again and again:
+    the move then spreads over the knuckle instead of happening in one line, and the pack's own surface is kept.
+    Corners in one place count as one corner."""
+    if o not in CAME:
+        return
+    was, hand = CAME[o]
+    me = o.data
+    one = {}
+    spot = [one.setdefault(tuple(round(c, 5) for c in v.co), v.index) for v in me.vertices]
+    near = {}
+    for e in me.edges:
+        a, b = spot[e.vertices[0]], spot[e.vertices[1]]
+        if a != b:
+            near.setdefault(a, set()).add(b)
+            near.setdefault(b, set()).add(a)
+    W = rig.matrix_world
+    for S in ("L", "R"):
+        H = lambda b: W @ rig.data.bones[b].head_local
+        size = (H(f"finger3-1.{S}") - H(f"wrist.{S}")).length
+        much = {}
+        for f in (5,):
+            at = H(f"finger{f}-1.{S}")
+            for k in near:
+                t = min(1.0, 2.5 * (1 - (me.vertices[k].co - at).length / (0.34 * size)))       # all the way over most of it
+                if t > 0:
+                    much[k] = max(much.get(k, 0), t * t * (3 - 2 * t))
+        ring = set(much) | {n for k in much for n in near[k]}
+        base = {k: hand[S] @ was[k] for k in ring}                     # where the hand alone would have put it
+        off = {k: me.vertices[k].co - base[k] for k in ring}
+        for r in range(rounds):
+            new = {}
+            for k, m in much.items():
+                mid = sum((off[n] for n in near[k]), Vector()) / len(near[k])
+                new[k] = off[k].lerp(mid, m)
+            off.update(new)
+        for v in me.vertices:
+            k = spot[v.index]
+            if k in much:
+                v.co = base[k] + off[k]
+    me.update()
+
+
 def hang(o, rig, source=None, hands=None):
     """On the game's skeleton: like the nearest skin of the MakeHuman body, or all on the head."""
     if source:
+        ease_knuckles(o, rig)
         for g in source.vertex_groups:
             o.vertex_groups.new(name=g.name)
         m = o.modifiers.new("w", "DATA_TRANSFER")
