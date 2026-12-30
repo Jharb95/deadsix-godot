@@ -65,6 +65,7 @@ namespace DeadSix
         public void Pose(GunModel gun, Place held, Place at, float reload, float pumping, float kick, bool empty, LeftHand busy, Vector3 swing, float givenUp = 0f, float walking = 0f)
         {
             var id = gun.stats.id;
+            right.TriggerOn(id);
             if (right.curl != 1f)
                 right.curl = gun.stats.OneHanded ? Mathf.Lerp(SoldierBody.BareCurlPistol, SoldierBody.BareCurl, right.Big) : SoldierBody.BareCurl;
             var leftHand = gun.stats.OneHanded ? Resting(id, at) : Grips.Get(id, "L");

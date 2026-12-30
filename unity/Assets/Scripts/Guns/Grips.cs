@@ -42,6 +42,19 @@ namespace DeadSix
         public Gun[] guns;
     }
 
+    [Serializable]
+    public class BareFile
+    {
+        [Serializable]
+        public class Gun
+        {
+            public string id;
+            public float[] big, small;      // thumb in, thumb down, and the three joints of the trigger finger: degrees
+        }
+
+        public Gun[] guns;
+    }
+
     /// <summary>
     /// How the hands hold every gun. The numbers were fitted in Blender for the Godot version (tools/soldier/solve_grips.py)
     /// and come along in Resources/Data/grips.json. All of it is in the gun's own space.
@@ -74,6 +87,33 @@ namespace DeadSix
         {
             Load();
             return magLengths.TryGetValue(gun, out var l) ? l : 0.15f;
+        }
+
+        static Dictionary<string, BareFile.Gun> bare;
+
+        /// <summary>
+        /// How far a bare hand's thumb and trigger finger turn from the grip to lie on this gun, in degrees (see ArmBones.trigger).
+        /// Fitted for the biggest and the smallest hand against the gun's real shape by tools/soldier/bare_hands.py, and comes
+        /// along in Resources/Data/bare_hands.json. big: 0 for the smallest hand, 1 for the biggest. False for a gun it doesn't know.
+        /// </summary>
+        public static bool Bare(string gun, float big, out Vector2 thumb, out Vector3 hook)
+        {
+            if (bare == null)
+            {
+                bare = new Dictionary<string, BareFile.Gun>();
+                var text = Resources.Load<TextAsset>("Data/bare_hands");
+                if (text != null)
+                    foreach (var g in JsonUtility.FromJson<BareFile>(text.text).guns)
+                        bare[g.id] = g;
+            }
+            thumb = Vector2.zero;
+            hook = Vector3.zero;
+            if (gun == null || !bare.TryGetValue(gun, out var b))
+                return false;
+            float At(int i) => Mathf.Lerp(b.small[i], b.big[i], big);
+            thumb = new Vector2(At(0), At(1));
+            hook = new Vector3(At(2), At(3), At(4));
+            return true;
         }
 
         static void Load()

@@ -700,6 +700,7 @@ namespace DeadSix
         // ================================================================= arms
         void PoseArms(Place g, bool pistol, float sprint, float loading, Vector3 mix)
         {
+            arms[1].TriggerOn(gunId);
             if (arms[1].curl != 1f)
                 arms[1].curl = pistol ? Mathf.Lerp(BareCurlPistol, BareCurl, arms[1].Big) : BareCurl;
             var left = Grips.Get(gunId, "L");
