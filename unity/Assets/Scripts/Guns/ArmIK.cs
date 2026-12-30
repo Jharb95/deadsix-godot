@@ -98,6 +98,7 @@ namespace DeadSix
     public class ArmBones
     {
         public readonly Arm arm = new Arm();
+        readonly bool right;
         readonly Transform space;                       // everything is worked out in this space, see Axes
         readonly Transform[] bones = new Transform[5];
         readonly Transform[] fingers = new Transform[Grips.Joints];
@@ -131,6 +132,7 @@ namespace DeadSix
         public ArmBones(Transform space, Dictionary<string, Transform> all, string side)
         {
             this.space = space;
+            right = side == "R";
             for (var i = 0; i < 5; i++)
             {
                 bones[i] = all[Arm.Bones[i] + "." + side];
@@ -180,8 +182,7 @@ namespace DeadSix
             if (trigger > 0f)
             {
                 var up = (fingers[3].position - fingers[12].position).normalized;
-                // which way round is towards the palm: the way the next finger is curled
-                var palm = Vector3.Dot(Vector3.Cross(up, fingers[4].position - fingers[3].position), fingers[8].position - fingers[6].position) > 0f ? 1f : -1f;
+                var palm = right ? -1f : 1f;        // which way round that line is towards the palm
                 for (var i = 0; i < 3; i++)
                     fingers[3 + i].rotation = Quaternion.AngleAxis(palm * IndexHook[i] * trigger, up) * fingers[3 + i].rotation;
             }
