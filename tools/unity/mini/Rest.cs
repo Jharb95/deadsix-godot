@@ -55,11 +55,19 @@ namespace UnityEngine
 
     public class MaterialPropertyBlock { public void SetColor(int id, Color c) { } public void SetFloat(int id, float v) { } public void SetFloat(string n, float v) { } public void Clear() { } }
 
+    public struct BoneWeight
+    {
+        public int boneIndex0, boneIndex1, boneIndex2, boneIndex3;
+        public float weight0, weight1, weight2, weight3;
+    }
+
     public class Mesh : Object
     {
         internal Vector3[] points = new Vector3[0];
         public Mesh() => Mini.Made(this);
         public Bounds bounds { get; set; }
+        public BoneWeight[] boneWeights { get; set; } = new BoneWeight[0];
+        public Matrix4x4[] bindposes { get; set; } = new Matrix4x4[0];
         public Vector3[] vertices { get => gone ? throw new MissingReferenceException("UnityEngine.Mesh") : points; set => points = value; }
         public Vector3[] normals { get; set; }
         public Vector4[] tangents { get; set; }

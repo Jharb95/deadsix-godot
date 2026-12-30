@@ -674,7 +674,7 @@ static partial class Program
             Expect(menu.GetComponentsInChildren<UnityEngine.UI.Text>(true).Any(t => t.text == i.name), "there's a button for " + i.name);
         // categories: tabs across the top, and only the chosen one's options are there
         bool Shown(string words) => menu.GetComponentsInChildren<UnityEngine.UI.Text>().Any(t => t.text == words);
-        Expect(string.Join(", ", menu.Categories) == "You, Money, Spawn, Go to, Raid, Police, Items", "the categories of the raid: " + string.Join(", ", menu.Categories));
+        Expect(string.Join(", ", menu.Categories) == "You, Money, Spawn, Go to, Raid, Police, Items, Graphics, Tuning", "the categories of the raid: " + string.Join(", ", menu.Categories));
         Expect(menu.Categories.All(c => Shown(c.ToUpperInvariant())), "every category has a tab");
         Expect(menu.Chosen == "You" && Shown("God mode:  off") && !Shown("Give me C4") && !Shown("Laptop"), "it opens on the first category, without the options of the others");
         Press(Key.E);
@@ -683,7 +683,7 @@ static partial class Program
         Press(Key.Q);
         Press(Key.Q);
         Wait(0.1f);
-        Expect(menu.Chosen == "Items" && Shown("Laptop") && !Shown("+$10,000"), "Q goes back, and around to the last");
+        Expect(menu.Chosen == "Tuning" && Shown("Reset all to 1x") && !Shown("+$10,000"), "Q goes back, and around to the last");
         Expect(menu.Find("Give me C4") && menu.Chosen == "Go to" && Shown("Give me C4") && !Shown("Laptop"), "an option is found in its category");
         Expect(Shown("Close  (F1)") && menu.Go("Police") && Shown("Close  (F1)") && !menu.Go("Nothing"), "the close button is there in every category");
         Do("Empty my backpack");
@@ -762,7 +762,7 @@ static partial class Program
         Wait(0.1f);
         menu = Only<DebugMenu>();
         var cash = Profile.Me.cash;
-        Expect(string.Join(", ", menu.Categories) is "Money, Items" or "Garage, Money, Items", "the categories at home: " + string.Join(", ", menu.Categories));
+        Expect(string.Join(", ", menu.Categories) is "Player, Money, Items, Graphics, Tuning" or "Player, Garage, Money, Items, Graphics, Tuning", "the categories at home: " + string.Join(", ", menu.Categories));
         Do("+$10,000");
         Do("Laptop");
         Expect(Profile.Me.cash == cash + 10000 && Profile.Me.stash.Any(s => s?.id == "laptop"), "at home it goes in your stash");

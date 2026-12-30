@@ -240,6 +240,7 @@ static partial class Program
             Expect(glass.Any(), $"the {id} has the glass its red dot is drawn on");
         }
         WoodTargets();
+        DebugOnTheRange();
         Press(Key.Z);
         Until("a zombie comes", () => Zombie.All.Count > 0);
         Wait(3f);
@@ -247,6 +248,51 @@ static partial class Program
         Click("Main menu");
         Until("you're in the menu", () => Only<MenuScreen>());
         Wait(1f);
+    }
+
+    /// <summary>The range has the whole debug menu too: yourself, zombies, perks, the look and the sliders.</summary>
+    static void DebugOnTheRange()
+    {
+        var p = Only<Player>();
+        Press(Key.F1);
+        Wait(0.2f);
+        var menu = Only<DebugMenu>();
+        Expect(menu && menu.Open && !Controls.enabled, "F1 opens the debug menu on the range");
+        Expect(string.Join(", ", menu.Categories) == "Player, Zombies, Perks, Graphics, Motion, Tuning", "the categories of the range: " + string.Join(", ", menu.Categories));
+        void Do(string words)
+        {
+            Expect(menu.Find(words), "there's a button " + words);
+            menu.GetComponentsInChildren<UnityEngine.UI.Button>().First(b => b.GetComponentInChildren<UnityEngine.UI.Text>().text == words).onClick.Invoke();
+            Wait(0.1f);
+        }
+        Do("God mode:  off");
+        Do("Infinite ammo:  off");
+        Expect(p.vitals.god && p.guns.endlessMag, "god mode and infinite ammo go on");
+        Do("God mode:  ON");
+        Do("Infinite ammo:  ON");
+        Expect(!p.vitals.god && !p.guns.endlessMag, "and off again");
+        Do("Freeze zombies:  off");
+        Do("Show hitboxes:  off");
+        Do("Walker");
+        Do("Brute");
+        Wait(0.3f);
+        Expect(Zombie.All.Count == 2 && UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude).Any(m => m.name == "Seen hitbox"), "zombies come out of the menu, with their hitboxes drawn");
+        Do("Kill all");
+        Do("Despawn all");
+        Do("Show hitboxes:  ON");
+        Do("Freeze zombies:  ON");
+        Wait(0.3f);
+        Expect(!Zombie.All.Any(z => z.Alive) && !Zombie.frozen && !UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude).Any(m => m.name == "Seen hitbox"), "and go again");
+        Do("All perks");
+        Expect(p.vitals.Has("skin"), "perks are given");
+        Do("Lose all perks");
+        Expect(!p.vitals.Has("skin"), "and taken");
+        Do("Wet   F8");
+        Do("Original   F6");
+        Do("Reset all to 1x");
+        Press(Key.F1);
+        Wait(0.2f);
+        Expect(!menu.Open && Controls.enabled, "F1 closes it");
     }
 
     /// <summary>The wooden targets have the health of a player, fall over without it, and stand up again. Shot with a real gun.</summary>

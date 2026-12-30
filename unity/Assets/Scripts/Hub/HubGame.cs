@@ -52,6 +52,9 @@ namespace DeadSix
 
         protected override void WarmedUp() => PutGunAway();
 
+        /// <summary>You play with your own cash here.</summary>
+        protected override void DebugRows(DebugMenu menu) => RaidDebug.Money(menu);
+
         protected override void Begin()
         {
             player.vitals.god = true;                   // nothing hurts here

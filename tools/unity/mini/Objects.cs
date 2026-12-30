@@ -468,6 +468,7 @@ namespace UnityEngine
         public Vector3 TransformDirection(Vector3 v) => rotation * v;
         public Vector3 TransformVector(Vector3 v) { Fresh(); return wr * Vector3.Scale(ws, v); }
         public Matrix4x4 worldToLocalMatrix => Matrix4x4.TRS(position, rotation, lossyScale).inverse;
+        public Matrix4x4 localToWorldMatrix => Matrix4x4.TRS(position, rotation, lossyScale);
         public Vector3 InverseTransformPoint(Vector3 p)
         {
             Fresh();

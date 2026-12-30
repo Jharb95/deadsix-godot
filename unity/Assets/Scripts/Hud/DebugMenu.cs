@@ -10,8 +10,8 @@ namespace DeadSix
     /// A panel with buttons, switches and sliders for testing, laid out like a pause menu: the categories are tabs across the
     /// top, and only the options of the chosen category are shown below them. Click a tab, or go through them with Q and E.
     /// F1 or ` (the key above Tab) opens and closes it, and the game goes on behind it. Always there when you play in Unity; in
-    /// a finished copy it's hidden until you press Ctrl + Alt + Shift + D (then it stays unlocked on that computer). What's in
-    /// it is up to the game mode, see ZombiesDebug.
+    /// a finished copy it's hidden until you press Ctrl + Alt + Shift + D (then it stays unlocked on that computer). Every
+    /// mode has the options of DebugTools (yourself, the look, the sliders...), and its own next to them, see ZombiesDebug.
     /// </summary>
     public class DebugMenu : MonoBehaviour
     {

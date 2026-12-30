@@ -283,6 +283,10 @@ namespace DeadSix
                 tools.Section("E30   /   J manual    [ ] gears    Ctrl clutch");
                 tools.Row(("Record / stop    F2",()=>{if (Vehicle && Vehicle.Drive.Sim) Vehicle.Drive.ToggleLog();else hud.Say("Select an E30 to record.");}),
                     ("Mark corner    F4",()=>{if (Vehicle && Vehicle.Drive.Sim && Vehicle.Drive.Recorder.Active) {Vehicle.Drive.Recorder.Mark();hud.Say("Corner marked");}else hud.Say("Start recording the E30 first.");}));
+                tools.Category("Player");
+                DebugTools.You(tools, this, player, false);
+                DebugTools.Graphics(tools);
+                DebugTools.Tuning(tools, hud.Say);
                 tools.Close("Close  (F1)",()=>Menu(false));
             }
             Menu(true);

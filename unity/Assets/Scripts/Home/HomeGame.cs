@@ -195,6 +195,8 @@ namespace DeadSix
             if (!debug)
             {
                 debug = DebugMenu.Create(() => $"{Mine.stash.Count(s => s == null)} free places in your stash", () => { });
+                debug.Category("Player");
+                DebugTools.You(debug, this, player, false);
                 if (garage && !Net.Online) debug.Category("Garage");
                 if (garage && !Net.Online) debug.Row(true, ("Test E30 in garage", () => {
                     if (Net.Online || Car.Mine) { Tell("Leave the car or online group first."); return; }
@@ -208,6 +210,8 @@ namespace DeadSix
                     if (s.n > 0)
                         hud.Say("Your stash is full");
                 }, "What you choose here goes in your stash");
+                DebugTools.Graphics(debug);
+                DebugTools.Tuning(debug, hud.Say);
                 debug.Close("Close  (F1)", () => Menu(false));
             }
             var show = !debug.Open;
