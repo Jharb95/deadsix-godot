@@ -242,7 +242,9 @@ try:
 except Exception as e: print("CPU", e)
 sc.render.resolution_x, sc.render.resolution_y = 700, 560
 wd = bpy.data.worlds.new("w"); sc.world = wd; wd.use_nodes = True; wd.node_tree.nodes["Background"].inputs[1].default_value = 2.2
-sun = bpy.data.objects.new("s", bpy.data.lights.new("s", "SUN")); sun.data.energy = 1.5; sun.rotation_euler = (0.7, 0.3, 2.4); sc.collection.objects.link(sun)
+wd.node_tree.nodes["Background"].inputs[1].default_value = 1.0
+sun = bpy.data.objects.new("s", bpy.data.lights.new("s", "SUN")); sun.data.energy = 3.0; sc.collection.objects.link(sun)
+sun.rotation_euler = Vector((-0.6, 0.5, 1.0)).to_track_quat("Z", "Y").to_euler()      # from the left, behind and above (Blender axes)
 cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.clip_start = 0.01
 def B(v): return (Cv @ Matrix.Translation(Vector(v))).to_translation()
 grip = Vector((now[F[6]].to_translation() + now[W].to_translation()) / 2)
@@ -253,6 +255,7 @@ V = {  # eye, target (gun space: x right, y up, -z forward), lens
     "left": ((-0.45, 0.0, 0.0), grip, 70),
     "right": ((0.45, 0.0, 0.0), grip, 70),
     "under": ((-0.05, -0.40, 0.10), grip, 70),
+    "back": ((-0.13, 0.20, 0.24), grip, 110),         # the back of the hand, close
     "top": ((0.0, 0.45, -0.02), (0, 0, -0.02), 70),
     "front": ((-0.1, 0.02, -0.45), grip, 70),
 }
