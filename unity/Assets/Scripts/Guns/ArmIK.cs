@@ -109,9 +109,9 @@ namespace DeadSix
         /// <summary>And their palm is this much closer to it, in metres: there's no glove in between.</summary>
         public float close;
         readonly Vector3[] bendAbout = new Vector3[Grips.Joints];      // the line across the knuckles, as each finger joint sees it
-        const float SmallHand = 0.091f;                 // metres, as MadeFor
-        /// <summary>0 for the smallest hand there is, 1 for one as big as the grips were made for.</summary>
-        public float Big => Mathf.InverseLerp(SmallHand, MadeFor, fingersTo.magnitude);
+        const float SmallHand = 0.0809f, BigHand = 0.1037f;     // metres, as MadeFor: the woman's bare hand and the man's (tools/soldier/build_base.py)
+        /// <summary>0 for the smallest bare hand there is, 1 for the biggest: what Grips.Bare was fitted for.</summary>
+        public float Big => Mathf.InverseLerp(SmallHand, BigHand, fingersTo.magnitude);
         const float MostBent = 105f;                    // degrees: no joint is curled further than this
         /// <summary>
         /// 1: the first finger is on the trigger, inside the guard, and the thumb is wrapped around the grip below it. The grips
@@ -124,6 +124,7 @@ namespace DeadSix
         // towards the palm, so its pad ends up on the front of the trigger.
         Vector2 thumbDown;
         Vector3 indexHook;
+        Place turned = Place.Zero;      // and the whole hand about the grip, seen from the wrist as the grips have it
         bool fitted;
         string triggerGun;
         readonly Vector3[] outOfPalm = new Vector3[Grips.Joints];
@@ -162,14 +163,19 @@ namespace DeadSix
             if (gun == triggerGun)
                 return;
             triggerGun = gun;
-            fitted = Grips.Bare(gun, Big, out thumbDown, out indexHook);
+            fitted = Grips.Bare(gun, Big, out thumbDown, out indexHook, out var about);
+            // the same turn, as the wrist sees it: then it holds wherever the gun is
+            var grip = fitted && Grips.Has(gun, "R") ? Grips.Get(gun, "R").wrist : Place.Zero;
+            turned = grip.Inverse() * about * grip;
         }
 
         public void Reach(Vector3 shoulder, Hand hand, Vector3 elbow, bool fixedShoulder = false)
         {
             // a smaller hand holds the same thing: its knuckles go where the bigger hand's would be, so the wrist comes closer
-            var turned = hand.wrist.turn * Quaternion.Inverse(arm.rests[4].turn);
-            hand.wrist = hand.wrist.Moved(turned * (fingersTo * (MadeFor / fingersTo.magnitude - 1f) + palmWay * close));
+            if (fitted && trigger > 0f)
+                hand.wrist = Place.Between(hand.wrist, hand.wrist * turned, trigger);
+            var turnedBy = hand.wrist.turn * Quaternion.Inverse(arm.rests[4].turn);
+            hand.wrist = hand.wrist.Moved(turnedBy * (fingersTo * (MadeFor / fingersTo.magnitude - 1f) + palmWay * close));
             ArmIK.Solve(arm, shoulder, hand.wrist, elbow, fixedShoulder);
             for (var i = 0; i < 5; i++)
                 bones[i].SetPositionAndRotation(space.TransformPoint(Axes.Flip(arm.pose[i].at)), space.rotation * Axes.Flip(arm.pose[i].turn));

@@ -50,6 +50,8 @@ namespace DeadSix
         {
             public string id;
             public float[] big, small;      // thumb in, thumb down, and the three joints of the trigger finger: degrees
+            public float turn;              // the whole hand, about the grip: degrees
+            public float[] about, way;      // a point on that line through the grip, and the way it runs, in the gun's space
         }
 
         public Gun[] guns;
@@ -94,9 +96,10 @@ namespace DeadSix
         /// <summary>
         /// How far a bare hand's thumb and trigger finger turn from the grip to lie on this gun, in degrees (see ArmBones.trigger).
         /// Fitted for the biggest and the smallest hand against the gun's real shape by tools/soldier/bare_hands.py, and comes
-        /// along in Resources/Data/bare_hands.json. big: 0 for the smallest hand, 1 for the biggest. False for a gun it doesn't know.
+        /// along in Resources/Data/bare_hands.json. big: 0 for the smallest hand, 1 for the biggest. turned: the whole hand's grip, turned
+        /// about the gun's grip, in the gun's space (a pistol's: so the forearm runs back along the gun). False for a gun it doesn't know.
         /// </summary>
-        public static bool Bare(string gun, float big, out Vector2 thumb, out Vector3 hook)
+        public static bool Bare(string gun, float big, out Vector2 thumb, out Vector3 hook, out Place turned)
         {
             if (bare == null)
             {
@@ -108,11 +111,18 @@ namespace DeadSix
             }
             thumb = Vector2.zero;
             hook = Vector3.zero;
+            turned = Place.Zero;
             if (gun == null || !bare.TryGetValue(gun, out var b))
                 return false;
             float At(int i) => Mathf.Lerp(b.small[i], b.big[i], big);
             thumb = new Vector2(At(0), At(1));
             hook = new Vector3(At(2), At(3), At(4));
+            if (b.turn != 0f && b.about != null && b.way != null && b.about.Length == 3 && b.way.Length == 3)
+            {
+                var about = new Vector3(b.about[0], b.about[1], b.about[2]);
+                var turn = Calc.About(new Vector3(b.way[0], b.way[1], b.way[2]).normalized, b.turn * Mathf.Deg2Rad);
+                turned = new Place(about - turn * about, turn);
+            }
             return true;
         }
 

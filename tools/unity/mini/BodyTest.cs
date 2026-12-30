@@ -86,7 +86,9 @@ static partial class Program
             Keyboard.current[Key.LeftShift].Set(false);
             p.move.yaw = from;
             Debug.Log($"{w.id}: right hand {right * 100f:0.0} cm off, left {left * 100f:0.0} cm off and slid back {slid * 100f:0.0} cm, the barrel at least {Mathf.Asin(least) * Mathf.Rad2Deg:0} degrees down");
-            Expect(right < 0.01f && left < 0.01f && slid < 0.135f && least > 0.3f, $"{w.id}: it stays where it's carried");
+            // a long gun carried low: the gun hand relaxes about its knuckles, so its wrist is lower than the grip has it (SoldierBody.CarryWrist)
+            var relaxed = SoldierBody.LongGun(w.id) ? 0.075f : 0.01f;
+            Expect(right < relaxed && left < 0.01f && slid < 0.135f && least > 0.3f, $"{w.id}: it stays where it's carried");
         }
         p.move.pitch = 0f;
         p.guns.Carry("m4");
@@ -195,6 +197,40 @@ static partial class Program
         p.guns.Carry("jericho");
         Wait(1.5f);
         Run(p, folder, "mode-run", 0.7f);
+    }
+
+    /// <summary>Your own hands on a pistol, from the hip and down the sights. body: man or woman.</summary>
+    static void PistolPictures(string folder, string gun, string body)
+    {
+        Prefs.body = body;
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
+        Until("zombies mode starts", () => Controls.enabled && Only<Player>());
+        Only<ZombiesGame>().Rounds.hold = true;
+        var p = Only<Player>();
+        p.vitals.god = true;
+        // where the game has put every arm bone, in the gun's space: tools/soldier/bare_hands.py draws the arms from it (arm=FILE)
+        void Arms(string name)
+        {
+            var model = GameObject.Find(gun).transform.GetChild(0);
+            var places = new System.Collections.Generic.List<string>();
+            foreach (var bone in GameObject.Find("Arms").GetComponentsInChildren<Transform>())
+                if (bone.name.EndsWith(".R") || bone.name.EndsWith(".L"))
+                {
+                    var at = DeadSix.Axes.Read(bone, model);
+                    places.Add(FormattableString.Invariant($"\"{bone.name}\":[{at.at.x:F5},{at.at.y:F5},{at.at.z:F5},{at.turn.x:F6},{at.turn.y:F6},{at.turn.z:F6},{at.turn.w:F6}]"));
+                }
+            System.IO.File.WriteAllText($"{folder}/{body}-{gun}-{name}.txt", "{" + string.Join(",\n", places) + "}");
+        }
+        p.guns.Carry(gun);
+        Wait(1.5f);
+        UnityEngine.Picture.Write($"{folder}/{body}-{gun}-hip.json");
+        Arms("hip");
+        Mouse.current.rightButton.Set(true);
+        Wait(1f);
+        UnityEngine.Picture.Write($"{folder}/{body}-{gun}-aim.json");
+        Arms("aim");
+        Mouse.current.rightButton.Set(false);
+        Wait(0.3f);
     }
 
     static void BodyPictures(string folder)

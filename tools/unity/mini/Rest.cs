@@ -509,6 +509,8 @@ namespace UnityEngine
                 o = new Texture2D(4, 4) { from = File.Exists(at + ".png") ? at + ".png" : at + ".jpg" };
             if (o is null && (at.Contains("/City/Cars/") || kind == typeof(Redline.E30Profile)))
                 return null;                    // the game asks if they're there
+            if (o is null && at.Contains("/Characters/") && (at.EndsWith("_parts") || at.EndsWith("_far")))
+                return null;                    // and whether a body has pieces to fall into, or a simple version for far away (Limb.Pieces, Far.Body): the base bodies have neither yet
             if (o is null)
                 Debug.LogError($"There is no {kind.Name} at {at}");
             else
@@ -645,6 +647,7 @@ namespace UnityEngine
                     look.SetTexture("baseColorTexture", new Texture2D(4, 4) { name = "from the model", model = Path.GetFullPath(path) + "#" + number });
                 return look;
             }).ToArray() : new Material[0];
+            var skinned = new List<SkinnedMeshRenderer>();
             for (var i = 0; i < nodes.Length; i++)
             {
                 var n = nodes[i];
@@ -690,6 +693,7 @@ namespace UnityEngine
                     k.sharedMesh = shape;
                     k.bones = r.GetProperty("skins")[skin.GetInt32()].GetProperty("joints").EnumerateArray().Select(j => made[j.GetInt32()].transform).ToArray();
                     to = k;
+                    skinned.Add(k);
                 }
                 else
                 {
@@ -698,6 +702,9 @@ namespace UnityEngine
                 }
                 to.sharedMaterials = on.ToArray();
             }
+            // models come in as they were made, so that is where each bone was when the skin was hung on it
+            foreach (var k in skinned)
+                k.sharedMesh.bindposes = k.bones.Select(b => b.worldToLocalMatrix * k.transform.localToWorldMatrix).ToArray();
             // as Unity's importer does: a model with only one part at the top has no object above it, and that part gets the file's name
             var tops = made.Where(g => g.transform.parent is null).ToArray();
             GameObject root;

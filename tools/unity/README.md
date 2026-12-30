@@ -72,7 +72,7 @@ The shooting range and its mountains: `mini.dll range-picture /tmp/pics`; how th
 What distance does to bullets: `mini.dll bullets` shoots all 13 guns and prints the damage left and the drop at 5 to 200 metres.
 The garage behind the red door: `mini.dll garage-picture /tmp/pics`; `mini.dll garage` adds it to a home base from before. The door's two parts are made by `tools/raid/door_leaf.py`, the three garage doors by `tools/raid/gate.py`.
 The test track outside: `mini.dll track` opens the doors and drives out and back in, `mini.dll track-picture /tmp/pics` draws it.
-Your own body, at the base and in the three cars: `mini.dll body-picture /tmp/pics` (a folder called `home`: only the guns at the base), running with a pistol in zombies mode: `mini.dll run-picture /tmp/pics`; `mini.dll body` tests that a gun stays in the hands, and that the hands go around with the steering wheel.
+Your own body, at the base and in the three cars: `mini.dll body-picture /tmp/pics` (a folder called `home`: only the guns at the base), running with a pistol in zombies mode: `mini.dll run-picture /tmp/pics`; your own bare hands on a gun from the hip and down the sights: `mini.dll pistol-picture /tmp/pics jericho woman` (any gun; man or woman), which also writes down where every arm bone is (`*-aim.txt`, `*-hip.txt`) so `tools/soldier/bare_hands.py ... arm=FILE views=sights,left` can draw the game's own pose with real light; `mini.dll body` tests that a gun stays in the hands, and that the hands go around with the steering wheel.
 `python3 tools/unity/check_shaders.py` finds mistakes in shaders (`--fetch` the first time).
 Light and colors are not Unity's: say so when you show these to anyone.
 

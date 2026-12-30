@@ -630,7 +630,9 @@ static partial class Program
         Wait(SurrenderMoves.Up + 0.6f);
         var seen = SoldierLooks.Bones(Only<ThirdPerson>().Me.Model);
         foreach (var side in new[] { ".L", ".R" })
-            Expect(seen["wrist" + side].position.y > seen["head"].position.y, $"from behind: your {side} hand is up beside your head");
+            // beside the head: the wrist about as high as where the head starts (the base bodies' is right at it), the fingers well above
+            Expect(seen["wrist" + side].position.y > seen["head"].position.y - 0.05f && seen["finger3-3" + side].position.y > seen["head"].position.y + 0.08f,
+                $"from behind: your {side} hand is up beside your head");
         p.guns.stowed = p.guns.handsUp = false;
         Wait(SurrenderMoves.Back + 0.6f);
         foreach (var side in new[] { ".L", ".R" })
