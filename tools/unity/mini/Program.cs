@@ -236,6 +236,7 @@ static partial class Program
         UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
         Until("the range starts", () => Controls.enabled && Only<Player>());
         OverShoulder("on the range");
+        Expect(Only<Player>().guns.Wears == SoldierLooks.Mine && SoldierLooks.Get(SoldierLooks.Mine).bare, $"on the range you are the body and the outfit you picked, so the pause menu can change them: {Only<Player>().guns.Wears}");
         foreach (var id in new[] { "mp5", "uzi", "m4", "ak47", "scar", "rpk" })
         {
             Only<Player>().guns.Carry(id);
