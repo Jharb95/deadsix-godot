@@ -412,6 +412,10 @@ namespace DeadSix
             var aim = Calc.Ease(aim01);
             var leads = gunId != "" && stock == null ? Mathf.Lerp(1f, -1f, aim) : 1f;
             var stand = new Vector3(Out(s) * Mathf.Lerp(0.175f, 0.205f, aim), 0, Mathf.Lerp(0.055f, 0.18f, aim) * Out(s) * leads);
+            // Muzz: "this looks completely off the way shes standing hold her gun". The step was the soldier's: on a body with
+            // narrower shoulders and shorter legs it was a straddle. Feet go as wide as the shoulders, and a step is as long as the legs allow.
+            var narrow = Mathf.Clamp(Mathf.Abs(Rest("upperarm01.L").x - Rest("upperarm01.R").x) * 0.5f / ShoulderOut, 0.75f, 1f);
+            stand = new Vector3(stand.x * narrow, 0, stand.z * Mathf.Min(leg / SoldierLeg, 1f) * Mathf.Lerp(1f, narrow, 0.5f));
             var kneel = s == 0 ? new Vector3(0.13f, 0, 0.27f) : new Vector3(-0.13f, 0, -0.36f);
             return new FootPose
             {
@@ -657,6 +661,7 @@ namespace DeadSix
         // the soldier's shoulders: halfway between them, and how far out each is
         static readonly Vector3 shoulders = new Vector3(0f, 1.4417f, 0.0207f);
         const float ShoulderOut = 0.1931f;
+        const float SoldierLeg = 0.8917f;           // hip to knee to ankle
 
         /// <summary>
         /// A point measured on the soldier, on this body: as far from the shoulders, and narrower or wider as they are.

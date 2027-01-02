@@ -206,6 +206,7 @@ static partial class Program
     static void GaitPictures(string folder, string gun, string body)
     {
         Prefs.body = body;
+        Prefs.outfit = Environment.GetEnvironmentVariable("GAIT_OUTFIT") ?? Prefs.outfit;       // which clothes, or "" for none
         UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
         Until("zombies mode starts", () => Controls.enabled && Only<Player>());
         Only<ZombiesGame>().Rounds.hold = true;
@@ -287,6 +288,7 @@ static partial class Program
     static void GaitVideo(string folder, string gun, string body)
     {
         Prefs.body = body;
+        Prefs.outfit = Environment.GetEnvironmentVariable("GAIT_OUTFIT") ?? Prefs.outfit;       // which clothes, or "" for none
         UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
         Until("zombies mode starts", () => Controls.enabled && Only<Player>());
         Only<ZombiesGame>().Rounds.hold = true;

@@ -60,7 +60,14 @@ namespace DeadSix
             {
                 var mine = skin.bones;
                 for (var i = 0; i < mine.Length; i++)
-                    mine[i] = bones[mine[i].name];
+                    if (bones.TryGetValue(mine[i].name, out var same))
+                        mine[i] = same;
+                    else if (mine[i].parent && bones.TryGetValue(mine[i].parent.name, out var on))
+                    {
+                        // a bone of the piece's own (cloth that swings, see ClothSway): it moves over to the soldier's bone it hangs on
+                        mine[i].SetParent(on, false);
+                        bones[mine[i].name] = mine[i];
+                    }
                 skin.bones = mine;
                 if (skin.rootBone && bones.TryGetValue(skin.rootBone.name, out var root))
                     skin.rootBone = root;

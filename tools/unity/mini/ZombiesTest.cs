@@ -207,6 +207,7 @@ static partial class Program
     /// <summary>Every outfit on the man and the woman: standing with a gun, then with their hands up, and your own sleeves.</summary>
     static void ClothesPictures(string folder, string gun)
     {
+        const float Apart = 1.1f;
         UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
         Until("the range starts", () => Only<Player>());
         Wait(0.5f);
@@ -218,13 +219,15 @@ static partial class Program
         for (var i = 0; i < outfits.Length; i++)
         {
             var look = (i % 2 == 0 ? "man/" : "woman/") + outfits[i].name;
-            var s = Soldier.Make<Soldier>(i, "", look, false, p.transform.position + new Vector3((i - (outfits.Length - 1) * 0.5f) * 1.1f, 0f, 4f), 180f);
+            var s = Soldier.Make<Soldier>(i, "", look, false, p.transform.position + new Vector3((i - (outfits.Length - 1) * 0.5f) * Apart, 0f, 4f), 180f);
             s.now.gun = i % 3 == 0 ? gun : "";
             all.Add(s);
             var worn = Wardrobe.Worn(look);
             var skins = s.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             Expect(worn.All(w => skins.Any(k => k.name.StartsWith(w.piece.name))), $"{look} wears {string.Join(", ", worn.Select(w => w.piece.name))}");
             Expect(skins.Any(k => k.TryGetComponent<Covered>(out var c) && c.hides == worn.Aggregate(0, (sum, w) => sum | w.piece.hides)), $"{look}: the skin under it isn't drawn");
+            if (worn.Any(w => w.piece.name == "jersey" || w.piece.name == "tee"))
+                Expect(s.GetComponentInChildren<ClothSway>() && s.GetComponentsInChildren<Transform>(true).Count(t => t.name.StartsWith("sway.")) == 4, $"{look}: the top hangs on four bones of its own");
             Expect(worn.All(w => w.piece.without == null || skins.Where(k => w.piece.without.Any(k.name.StartsWith)).All(k => k.forceRenderingOff)), $"{look}: no hair through a hat");
         }
         Expect(SoldierLooks.Get("woman/Court").body == "woman" && SoldierLooks.Get("man/hoodie:2+pants").bare, "a dressed look is still its body");
@@ -246,6 +249,28 @@ static partial class Program
             s.now.doing |= Doing.HandsUp;
         Wait(4f);
         Shoot("up");
+        // aiming, each one alone from close behind and above, as you see yourself in third person, and from the front
+        p.guns.stowed = p.guns.handsUp = false;
+        foreach (var s in all)
+        {
+            s.now.gun = gun;
+            s.now.doing = Doing.Aim;
+        }
+        Wait(3f);
+        for (var i = 0; i < all.Count; i++)
+        {
+            for (var j = 0; j < all.Count; j++)         // one at a time, so nobody stands in the way
+                all[j].transform.position += Vector3.up * (j == i ? 0f : -50f);
+            Wait(0.05f);
+            var at = all[i].Feet;
+            Picture.Write($"{folder}/aim_back{i}.json", at + new Vector3(0.45f, 1.95f, 1.7f), at + Vector3.up * 1.15f, 40f);
+            Picture.Write($"{folder}/aim_front{i}.json", at + new Vector3(-0.5f, 1.5f, -2.0f), at + Vector3.up * 1.05f, 40f);
+            Picture.Write($"{folder}/aim_side{i}.json", at + new Vector3(-2.2f, 1.3f, 0.2f), at + Vector3.up * 1.05f, 40f);
+            Picture.Write($"{folder}/aim_feet{i}.json", at + new Vector3(-0.7f, 0.45f, -0.75f), at + Vector3.up * 0.12f, 40f);
+            Picture.Write($"{folder}/aim_head{i}.json", at + new Vector3(-0.55f, 1.75f, 0.75f), at + Vector3.up * 1.62f, 40f);
+            for (var j = 0; j < all.Count; j++)
+                all[j].transform.position += Vector3.up * (j == i ? 0f : 50f);
+        }
         Console.WriteLine("pictures of the clothes are in " + folder);
     }
 
