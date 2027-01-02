@@ -23,6 +23,26 @@ namespace DeadSix
         bool hitKilled;
         static bool slow;                       // also show what the frame rate comes from
 
+        static Hud here;
+
+        /// <summary>Nothing is drawn over the game, for looking at it: from the debug menu. Back with the next map.</summary>
+        public static bool Hidden
+        {
+            get => here && !here.GetComponent<Canvas>().enabled;
+            set
+            {
+                if (here)
+                    here.GetComponent<Canvas>().enabled = !value;
+            }
+        }
+
+        /// <summary>A line on the screen, from something that doesn't know the game it's in.</summary>
+        public static void Note(string words)
+        {
+            if (here)
+                here.Say(words);
+        }
+
         public static Hud Create()
         {
             var go = new GameObject("Hud", typeof(Canvas), typeof(CanvasScaler));
@@ -34,6 +54,7 @@ namespace DeadSix
             scaler.matchWidthOrHeight = 1f;
             var hud = go.AddComponent<Hud>();
             hud.Build();
+            here = hud;
             return hud;
         }
 

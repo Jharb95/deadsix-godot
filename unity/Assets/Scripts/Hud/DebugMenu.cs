@@ -371,7 +371,7 @@ namespace DeadSix
         }
 
         /// <summary>One out of a list, with a button on both sides to go through it.</summary>
-        public void Pick(int count, Func<int, string> name, Func<int> now, Action<int> set, string goWords, Action go)
+        public void Pick(int count, Func<int, string> name, Func<int> now, Action<int> set, string goWords, Action go, bool harmless = false)
         {
             Place();
             MakeButton("<", 0, 44, () => set((now() + count - 1) % count));
@@ -380,10 +380,25 @@ namespace DeadSix
             MakeButton(">", 280, 44, () => set((now() + 1) % count));
             MakeButton(goWords, 330, Inside - 330, () =>
             {
-                whenUsed();
+                if (!harmless)
+                    whenUsed();
                 go();
             });
             refresh += () => words.text = name(now());
+            Down();
+        }
+
+        /// <summary>One out of a list that only looks are chosen with: what it is on the left, then a button on both sides to go through it.</summary>
+        public void Choose(string words, int count, Func<int, string> name, Func<int> now, Action<int> set)
+        {
+            const float Left = 110f;
+            Place();
+            Label(words, 0, Left, 18, white);
+            MakeButton("<", Left, 44, () => set((now() + count - 1) % count));
+            var chosen = Label("", Left + 52, Inside - Left - 104, 18, white);
+            chosen.alignment = TextAnchor.MiddleCenter;
+            MakeButton(">", Inside - 44, 44, () => set((now() + 1) % count));
+            refresh += () => chosen.text = name(now());
             Down();
         }
 
