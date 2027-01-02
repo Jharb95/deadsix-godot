@@ -27,6 +27,15 @@ namespace DeadSix
             public bool fits;               // comes in that wider cut too
             public bool arms;               // has sleeves that you see on your own arms
             public string[] shades;         // its colours, like #40424A. The first is the one the model has
+            public Way[] ways;              // sneakers: a colourway for each shade, that dyes every material of the shoe
+        }
+
+        /// <summary>One colourway of a piece made of several colours: what each of its materials gets, like "Sole=#F1F0EC".</summary>
+        [System.Serializable]
+        public class Way
+        {
+            public string name;
+            public string[] paint;
         }
 
         [System.Serializable]
@@ -149,23 +158,51 @@ namespace DeadSix
         {
             if (piece.shades == null || shade <= 0 || shade >= piece.shades.Length)
                 return;
-            var hex = piece.shades[shade];
-            var color = Looks.FromHex(System.Convert.ToUInt32(hex.TrimStart('#'), 16));
             var all = cloth.sharedMaterials;
+            if (piece.ways != null && shade < piece.ways.Length)
+            {
+                for (var i = 0; i < all.Length; i++)
+                    if (all[i] && Paint(piece.ways[shade], all[i].name) is string to)
+                        all[i] = Dyed(all[i], to, 1f);
+                cloth.sharedMaterials = all;
+                return;
+            }
+            var hex = piece.shades[shade];
             for (var i = 0; i < all.Length; i++)
             {
                 if (!all[i] || !all[i].name.StartsWith("Main"))
                     continue;
-                if (!dyed.TryGetValue((all[i], hex), out var mine) || !mine)
-                {
-                    mine = new Material(all[i]) { name = all[i].name };
-                    var dim = all[i].name.StartsWith("Main3") ? 0.6f : all[i].name.StartsWith("Main2") ? 0.9f : 1f;       // seams, bands
-                    mine.SetColor(mine.HasColor("baseColorFactor") ? "baseColorFactor" : "_BaseColor", new Color(color.r * dim, color.g * dim, color.b * dim, 1f));
-                    dyed[(all[i], hex)] = mine;
-                }
-                all[i] = mine;
+                all[i] = Dyed(all[i], hex, all[i].name.StartsWith("Main3") ? 0.6f : all[i].name.StartsWith("Main2") ? 0.9f : 1f);      // seams, bands
             }
             cloth.sharedMaterials = all;
+        }
+
+        /// <summary>A material in another colour (like #40424A), a little darker if dim is under 1. The same one each time.</summary>
+        static Material Dyed(Material from, string hex, float dim)
+        {
+            if (!dyed.TryGetValue((from, hex), out var mine) || !mine)
+            {
+                var color = Looks.FromHex(System.Convert.ToUInt32(hex.TrimStart('#'), 16));
+                mine = new Material(from) { name = from.name };
+                mine.SetColor(mine.HasColor("baseColorFactor") ? "baseColorFactor" : "_BaseColor", new Color(color.r * dim, color.g * dim, color.b * dim, 1f));
+                dyed[(from, hex)] = mine;
+            }
+            return mine;
+        }
+
+        /// <summary>The colour a colourway gives the material of this name, or null if it leaves it alone.</summary>
+        static string Paint(Way way, string material)
+        {
+            if (way.paint == null)
+                return null;
+            foreach (var p in way.paint)
+            {
+                var eq = p.IndexOf('=');
+                if (eq > 0 && material.Length >= eq && string.CompareOrdinal(material, 0, p, 0, eq) == 0
+                    && (material.Length == eq || !char.IsLetterOrDigit(material[eq])))
+                    return p.Substring(eq + 1);
+            }
+            return null;
         }
 
         // ---------------------------------------------------------------- the skin under the clothes
