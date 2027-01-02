@@ -90,6 +90,9 @@ namespace UnityEngine
         public void SetTriangles(int[] v, int i) => triangles = v;
         public void RecalculateNormals() { }
         public int subMeshCount { get; set; }
+        public bool isReadable => from == null;         // a model's own mesh has no points here: only its file is known
+        public Vector2[] uv2 { get; set; }
+        public int[] GetTriangles(int part) => triangles ?? new int[0];
         int size, indices;
         bool closed;
         public int[] kept = new int[0];     // the faces

@@ -1,5 +1,6 @@
 // Zombies mode beyond the first minute: rag dolls, the map, AI teammates, helping each other up, and Big Weld.
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using DeadSix;
 using UnityEngine;
@@ -203,6 +204,51 @@ static partial class Program
     }
 
     /// <summary>For picture.mjs: putting your hands up for the police, as you see it and as a cop does. Then down again.</summary>
+    /// <summary>Every outfit on the man and the woman: standing with a gun, then with their hands up, and your own sleeves.</summary>
+    static void ClothesPictures(string folder, string gun)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
+        Until("the range starts", () => Only<Player>());
+        Wait(0.5f);
+        var p = Only<Player>();
+        p.guns.Carry(gun);
+        p.guns.Wear("man/Block");
+        var all = new List<Soldier>();
+        var outfits = Wardrobe.Outfits;
+        for (var i = 0; i < outfits.Length; i++)
+        {
+            var look = (i % 2 == 0 ? "man/" : "woman/") + outfits[i].name;
+            var s = Soldier.Make<Soldier>(i, "", look, false, p.transform.position + new Vector3((i - (outfits.Length - 1) * 0.5f) * 1.1f, 0f, 4f), 180f);
+            s.now.gun = i % 3 == 0 ? gun : "";
+            all.Add(s);
+            var worn = Wardrobe.Worn(look);
+            var skins = s.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            Expect(worn.All(w => skins.Any(k => k.name.StartsWith(w.piece.name))), $"{look} wears {string.Join(", ", worn.Select(w => w.piece.name))}");
+            Expect(skins.Any(k => k.TryGetComponent<Covered>(out var c) && c.hides == worn.Aggregate(0, (sum, w) => sum | w.piece.hides)), $"{look}: the skin under it isn't drawn");
+            Expect(worn.All(w => w.piece.without == null || skins.Where(k => w.piece.without.Any(k.name.StartsWith)).All(k => k.forceRenderingOff)), $"{look}: no hair through a hat");
+        }
+        Expect(SoldierLooks.Get("woman/Court").body == "woman" && SoldierLooks.Get("man/hoodie:2+pants").bare, "a dressed look is still its body");
+        Expect(Wardrobe.Worn("man/hoodie:2+tee+pants").Count == 2 && Wardrobe.Worn("man/hoodie:2+tee+pants")[1].piece.name == "pants" && Wardrobe.Worn("man").Count == 0, "one piece for each place");
+        Expect(p.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(k => k.name.StartsWith("hoodie")), "you see the sleeves of your hoodie on your own arms");
+        Wait(1.5f);
+        var mid = all[0].Feet * 0.5f + all[all.Count - 1].Feet * 0.5f;
+        void Shoot(string name)
+        {
+            Picture.Write($"{folder}/{name}_own.json");
+            Picture.Write($"{folder}/{name}_front.json", mid + new Vector3(0.6f, 1.3f, -5.2f), mid + Vector3.up * 0.95f, 40f);
+            Picture.Write($"{folder}/{name}_back.json", mid + new Vector3(-0.6f, 1.4f, 5.2f), mid + Vector3.up * 0.95f, 40f);
+            Picture.Write($"{folder}/{name}_left.json", mid + new Vector3(-1.5f, 1.45f, -2.6f), mid + new Vector3(-1.5f, 1.05f, 0f), 40f);
+            Picture.Write($"{folder}/{name}_right.json", mid + new Vector3(1.5f, 1.45f, -2.6f), mid + new Vector3(1.5f, 1.05f, 0f), 40f);
+        }
+        Shoot("stand");
+        p.guns.stowed = p.guns.handsUp = true;
+        foreach (var s in all)
+            s.now.doing |= Doing.HandsUp;
+        Wait(4f);
+        Shoot("up");
+        Console.WriteLine("pictures of the clothes are in " + folder);
+    }
+
     static void SurrenderPictures(string folder, string gun, string look)
     {
         UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
@@ -226,7 +272,7 @@ static partial class Program
         }
         Shoot();
         p.guns.stowed = p.guns.handsUp = true;
-        s.now.doing = Doing.HandsUp;
+        s.now.doing |= Doing.HandsUp;
         for (var i = 0; i < 9; i++)
         {
             Wait(i < 8 ? 0.15f : 3f);

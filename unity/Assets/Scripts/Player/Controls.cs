@@ -134,6 +134,7 @@ namespace DeadSix
         public static Smooth.Looks look = (Smooth.Looks)Mathf.Clamp(PlayerPrefs.GetInt("look", 1), 0, 2);
         public static bool waitForScreen = PlayerPrefs.GetInt("waitForScreen", 0) == 1;     // v-sync
         public static string body = PlayerPrefs.GetString("body", "man") == "woman" ? "woman" : "man";      // which of the base bodies is you, see SoldierLooks
+        public static string outfit = PlayerPrefs.GetString("outfit", "Block");             // what you wear on it: an outfit's name or pieces, see Wardrobe. "": nothing
         public static bool holdCrouch = PlayerPrefs.GetInt("holdCrouch", 0) == 1;           // or you stay down until you press it again
         public const float AimMouseSpeed = 0.7f;        // share of that while aiming
 
@@ -159,6 +160,7 @@ namespace DeadSix
             PlayerPrefs.SetInt("waitForScreen", waitForScreen ? 1 : 0);
             PlayerPrefs.SetInt("holdCrouch", holdCrouch ? 1 : 0);
             PlayerPrefs.SetString("body", body);
+            PlayerPrefs.SetString("outfit", outfit);
             PlayerPrefs.Save();
             AudioListener.volume = volume;
             Sfx.Refresh();

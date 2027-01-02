@@ -42,6 +42,7 @@ namespace DeadSix
         {
             model = Object.Instantiate(Resources.Load<GameObject>("Characters/" + SoldierLooks.Get(look).arms), space, false);
             model.name = "Arms";
+            Wardrobe.DressArms(model, look);            // the sleeves of what you wear
             Layers.Set(model, Layers.Gun);
             var bones = new Dictionary<string, Transform>();
             foreach (var t in model.GetComponentsInChildren<Transform>(true))

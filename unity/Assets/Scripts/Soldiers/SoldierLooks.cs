@@ -22,18 +22,18 @@ namespace DeadSix
             [""] = new SoldierLooks { body = "soldier", arms = "arms" },
             ["idf"] = new SoldierLooks { body = "soldier", extra = "armbands_blue", arms = "arms" },
             ["plo"] = new SoldierLooks { body = "plo", arms = "arms_plo" },
-            // the base bodies, in underwear: clothes go on top (tools/soldier/build_base.py)
+            // the base bodies, in underwear (tools/soldier/build_base.py). What they wear comes after a slash: "man/Block", see Wardrobe
             ["man"] = new SoldierLooks { body = "man", arms = "man_arms", bare = true },
             ["woman"] = new SoldierLooks { body = "woman", arms = "woman_arms", bare = true },
         };
 
-        /// <summary>The body you picked for yourself.</summary>
-        public static string Mine => Prefs.body;
+        /// <summary>The body you picked for yourself, in the clothes you picked.</summary>
+        public static string Mine => Prefs.outfit == "" ? Prefs.body : Prefs.body + "/" + Prefs.outfit;
 
-        /// <summary>The body of somebody else: half of them are men and half women, and the same one is always the same.</summary>
-        public static string Other(int number) => (number & 1) == 0 ? "man" : "woman";
+        /// <summary>The body of somebody else: half of them are men and half women, each in one of the outfits, and the same one is always the same.</summary>
+        public static string Other(int number) => ((number & 1) == 0 ? "man" : "woman") + "/" + Wardrobe.OutfitOf(number);
 
-        public static SoldierLooks Get(string look) => all.TryGetValue(look, out var l) ? l : all[""];
+        public static SoldierLooks Get(string look) => all.TryGetValue(Wardrobe.Body(look), out var l) ? l : all[""];
 
         /// <summary>A new soldier in this look.</summary>
         public static GameObject Make(string look, Transform parent)
@@ -46,6 +46,7 @@ namespace DeadSix
             Far.Body(model, "Characters/" + l.body);
             if (l.extra != null)
                 Wear(model, Resources.Load<GameObject>("Characters/" + l.extra));
+            Wardrobe.Dress(model, look);
             return model;
         }
 
