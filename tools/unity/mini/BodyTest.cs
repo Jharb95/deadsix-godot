@@ -230,6 +230,7 @@ static partial class Program
                 }
                 UnityEngine.Picture.Write($"{folder}/{name}-side{i}.json", me.TransformPoint(4.6f, 1.0f, 0f), me.TransformPoint(0, 0.95f, 0), 30f);
                 UnityEngine.Picture.Write($"{folder}/{name}-back{i}.json", me.TransformPoint(1.6f, 1.7f, -4.2f), me.TransformPoint(0, 0.95f, 0), 30f);
+                UnityEngine.Picture.Write($"{folder}/{name}-front{i}.json", me.TransformPoint(0.6f, 1.3f, 4.8f), me.TransformPoint(0, 0.95f, 0), 30f);
                 Wait(every);
             }
         }
@@ -248,8 +249,11 @@ static partial class Program
         }
         Moving("jog", 0.0466f, Key.W);                 // one loop in sixteen moments
         Moving("sprint", 0.0433f, Key.W, Key.LeftShift);
-        Moving("back", 0.1f, Key.S);
-        Moving("right", 0.1f, Key.D);
+        Moving("back", 0.04f, Key.S);
+        Moving("right", 0.0466f, Key.D);
+        Moving("left", 0.0466f, Key.A);
+        Moving("diagonal", 0.0466f, Key.W, Key.D);
+        Moving("backright", 0.04f, Key.S, Key.D);
         Press(Key.C);
         Moving("crouch", 0.15f, Key.W);
         Press(Key.C);
@@ -304,6 +308,22 @@ static partial class Program
                 shot++;
                 Wait(1f / 30f);
             }
+        }
+        if (Environment.GetEnvironmentVariable("GAIT_STRAFE") != null)
+        {
+            // every direction in one go: ahead, ahead and right, right, back and right, back, back and left, left
+            Film(0.4f);
+            foreach (var keys in new[] { new[] { Key.W }, new[] { Key.W, Key.D }, new[] { Key.D }, new[] { Key.S, Key.D }, new[] { Key.S }, new[] { Key.S, Key.A }, new[] { Key.A } })
+            {
+                foreach (var k in keys)
+                    Keyboard.current[k].Set(true);
+                Film(1.1f);
+                Console.WriteLine($"{string.Join("+", keys)}: {p.move.Speed:F2} m/s");
+                foreach (var k in keys)
+                    Keyboard.current[k].Set(false);
+            }
+            Film(0.8f);
+            return;
         }
         p.move.Teleport(start, yaw);
         Wait(0.5f);
