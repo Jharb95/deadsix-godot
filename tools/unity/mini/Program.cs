@@ -80,6 +80,7 @@ static partial class Program
                 case "garage-picture": GaragePictures(args[1]); break;
                 case "body": Body(); break;
                 case "run-picture": RunPictures(args[1]); break;
+                case "gait-video": GaitVideo(args[1], args.Length > 2 ? args[2] : "m4", args.Length > 3 ? args[3] : "man"); break;
                 case "gait-picture": GaitPictures(args[1], args.Length > 2 ? args[2] : "m4", args.Length > 3 ? args[3] : "man"); break;
                 case "pistol-picture": PistolPictures(args[1], args.Length > 2 ? args[2] : "jericho", args.Length > 3 ? args[3] : "man"); break;
                 case "body-picture": BodyPictures(args[1]); break;

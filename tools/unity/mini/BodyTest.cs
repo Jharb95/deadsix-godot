@@ -276,6 +276,59 @@ static partial class Program
         Wait(0.3f);
     }
 
+    /// <summary>
+    /// The same as a film: `mini.dll gait-video FOLDER [gun] [man|woman]` writes 30 moments a second of standing, running,
+    /// stopping, then sprinting with a jump, from the side and from behind. Draw them with picture.mjs and join them with ffmpeg.
+    /// </summary>
+    static void GaitVideo(string folder, string gun, string body)
+    {
+        Prefs.body = body;
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
+        Until("zombies mode starts", () => Controls.enabled && Only<Player>());
+        Only<ZombiesGame>().Rounds.hold = true;
+        var p = Only<Player>();
+        p.vitals.god = true;
+        p.guns.Carry(gun);
+        Press(Key.P);
+        Wait(0.5f);
+        var start = p.transform.position;
+        var yaw = p.move.yaw;
+        var me = Only<ThirdPerson>().Me.transform;
+        var shot = 0;
+        void Film(float seconds)
+        {
+            for (var t = 0f; t < seconds; t += 1f / 30f)
+            {
+                UnityEngine.Picture.Write($"{folder}/side{shot:D4}.json", me.TransformPoint(5.2f, 1.0f, 0.6f), me.TransformPoint(0, 0.95f, 0.6f), 30f);
+                UnityEngine.Picture.Write($"{folder}/back{shot:D4}.json", me.TransformPoint(1.5f, 1.8f, -4.4f), me.TransformPoint(0, 0.95f, 0.4f), 30f);
+                shot++;
+                Wait(1f / 30f);
+            }
+        }
+        p.move.Teleport(start, yaw);
+        Wait(0.5f);
+        Film(0.5f);
+        Keyboard.current[Key.W].Set(true);
+        Film(2.4f);
+        Console.WriteLine($"run: {p.move.Speed:F2} m/s");
+        Keyboard.current[Key.W].Set(false);
+        Film(1f);
+        p.move.Teleport(start, yaw);
+        Wait(0.5f);
+        Keyboard.current[Key.W].Set(true);
+        Keyboard.current[Key.LeftShift].Set(true);
+        Film(1.3f);
+        Console.WriteLine($"sprint: {p.move.Speed:F2} m/s");
+        Keyboard.current[Key.Space].Set(true);
+        Film(0.07f);
+        Keyboard.current[Key.Space].Set(false);
+        Film(1.3f);
+        Console.WriteLine($"after the jump: {p.move.Speed:F2} m/s");
+        Keyboard.current[Key.W].Set(false);
+        Keyboard.current[Key.LeftShift].Set(false);
+        Film(1f);
+    }
+
     /// <summary>Your own hands on a pistol, from the hip and down the sights. body: man or woman.</summary>
     static void PistolPictures(string folder, string gun, string body)
     {
