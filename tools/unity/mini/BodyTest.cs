@@ -199,6 +199,83 @@ static partial class Program
         Run(p, folder, "mode-run", 0.7f);
     }
 
+    /// <summary>
+    /// How you move, seen from outside: `mini.dll gait-picture FOLDER [gun] [man|woman]` writes eight moments of each way of
+    /// moving (jog, sprint, aiming, backwards, sideways, crouched, a jump), from the side and from behind. tools/unity/picture.mjs draws them.
+    /// </summary>
+    static void GaitPictures(string folder, string gun, string body)
+    {
+        Prefs.body = body;
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Downtown");
+        Until("zombies mode starts", () => Controls.enabled && Only<Player>());
+        Only<ZombiesGame>().Rounds.hold = true;
+        var p = Only<Player>();
+        p.vitals.god = true;
+        p.guns.Carry(gun);
+        Press(Key.P);
+        Wait(0.5f);
+        var start = p.transform.position;
+        var yaw = p.move.yaw;
+        var me = Only<ThirdPerson>().Me.transform;
+        void Shots(string name, float every, int count = 16)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                if (Environment.GetEnvironmentVariable("GAIT_NUMBERS") != null)
+                {
+                    var soldier = Only<ThirdPerson>().Me;
+                    var b = Inside<SoldierBody>(soldier, "body");
+                    Vector3 At(string bone) => me.InverseTransformPoint(BoneOf(soldier, bone).position);
+                    Console.WriteLine(FormattableString.Invariant($"{name}{i} phase {Inside<float>(b, "phase"):F2} runs {Inside<float>(b, "runs01"):F2} hips {At("upperleg01.L").y:F2} L {At("foot.L").y:F2} {At("foot.L").z:F2} knee {At("lowerleg01.L").y:F2} {At("lowerleg01.L").z:F2} R {At("foot.R").y:F2} {At("foot.R").z:F2} knee {At("lowerleg01.R").y:F2} {At("lowerleg01.R").z:F2} toes down L {(At("foot.L").y - At("toe2-1.L").y) * 100:F0} R {(At("foot.R").y - At("toe2-1.R").y) * 100:F0} cm"));
+                }
+                UnityEngine.Picture.Write($"{folder}/{name}-side{i}.json", me.TransformPoint(4.6f, 1.0f, 0f), me.TransformPoint(0, 0.95f, 0), 30f);
+                UnityEngine.Picture.Write($"{folder}/{name}-back{i}.json", me.TransformPoint(1.6f, 1.7f, -4.2f), me.TransformPoint(0, 0.95f, 0), 30f);
+                Wait(every);
+            }
+        }
+        void Moving(string name, float every, params Key[] keys)
+        {
+            p.move.Teleport(start, yaw);
+            Wait(0.3f);
+            foreach (var k in keys)
+                Keyboard.current[k].Set(true);
+            Wait(0.8f);
+            Console.WriteLine($"{name}: {p.move.Speed:F2} m/s");
+            Shots(name, every);
+            foreach (var k in keys)
+                Keyboard.current[k].Set(false);
+            Wait(0.4f);
+        }
+        Moving("jog", 0.0466f, Key.W);                 // one loop in sixteen moments
+        Moving("sprint", 0.0433f, Key.W, Key.LeftShift);
+        Moving("back", 0.1f, Key.S);
+        Moving("right", 0.1f, Key.D);
+        Press(Key.C);
+        Moving("crouch", 0.15f, Key.W);
+        Press(Key.C);
+        Mouse.current.rightButton.Set(true);
+        Moving("aim", 0.1f, Key.W);
+        Mouse.current.rightButton.Set(false);
+        // starting, stopping and a jump: one moment every tenth of a second
+        p.move.Teleport(start, yaw);
+        Wait(0.5f);
+        Keyboard.current[Key.W].Set(true);
+        Shots("start", 0.0667f);
+        Wait(0.5f);
+        Keyboard.current[Key.W].Set(false);
+        Shots("stop", 0.0667f);
+        p.move.Teleport(start, yaw);
+        Wait(0.3f);
+        Keyboard.current[Key.W].Set(true);
+        Wait(0.7f);
+        Keyboard.current[Key.Space].Set(true);
+        Wait(0.05f);
+        Keyboard.current[Key.Space].Set(false);
+        Shots("jump", 0.1f);
+        Keyboard.current[Key.W].Set(false);
+        Wait(0.3f);
+    }
+
     /// <summary>Your own hands on a pistol, from the hip and down the sights. body: man or woman.</summary>
     static void PistolPictures(string folder, string gun, string body)
     {
