@@ -153,13 +153,14 @@ class Fit:
             m.v[i] = p
         return moved
 
-    def over_trousers(self, m):
-        """A top hangs over the trousers, never through them: below the waistband it keeps further from the body than they do."""
+    def over_trousers(self, m, loose=1.0):
+        """A top hangs over the trousers, never through them: below the waistband it keeps further from the body than they do.
+        loose: how much further, next to a baggy top's."""
         k = self.k
         low = smoothstep(self.hip + 0.17 * k, self.hip + 0.07 * k, m.v[:, 1])
-        clear(m, self.tree, np.maximum(0.042 * k * low, 0.004), only=low > 0)
+        clear(m, self.tree, np.maximum(0.042 * loose * k * low, 0.004), only=low > 0)
         m.smooth(6, 0.5, keep=low)
-        clear(m, self.tree, np.maximum(0.034 * k * low, 0.004), only=low > 0)
+        clear(m, self.tree, np.maximum(0.034 * loose * k * low, 0.004), only=low > 0)
 
     def hangs_from_torso(self, m, sleeved=True, legs=0.6):
         """Cloth of a top hangs from the trunk. The skin it was cut from also follows the thighs below the waist and the upper
@@ -600,7 +601,7 @@ def jersey(F):
     """A basketball jersey: wide shoulders, snug arm holes, a V neck, piping, a number. Worn loose over the shorts."""
     k = F.k
     m = F.skin()
-    edge = F.crotch + 0.055 * k
+    edge = F.crotch + 0.075 * k
     sh = F.shoulder
     wide = max(0.05, 0.27 * sh[0] / k)
 
@@ -611,9 +612,19 @@ def jersey(F):
         front = m.a["n"][:, 2] > 0.2
         vee = np.where(front, np.maximum((np.abs(p[:, 0]) - wide * k * np.clip((p[:, 1] - yv) / (top - yv), 0, 1)) * 0.85, yv - p[:, 1]), 1.0)
         neck = np.minimum(F.neckline(p, wide, front=0.02, low=0.10), vee)
-        c = np.array([sh[0] + 0.012 * k, sh[1] - 0.040 * k, sh[2]])          # an egg around the root of the arm
-        q = np.sqrt(((np.abs(p[:, 0]) - c[0]) / 0.052) ** 2 + ((p[:, 1] - c[1]) / 0.088) ** 2 + ((p[:, 2] - c[2]) / 0.080) ** 2) / k
-        return neck, np.minimum((q - 1) * 0.06 * k, (0.35 - m.a["arm"]) * 0.2)
+        # the arm hole is one flat cut: from the point of the shoulder down and a little inward to under the arm pit,
+        # rounded off below. A flat cut through a rounded body gives an edge with no kinks in it.
+        top, low = np.array([sh[0] - 0.004 * k, sh[1] + 0.04 * k]), np.array([sh[0] - 0.05 * k, sh[1] - 0.125 * k])
+        t = (low - top) / np.linalg.norm(low - top)
+        inward = np.array([t[1], -t[0]]) * np.sign(-t[1])                    # across the cut, toward the chest
+        if inward[0] > 0:
+            inward = -inward
+        rel = np.stack([np.abs(p[:, 0]), p[:, 1]], 1) - top
+        flat = rel @ inward
+        under = low[1] - p[:, 1]
+        r = 0.035 * k
+        hole = r * np.log(np.exp(np.clip(flat / r, -20, 20)) + np.exp(np.clip(under / r, -20, 20))) - r * np.log(2) * 0   # a smooth "either"
+        return neck, np.minimum(hole, (0.6 - m.a["arm"]) * 0.2)
 
     def cut(m):
         neck, arms = rims(m)
@@ -622,7 +633,7 @@ def jersey(F):
     m.clip(cut(m))
     high = smoothstep(sh[1] - 0.10 * k, sh[1] - 0.02 * k, m.v[:, 1])    # over the shoulders it lies on them
     F.shell(m, (0.022 - 0.012 * high) * k, rest=0.005 * k, rounds=6)
-    F.hang(m, F.sides(m, 0), F.spine + [0, edge, 0], F.spine + [0, F.neck[1], 0], top=F.chest - edge, decay=0.99, even=0.2 * k, ease=EASE * 0.93)
+    F.hang(m, F.sides(m, 0), F.spine + [0, edge, 0], F.spine + [0, F.neck[1], 0], top=F.chest - edge, decay=0.99, even=0.06 * k, ease=EASE * 0.8)
     m.smooth(2)
     clear(m, F.tree, 0.005)
     F.hangs_from_torso(m)
@@ -632,10 +643,19 @@ def jersey(F):
     low = smoothstep(edge + 0.22 * k, edge + 0.02 * k, m.v[:, 1])
     F.ripples(m, 0.005 * k * low, m.v[:, 0] * 0.6 + m.v[:, 1] * 0.25, wave=0.06 * k, seed=0.4)
     clear(m, F.tree, 0.004)
-    F.over_trousers(m)
+    F.over_trousers(m, 0.7)
     F.arm_room(m)
     m.smooth(2, 0.4)
     clear(m, F.tree, 0.007, rounds=2)
+    # the edges of the neck and the arm holes: drawn into even curves, and over the shoulders laid down on the body
+    rim = m.border() & (m.v[:, 1] > edge + 0.03 * k)
+    m.smooth(6, 0.5, keep=rim.astype(float))
+    for i in np.nonzero(rim & (m.v[:, 1] > sh[1] - 0.07 * k))[0]:
+        loc, nrm, _, d = F.tree.find_nearest(Vector(m.v[i]))
+        m.v[i] = np.array(loc) + np.array(nrm) * 0.006 * k
+    near = m.border()
+    m.smooth(3, 0.5, keep=(~near).astype(float) * smoothstep(sh[1] - 0.12 * k, sh[1] - 0.04 * k, m.v[:, 1]), hold_border=False)
+    clear(m, F.tree, 0.005)
     e, n = m.edges()
     e = e[(n == 1) & (m.v[e, 1].min(1) > edge + 0.03 * k)]         # the open edges of the neck and the arm holes
     along_edge = np.concatenate([m.v[e[:, 0]] * (1 - t) + m.v[e[:, 1]] * t for t in (0, 0.25, 0.5, 0.75)])
@@ -645,7 +665,7 @@ def jersey(F):
     box_uv(m, TILE * 0.75)
     tree = m.tree()
     a = F.spine + [0, edge, 0]
-    hem(F, m, F.loop_near(m, a), a, a - [0, 1, 0], [0.025 * k, 0.05 * k, 0.075 * k], least=0.03 * k)
+    hem(F, m, F.loop_near(m, a), a, a - [0, 1, 0], [0.012 * k, 0.024 * k, 0.036 * k], least=0.022 * k)
     # the number, front and back
     for z, turn, y0, tall in ((1.0, 1, F.neck[1] - 0.345 * k, 0.15 * k), (-1.0, -1, F.neck[1] - 0.31 * k, 0.19 * k)):
         def digit(u, v):
@@ -1217,7 +1237,7 @@ OUTFITS = [      # what each wears: piece, or piece:number of its shade
     dict(name="Fresh", wears=["tee:1", "shorts:3", "shoes", "cap:3", "chain:1"]),
 ]
 SLEEVES = ("hoodie", "tee")         # tops whose sleeves you see on your own arms
-MARGIN = {"hoodie": 0.02, "tee": 0.045, "jersey": 0.045, "pants": 0.02, "shorts": 0.05, "shoes": 0.0, "mask": 0.012}
+MARGIN = {"hoodie": 0.02, "tee": 0.02, "jersey": 0.045, "pants": 0.02, "shorts": 0.05, "shoes": 0.0, "mask": 0.012}
 
 
 def number(path):
