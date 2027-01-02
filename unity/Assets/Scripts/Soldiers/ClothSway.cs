@@ -15,7 +15,7 @@ namespace DeadSix
     public class ClothSway : MonoBehaviour
     {
         const float Long = 0.4f;                    // metres from where it hangs to the hem
-        const float Out = 0.24f, In = 0.035f;       // how far it swings away from the body and into it: the sine of the angle
+        const float Out = 0.09f, In = 0.035f;        // how far it swings away from the body and into it: the sine of the angle
         const float Aside = 0.14f;
         const float Damp = 5.5f;                    // cloth is light and drags in the air: it settles in well under a second
         const float Pull = 9.81f;

@@ -23,6 +23,8 @@ import json, os, shutil, sys
 import numpy as np
 import bpy              # only for the mathutils that comes with it
 from mathutils import Vector
+from scipy.spatial import cKDTree
+from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cloth_mesh import Body, Mesh, clear, room, smoothstep, along, box_uv, grid, tube, write
 
@@ -53,6 +55,19 @@ def plain(name, color, rough=0.5, metal=0.0, weave=None):
     if weave:
         m["normalTexture"] = f"{weave}_normal.jpg"
     return m
+
+
+# how the arms hang when a body just stands in the game (SoldierBody): the upper arm and the forearm of the left arm, as
+# directions in the model's own space (x to its left, y up, z ahead). Measured with tools/soldier/clothes_clip.py's frames.
+ARMS_DOWN = {"man": ((0.21, -0.90, -0.38), (0.03, -0.90, 0.43)), "woman": ((0.16, -0.98, -0.09), (0.0, -0.89, 0.46))}
+
+
+def turn(a, b):
+    """The smallest turn that takes direction a to direction b."""
+    a = np.asarray(a, float) / np.linalg.norm(a); b = np.asarray(b, float) / np.linalg.norm(b)
+    v = np.cross(a, b); c = float(a @ b)
+    x = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + x + x @ x / (1 + c)
 
 
 class Fit:
@@ -91,6 +106,52 @@ class Fit:
         self.hair = {}                                                   # piece -> hair mesh -> which of its points are under it
         self.tops = {}                                                   # the cloth a chain lies on: thin tops, thick tops
         self.trousers = None
+
+    def arms_down(self):
+        """The skin of both arms as they hang when the body stands in the game, as a tree to keep cloth away from."""
+        if getattr(self, "_down", None) is None:
+            b = self.body
+            v = b.v.copy()
+            fore = b.share("lowerarm", "wrist", "finger", "metacarpal") > 0.5
+            arm = b.a["arm"] > 0.5
+            for s, side in ((".L", 1.0), (".R", -1.0)):
+                sel = arm & (b.v[:, 0] * side > 0)
+                sh, el, wr = b.at["upperarm01" + s], b.at["lowerarm01" + s], b.at["wrist" + s]
+                up, low = (np.array(d) * [side, 1, 1] for d in ARMS_DOWN[self.sex])
+                r1 = turn(el - sh, up)
+                v[sel] = (v[sel] - sh) @ r1.T + sh
+                el2 = sh + r1 @ (el - sh)
+                r2 = turn(r1 @ (wr - el), low)
+                f = sel & fore
+                v[f] = (v[f] - el2) @ r2.T + el2
+            faces = b.f[arm[b.f].all(1)]
+            self._down = BVHTree.FromPolygons([Vector(x) for x in v], faces.tolist())
+        return self._down
+
+    def arm_room(self, m, gap=0.012, only=None):
+        """The trunk of a top makes way for the arms hanging at the sides: where an arm would lie in the cloth, or through
+        it, the cloth is drawn in toward the body until the arm is clear. The skin still wins, so nothing goes under it."""
+        tree = self.arms_down()
+        k = self.k
+        sel = (m.a["arm"] < 0.3) & (m.v[:, 1] < self.shoulder[1] - 0.03 * k)
+        if only is not None:
+            sel &= only
+        moved = np.zeros(len(m.v))
+        for i in np.nonzero(sel)[0]:
+            p = m.v[i].copy()
+            way = np.array([p[0], 0, p[2] - self.spine[2]])
+            n = np.linalg.norm(way)
+            if n < 0.03:
+                continue
+            way /= n
+            for _ in range(24):
+                loc, nrm, _, d = tree.find_nearest(Vector(p), 0.06)
+                if loc is None or ((Vector(p) - loc).dot(nrm) > 0 and d > gap * k):
+                    break
+                p -= way * 0.004
+            moved[i] = np.linalg.norm(p - m.v[i])
+            m.v[i] = p
+        return moved
 
     def over_trousers(self, m):
         """A top hangs over the trousers, never through them: below the waistband it keeps further from the body than they do."""
@@ -491,7 +552,8 @@ def tee(F):
     k = F.k
     m = F.skin()
     edge = F.crotch + 0.055 * k
-    cut = lambda m: np.minimum.reduce([m.v[:, 1] - edge, F.neckline(m.v, 0.070, front=0.016), np.where(m.a["arm"] > 0.2, 0.185 * k - m.a["ds"], 1.0)])
+    reach = 0.48 * np.linalg.norm(F.body.at["lowerarm01.L"] - F.shoulder)    # the sleeve ends well above the elbow, so a bent forearm stays out of it
+    cut = lambda m: np.minimum.reduce([m.v[:, 1] - edge, F.neckline(m.v, 0.070, front=0.016), np.where(m.a["arm"] > 0.2, reach - m.a["ds"], 1.0)])
     F.cover["tee"] = cut(F.body)
     m.clip(cut(m))
     arm = m.a["arm"]
@@ -507,6 +569,9 @@ def tee(F):
     F.ripples(m, 0.007 * k * low, m.v[:, 0] * 0.6 + m.v[:, 1] * 0.25, wave=0.06 * k, seed=2.1)       # it hangs in soft upright folds
     clear(m, F.tree, 0.004)
     F.over_trousers(m)
+    F.arm_room(m)
+    m.smooth(2, 0.4, keep=(m.a["arm"] < 0.3).astype(float))
+    clear(m, F.tree, 0.006, rounds=2)
     F.seams(m, 2)
     box_uv(m, TILE)
     tree = F.tops["thin"] = m.tree()
@@ -523,7 +588,7 @@ def tee(F):
     for s in (".L", ".R"):
         sh, el = F.body.at["upperarm01" + s], F.body.at["lowerarm01" + s]
         t = (el - sh) / np.linalg.norm(el - sh)
-        hem(F, m, F.loop_near(m, sh + t * 0.185 * k), sh, el, [0.205 * k, 0.225 * k], least=0, lip=0.97)
+        hem(F, m, F.loop_near(m, sh + t * reach), sh, el, [reach + 0.02 * k, reach + 0.04 * k], least=0, lip=0.97)
     n0 = np.array([0, F.neck[1] - 0.2, F.neck[2] + 0.016 * k])
     F.band(m, F.loop_near(m, F.neck + [0, 0.0, 0]), [F.toward(n0, n0 + [0, 1, 0], 0.93, 0.006 * k), F.toward(n0, n0 + [0, 1, 0], 0.86, 0.013 * k), F.toward(n0, n0 + [0, 1, 0], 0.80, 0.008 * k)], 1, least=0.004 * k, ridges=6)
     return m, [cloth("Main", (236, 236, 232), rough=0.9), cloth("Main2", (228, 228, 224), "rib"), cloth("Main3", (196, 196, 192)),
@@ -532,45 +597,57 @@ def tee(F):
 
 
 def jersey(F):
-    """A basketball jersey: no sleeves, wide arm holes, a scooped neck, a number."""
+    """A basketball jersey: wide shoulders, snug arm holes, a V neck, piping, a number. Worn loose over the shorts."""
     k = F.k
     m = F.skin()
     edge = F.crotch + 0.055 * k
     sh = F.shoulder
-    wide = 0.082
-    hole = min(0.075 * k, sh[0] - (wide + 0.045) * k)
+    wide = max(0.05, 0.27 * sh[0] / k)
+
+    def rims(m):
+        """Metres inside the neck's edge and inside the arm holes' edge."""
+        p = m.v
+        yv, top = F.neck[1] - 0.15 * k, F.neck[1] + 0.02 * k
+        front = m.a["n"][:, 2] > 0.2
+        vee = np.where(front, np.maximum((np.abs(p[:, 0]) - wide * k * np.clip((p[:, 1] - yv) / (top - yv), 0, 1)) * 0.85, yv - p[:, 1]), 1.0)
+        neck = np.minimum(F.neckline(p, wide, front=0.02, low=0.10), vee)
+        c = np.array([sh[0] + 0.012 * k, sh[1] - 0.040 * k, sh[2]])          # an egg around the root of the arm
+        q = np.sqrt(((np.abs(p[:, 0]) - c[0]) / 0.052) ** 2 + ((p[:, 1] - c[1]) / 0.088) ** 2 + ((p[:, 2] - c[2]) / 0.080) ** 2) / k
+        return neck, np.minimum((q - 1) * 0.06 * k, (0.35 - m.a["arm"]) * 0.2)
 
     def cut(m):
-        pit = np.hypot(np.abs(m.v[:, 0]) - sh[0], m.v[:, 1] - (sh[1] - 0.045 * k)) - hole
-        arms = np.minimum(pit, (0.22 - m.a["arm"]) * 0.2)
-        return np.minimum.reduce([m.v[:, 1] - edge, F.neckline(m.v, wide, front=0.03, low=0.13), arms])
+        neck, arms = rims(m)
+        return np.minimum.reduce([m.v[:, 1] - edge, neck, arms])
     F.cover["jersey"] = cut(F.body)
     m.clip(cut(m))
-    F.shell(m, 0.022 * k, rest=0.005 * k, rounds=6)
-    F.hang(m, F.sides(m, 0), F.spine + [0, edge, 0], F.spine + [0, F.neck[1], 0], top=F.chest - edge, decay=0.99, even=0.2 * k, ease=EASE)
+    high = smoothstep(sh[1] - 0.10 * k, sh[1] - 0.02 * k, m.v[:, 1])    # over the shoulders it lies on them
+    F.shell(m, (0.022 - 0.012 * high) * k, rest=0.005 * k, rounds=6)
+    F.hang(m, F.sides(m, 0), F.spine + [0, edge, 0], F.spine + [0, F.neck[1], 0], top=F.chest - edge, decay=0.99, even=0.2 * k, ease=EASE * 0.93)
     m.smooth(2)
     clear(m, F.tree, 0.005)
-    F.hangs_from_torso(m, sleeved=False)
+    F.hangs_from_torso(m)
     F.sway(m, edge)
     m.halve()
     m.smooth(1, 0.35)
     low = smoothstep(edge + 0.22 * k, edge + 0.02 * k, m.v[:, 1])
-    F.ripples(m, 0.007 * k * low, m.v[:, 0] * 0.6 + m.v[:, 1] * 0.25, wave=0.06 * k, seed=0.4)
+    F.ripples(m, 0.005 * k * low, m.v[:, 0] * 0.6 + m.v[:, 1] * 0.25, wave=0.06 * k, seed=0.4)
     clear(m, F.tree, 0.004)
     F.over_trousers(m)
-    m.divide(0.034 * k - F.side_line(m), 1, only=[0])                   # a panel down each side
+    F.arm_room(m)
+    m.smooth(2, 0.4)
+    clear(m, F.tree, 0.007, rounds=2)
+    e, n = m.edges()
+    e = e[(n == 1) & (m.v[e, 1].min(1) > edge + 0.03 * k)]         # the open edges of the neck and the arm holes
+    along_edge = np.concatenate([m.v[e[:, 0]] * (1 - t) + m.v[e[:, 1]] * t for t in (0, 0.25, 0.5, 0.75)])
+    m.a["rim"] = cKDTree(along_edge).query(m.v)[0]                      # metres from them, for the piping
+    m.divide(0.011 * k - m.a["rim"], 1, only=[0])                        # piping around the neck and the arm holes
+    m.divide(0.016 * k - F.side_line(m), 1, only=[0])                   # a stripe down each side
     box_uv(m, TILE * 0.75)
     tree = m.tree()
     a = F.spine + [0, edge, 0]
     hem(F, m, F.loop_near(m, a), a, a - [0, 1, 0], [0.025 * k, 0.05 * k, 0.075 * k], least=0.03 * k)
-    # trim around the neck and the arm holes
-    n0 = np.array([0, F.neck[1] - 0.2, F.neck[2] + 0.03 * k])
-    F.band(m, F.loop_near(m, F.neck + [0, -0.03, 0.03]), [F.toward(n0, n0 + [0, 1, 0], 0.93, 0.004 * k), F.toward(n0, n0 + [0, 1, 0], 0.87, 0.008 * k), F.toward(n0, n0 + [0, 1, 0], 0.84, 0.002 * k)], 1, least=0.004 * k, ridges=6)
-    for side in (1, -1):
-        c = np.array([side * sh[0], sh[1] - 0.045 * k, sh[2]])
-        F.band(m, F.loop_near(m, c), [F.toward(c, c + [0, 0, 1], 0.93), F.toward(c, c + [0, 0, 1], 0.87), F.toward(c, c + [0, 0, 1], 0.82)], 1, least=0, ridges=6)
     # the number, front and back
-    for z, turn, y0, tall in ((1.0, 1, F.neck[1] - 0.30 * k, 0.15 * k), (-1.0, -1, F.neck[1] - 0.31 * k, 0.19 * k)):
+    for z, turn, y0, tall in ((1.0, 1, F.neck[1] - 0.345 * k, 0.15 * k), (-1.0, -1, F.neck[1] - 0.31 * k, 0.19 * k)):
         def digit(u, v):
             x, y = turn * (u - 0.5) * tall * 0.62, y0 + v * tall
             hit = tree.ray_cast(Vector((x, y, z)), Vector((0, 0, -z)), 3.0)
@@ -1140,7 +1217,7 @@ OUTFITS = [      # what each wears: piece, or piece:number of its shade
     dict(name="Fresh", wears=["tee:1", "shorts:3", "shoes", "cap:3", "chain:1"]),
 ]
 SLEEVES = ("hoodie", "tee")         # tops whose sleeves you see on your own arms
-MARGIN = {"hoodie": 0.02, "tee": 0.045, "jersey": 0.03, "pants": 0.02, "shorts": 0.05, "shoes": 0.0, "mask": 0.012}
+MARGIN = {"hoodie": 0.02, "tee": 0.045, "jersey": 0.045, "pants": 0.02, "shorts": 0.05, "shoes": 0.0, "mask": 0.012}
 
 
 def number(path):
