@@ -48,6 +48,7 @@ static partial class Program
                 case "crawl-picture": CrawlPictures(args[1]); break;
                 case "hud-picture": HudPictures(args[1]); break;
                 case "debug-picture": DebugPictures(args[1]); break;
+                case "models-picture": ModelsPictures(args[1]); break;
                 case "inject-outside": InjectOutside(args[1]); break;
                 case "inject-picture": InjectPictures(args[1], args.Length > 2 ? args[2] : "m4"); break;
                 case "bandage-picture": BandagePictures(args[1], args.Length > 2 ? args[2] : "m4", args.Length > 3 ? args[3] : "", args.Length > 4 ? int.Parse(args[4]) : 22); break;
@@ -262,7 +263,7 @@ static partial class Program
         Wait(0.2f);
         var menu = Only<DebugMenu>();
         Expect(menu && menu.Open && !Controls.enabled, "F1 opens the debug menu on the range");
-        Expect(string.Join(", ", menu.Categories) == "Player, Zombies, Perks, Graphics, Motion, Tuning", "the categories of the range: " + string.Join(", ", menu.Categories));
+        Expect(string.Join(", ", menu.Categories) == "Player, Zombies, Perks, Models, Graphics, Motion, Tuning", "the categories of the range: " + string.Join(", ", menu.Categories));
         void Do(string words)
         {
             Expect(menu.Find(words), "there's a button " + words);
@@ -297,6 +298,148 @@ static partial class Program
         Press(Key.F1);
         Wait(0.2f);
         Expect(!menu.Open && Controls.enabled, "F1 closes it");
+        FreeCamAndModels(menu, Do, null);
+    }
+
+    /// <summary>The camera that flies on its own, and player models in any clothes to look at. folder: pictures of it go there.</summary>
+    static void FreeCamAndModels(DebugMenu menu, Action<string> Do, string folder)
+    {
+        var p = Only<Player>();
+        void Open(bool open)
+        {
+            Press(Key.F1);
+            Wait(0.2f);
+            Expect(menu.Open == open, open ? "the menu opens" : "the menu closes");
+        }
+        void Next(string what, int times = 1)
+        {
+            // the > of the row that starts with these words
+            var label = menu.GetComponentsInChildren<UnityEngine.UI.Text>(true).First(t => t.text == what);
+            var row = menu.GetComponentsInChildren<UnityEngine.UI.Button>(true).Where(b => b.transform.parent == label.transform.parent && Mathf.Abs(((RectTransform)b.transform).anchoredPosition.y - label.rectTransform.anchoredPosition.y) < 1f);
+            var next = row.First(b => b.GetComponentInChildren<UnityEngine.UI.Text>().text == ">");
+            for (var i = 0; i < times; i++)
+                next.onClick.Invoke();
+        }
+        Open(true);
+        // ------------------------------------------------------------ models
+        Do("Spawn in front of you");
+        Expect(Mannequin.Here.Count == 1 && Mannequin.Here[0].GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(k => k.name.StartsWith("hoodie")), "a man in the first outfit stands there");
+        var first = Mannequin.Here[0];
+        Expect(Vector3.Distance(first.Feet, p.transform.position) is > 2f and < 5f && Vector3.Dot(first.transform.forward, p.transform.position - first.Feet) > 0f, "in front of you, facing you");
+        Expect(!Shootables.All.Contains(first), "bullets pass through it");
+        Next("Body");
+        Next("Outfit", Wardrobe.Outfits.Length);          // round to none
+        Do("Spawn in front of you");
+        var bare = Mannequin.Here[1];
+        Expect(bare.GetComponentsInChildren<SkinnedMeshRenderer>(true).All(k => !k.TryGetComponent<Covered>(out _)) && bare.Model.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(k => k.sharedMesh && k.sharedMesh.name.ToLowerInvariant().Contains("woman") || k.name.ToLowerInvariant().Contains("woman")) || SoldierLooks.Get("woman").body == "woman", "then the woman in nothing but her underwear");
+        Expect(Vector3.Distance(bare.Feet, first.Feet) > 0.8f, "next to the first, not inside him");
+        Next("Pose");
+        Wait(0.5f);
+        Expect(Mannequin.Here.All(m => (m.now.doing & Doing.HandsUp) != 0), "a new pose is taken by the ones that are there too");
+        Next("Pose");
+        Wait(0.5f);
+        Expect(Mannequin.Here.All(m => m.now.gun == "jericho" && (m.now.doing & Doing.Aim) != 0), "such as aiming a pistol");
+        Do("Every outfit in a row");
+        Expect(Mannequin.Here.Count == 2 + Wardrobe.Outfits.Length + 1, $"every outfit in a row: {Mannequin.Here.Count - 2} more");
+        Do("Remove all");
+        Wait(0.1f);
+        Expect(Mannequin.Here.Count == 0 && !Only<Mannequin>(), "and all are gone again");
+        // a mix of your own: the hoodie in its third colour, and shorts
+        var top = "No top";
+        Expect(menu.Find("Spawn these pieces"), "pieces can be chosen one by one");
+        var tops = menu.GetComponentsInChildren<UnityEngine.UI.Text>(true).First(t => t.text == top);
+        var pick = menu.GetComponentsInChildren<UnityEngine.UI.Button>(true).Where(b => b.transform.parent == tops.transform.parent && Mathf.Abs(((RectTransform)b.transform).anchoredPosition.y - tops.rectTransform.anchoredPosition.y) < 1f).ToArray();
+        pick.First(b => b.GetComponentInChildren<UnityEngine.UI.Text>().text == ">").onClick.Invoke();
+        var colour = pick.First(b => b.GetComponentInChildren<UnityEngine.UI.Text>().text == "Colour");
+        colour.onClick.Invoke();
+        colour.onClick.Invoke();
+        Expect(tops.text == "Hoodie   3/6", "the hoodie in its third colour: " + tops.text);
+        Do("On both bodies");
+        Expect(Mannequin.Here.Count == 2 && Mannequin.Here.All(m => m.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(k => k.name.StartsWith("hoodie")) && !m.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(k => k.name.StartsWith("pants"))), "the man and the woman in just that hoodie");
+        Next("Pose", Mannequin.Poses.Length - 2);       // standing again
+        if (folder != null)
+        {
+            Do("Remove all");
+            Next("Body");                               // the man
+            Do("Every outfit in a row");
+            Next("Body");
+            menu.Go("Models");
+            Picture.Write($"{folder}/debug-Models.json");
+        }
+        // ------------------------------------------------------------ the free camera
+        Do("Free camera:  off");
+        Open(false);
+        Wait(0.2f);
+        var cam = Camera.main;
+        Expect(FreeCam.On && cam && cam != p.view && Only<ThirdPerson>() && Only<ThirdPerson>().Me.Model.gameObject.activeInHierarchy, "the free camera is on, and you stand there whole");
+        var stood = p.transform.position;
+        var from = cam.transform.position;
+        Expect(Vector3.Distance(from, p.view.transform.position) < 0.5f, "it starts at your eyes");
+        Keyboard.current[Key.W].Set(true);
+        Wait(1f);
+        Keyboard.current[Key.W].Set(false);
+        Keyboard.current[Key.Space].Set(true);
+        Wait(0.5f);
+        Keyboard.current[Key.Space].Set(false);
+        var flown = cam.transform.position - from;
+        Expect(Vector3.Dot(flown, p.view.transform.forward) > 2f && flown.y > 1f, $"W flies it forward and Space up: {flown}");
+        Expect(Vector3.Distance(p.transform.position, stood) < 0.05f && !Controls.enabled, "while you stay where you are");
+        Mouse.current.delta.v = new Vector2(200f, 0f);
+        Mini.Frame(Frame);
+        Wait(0.1f);
+        Expect(Vector3.Angle(cam.transform.forward, p.view.transform.forward) > 20f, "the mouse turns the camera, not you");
+        Press(Key.P);
+        Expect(FreeCam.On && Only<ThirdPerson>(), "P does nothing meanwhile");
+        if (folder != null)
+        {
+            var row = Mannequin.Here;
+            var mid = row[0].Feet * 0.5f + row[row.Count - 1].Feet * 0.5f;
+            Picture.Write($"{folder}/models_row.json", mid + (p.transform.position - mid).normalized * 3.4f + Vector3.up * 1.3f, mid + Vector3.up * 0.95f, 55f);
+            Picture.Write($"{folder}/models_close.json", row[2].Feet + row[2].transform.forward * 1.1f + Vector3.up * 1.45f + row[2].transform.right * 0.3f, row[2].Feet + Vector3.up * 1.35f, 45f);
+            Picture.Write($"{folder}/freecam.json");
+        }
+        Open(true);
+        Do("Hide the HUD:  off");
+        Expect(Hud.Hidden && !Only<Hud>().GetComponent<Canvas>().enabled, "the HUD can be hidden");
+        Do("Hide the HUD:  ON");
+        Expect(!Hud.Hidden, "and shown");
+        Do("Free camera:  ON");
+        Open(false);
+        Wait(0.2f);
+        Expect(!FreeCam.On && Camera.main == p.view && !Only<ThirdPerson>() && !Only<FreeCam>() && Controls.enabled, "off again, you look out of your own eyes and can move");
+        // from third person it goes back to third person
+        Press(Key.P);
+        Wait(0.1f);
+        Open(true);
+        Do("Free camera:  off");
+        Do("Free camera:  ON");
+        Open(false);
+        Wait(0.2f);
+        Expect(Only<ThirdPerson>() && Camera.main != p.view && ThirdPerson.wanted, "from over your shoulder it goes back over your shoulder");
+        Press(Key.P);
+        Wait(0.1f);
+        Mannequin.Clear();
+        Wait(0.1f);
+    }
+
+    /// <summary>For picture.mjs: the category Models, a row of every outfit and the view of the free camera.</summary>
+    static void ModelsPictures(string folder)
+    {
+        UnityEngine.SceneManagement.SceneManager.LoadScene("Range");
+        Until("the range starts", () => Controls.enabled && Only<Player>());
+        Wait(0.5f);
+        Press(Key.F1);
+        Wait(0.2f);
+        var menu = Only<DebugMenu>();
+        Press(Key.F1);
+        Wait(0.2f);
+        FreeCamAndModels(menu, words =>
+        {
+            Expect(menu.Find(words), "there's a button " + words);
+            menu.GetComponentsInChildren<UnityEngine.UI.Button>().First(b => b.GetComponentInChildren<UnityEngine.UI.Text>().text == words).onClick.Invoke();
+            Wait(0.1f);
+        }, folder);
+        Console.WriteLine("pictures of the models are in " + folder);
     }
 
     /// <summary>The wooden targets have the health of a player, fall over without it, and stand up again. Shot with a real gun.</summary>

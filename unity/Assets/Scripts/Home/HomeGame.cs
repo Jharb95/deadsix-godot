@@ -210,6 +210,7 @@ namespace DeadSix
                     if (s.n > 0)
                         hud.Say("Your stash is full");
                 }, "What you choose here goes in your stash");
+                DebugTools.Models(debug, player);
                 DebugTools.Graphics(debug);
                 DebugTools.Tuning(debug, hud.Say);
                 debug.Close("Close  (F1)", () => Menu(false));

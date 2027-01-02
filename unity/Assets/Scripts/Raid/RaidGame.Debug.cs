@@ -49,6 +49,7 @@ namespace DeadSix
             debug.Switch("Infinite ammo", () => guns.endlessMag, on => guns.endlessMag = on);
             debug.Switch("Fly / noclip (Space up, C down)", () => player.move.flying, player.move.Fly);
             debug.Switch("Third person", () => FromBehind, on => FromBehind = on, true);
+            DebugTools.Camera(debug, this, player);
             debug.Switch("Computer players don't see you", () => unseen, on => unseen = on);
             debug.Row(("Full health", () => v.health = v.Most), ("Full armor", () =>
             {
@@ -145,6 +146,7 @@ namespace DeadSix
             }));
 
             RaidDebug.Items(debug, Get);
+            DebugTools.Models(debug, player);
             DebugTools.Graphics(debug);
             DebugTools.Tuning(debug, hud.Say);
             debug.Close("Close  (F1)", CloseMenu);

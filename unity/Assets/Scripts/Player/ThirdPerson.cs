@@ -108,11 +108,18 @@ namespace DeadSix
             }
             if (player.guns.Wears != worn)
                 Dress();
-            Show(player.alive && !player.move.seat && !Car.Mine);
+            Show(FreeCam.On || player.alive && !player.move.seat && !Car.Mine);
             if (!Showing)
                 return;
             me.now = SoldierState.Of(player);
             me.transform.SetPositionAndRotation(me.now.at, Quaternion.Euler(0, me.now.yaw, 0));        // it's your own computer: nothing to smooth
+            if (FreeCam.On)
+            {
+                // the camera flies on its own, and you see all of yourself from wherever it is
+                me.Model.gameObject.SetActive(!me.Sits);
+                FreeCam.Place(cam);
+                return;
+            }
 
             if (Controls.SwapShoulder)
                 left = !left;
