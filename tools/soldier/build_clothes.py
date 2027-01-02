@@ -27,6 +27,7 @@ from scipy.spatial import cKDTree
 from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cloth_mesh import Body, Mesh, clear, room, smoothstep, along, box_uv, grid, tube, write
+import build_shoes
 
 ARGS = sys.argv[1:]
 FOLDER = os.path.abspath(next(a for a in ARGS if not a.startswith("--")))
@@ -739,178 +740,13 @@ def shorts(F):
     return m, [cloth("Main", (150, 24, 30), "mesh", 0.9, "mesh_albedo.jpg"), cloth("Main2", (130, 20, 26), "rib"), cloth("Trim", (238, 238, 234), "mesh", 0.9, "mesh_albedo.jpg")]
 
 
-def shoes(F):
-    """High-top sneakers, built as a shoe is: a rubber cupsole with a wall and a tread, a leather upper lasted onto it with a
-    rounded toe box, an opening for the ankle with a padded collar, a tongue under crossed laces, and panels sewn on top
-    (toe cap, heel counter, eyestays, a stripe). The foot inside isn't drawn. The game stands every soldier 2 cm above the
-    floor (Soldier.Sole), so the sole goes down that far."""
-    k = F.k
-    b = F.body
-    DROP = 0.02
-    collar = F.ankle + 0.058 * k                                          # body height of the collar's edge
-    F.cover["shoes"] = F.no_hands(b, collar - 0.010 * k - b.v[:, 1])
-    whole = None
-    n, J = 40, 8
-    for s in (".L", ".R"):
-        A = b.at["foot" + s]
-        fwd = b.at["toe2-1" + s] - A
-        fwd[1] = 0; fwd /= np.linalg.norm(fwd)
-        lat = np.cross([0, 1.0, 0], fwd)
-        P = lambda s_, r, y: A * [1, 0, 1] + fwd * s_ + lat * r + np.array([0, y - DROP, 0])
-        mine = ((b.v[:, 0] > 0) == (s == ".L")) & (b.a["leg"] > 0.5)
-        sel = mine & (b.v[:, 1] < collar + 0.03)
-        p = b.v[sel] - A
-        ps, pr, py = p @ fwd, p @ lat, b.v[sel][:, 1] + DROP
-        Hc = collar + DROP
-        s0, s1 = ps.min() - 0.012 * k, ps.max() + 0.016 * k
-        t = np.linspace(0, 1, n)
-        u = 0.65 * t + 0.35 * (0.5 - 0.5 * np.cos(np.pi * t))                # more slices at the heel and the toe, where it turns
-        at = s0 + (s1 - s0) * u
-        lo, hi, tall = np.zeros(n), np.zeros(n), np.zeros(n)
-        for i, x in enumerate(at):
-            near = np.abs(ps - x) < 0.013 * k
-            if not near.any():
-                near = np.abs(ps - x) <= np.abs(ps - x).min() + 0.004
-            lo[i], hi[i], tall[i] = pr[near].min(), pr[near].max(), py[near].max()
-        for _ in range(3):
-            for arr in (lo, hi, tall):
-                arr[1:-1] = (arr[:-2] + 2 * arr[1:-1] + arr[2:]) / 4
-        mid, half = (lo + hi) / 2, (hi - lo) / 2 + 0.009 * k
-        ball = int(np.argmax(np.where((u > 0.5) & (u < 0.75), half, 0)))     # toes narrow to a point; a toe box doesn't
-        fore = smoothstep(u[ball], u[ball] + 0.1, u)
-        half = np.maximum(half, half[ball] * (1 - 0.10 * fore) * (u >= u[ball]))
-        mid = mid * (1 - fore) + (mid[ball] * 0.6 + mid[-4] * 0.4) * fore
-        heel = np.sqrt(np.clip(1 - np.clip((0.17 - u) / 0.17, 0, 1) ** 2.2, 0, 1))
-        toe = np.clip(1 - np.clip((u - 0.79) / 0.21, 0, 1) ** 2.3, 0, 1) ** 0.5
-        end = np.maximum(heel * toe, 0.06)
-        half = half * end
-        # the leg where it comes out of the shoe
-        leg = mine & (np.abs(b.v[:, 1] + DROP - Hc) < 0.02 * k)
-        lp = b.v[leg] - A
-        ls, lr = lp @ fwd, lp @ lat
-        lc, la, lw, lm = (ls.min() + ls.max()) / 2, (ls.max() - ls.min()) / 2 + 0.013 * k, (lr.max() - lr.min()) / 2 + 0.011 * k, (lr.min() + lr.max()) / 2
-        vamp = s1 - 0.43 * (ps.max() - ps.min())                             # where the laces start
-        slot = 0.012 * k * smoothstep(vamp, vamp - 0.02 * k, at) * (at > lc)
-        hole = lw * np.sqrt(np.clip(1 - ((at - lc) / la) ** 2, 0, 1))
-        hole = np.where(at > lc, np.maximum(hole, slot), hole)
-        hole = np.minimum(hole, half * 0.86)
-        sole = (0.034 - 0.010 * smoothstep(0.25, 0.8, u)) * k               # thicker under the heel
-        spring = 0.011 * k * smoothstep(0.70, 1.0, u) ** 1.5 + 0.004 * k * smoothstep(0.08, 0.0, u)
-        top = np.minimum(np.maximum(tall + 0.012 * k, sole + 0.044 * k), Hc - 0.010 * k * smoothstep(lc, lc + la, at)) + 0.007 * k * smoothstep(lc - la * 0.5, lc - la, at)
-        top = np.where(at < lc, np.maximum(top, Hc + 0.007 * k * smoothstep(lc - la * 0.5, lc - la, at)), top)
-        top = sole + spring + (top - sole - spring) * (0.66 + 0.34 * np.minimum(toe, 1.0) ** 1.2) * (0.85 + 0.15 * heel)
-        top = sole + spring + (top - sole - spring) * np.maximum(1 - np.clip((u - 0.84) / 0.16, 0, 1) ** 2.6, 0.02) ** 0.5     # the toe rounds down to the sole
-        centre = mid + (lm - mid) * smoothstep(lc + la * 1.5, lc, at)       # the opening sits over the leg, not over the sole
-
-        # ---- the sole: loops of its outline, bottom to top
-        levels = [(0.0, 0.90, 4), (0.12, 0.985, 4), (0.26, 1.0, 0), (0.50, 1.0, 0), (0.54, 0.972, 0), (0.62, 0.972, 0), (0.66, 1.0, 0), (1.0, 1.0, 0), (1.02, 0.955, 0)]
-        pts, f, mat = [], [], []
-        for frac, q, _ in levels:
-            for i in list(range(n)) + list(range(n - 1, -1, -1)):
-                sg = 1 if len(pts) % (2 * n) < n else -1
-                pts.append(P(at[i] + (0.004 * k * (1 - q) * (-1 if u[i] < 0.5 else 1)), mid[i] + sg * half[i] * q, frac * sole[i] + spring[i]))
-        N = 2 * n
-        for l in range(len(levels) - 1):
-            for j in range(N):
-                a_, c_ = l * N + j, l * N + (j + 1) % N
-                d_, e_ = (l + 1) * N + j, (l + 1) * N + (j + 1) % N
-                f += [[a_, c_, e_], [a_, e_, d_]]; mat += [levels[l][2]] * 2
-        for i in range(n - 1):                                               # the tread
-            a_, c_, d_, e_ = i, i + 1, N - 1 - i, N - 2 - i
-            f += [[a_, e_, c_], [a_, d_, e_]]; mat += [4, 4]
-        shoe = Mesh(np.array(pts), f, np.zeros((len(pts), 1), np.float32), mat=mat)
-        fn = shoe.face_normals()
-        if (fn * (shoe.v[shoe.f].mean(1) - shoe.v.mean(0))).sum() < 0:
-            shoe.flip()
-        box_uv(shoe, 0.08)
-
-        # ---- the upper: from the edge of the sole up and over, or up to the opening
-        def wall(sg):
-            def where(a_, c_):
-                i = a_ * (n - 1)
-                i0 = min(int(i), n - 2); ft = i - i0
-                g = lambda arr: arr[i0] * (1 - ft) + arr[i0 + 1] * ft
-                ang = c_ * np.pi / 2
-                r0, r1 = g(mid) + sg * g(half) * 0.965, g(centre) + sg * g(hole)
-                y0, y1 = g(sole) + g(spring) + 0.0005, g(top)
-                return P(g(at), r1 + (r0 - r1) * np.cos(ang) ** 0.9, y0 + (y1 - y0) * np.sin(ang) ** 0.95)
-            return where
-        sides = []
-        for sg in (1, -1):
-            g = grid(n, J + 1, wall(sg), mat=1)
-            if sg < 0:
-                g.flip()
-            sides.append(g)
-        up = sides[0].copy().join(sides[1].copy())
-        if (up.face_normals() * (up.v[up.f].mean(1) - up.v.mean(0))).sum() < 0:
-            up.flip(); [g.flip() for g in sides]
-        box_uv(up, 0.08)
-        for a_ in (0.0, 1.0):                                                # closed at the very heel and the very tip
-            loop = [wall(1)(a_, c_) for c_ in np.linspace(0, 1, J + 1)] + [wall(-1)(a_, c_) for c_ in np.linspace(1, 0, J + 1)]
-            c0 = np.mean(loop, axis=0)
-            fan = Mesh(np.array(loop + [c0]), [[len(loop), j_, (j_ + 1) % len(loop)] for j_ in range(len(loop))], np.zeros((len(loop) + 1, 1), np.float32), mat=np.full(len(loop), 1))
-            if (fan.face_normals() @ fwd).sum() * (1 if a_ else -1) < 0:
-                fan.flip()
-            box_uv(fan, 0.08)
-            up.join(fan)
-        shoe.join(up)
-        # ---- panels sewn on top of the upper
-        for g in sides:
-            nrm = g.normals()
-            quad = np.arange(len(g.f)) // 2                                  # both triangles of a square go together, so edges are straight
-            fu = (quad // J + 0.5) / (n - 1)                                 # how far along (0 heel .. 1 toe)
-            fc = (quad % J + 0.5) / J                                        # how far up
-            fs = s0 + (s1 - s0) * np.interp(fu, t, u)
-            uu = np.interp(fu, t, u)
-            for pick, m_, lift in (((uu > 0.80), 2, 0.0016), ((uu < 0.17) & (fc < 0.8), 2, 0.0016), ((uu > 0.5) & (uu <= 0.80) & (fc < 0.26), 2, 0.0014),
-                                   ((fs > lc - 0.01 * k) & (fs < vamp + 0.012 * k) & (fc > 0.66), 2, 0.0018),
-                                   ((uu < 0.06) & (fc >= 0.8), 5, 0.002)):
-                if not pick.any():
-                    continue
-                o = Mesh(g.v + nrm * lift * k, g.f[pick], np.zeros((len(g.v), 1), np.float32), mat=np.full(pick.sum(), m_))
-                o.tidy() if hasattr(o, "tidy") else None
-                box_uv(o, 0.08)
-                shoe.join(o)
-        for sg in (1, -1):                                                   # a slanted stripe on each side
-            def stripe(a_, c_, sg=sg):
-                c = 0.07 + 0.55 * a_
-                uu = 0.30 + 0.17 * (1 - c) + (c_ - 0.5) * (0.085 - 0.03 * a_)
-                return wall(sg)(float(np.interp(uu, u, t)), c) + sg * lat * 0.0022 * k
-            o = grid(9, 3, stripe, mat=5)
-            if sg < 0:
-                o.flip()
-            if (o.face_normals() @ lat).sum() * sg < 0:
-                o.flip()
-            box_uv(o, 0.08)
-            shoe.join(o)
-        # ---- the padded collar around the opening, thin along the laces
-        ring, rad = [], []
-        open_ = [i for i in range(n) if hole[i] > 0.0035 * k]
-        for sg, order in ((1, open_), (-1, open_[::-1])):
-            for i in order:
-                ring.append(P(at[i], centre[i] + sg * hole[i], top[i] + 0.001 * k))
-                rad.append((0.0075 if at[i] < lc + la * 0.8 else 0.003) * k)
-        shoe.join(tube(ring, rad, 7, mat=3, closed=True))
-        # ---- the tongue, and the laces crossed over it
-        g_ = lambda arr, x: float(np.interp(x, at, arr))
-        path = [P(x, g_(centre, x), g_(top, x) - 0.001 * k) for x in np.linspace(vamp - 0.004 * k, lc + la * 0.75, 7)]
-        lean = (path[-1] - path[-2]); lean /= np.linalg.norm(lean)
-        path += [path[-1] + (lean * 0.45 + np.array([0, 0.9, 0]) - fwd * 0.28) * 0.016 * k * j_ for j_ in (1,)]
-        shoe.join(tube(path, np.linspace(0.021, 0.029, len(path)) * k, 10, mat=3, up=tuple(-fwd), flat=0.24))
-        rows = np.linspace(vamp - 0.012 * k, lc + la * 0.55, 6)
-        eye = lambda x, sg: P(x, g_(centre, x) + sg * (g_(hole, x) + 0.008 * k), g_(top, x) - 0.0005 * k)
-        over = lambda x: P(x, g_(centre, x), g_(top, x) + 0.0062 * k)
-        for j_, x in enumerate(rows):
-            shoe.join(tube([eye(x, -1), over(x) - [0, 0.001 * k, 0], eye(x, 1)], 0.0028 * k, 5, mat=6, flat=0.5))
-            if j_ + 1 < len(rows):
-                x2 = rows[j_ + 1]
-                for sg in (1, -1):
-                    shoe.join(tube([eye(x, sg), over((x + x2) / 2), eye(x2, -sg)], 0.0026 * k, 5, mat=6, flat=0.5))
-        whole = shoe if whole is None else whole.join(shoe)
-    whole.w = b.weights_at(whole.v, F.tree)
-    return whole, [plain("Sole", (236, 234, 228), 0.8), plain("Main", (240, 240, 238), 0.55, weave="leather"), plain("Main2", (225, 225, 222), 0.55, weave="leather"),
-                   cloth("Lining", (46, 46, 50), "knit", 0.95), plain("Outsole", (64, 62, 60), 0.9), plain("Trim", (28, 28, 30), 0.5, weave="leather"),
-                   plain("Lace", (238, 238, 234), 0.9, weave="twill")]
+def sneaker(name):
+    """One design of the sneaker line (build_shoes.py), as a piece of its own."""
+    def make(F):
+        m, mats, cover = build_shoes.pair(F, build_shoes.DESIGNS[name])
+        F.cover[name] = cover
+        return m, mats
+    return make
 
 
 class Head:
@@ -1233,8 +1069,9 @@ def chain(F, over):
     return whole, [plain("Main", (255, 200, 90), 0.24, 1.0)]
 
 
-PIECES = {"pants": pants, "shorts": shorts, "hoodie": hoodie, "tee": tee, "jersey": jersey, "shoes": shoes, "cap": cap, "durag": durag, "mask": mask,
+PIECES = {"pants": pants, "shorts": shorts, "hoodie": hoodie, "tee": tee, "jersey": jersey, "cap": cap, "durag": durag, "mask": mask,
           "chain": lambda F: chain(F, "thin"), "chain_thick": lambda F: chain(F, "thick")}
+PIECES.update({name: sneaker(name) for name in build_shoes.DESIGNS})
 
 # What the game needs to know of each piece: where it's worn, which parts of the body go away with it (besides the skin under
 # it), and the colours it comes in (sRGB; the first is the one in the file). `thick`: a chain needs its wider cut over this.
@@ -1244,22 +1081,25 @@ BOOK = [
     dict(name="jersey", slot="top", label="Jersey", shades=["#96181E", "#16171A", "#27406E", "#E9E6DC", "#C8A22C"]),
     dict(name="pants", slot="bottom", label="Sweatpants", shades=["#34363C", "#16171A", "#8D8F94", "#27304A", "#7D1F26"]),
     dict(name="shorts", slot="bottom", label="Shorts", shades=["#96181E", "#16171A", "#27406E", "#8D8F94"]),
-    dict(name="shoes", slot="feet", label="Sneakers", shades=["#F0F0EE", "#16171A", "#96181E", "#27406E"]),
     dict(name="cap", slot="hat", label="Cap", without=["Hair"], shades=["#18181B", "#96181E", "#27406E", "#E9E6DC", "#2E4A36"]),
     dict(name="durag", slot="hat", label="Durag", without=["Hair"], shades=["#16161A", "#96181E", "#27406E", "#E9E6DC", "#5B2A82"]),
     dict(name="mask", slot="face", label="Ski mask", without=["Hair", "Eyebrows"], shades=["#141416", "#E9E6DC", "#7D1F26", "#2E4A36"]),
     dict(name="chain", slot="neck", label="Chain", fits=True, shades=["#FFC85A", "#D9DBDF"]),
 ]
+# every sneaker is a piece of its own for the feet. Its colourways dye each of its materials (ways), not only Main
+BOOK += [dict(name=name, slot="feet", label=d["label"], shades=[w["Main"] for w in d["ways"].values()],
+              ways=[dict(name=n, paint=[f"{k}={v}" for k, v in w.items()]) for n, w in d["ways"].items()]) for name, d in build_shoes.DESIGNS.items()]
 OUTFITS = [      # what each wears: piece, or piece:number of its shade
-    dict(name="Block", wears=["hoodie", "pants", "shoes", "cap", "chain"]),
-    dict(name="Court", wears=["jersey", "shorts", "shoes:2", "durag", "chain"]),
-    dict(name="Corner", wears=["tee", "pants:1", "shoes:1", "chain"]),
-    dict(name="Lick", wears=["hoodie:1", "pants:1", "shoes:1", "mask"]),
-    dict(name="Heat", wears=["hoodie:2", "shorts:1", "shoes", "durag:1"]),
-    dict(name="Fresh", wears=["tee:1", "shorts:3", "shoes", "cap:3", "chain:1"]),
+    dict(name="Block", wears=["hoodie", "pants", "strap_hi", "cap", "chain"]),
+    dict(name="Court", wears=["jersey", "shorts", "block_hi:1", "durag", "chain"]),
+    dict(name="Corner", wears=["tee", "pants:1", "court_lo:1", "chain"]),
+    dict(name="Lick", wears=["hoodie:1", "pants:1", "block_hi:4", "mask"]),
+    dict(name="Heat", wears=["hoodie:2", "shorts:1", "wedge_lo:1", "durag:1"]),
+    dict(name="Fresh", wears=["tee:1", "shorts:3", "court_lo", "cap:3", "chain:1"]),
 ]
 SLEEVES = ("hoodie", "tee")         # tops whose sleeves you see on your own arms
-MARGIN = {"hoodie": 0.02, "tee": 0.02, "jersey": 0.08, "pants": 0.02, "shorts": 0.05, "shoes": 0.0, "mask": 0.012}
+MARGIN = {"hoodie": 0.02, "tee": 0.02, "jersey": 0.08, "pants": 0.02, "shorts": 0.05, "mask": 0.012}
+MARGIN.update({name: 0.0 for name in build_shoes.DESIGNS})
 
 
 def number(path):
@@ -1304,6 +1144,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     number(f"{OUT}/number_6.png")
     wordmark(f"{OUT}/print_deadsix.png")
+    build_shoes.mark(f"{OUT}/six_mark.png")
     bits = {p["name"]: 1 << i for i, p in enumerate(BOOK)}
     for sex in SEXES:
         F = Fit(sex)

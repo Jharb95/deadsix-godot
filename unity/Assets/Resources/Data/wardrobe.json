@@ -72,19 +72,6 @@
    "arms": false
   },
   {
-   "name": "shoes",
-   "slot": "feet",
-   "label": "Sneakers",
-   "shades": [
-    "#F0F0EE",
-    "#16171A",
-    "#96181E",
-    "#27406E"
-   ],
-   "hides": 32,
-   "arms": false
-  },
-  {
    "name": "cap",
    "slot": "hat",
    "label": "Cap",
@@ -132,7 +119,7 @@
     "#7D1F26",
     "#2E4A36"
    ],
-   "hides": 256,
+   "hides": 128,
    "arms": false
   },
   {
@@ -146,6 +133,375 @@
    ],
    "hides": 0,
    "arms": false
+  },
+  {
+   "name": "court_lo",
+   "slot": "feet",
+   "label": "Six Court Low",
+   "shades": [
+    "#F1F0EC",
+    "#17181B",
+    "#F1F0EC",
+    "#F1F0EC"
+   ],
+   "ways": [
+    {
+     "name": "White",
+     "paint": [
+      "Main=#F1F0EC",
+      "Main2=#E9E8E3",
+      "Trim=#F1F0EC",
+      "Sole=#F1F0EC",
+      "Outsole=#DAD8D0",
+      "Lace=#F1F0EC",
+      "Tongue=#F1F0EC",
+      "Lining=#D9D8D4",
+      "Mark=#8E9096",
+      "Sole2=#F1F0EC"
+     ]
+    },
+    {
+     "name": "Black",
+     "paint": [
+      "Main=#17181B",
+      "Main2=#1D1E22",
+      "Trim=#17181B",
+      "Sole=#17181B",
+      "Outsole=#101012",
+      "Lace=#17181B",
+      "Tongue=#17181B",
+      "Lining=#1B1B1E",
+      "Mark=#8E9096",
+      "Sole2=#17181B"
+     ]
+    },
+    {
+     "name": "Panda",
+     "paint": [
+      "Main=#F1F0EC",
+      "Main2=#17181B",
+      "Trim=#17181B",
+      "Sole=#F1F0EC",
+      "Outsole=#17181B",
+      "Lace=#17181B",
+      "Tongue=#F1F0EC",
+      "Lining=#17181B",
+      "Mark=#F1F0EC",
+      "Sole2=#F1F0EC"
+     ]
+    },
+    {
+     "name": "Gum",
+     "paint": [
+      "Main=#F1F0EC",
+      "Main2=#F1F0EC",
+      "Trim=#1F4D3A",
+      "Sole=#F1F0EC",
+      "Outsole=#B07B45",
+      "Lace=#F1F0EC",
+      "Tongue=#F1F0EC",
+      "Lining=#D9D8D4",
+      "Mark=#F1F0EC",
+      "Sole2=#F1F0EC"
+     ]
+    }
+   ],
+   "hides": 512,
+   "arms": false
+  },
+  {
+   "name": "block_hi",
+   "slot": "feet",
+   "label": "Six Block High",
+   "shades": [
+    "#F1F0EC",
+    "#F1F0EC",
+    "#F1F0EC",
+    "#F1F0EC",
+    "#17181B",
+    "#17181B"
+   ],
+   "ways": [
+    {
+     "name": "Chalk",
+     "paint": [
+      "Main=#F1F0EC",
+      "Main2=#17181B",
+      "Trim=#17181B",
+      "Sole=#F1F0EC",
+      "Sole2=#17181B",
+      "Outsole=#17181B",
+      "Lace=#F1F0EC",
+      "Tongue=#17181B",
+      "Lining=#17181B",
+      "Mark=#F1F0EC"
+     ]
+    },
+    {
+     "name": "Blood",
+     "paint": [
+      "Main=#F1F0EC",
+      "Main2=#A3161D",
+      "Trim=#17181B",
+      "Sole=#F1F0EC",
+      "Sole2=#A3161D",
+      "Outsole=#A3161D",
+      "Lace=#17181B",
+      "Tongue=#17181B",
+      "Lining=#17181B",
+      "Mark=#F1F0EC"
+     ]
+    },
+    {
+     "name": "Royal",
+     "paint": [
+      "Main=#F1F0EC",
+      "Main2=#23429B",
+      "Trim=#23429B",
+      "Sole=#F1F0EC",
+      "Sole2=#23429B",
+      "Outsole=#23429B",
+      "Lace=#F1F0EC",
+      "Tongue=#23429B",
+      "Lining=#1B2B5E",
+      "Mark=#F1F0EC"
+     ]
+    },
+    {
+     "name": "White",
+     "paint": [
+      "Main=#F1F0EC",
+      "Main2=#F1F0EC",
+      "Trim=#E6E5E0",
+      "Sole=#F1F0EC",
+      "Sole2=#F1F0EC",
+      "Outsole=#DAD8D0",
+      "Lace=#F1F0EC",
+      "Tongue=#F1F0EC",
+      "Lining=#D9D8D4",
+      "Mark=#8E9096"
+     ]
+    },
+    {
+     "name": "Black",
+     "paint": [
+      "Main=#17181B",
+      "Main2=#17181B",
+      "Trim=#1E1F23",
+      "Sole=#17181B",
+      "Sole2=#17181B",
+      "Outsole=#101012",
+      "Lace=#17181B",
+      "Tongue=#17181B",
+      "Lining=#1B1B1E",
+      "Mark=#8E9096"
+     ]
+    },
+    {
+     "name": "Taxi",
+     "paint": [
+      "Main=#17181B",
+      "Main2=#E2B21C",
+      "Trim=#17181B",
+      "Sole=#F1F0EC",
+      "Sole2=#E2B21C",
+      "Outsole=#17181B",
+      "Lace=#E2B21C",
+      "Tongue=#17181B",
+      "Lining=#17181B",
+      "Mark=#E2B21C"
+     ]
+    }
+   ],
+   "hides": 1024,
+   "arms": false
+  },
+  {
+   "name": "strap_hi",
+   "slot": "feet",
+   "label": "Six Lockdown High",
+   "shades": [
+    "#F1F0EC",
+    "#17181B",
+    "#E9E6DC",
+    "#F1F0EC",
+    "#17181B"
+   ],
+   "ways": [
+    {
+     "name": "Chalk",
+     "paint": [
+      "Main=#F1F0EC",
+      "Main2=#17181B",
+      "Trim=#F1F0EC",
+      "Sole=#F1F0EC",
+      "Sole2=#F1F0EC",
+      "Outsole=#17181B",
+      "Lace=#F1F0EC",
+      "Tongue=#17181B",
+      "Lining=#17181B",
+      "Mark=#F1F0EC",
+      "Strap=#17181B"
+     ]
+    },
+    {
+     "name": "Ember",
+     "paint": [
+      "Main=#17181B",
+      "Main2=#C8451A",
+      "Trim=#17181B",
+      "Sole=#F1F0EC",
+      "Sole2=#F1F0EC",
+      "Outsole=#C8451A",
+      "Lace=#17181B",
+      "Tongue=#17181B",
+      "Lining=#17181B",
+      "Mark=#F1F0EC",
+      "Strap=#17181B"
+     ]
+    },
+    {
+     "name": "Pine",
+     "paint": [
+      "Main=#E9E6DC",
+      "Main2=#1F4D3A",
+      "Trim=#E9E6DC",
+      "Sole=#E9E6DC",
+      "Sole2=#F1F0EC",
+      "Outsole=#B07B45",
+      "Lace=#E9E6DC",
+      "Tongue=#1F4D3A",
+      "Lining=#173B2C",
+      "Mark=#E9E6DC",
+      "Strap=#1F4D3A"
+     ]
+    },
+    {
+     "name": "White",
+     "paint": [
+      "Main=#F1F0EC",
+      "Main2=#F1F0EC",
+      "Trim=#E6E5E0",
+      "Sole=#F1F0EC",
+      "Sole2=#F1F0EC",
+      "Outsole=#DAD8D0",
+      "Lace=#F1F0EC",
+      "Tongue=#F1F0EC",
+      "Lining=#D9D8D4",
+      "Mark=#8E9096",
+      "Strap=#F1F0EC"
+     ]
+    },
+    {
+     "name": "Black",
+     "paint": [
+      "Main=#17181B",
+      "Main2=#17181B",
+      "Trim=#1E1F23",
+      "Sole=#17181B",
+      "Sole2=#17181B",
+      "Outsole=#101012",
+      "Lace=#17181B",
+      "Tongue=#17181B",
+      "Lining=#1B1B1E",
+      "Mark=#8E9096",
+      "Strap=#17181B"
+     ]
+    }
+   ],
+   "hides": 2048,
+   "arms": false
+  },
+  {
+   "name": "wedge_lo",
+   "slot": "feet",
+   "label": "Six Wedge Low",
+   "shades": [
+    "#F1F0EC",
+    "#F1F0EC",
+    "#17181B",
+    "#F1F0EC",
+    "#17181B"
+   ],
+   "ways": [
+    {
+     "name": "Chalk",
+     "paint": [
+      "Main=#F1F0EC",
+      "Main2=#17181B",
+      "Trim=#F1F0EC",
+      "Sole=#F1F0EC",
+      "Sole2=#17181B",
+      "Outsole=#17181B",
+      "Lace=#F1F0EC",
+      "Tongue=#F1F0EC",
+      "Lining=#17181B",
+      "Mark=#17181B"
+     ]
+    },
+    {
+     "name": "Heat",
+     "paint": [
+      "Main=#F1F0EC",
+      "Main2=#A3161D",
+      "Trim=#17181B",
+      "Sole=#F1F0EC",
+      "Sole2=#A3161D",
+      "Outsole=#17181B",
+      "Lace=#F1F0EC",
+      "Tongue=#17181B",
+      "Lining=#17181B",
+      "Mark=#17181B"
+     ]
+    },
+    {
+     "name": "Grape",
+     "paint": [
+      "Main=#17181B",
+      "Main2=#5B2A82",
+      "Trim=#17181B",
+      "Sole=#F1F0EC",
+      "Sole2=#5B2A82",
+      "Outsole=#17181B",
+      "Lace=#F1F0EC",
+      "Tongue=#17181B",
+      "Lining=#17181B",
+      "Mark=#F1F0EC"
+     ]
+    },
+    {
+     "name": "White",
+     "paint": [
+      "Main=#F1F0EC",
+      "Main2=#F1F0EC",
+      "Trim=#E6E5E0",
+      "Sole=#F1F0EC",
+      "Sole2=#F1F0EC",
+      "Outsole=#DAD8D0",
+      "Lace=#F1F0EC",
+      "Tongue=#F1F0EC",
+      "Lining=#D9D8D4",
+      "Mark=#8E9096"
+     ]
+    },
+    {
+     "name": "Black",
+     "paint": [
+      "Main=#17181B",
+      "Main2=#17181B",
+      "Trim=#1E1F23",
+      "Sole=#17181B",
+      "Sole2=#17181B",
+      "Outsole=#101012",
+      "Lace=#17181B",
+      "Tongue=#17181B",
+      "Lining=#1B1B1E",
+      "Mark=#8E9096"
+     ]
+    }
+   ],
+   "hides": 4096,
+   "arms": false
   }
  ],
  "outfits": [
@@ -154,7 +510,7 @@
    "wears": [
     "hoodie",
     "pants",
-    "shoes",
+    "strap_hi",
     "cap",
     "chain"
    ]
@@ -164,7 +520,7 @@
    "wears": [
     "jersey",
     "shorts",
-    "shoes:2",
+    "block_hi:1",
     "durag",
     "chain"
    ]
@@ -174,7 +530,7 @@
    "wears": [
     "tee",
     "pants:1",
-    "shoes:1",
+    "court_lo:1",
     "chain"
    ]
   },
@@ -183,7 +539,7 @@
    "wears": [
     "hoodie:1",
     "pants:1",
-    "shoes:1",
+    "block_hi:4",
     "mask"
    ]
   },
@@ -192,7 +548,7 @@
    "wears": [
     "hoodie:2",
     "shorts:1",
-    "shoes",
+    "wedge_lo:1",
     "durag:1"
    ]
   },
@@ -201,7 +557,7 @@
    "wears": [
     "tee:1",
     "shorts:3",
-    "shoes",
+    "court_lo",
     "cap:3",
     "chain:1"
    ]
