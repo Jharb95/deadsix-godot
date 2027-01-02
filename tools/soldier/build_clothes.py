@@ -597,6 +597,26 @@ def tee(F):
                 "pbrMetallicRoughness": {"baseColorTexture": "print_deadsix.png", "metallicFactor": 0, "roughnessFactor": 0.75}}]
 
 
+def whole(m, small=0.12):
+    """After a cut: scraps that came loose are thrown away and pin holes are sewn shut, so the cloth is one piece whose only
+    open edges are the ones that were meant (each longer than `small` metres around)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    f = m.f
+    g = coo_matrix((np.ones(len(f) * 2), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), shape=(len(m.v), len(m.v)))
+    _, label = connected_components(g, directed=False)
+    sizes = np.bincount(label[f[:, 0]])
+    keep = label[f[:, 0]] == sizes.argmax()
+    m.f = f[keep]; m.mat = m.mat[keep]
+    if m.uv is not None:
+        m.uv = m.uv[keep]
+    for loop in m.loops():
+        around = np.linalg.norm(np.roll(m.v[loop], -1, 0) - m.v[loop], axis=1).sum()
+        if around < small:
+            m.grow(loop, np.repeat(m.v[loop].mean(0)[None], len(loop), 0))
+    return m
+
+
 def jersey(F):
     """A basketball jersey: wide shoulders, snug arm holes, a V neck, piping, a number. Worn loose over the shorts."""
     k = F.k
@@ -614,23 +634,25 @@ def jersey(F):
         neck = np.minimum(F.neckline(p, wide, front=0.02, low=0.10), vee)
         # the arm hole is one flat cut: from the point of the shoulder down and a little inward to under the arm pit,
         # rounded off below. A flat cut through a rounded body gives an edge with no kinks in it.
-        top, low = np.array([sh[0] - 0.004 * k, sh[1] + 0.04 * k]), np.array([sh[0] - 0.05 * k, sh[1] - 0.125 * k])
+        top, low = np.array([sh[0] - 0.004 * k, sh[1] + 0.04 * k]), np.array([sh[0] - 0.062 * k, sh[1] - 0.185 * k])
         t = (low - top) / np.linalg.norm(low - top)
         inward = np.array([t[1], -t[0]]) * np.sign(-t[1])                    # across the cut, toward the chest
         if inward[0] > 0:
             inward = -inward
         rel = np.stack([np.abs(p[:, 0]), p[:, 1]], 1) - top
-        flat = rel @ inward
+        chest = m.w[:, [i for i, n in enumerate(F.body.bones) if n.startswith("breast")]].sum(1)
+        flat = rel @ inward + 0.12 * k * smoothstep(0.1, 0.5, chest)       # the cut goes round the chest, not through it
         under = low[1] - p[:, 1]
         r = 0.035 * k
         hole = r * np.log(np.exp(np.clip(flat / r, -20, 20)) + np.exp(np.clip(under / r, -20, 20))) - r * np.log(2) * 0   # a smooth "either"
-        return neck, np.minimum(hole, (0.6 - m.a["arm"]) * 0.2)
+        return neck, np.minimum(hole, (0.75 - m.a["arm"]) * 0.2)          # the hole is wide enough that only the arm itself is left to take off
 
     def cut(m):
         neck, arms = rims(m)
         return np.minimum.reduce([m.v[:, 1] - edge, neck, arms])
     F.cover["jersey"] = cut(F.body)
     m.clip(cut(m))
+    whole(m)
     high = smoothstep(sh[1] - 0.10 * k, sh[1] - 0.02 * k, m.v[:, 1])    # over the shoulders it lies on them
     F.shell(m, (0.022 - 0.012 * high) * k, rest=0.005 * k, rounds=6)
     F.hang(m, F.sides(m, 0), F.spine + [0, edge, 0], F.spine + [0, F.neck[1], 0], top=F.chest - edge, decay=0.99, even=0.06 * k, ease=EASE * 0.8)
@@ -1237,7 +1259,7 @@ OUTFITS = [      # what each wears: piece, or piece:number of its shade
     dict(name="Fresh", wears=["tee:1", "shorts:3", "shoes", "cap:3", "chain:1"]),
 ]
 SLEEVES = ("hoodie", "tee")         # tops whose sleeves you see on your own arms
-MARGIN = {"hoodie": 0.02, "tee": 0.02, "jersey": 0.045, "pants": 0.02, "shorts": 0.05, "shoes": 0.0, "mask": 0.012}
+MARGIN = {"hoodie": 0.02, "tee": 0.02, "jersey": 0.08, "pants": 0.02, "shorts": 0.05, "shoes": 0.0, "mask": 0.012}
 
 
 def number(path):
