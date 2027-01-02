@@ -9,7 +9,10 @@ namespace DeadSix
     /// Nothing here is a finished animation that gets played back. Every frame the whole pose is worked out from what they're
     /// doing (how fast and in which direction they move, crouching, aiming, looking up or down, reloading):
     ///   legs   follow recordings of a real person walking, jogging and sprinting (see Moves). The steps are stretched to
-    ///          fit the speed, so feet don't slide.
+    ///          fit the speed, so feet don't slide. Running forward without aiming, the whole body follows a run animated
+    ///          for games instead: it leans in, the knees drive up and both feet leave the ground.
+    ///   weight the body leans into speeding up, stopping and changing direction, banks into a turn, and the knees give
+    ///          when it lands from a jump.
     ///   gun    is carried across the chest, comes up to the shoulder to aim and shoot, and is held close for a sprint. The
     ///          stock always sits against the front of the shoulder, never inside it.
     ///   arms   bend to wherever the gun ends up, with the hands exactly as you see them in first person.
@@ -124,6 +127,7 @@ namespace DeadSix
         {
             public Vector3 at;                      // the ankle
             public float heel, yaw;                 // how far the heel is lifted (degrees), and which way the toes point (radians)
+            public Vector3 knee;                    // running: the way the thigh points. Zero: wherever the hips and toes face
         }
 
         readonly Transform space;                   // the model: everything is worked out in this space, see Axes
@@ -145,6 +149,10 @@ namespace DeadSix
         bool back;                                  // legs run in reverse
         Vector2 vel;
         float aim01, sprint01, busy01, air01, move01, raise01 = 1f, crawl01;
+        float runs01;                               // how much of it is running forward: those moves are made for games, see Moves
+        Vector2 slow;                               // the speed a moment ago: the body leans into the difference
+        float facing, bank, inAir, landed = 9f, fell;       // which way it faced last, how fast it turns, and seconds in the air and since landing
+        bool faced;
         float givenUp;                              // seconds into putting their hands up, see SurrenderMoves
 
         /// <param name="look">what they wear, see SoldierLooks</param>
@@ -246,6 +254,23 @@ namespace DeadSix
             Go(ref raise01, true, dt * 3.2f);
             givenUp = SurrenderMoves.Next(givenUp, handsUp, dt);
             Go(ref crawl01, crawling, dt * 1.8f);
+            // speeding up, slowing down and changing direction: the body leans into it for a moment
+            slow = Vector2.Lerp(slow, velocity, Quick(PushFades, dt));
+            // turning while moving: it banks into the bend
+            var faces = Calc.Yaw(World.turn);
+            var turns = faced && dt > 0f ? Mathf.Clamp(Calc.Wrap(faces - facing) / dt, -TurnMost, TurnMost) : 0f;
+            (facing, faced) = (faces, true);
+            bank = Mathf.Lerp(bank, turns * Mathf.Clamp01(velocity.magnitude / 7f), Quick(7f, dt));
+            // coming down from a jump: the knees take it
+            if (airborne)
+                inAir += dt;
+            else
+            {
+                if (inAir > 0.12f)
+                    (landed, fell) = (0f, Mathf.Clamp01(inAir / 0.6f));
+                inAir = 0f;
+                landed += dt;
+            }
             var speed = vel.magnitude;
             var angle = Mathf.Atan2(vel.x, vel.y);
             var reverse = Mathf.Abs(angle) > (back ? 80f : 112f) * Mathf.Deg2Rad;
@@ -263,6 +288,9 @@ namespace DeadSix
                 var to = back ? Calc.Wrap(angle + Mathf.PI) : angle;
                 line = move01 > 0.2f ? Mathf.Lerp(line, to, Quick(10f, dt)) : to;
             }
+            var ahead = back || speed < 0.3f ? 0f : Mathf.Clamp01(Mathf.Cos(line) * 1.25f);         // up to 37 degrees off straight ahead is still a run
+            ahead *= Calc.Smooth(2f, 3.6f, speed) * (1f - aim01);           // a walk, and moving with the sights up, stay plain steps
+            runs01 = Mathf.Lerp(runs01, ahead * (1f - crouch) * (1f - crawl01), Quick(8f, dt));
             phase = Mathf.Repeat(phase + (back ? -1f : 1f) * speed * dt / Stride(speed), 1f);
             StepFeet(dt);
         }
@@ -270,13 +298,39 @@ namespace DeadSix
         static void Go(ref float what, bool on, float by) => what = Mathf.MoveTowards(what, on ? 1f : 0f, by);
 
         // ================================================================= legs
+        const float PushFades = 4.5f;               // how quickly the lean into a change of speed goes again
+        const float PushLean = 0.030f, PushMost = 0.15f;            // radians of lean for every m/s of change, and the most
+        const float TurnMost = 5f, BankLean = 0.035f, BankMost = 0.13f;     // radians a second that count, radians of bank for each at a sprint, and the most
+        const float LandTime = 0.34f, LandDip = 0.13f;              // seconds the knees give after a jump, and how far the hips come down (metres)
+        const float RunLean = 0.8f;                 // how much of the run's own lean is used: all of it hides the gun under the chest
+        const float RunBounce = 0.75f;              // and of how far its hips go up and down
+        const float RunFree = 0.16f;                // a foot this far off the ground (in leg lengths) swings as the animation does
+
+        /// <summary>Leaning into a change of speed: x to its left, y forward, in radians.</summary>
+        Vector2 Push() => Vector2.ClampMagnitude((velocity - slow) * PushLean, PushMost) * (1f - crouch * 0.5f);
+
+        float Bank() => Mathf.Clamp(bank * BankLean, -BankMost, BankMost);
+
+        /// <summary>0..1: how far the knees have given after landing. Up quickly, back slowly.</summary>
+        float Landing()
+        {
+            var k = landed / LandTime;
+            return k >= 1f ? 0f : fell * Mathf.Sin(Mathf.Pow(k, 0.6f) * Mathf.PI);
+        }
+
         /// <summary>Metres covered by one left and one right step at this speed.</summary>
         float Stride(float speed)
         {
             var d = Mathf.Lerp(0.75f, 1.5f, (speed - 0.5f) / 0.9f);
+            var run = d;
             d = Mathf.Lerp(d, 2.15f, (speed - 1.4f) / 1.4f);
             d = Mathf.Lerp(d, 2.95f, (speed - 2.8f) / 1.8f);
             d = Mathf.Lerp(d, 3.9f, (speed - 4.6f) / 2.4f);
+            // running forward: longer strides with both feet off the ground in between, about as often as a real runner's feet land
+            run = Mathf.Lerp(run, 2.4f, (speed - 1.4f) / 1.4f);
+            run = Mathf.Lerp(run, 3.3f, (speed - 2.8f) / 1.8f);
+            run = Mathf.Lerp(run, 4.6f, (speed - 4.6f) / 2.4f);
+            d = Mathf.Lerp(d, run, runs01);
             d *= 1f - 0.28f * Mathf.Abs(Mathf.Sin(line));           // sideways steps are shorter
             return Mathf.Lerp(d * (back ? 0.8f : 1f) * Mathf.Lerp(1f, 0.72f, crouch), CrawlStride, crawl01);
         }
@@ -309,21 +363,34 @@ namespace DeadSix
         {
             var mix = Mix();
             var at = phase + (s == 0 ? 0f : 0.5f);
+            var stride = Stride(vel.magnitude);
+            // each set's steps are stretched to the stride, so the foot on the ground goes back as fast as the soldier goes forward
             var a = Moves.Get(g => g.ankle, at, mix);
-            var stretch = 0f;
-            for (var i = 0; i < 3; i++)
-                stretch += mix[i] / (Moves.Gaits[i].stride * leg);
-            stretch *= Stride(vel.magnitude) * Mathf.Lerp(1f, 1.1f, mix.x);         // the walk's feet land a touch short
+            a.z *= stride / Moves.Loop(Moves.Gaits, mix, leg) * Mathf.Lerp(1f, 1.1f, mix.x);            // the walk's feet land a touch short
+            var heel = Moves.Get(g => g.heel, at, mix).x;
+            var knee = Vector3.zero;
+            if (runs01 > 0.001f)
+            {
+                var r = Moves.Get(Moves.Runs, g => g.ankle, at, mix);
+                // the game's runs are slower than the animation's, so a foot on the ground goes less far back. Only there: off
+                // the ground the leg reaches and kicks back as far as it was drawn, or both knees would stay bent all the way round
+                var fit = stride / Moves.Loop(Moves.Runs, mix, leg);
+                r.z *= fit < 1f ? Mathf.Lerp(fit, 1f, Calc.Smooth(0.02f, RunFree, r.y)) : fit;
+                a = Vector3.Lerp(a, r, runs01);
+                heel = Mathf.Lerp(heel, Moves.Get(Moves.Runs, g => g.heel, at, mix).x, runs01);
+                knee = Y(line) * Vector3.Scale(Moves.Get(Moves.Runs, g => g.knee, at, mix), new Vector3(Out(s), 1, 1)) * runs01;
+            }
             var yaw = PelvisYaw();
             var sideways = Mathf.Abs(Mathf.Sin(line));
             var side = Y(yaw) * new Vector3(Out(s) * Mathf.Clamp(a.x * leg, 0.035f, 0.11f) + Out(s) * 0.03f * crouch, 0, 0);
-            var forward = Y(line) * new Vector3(0, 0, a.z * leg * stretch);
+            var forward = Y(line) * new Vector3(0, 0, a.z * leg);
             var lift = a.y * leg * Mathf.Lerp(1f, 0.75f, sideways) * Mathf.Lerp(1f, 0.8f, crouch) * (back ? 0.7f : 1f);
             return new FootPose
             {
                 at = new Vector3(0, AnkleHeight + Mathf.Max(lift, 0f), 0) + side + forward,
-                heel = Moves.Get(g => g.heel, at, mix).x * Mathf.Lerp(1f, 0.45f, sideways) * (back ? 0.6f : 1f),
+                heel = heel * Mathf.Lerp(1f, 0.45f, sideways) * (back ? 0.6f : 1f),
                 yaw = Mathf.Lerp(yaw, line, 0.35f),
+                knee = knee,
             };
         }
 
@@ -403,6 +470,7 @@ namespace DeadSix
             p.y = AnkleHeight + 0.07f * lifted;
             var heel = stand.heel + 14f * lifted;
             var yaw = f.placed ? Calc.Wrap(f.yaw - facing) : stand.yaw;
+            var knee = Vector3.zero;
             if (move > 0f)
             {
                 var now = FootNow(s);
@@ -411,6 +479,7 @@ namespace DeadSix
                 p = Vector3.Lerp(p, now.at + f.jump, move);
                 heel = Mathf.Lerp(heel, now.heel, move);
                 yaw = Calc.Swing(yaw, now.yaw, move);
+                knee = now.knee * (move * (1f - air));
             }
             if (air > 0f)
             {
@@ -418,7 +487,7 @@ namespace DeadSix
                 p = Vector3.Lerp(p, tuck + new Vector3(0, AnkleHeight - 0.08f, 0), air);
                 heel = Mathf.Lerp(heel, s == 0 ? 24f : 44f, air);
             }
-            return new FootPose { at = p, heel = heel, yaw = yaw };
+            return new FootPose { at = p, heel = heel, yaw = yaw, knee = knee };
         }
 
         // ================================================================= the whole pose
@@ -457,12 +526,29 @@ namespace DeadSix
             var left = FootFor(0, world, move, air);
             var right = FootFor(1, world, move, air);
             var pyaw = PelvisYaw();
+            // running forward takes over from the plain steps: it brings its own lean, so the game's is left out by as much
+            var runs = runs01 * move;
+            var plain = 1f - runs01;
+            var push = Push() * (1f - air);
+            var banks = Bank() * move;
+            var lands = Landing();
             var turn = Moves.Get(g => g.pelvis, phase, mix) * (move * Mathf.Deg2Rad);
-            var pelvis = Y(pyaw + turn.y * 0.8f) * X(turn.x * 0.6f + crouch * 0.12f + sprint * 0.08f) * Z(turn.z * 0.8f);
+            turn = Vector3.Scale(turn, new Vector3(0.6f, 0.8f, 0.8f)) * plain;
             var h = Moves.Get(g => g.hips, phase, mix);
+            var run = Vector3.zero;
+            if (runs > 0f)
+            {
+                var r = Moves.Get(Moves.Runs, g => g.pelvis, phase, mix) * (runs * Mathf.Deg2Rad);
+                turn += new Vector3(r.x * RunLean * Mathf.Lerp(1f, 0.5f, aim), r.y, r.z);
+                var rh = Moves.Get(Moves.Runs, g => g.hips, phase, mix);
+                rh.y = 1f - (1f - rh.y) * RunBounce;
+                h = Vector3.Lerp(h, rh, runs01);
+                run = Moves.Get(Moves.Runs, g => g.chest, phase, mix) * (runs * Mathf.Deg2Rad);
+            }
+            var pelvis = Y(pyaw + turn.y) * X(turn.x + crouch * 0.12f + sprint * 0.08f * plain + push.y * 0.35f + 0.10f * lands) * Z(turn.z - (push.x * 0.4f + banks * 0.5f));
             var standAt = Vector3.Lerp(new Vector3(0, leg * Mathf.Lerp(1f, 0.965f, aim) + 0.003f * breath, 0), new Vector3(0, 0.40f, -0.05f), crouch);
             var moveAt = Vector3.Lerp(new Vector3(h.x, h.y, 0) * leg - new Vector3(0, 0.02f, 0), new Vector3(h.x * 0.7f, 0.62f + (h.y - 0.96f) * 0.5f, 0) * leg, crouch);
-            var hip = Vector3.Lerp(standAt, Y(pyaw) * moveAt, move) + new Vector3(0, AnkleHeight, -0.012f * kick);
+            var hip = Vector3.Lerp(standAt, Y(pyaw) * moveAt, move) + new Vector3(0, AnkleHeight - LandDip * lands * (1f - crouch), -0.012f * kick);
             // standing: the weight rests on one leg and slowly shifts. Aiming: it goes onto the front foot
             var still = (1f - move) * (1f - crouch) * (1f - air);
             var restOn = -0.030f + 0.012f * Mathf.Sin(time * 0.37f) + 0.006f * Mathf.Sin(time * 0.83f);
@@ -489,20 +575,24 @@ namespace DeadSix
 
             // back: the chest turns towards the aim, leans into the speed, and tips with the view
             var side = stock?.yaw ?? -PistolYaw * Mathf.Lerp(1f, 0.7f, move);
-            var sway = Moves.Get(g => g.chest, phase, mix) * (move * steady * Mathf.Deg2Rad);
+            var sway = Moves.Get(g => g.chest, phase, mix) * (move * steady * Mathf.Deg2Rad * plain);
+            // a long gun is held across the chest: it can't swing from side to side as far as empty arms do
+            var twist = steady * (gun == null ? 1f : pistol ? 0.7f : 0.4f);
             var cyaw = Mathf.Lerp(Mathf.Lerp(-0.16f, -0.10f, move), -Mathf.Deg2Rad * side, aim);
             cyaw = Mathf.Lerp(cyaw, 0f, sprint);
             var gives = SurrenderMoves.Stands(givenUp);         // square to the cop, and the back straight
             cyaw = Mathf.Lerp(cyaw, 0f, gives);
             cyaw = Mathf.Lerp(cyaw, gun != null && gun.stats.LoadsShells ? ShellsTurn : -0.12f, loading) + line * 0.12f * move * (1f - aim);
-            var lean = 0.05f + 0.10f * aim + 0.16f * vel.y / 7f * move + 0.10f * sprint + crouch * Mathf.Lerp(0.20f, 0.36f, move) + 0.05f * loading;
+            var lean = 0.05f + 0.10f * aim + (0.16f * vel.y / 7f * move + 0.10f * sprint) * plain + crouch * Mathf.Lerp(0.20f, 0.36f, move) + 0.05f * loading;
             lean -= shownPitch * Mathf.Lerp(0.25f, 0.42f, aim) - 0.05f * air + 0.05f * kick;
             lean -= 0.05f * gives * (1f - crouch);
             var tilt = (pistol ? 0f : -0.10f * aim) - line * 0.05f * move * (1f - aim);
             if (pistol)
                 tilt -= lean * Mathf.Sin(cyaw) * aim;               // turned side-on, it still leans towards the target
             tilt += restOn * 0.8f * (1f - aim) * still;
-            chest = Y(cyaw + sway.y) * X(lean + (sway.x - 0.12f * move) * 0.4f + 0.010f * breath) * Z(-tilt + sway.z * 0.5f);
+            lean += run.x * RunLean * Mathf.Lerp(1f, 0.45f, Mathf.Max(aim, loading)) + push.y + 0.16f * lands;
+            tilt += push.x + banks;
+            chest = Y(cyaw + sway.y + run.y * twist) * X(lean + (sway.x - 0.12f * move * plain) * 0.4f + 0.010f * breath) * Z(-tilt + sway.z * 0.5f + run.z * twist);
             chest = Quaternion.Slerp(chest, CrawlBack(move, -1f), crawl);
             var before = "root";
             var turned = pelvis;
@@ -907,8 +997,9 @@ namespace DeadSix
             var mirror = new Vector3(o, 1, 1);
             var at = phase + (s == 0 ? 0f : 0.5f);
             var arm = arms[s].arm;
-            var up = Vector3.Lerp(Vector3.Scale(Moves.Get(g => g.upper, at, mix), mirror), new Vector3(0.22f * o, -1f, 0.05f), 1f - move).normalized;
-            var fore = Vector3.Lerp(Vector3.Scale(Moves.Get(g => g.fore, at, mix), mirror), new Vector3(0.10f * o, -1f, 0.35f), 1f - move).normalized;
+            Vector3 Swings(System.Func<MovesFile.Gait, float[]> what) => Vector3.Scale(Vector3.Lerp(Moves.Get(what, at, mix), runs01 > 0.001f ? Moves.Get(Moves.Runs, what, at, mix) : Vector3.zero, runs01), mirror);
+            var up = Vector3.Lerp(Swings(g => g.upper), new Vector3(0.22f * o, -1f, 0.05f), 1f - move).normalized;
+            var fore = Vector3.Lerp(Swings(g => g.fore), new Vector3(0.10f * o, -1f, 0.35f), 1f - move).normalized;
             up.x = o * Mathf.Max(up.x * o, 0.24f);              // clear of the vest
             fore.x = o * Mathf.Max(fore.x * o, -0.10f);
             var half = Quaternion.Slerp(chest, Quaternion.identity, 0.5f);
@@ -974,7 +1065,7 @@ namespace DeadSix
             return new FootPose { at = knee + new Vector3(Out(s) * 0.015f, 0.055f, -Span("lowerleg01.L", "foot.L") * 0.98f), heel = 98f, yaw = 0f };
         }
 
-        static FootPose Blend(FootPose a, FootPose b, float k) => new FootPose { at = Vector3.Lerp(a.at, b.at, k), heel = Mathf.Lerp(a.heel, b.heel, k), yaw = Calc.Swing(a.yaw, b.yaw, k) };
+        static FootPose Blend(FootPose a, FootPose b, float k) => new FootPose { at = Vector3.Lerp(a.at, b.at, k), heel = Mathf.Lerp(a.heel, b.heel, k), yaw = Calc.Swing(a.yaw, b.yaw, k), knee = a.knee * (1f - k) };
 
         /// <summary>A hand flat on the floor under its shoulder, fingers ahead and a little outwards.</summary>
         Place OnFloor(int s, float move)
@@ -1078,6 +1169,8 @@ namespace DeadSix
             var ankle = from + u * d;
             // knees go forward, between where the hips face and where the toes point
             var pole = pelvis * new Vector3(Out(s) * 0.10f, 0.1f, 1f) + Y(foot.yaw) * new Vector3(Out(s) * 0.05f, 0, 1f);
+            if (foot.knee.sqrMagnitude > 1e-6f)     // running: the knee goes where the animation's does
+                pole = Vector3.Lerp(pole.normalized, foot.knee.normalized, Mathf.Min(foot.knee.magnitude, 1f));
             if (s == 1 && crouch > 0f)
                 pole = Vector3.Lerp(pole, pelvis * new Vector3(-0.25f, -0.75f, 1f), crouch * (1f - Calc.Ease(move01)));
             if (rope != null)
