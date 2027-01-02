@@ -38,7 +38,7 @@ namespace UnityEngine
         public static void Write(string file, Vector3? eye = null, Vector3? to = null, float fov = 45f)
         {
             var things = new List<object>();
-            foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude).Where(r => r.enabled && r.shadowCastingMode != Rendering.ShadowCastingMode.ShadowsOnly))
+            foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude).Where(r => r.enabled && !r.forceRenderingOff && r.shadowCastingMode != Rendering.ShadowCastingMode.ShadowsOnly))
             {
                 var skin = r as SkinnedMeshRenderer;
                 var mesh = skin ? skin.sharedMesh : r.TryGetComponent<MeshFilter>(out var f) ? f.sharedMesh : null;
@@ -57,6 +57,7 @@ namespace UnityEngine
                     colors = mesh.from == null ? mesh.colors?.SelectMany(C).ToArray() : null,
                     looks = r.sharedMaterials.Select(Look).ToArray(),
                     bones = skin ? skin.bones.Select(Place).ToArray() : null,
+                    hides = r.TryGetComponent<DeadSix.Covered>(out var under) ? under.hides : 0,       // the skin under clothes, see Wardrobe
                 });
             }
             foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude).Where(c => c.enabled && c.renderMode == RenderMode.WorldSpace))

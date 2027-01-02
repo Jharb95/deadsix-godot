@@ -1,0 +1,210 @@
+{
+ "pieces": [
+  {
+   "name": "hoodie",
+   "slot": "top",
+   "label": "Hoodie",
+   "thick": true,
+   "shades": [
+    "#40424A",
+    "#16171A",
+    "#7D1F26",
+    "#8D8F94",
+    "#2E4A36",
+    "#C9C4B4"
+   ],
+   "hides": 1,
+   "arms": true
+  },
+  {
+   "name": "tee",
+   "slot": "top",
+   "label": "T-shirt",
+   "shades": [
+    "#ECECE8",
+    "#16171A",
+    "#7D1F26",
+    "#27406E",
+    "#8D8F94"
+   ],
+   "hides": 2,
+   "arms": true
+  },
+  {
+   "name": "jersey",
+   "slot": "top",
+   "label": "Jersey",
+   "shades": [
+    "#96181E",
+    "#16171A",
+    "#27406E",
+    "#E9E6DC",
+    "#C8A22C"
+   ],
+   "hides": 4,
+   "arms": false
+  },
+  {
+   "name": "pants",
+   "slot": "bottom",
+   "label": "Sweatpants",
+   "shades": [
+    "#34363C",
+    "#16171A",
+    "#8D8F94",
+    "#27304A",
+    "#7D1F26"
+   ],
+   "hides": 8,
+   "arms": false
+  },
+  {
+   "name": "shorts",
+   "slot": "bottom",
+   "label": "Shorts",
+   "shades": [
+    "#96181E",
+    "#16171A",
+    "#27406E",
+    "#8D8F94"
+   ],
+   "hides": 16,
+   "arms": false
+  },
+  {
+   "name": "shoes",
+   "slot": "feet",
+   "label": "Sneakers",
+   "shades": [
+    "#F0F0EE",
+    "#16171A",
+    "#96181E",
+    "#27406E"
+   ],
+   "hides": 32,
+   "arms": false
+  },
+  {
+   "name": "cap",
+   "slot": "hat",
+   "label": "Cap",
+   "without": [
+    "Hair"
+   ],
+   "shades": [
+    "#18181B",
+    "#96181E",
+    "#27406E",
+    "#E9E6DC",
+    "#2E4A36"
+   ],
+   "hides": 0,
+   "arms": false
+  },
+  {
+   "name": "durag",
+   "slot": "hat",
+   "label": "Durag",
+   "without": [
+    "Hair"
+   ],
+   "shades": [
+    "#16161A",
+    "#96181E",
+    "#27406E",
+    "#E9E6DC",
+    "#5B2A82"
+   ],
+   "hides": 0,
+   "arms": false
+  },
+  {
+   "name": "mask",
+   "slot": "face",
+   "label": "Ski mask",
+   "without": [
+    "Hair",
+    "Eyebrows"
+   ],
+   "shades": [
+    "#141416",
+    "#E9E6DC",
+    "#7D1F26",
+    "#2E4A36"
+   ],
+   "hides": 256,
+   "arms": false
+  },
+  {
+   "name": "chain",
+   "slot": "neck",
+   "label": "Chain",
+   "fits": true,
+   "shades": [
+    "#FFC85A",
+    "#D9DBDF"
+   ],
+   "hides": 0,
+   "arms": false
+  }
+ ],
+ "outfits": [
+  {
+   "name": "Block",
+   "wears": [
+    "hoodie",
+    "pants",
+    "shoes",
+    "cap",
+    "chain"
+   ]
+  },
+  {
+   "name": "Court",
+   "wears": [
+    "jersey",
+    "shorts",
+    "shoes:2",
+    "durag",
+    "chain"
+   ]
+  },
+  {
+   "name": "Corner",
+   "wears": [
+    "tee",
+    "pants:1",
+    "shoes:1",
+    "chain"
+   ]
+  },
+  {
+   "name": "Lick",
+   "wears": [
+    "hoodie:1",
+    "pants:1",
+    "shoes:1",
+    "mask"
+   ]
+  },
+  {
+   "name": "Heat",
+   "wears": [
+    "hoodie:2",
+    "shorts:1",
+    "shoes",
+    "durag:1"
+   ]
+  },
+  {
+   "name": "Fresh",
+   "wears": [
+    "tee:1",
+    "shorts:3",
+    "shoes",
+    "cap:3",
+    "chain:1"
+   ]
+  }
+ ]
+}

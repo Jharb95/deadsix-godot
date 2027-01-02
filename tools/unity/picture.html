@@ -36,7 +36,8 @@ async function look(l, own) {
   if (own && (!l || l.own)) {
     if (!l || l.color.slice(0, 3).every(v => v == 1)) return own
     const dyed = own.clone()                      // a perk's color and so on
-    dyed.color.multiply(color(l.color))
+    if (/^Main/.test(own.name)) dyed.color.copy(color(l.color))       // clothes in another of their colors (Wardrobe.Shade)
+    else dyed.color.multiply(color(l.color))
     return dyed
   }
   const glow = /Glow|Stain|Dot/.test(l?.shader ?? '')
@@ -129,6 +130,15 @@ window.draw = async (file, w, h) => {
     }
     for (const [i, p] of parts.entries()) {
       const l = t.looks[i] ?? t.looks[0]
+      const marks = t.hides && p.geometry.getAttribute('uv1')         // the skin under clothes isn't drawn (Wardrobe.Cover)
+      let shape = p.geometry
+      if (marks) {
+        const g = p.geometry.clone(), all = g.index.array, kept = []
+        const under = n => Math.round(marks.getX(n)) & t.hides
+        for (let n = 0; n < all.length; n += 3) if (!under(all[n]) || !under(all[n + 1]) || !under(all[n + 2])) kept.push(all[n], all[n + 1], all[n + 2])
+        g.setIndex(kept)
+        shape = g
+      }
       const mat = !t.from && l?.model ? await (await model(l.model.split('#')[0])).parser.getDependency('material', +l.model.split('#')[1]) : await look(l, t.from && p.material)
       let o
       if (t.bones) {
@@ -136,11 +146,11 @@ window.draw = async (file, w, h) => {
         const j = (await model(f)).parser.json, s = j.skins[0]
         const inv = await (await model(f)).parser.getDependency('accessor', s.inverseBindMatrices)
         const bones = t.bones.map(b => { const k = new THREE.Bone(); k.matrixAutoUpdate = false; k.matrix.copy(place(b)); k.matrixWorld.copy(k.matrix); scene.add(k); return k })
-        o = new THREE.SkinnedMesh(p.geometry, mat)
+        o = new THREE.SkinnedMesh(shape, mat)
         o.bindMode = 'detached'; o.bindMatrix.identity(); o.bindMatrixInverse.identity()
         o.skeleton = new THREE.Skeleton(bones, s.joints.map((_, n) => new THREE.Matrix4().fromArray(inv.array, n * 16)))
       } else {
-        o = new THREE.Mesh(p.geometry, mat)
+        o = new THREE.Mesh(shape, mat)
         o.matrix.copy(place(t.at))
       }
       if (t.looks[0]?.edge) { o.material = await peaks(t.looks[0]); o.renderOrder = -1; o.frustumCulled = false; o.userData.layer = t.layer; far.push(o); scene.add(o); continue }

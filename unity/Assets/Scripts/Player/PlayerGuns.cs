@@ -140,7 +140,7 @@ namespace DeadSix
         /// <summary>Which sleeves and gloves you see on yourself, one of SoldierLooks.</summary>
         public void Wear(string look)
         {
-            if (SoldierLooks.Get(look).arms == SoldierLooks.Get(wears).arms)
+            if (look == wears || SoldierLooks.Get(look).arms == SoldierLooks.Get(wears).arms && !Wardrobe.Dressed(look) && !Wardrobe.Dressed(wears))
                 return;
             wears = look;
             arms.Remove();

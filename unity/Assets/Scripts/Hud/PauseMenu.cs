@@ -44,10 +44,20 @@ namespace DeadSix
             Pick("Crouch", () => Prefs.holdCrouch ? "Hold" : "Toggle", _ => Prefs.holdCrouch = !Prefs.holdCrouch);
             Pick("Body", () => Prefs.body == "woman" ? "Woman" : "Man", _ =>
             {
-                var was = Prefs.body;
-                Prefs.body = was == "woman" ? "man" : "woman";
+                var was = SoldierLooks.Mine;
+                Prefs.body = Prefs.body == "woman" ? "man" : "woman";
                 if (Player.Here && Player.Here.guns.Wears == was)       // not while a team or a job dresses you
-                    Player.Here.guns.Wear(Prefs.body);
+                    Player.Here.guns.Wear(SoldierLooks.Mine);
+            });
+            Pick("Outfit", () => Prefs.outfit == "" ? "None" : Prefs.outfit, way =>
+            {
+                var was = SoldierLooks.Mine;
+                var all = Wardrobe.Outfits;
+                var at = System.Array.FindIndex(all, o => o.name == Prefs.outfit);      // -1: none
+                at = (at + 1 + (way < 0 ? -1 : 1) + all.Length + 1) % (all.Length + 1) - 1;
+                Prefs.outfit = at < 0 ? "" : all[at].name;
+                if (Player.Here && Player.Here.guns.Wears == was)
+                    Player.Here.guns.Wear(SoldierLooks.Mine);
             });
             down += Gap;
             Pick("Graphics", () => WorldLook.Label, WorldLook.Cycle);
