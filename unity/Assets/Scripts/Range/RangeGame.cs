@@ -22,6 +22,7 @@ namespace DeadSix
         protected override void SetUp()
         {
             hud.Help(Keys);
+            player.guns.Wear(SoldierLooks.Mine);    // Muzz: "i cant apply the player model in shotting range pause menu"
             player.guns.ballistics = true;          // the same as in PvP and raids, to try it out
             player.Died += () => StartCoroutine(StandUpAgain());
         }
