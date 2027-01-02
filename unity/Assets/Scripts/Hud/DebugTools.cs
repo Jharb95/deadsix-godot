@@ -31,6 +31,7 @@ namespace DeadSix
                 menu.Switch("Infinite ammo", () => guns.endlessMag, on => guns.endlessMag = on);
             menu.Switch("Fly / noclip (Space up, C down)", () => player.move.flying, player.move.Fly);
             menu.Switch("Third person", () => game.FromBehind, on => game.FromBehind = on, true);
+            Camera(menu, game, player);
             if (!armed)
             {
                 menu.Row(("Full health", () => v.health = v.Most));
@@ -43,6 +44,99 @@ namespace DeadSix
                 v.armor = Vitals.VestPlates * Vitals.Plate;
             }), ("Fill up plates", () => v.plates = Vitals.MostPlates));
         }
+
+        /// <summary>The camera that flies on its own, and the picture without anything drawn over it: for looking at things up close.</summary>
+        public static void Camera(DebugMenu menu, GameBase game, Player player)
+        {
+            menu.Switch("Free camera", () => FreeCam.On, on =>
+            {
+                FreeCam.Turn(on, game, player);
+                Hud.Note(on ? "Free camera. W A S D fly, Space up, C down, Shift fast, mouse wheel: speed" : "Free camera off");
+            }, true);
+            menu.Switch("Hide the HUD", () => Hud.Hidden, on => Hud.Hidden = on, true);
+        }
+
+        /// <summary>
+        /// The category Models: the man or the woman in any clothes, standing in front of you in a pose, to look at up close
+        /// (walk around them, or use the free camera). They aren't in the game: nobody sees or shoots them.
+        /// </summary>
+        public static void Models(DebugMenu menu, Player player)
+        {
+            var outfits = Wardrobe.Outfits;
+            int body = 0, outfit = 1, pose = 0, made = 0;
+            string Body() => body == 0 ? "man" : "woman";
+            float Facing(Vector3 at)
+            {
+                var to = player.transform.position - at;
+                return Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+            }
+            void Stand(string look, float side, float far)
+            {
+                var at = Ahead(player, side, far);
+                Mannequin.Spawn(look, at, Facing(at), pose);
+            }
+            // one after the other they stand next to each other, not inside each other
+            void One(string look) => Stand(look, (made++ % 5 - 2) * 1.1f, 3f);
+
+            menu.Category("Models");
+            menu.Section("Spawn a player model");
+            menu.Choose("Body", 2, i => i == 0 ? "Man" : "Woman", () => body, i => body = i);
+            menu.Choose("Outfit", outfits.Length + 1, i => i == 0 ? "None (underwear)" : outfits[i - 1].name, () => outfit, i => outfit = i);
+            menu.Choose("Pose", Mannequin.Poses.Length, i => Mannequin.Poses[i], () => pose, i =>
+            {
+                pose = i;
+                foreach (var m in Mannequin.Here)
+                    m.Pose(i);
+            });
+            menu.Row(true, ("Spawn in front of you", () => One(outfit == 0 ? Body() : Body() + "/" + outfits[outfit - 1].name)), ("Every outfit in a row", () =>
+            {
+                for (var i = 0; i <= outfits.Length; i++)
+                    Stand(i == 0 ? Body() : Body() + "/" + outfits[i - 1].name, (i - outfits.Length * 0.5f) * 1.1f, 4.5f);
+            }));
+
+            // your own mix: one piece for each place, each in one of its colours
+            menu.Section("Piece by piece");
+            var places = new List<string>();
+            foreach (var p in Wardrobe.Pieces)
+                if (!places.Contains(p.slot))
+                    places.Add(p.slot);
+            var chosen = new int[places.Count];             // 0: nothing there
+            var shade = new int[places.Count];
+            for (var k = 0; k < places.Count; k++)
+            {
+                var place = k;
+                var pieces = Array.FindAll(Wardrobe.Pieces, p => p.slot == places[place]);
+                int Shades() => chosen[place] == 0 || pieces[chosen[place] - 1].shades == null ? 1 : Mathf.Max(pieces[chosen[place] - 1].shades.Length, 1);
+                menu.Pick(pieces.Length + 1, i => i == 0 ? "No " + Worn(places[place]) : $"{pieces[i - 1].label}   {shade[place] + 1}/{Shades()}", () => chosen[place], i =>
+                {
+                    chosen[place] = i;
+                    shade[place] = 0;
+                }, "Colour", () => shade[place] = (shade[place] + 1) % Shades(), true);
+            }
+            string Mix(string who)
+            {
+                var wears = new List<string>();
+                for (var k = 0; k < places.Count; k++)
+                    if (chosen[k] > 0)
+                        wears.Add(Array.FindAll(Wardrobe.Pieces, p => p.slot == places[k])[chosen[k] - 1].name + (shade[k] > 0 ? ":" + shade[k] : ""));
+                return wears.Count == 0 ? who : who + "/" + string.Join("+", wears);
+            }
+            menu.Row(true, ("Spawn these pieces", () => One(Mix(Body()))), ("On both bodies", () =>
+            {
+                One(Mix("man"));
+                One(Mix("woman"));
+            }));
+
+            menu.Section("The ones that are here");
+            menu.Row(true, ("Turn them", () =>
+            {
+                foreach (var m in Mannequin.Here)
+                    m.now.yaw += 45f;
+            }), ("Remove all", Mannequin.Clear));
+        }
+
+        /// <summary>What is worn in a place, in a word.</summary>
+        static string Worn(string place) => place == "bottom" ? "pants" : place == "feet" ? "shoes" : place == "face" ? "mask" : place == "neck" ? "chain" : place;
 
         /// <summary>The category Zombies: some more in front of you, and what to do with the ones that are here.</summary>
         /// <param name="make">puts one of this kind there; without it, a plain one that comes for you</param>

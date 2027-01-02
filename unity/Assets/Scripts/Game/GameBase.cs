@@ -299,6 +299,7 @@ namespace DeadSix
                     DebugTools.Zombies(studio, player);
                     DebugTools.Perks(studio, player);
                 }
+                DebugTools.Models(studio, player);
                 DebugRows(studio);
                 DebugTools.Graphics(studio);
                 studio.Category("Motion");
@@ -326,10 +327,23 @@ namespace DeadSix
         /// <summary>You watch yourself over your shoulder, in any mode. It's remembered until you close the game.</summary>
         public bool FromBehind
         {
-            get => behind;
+            get => FreeCam.On ? FreeCam.After : behind;
             set
             {
                 ThirdPerson.wanted = value;
+                if (FreeCam.On)
+                    FreeCam.After = value;          // the free camera needs your soldier to be there: this counts once it's off
+                else
+                    Watch(value);
+            }
+        }
+
+        /// <summary>Makes the soldier that shows you and its camera, or takes them away. What you chose stays what it was.</summary>
+        public bool Watched
+        {
+            get => behind;
+            set
+            {
                 if (value == (bool)behind)
                     return;
                 if (value)
@@ -341,6 +355,8 @@ namespace DeadSix
                 }
             }
         }
+
+        void Watch(bool on) => Watched = on;
 
         // ================================================================= falling out of the map
         const float Bottom = -12f;                  // nothing you can stand on is this low

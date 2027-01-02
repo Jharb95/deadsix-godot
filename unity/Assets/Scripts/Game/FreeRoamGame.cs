@@ -285,6 +285,7 @@ namespace DeadSix
                     ("Mark corner    F4",()=>{if (Vehicle && Vehicle.Drive.Sim && Vehicle.Drive.Recorder.Active) {Vehicle.Drive.Recorder.Mark();hud.Say("Corner marked");}else hud.Say("Start recording the E30 first.");}));
                 tools.Category("Player");
                 DebugTools.You(tools, this, player, false);
+                DebugTools.Models(tools, player);
                 DebugTools.Graphics(tools);
                 DebugTools.Tuning(tools, hud.Say);
                 tools.Close("Close  (F1)",()=>Menu(false));

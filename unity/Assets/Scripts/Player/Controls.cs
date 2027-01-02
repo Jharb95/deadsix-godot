@@ -7,7 +7,16 @@ namespace DeadSix
     public static class Controls
     {
         /// <summary>False while the game is paused or you're down: then nothing below does anything.</summary>
-        public static bool enabled = true;
+        public static bool enabled
+        {
+            get => on && !away;
+            set => on = value;
+        }
+
+        static bool on = true;
+
+        /// <summary>The free camera of the debug menu has the keys and the mouse (FreeCam): you stand where you are meanwhile.</summary>
+        public static bool away;
 
         /// <summary>Your hands and eyes are busy, but your legs still listen: with the map open in a raid.</summary>
         public static bool legsOnly;

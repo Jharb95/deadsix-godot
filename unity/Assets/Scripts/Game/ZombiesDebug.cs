@@ -75,6 +75,7 @@ namespace DeadSix
             menu.Section("World");
             menu.Row(("Teleport to start", () => player.move.Teleport(game.start.position, game.start.eulerAngles.y)));
 
+            DebugTools.Models(menu, player);
             DebugTools.Graphics(menu);
             DebugTools.Tuning(menu, game.Tell);
             menu.Close("Close  (F1)", close);
