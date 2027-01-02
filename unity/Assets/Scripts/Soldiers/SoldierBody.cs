@@ -149,7 +149,8 @@ namespace DeadSix
         bool back;                                  // legs run in reverse
         Vector2 vel;
         float aim01, sprint01, busy01, air01, move01, raise01 = 1f, crawl01;
-        float runs01;                               // how much of it is running forward: those moves are made for games, see Moves
+        float runs01;                               // how much of it is the run made for games, see Moves. Sideways and backwards it's that same run, turned
+        float back01;                               // 1 while the legs run in reverse
         Vector2 slow;                               // the speed a moment ago: the body leans into the difference
         float facing, bank, inAir, landed = 9f, fell;       // which way it faced last, how fast it turns, and seconds in the air and since landing
         bool faced;
@@ -288,7 +289,10 @@ namespace DeadSix
                 var to = back ? Calc.Wrap(angle + Mathf.PI) : angle;
                 line = move01 > 0.2f ? Mathf.Lerp(line, to, Quick(10f, dt)) : to;
             }
-            var ahead = back || speed < 0.3f ? 0f : Mathf.Clamp01(Mathf.Cos(line) * 1.25f);         // up to 37 degrees off straight ahead is still a run
+            // sideways and on a diagonal it's the same run: the hips and legs turn the way they go, the chest and the gun keep
+            // facing ahead. Backwards the legs do it in reverse, upright and with short low steps
+            Go(ref back01, back, dt * 6f);
+            var ahead = speed < 0.3f ? 0f : Mathf.Lerp(1f, RunBack, back01);
             ahead *= Calc.Smooth(2f, 3.6f, speed) * (1f - aim01);           // a walk, and moving with the sights up, stay plain steps
             runs01 = Mathf.Lerp(runs01, ahead * (1f - crouch) * (1f - crawl01), Quick(8f, dt));
             phase = Mathf.Repeat(phase + (back ? -1f : 1f) * speed * dt / Stride(speed), 1f);
@@ -304,6 +308,10 @@ namespace DeadSix
         const float LandTime = 0.34f, LandDip = 0.13f;              // seconds the knees give after a jump, and how far the hips come down (metres)
         const float RunLean = 0.8f;                 // how much of the run's own lean is used: all of it hides the gun under the chest
         const float RunBounce = 0.75f;              // and of how far its hips go up and down
+        const float RunHips = 0.65f;                // running sideways, the hips turn this much of the way there; the legs do the rest
+        const float RunSideShorter = 0.15f, RunBackShorter = 0.62f;         // strides sideways are this much shorter, backwards this long
+        const float RunBackLean = -0.25f, RunBackLift = 0.55f;      // backwards: leaning back a little, and the feet stay low
+        const float RunBack = 0.45f;                // backwards it's this much of the run and the rest plain steps: all of it drives the knees up in front, which nobody does going backwards
         const float RunFree = 0.16f;                // a foot this far off the ground (in leg lengths) swings as the animation does
 
         /// <summary>Leaning into a change of speed: x to its left, y forward, in radians.</summary>
@@ -331,8 +339,8 @@ namespace DeadSix
             run = Mathf.Lerp(run, 3.3f, (speed - 2.8f) / 1.8f);
             run = Mathf.Lerp(run, 4.6f, (speed - 4.6f) / 2.4f);
             d = Mathf.Lerp(d, run, runs01);
-            d *= 1f - 0.28f * Mathf.Abs(Mathf.Sin(line));           // sideways steps are shorter
-            return Mathf.Lerp(d * (back ? 0.8f : 1f) * Mathf.Lerp(1f, 0.72f, crouch), CrawlStride, crawl01);
+            d *= 1f - Mathf.Lerp(0.28f, RunSideShorter, runs01) * Mathf.Abs(Mathf.Sin(line));           // sideways steps are shorter
+            return Mathf.Lerp(d * (back ? Mathf.Lerp(0.8f, RunBackShorter, runs01) : 1f) * Mathf.Lerp(1f, 0.72f, crouch), CrawlStride, crawl01);
         }
 
         /// <summary>How much of the walk, the jog and the sprint.</summary>
@@ -354,7 +362,7 @@ namespace DeadSix
             return standing * Mathf.Lerp(1f, 0.35f, Calc.Ease(move01)) * (1f - Calc.Ease(sprint01)) * (1f - crouch * 0.4f);
         }
 
-        float PelvisYaw() => StanceYaw() + line * 0.5f * Calc.Ease(move01);
+        float PelvisYaw() => StanceYaw() + line * Mathf.Lerp(0.5f, RunHips, runs01) * Calc.Ease(move01);
 
         float AnkleHeight => Rest("foot.L").y;
 
@@ -375,7 +383,8 @@ namespace DeadSix
                 // the game's runs are slower than the animation's, so a foot on the ground goes less far back. Only there: off
                 // the ground the leg reaches and kicks back as far as it was drawn, or both knees would stay bent all the way round
                 var fit = stride / Moves.Loop(Moves.Runs, mix, leg);
-                r.z *= fit < 1f ? Mathf.Lerp(fit, 1f, Calc.Smooth(0.02f, RunFree, r.y)) : fit;
+                r.z *= fit < 1f ? Mathf.Lerp(fit, 1f, Calc.Smooth(0.02f, RunFree, r.y) * (1f - back01)) : fit;
+                r.y *= Mathf.Lerp(1f, RunBackLift / 0.7f, back01);
                 a = Vector3.Lerp(a, r, runs01);
                 heel = Mathf.Lerp(heel, Moves.Get(Moves.Runs, g => g.heel, at, mix).x, runs01);
                 knee = Y(line) * Vector3.Scale(Moves.Get(Moves.Runs, g => g.knee, at, mix), new Vector3(Out(s), 1, 1)) * runs01;
@@ -384,11 +393,11 @@ namespace DeadSix
             var sideways = Mathf.Abs(Mathf.Sin(line));
             var side = Y(yaw) * new Vector3(Out(s) * Mathf.Clamp(a.x * leg, 0.035f, 0.11f) + Out(s) * 0.03f * crouch, 0, 0);
             var forward = Y(line) * new Vector3(0, 0, a.z * leg);
-            var lift = a.y * leg * Mathf.Lerp(1f, 0.75f, sideways) * Mathf.Lerp(1f, 0.8f, crouch) * (back ? 0.7f : 1f);
+            var lift = a.y * leg * Mathf.Lerp(1f, Mathf.Lerp(0.75f, 1f, runs01), sideways) * Mathf.Lerp(1f, 0.8f, crouch) * (back ? 0.7f : 1f);
             return new FootPose
             {
                 at = new Vector3(0, AnkleHeight + Mathf.Max(lift, 0f), 0) + side + forward,
-                heel = heel * Mathf.Lerp(1f, 0.45f, sideways) * (back ? 0.6f : 1f),
+                heel = heel * Mathf.Lerp(1f, Mathf.Lerp(0.45f, 1f, runs01), sideways) * (back ? 0.6f : 1f),
                 yaw = Mathf.Lerp(yaw, line, 0.35f),
                 knee = knee,
             };
@@ -539,7 +548,7 @@ namespace DeadSix
             if (runs > 0f)
             {
                 var r = Moves.Get(Moves.Runs, g => g.pelvis, phase, mix) * (runs * Mathf.Deg2Rad);
-                turn += new Vector3(r.x * RunLean * Mathf.Lerp(1f, 0.5f, aim), r.y, r.z);
+                turn += new Vector3(r.x * RunLean * Mathf.Lerp(1f, 0.5f, aim) * Mathf.Lerp(1f, RunBackLean, back01), r.y, r.z);
                 var rh = Moves.Get(Moves.Runs, g => g.hips, phase, mix);
                 rh.y = 1f - (1f - rh.y) * RunBounce;
                 h = Vector3.Lerp(h, rh, runs01);
@@ -590,8 +599,10 @@ namespace DeadSix
             if (pistol)
                 tilt -= lean * Mathf.Sin(cyaw) * aim;               // turned side-on, it still leans towards the target
             tilt += restOn * 0.8f * (1f - aim) * still;
-            lean += run.x * RunLean * Mathf.Lerp(1f, 0.45f, Mathf.Max(aim, loading)) + push.y + 0.16f * lands;
-            tilt += push.x + banks;
+            // the run leans the way it goes: ahead, to the side, or a little back
+            var leans = run.x * RunLean * Mathf.Lerp(1f, 0.45f, Mathf.Max(aim, loading)) * Mathf.Lerp(1f, RunBackLean, back01);
+            lean += leans * Mathf.Cos(line) + push.y + 0.16f * lands;
+            tilt += leans * Mathf.Sin(line) * 0.6f + push.x + banks;
             chest = Y(cyaw + sway.y + run.y * twist) * X(lean + (sway.x - 0.12f * move * plain) * 0.4f + 0.010f * breath) * Z(-tilt + sway.z * 0.5f + run.z * twist);
             chest = Quaternion.Slerp(chest, CrawlBack(move, -1f), crawl);
             var before = "root";
