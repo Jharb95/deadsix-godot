@@ -110,6 +110,7 @@ namespace DeadSix
                             skin.forceRenderingOff = true;
             }
             Cover(Skin(skins), hides);
+            ClothSway.Find(model);
         }
 
         /// <summary>The skin itself among a body's parts (eyes, brows and hair are others): the one with the most points.</summary>
@@ -158,8 +159,8 @@ namespace DeadSix
                 if (!dyed.TryGetValue((all[i], hex), out var mine) || !mine)
                 {
                     mine = new Material(all[i]) { name = all[i].name };
-                    var second = all[i].name.StartsWith("Main2");
-                    mine.SetColor(mine.HasColor("baseColorFactor") ? "baseColorFactor" : "_BaseColor", second ? new Color(color.r * 0.9f, color.g * 0.9f, color.b * 0.9f, 1f) : color);
+                    var dim = all[i].name.StartsWith("Main3") ? 0.6f : all[i].name.StartsWith("Main2") ? 0.9f : 1f;       // seams, bands
+                    mine.SetColor(mine.HasColor("baseColorFactor") ? "baseColorFactor" : "_BaseColor", new Color(color.r * dim, color.g * dim, color.b * dim, 1f));
                     dyed[(all[i], hex)] = mine;
                 }
                 all[i] = mine;

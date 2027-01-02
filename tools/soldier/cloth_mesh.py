@@ -160,6 +160,8 @@ class Mesh:
 
     def _add(self, v, w, a):
         first = len(self.v)
+        if w.shape[1] < self.w.shape[1]:            # a part made before this mesh got bones of its own (see `extra`)
+            w = np.concatenate([w, np.zeros((len(w), self.w.shape[1] - w.shape[1]), np.float32)], 1)
         self.v = np.concatenate([self.v, v]); self.w = np.concatenate([self.w, w])
         for k in self.a:
             self.a[k] = np.concatenate([self.a[k], a[k]])
@@ -202,6 +204,48 @@ class Mesh:
         self.f, self.mat = f, np.array(mats, int)
         self.uv = None
         self.tidy()
+        return self
+
+    def divide(self, field, mat, only=None):
+        """Sews a panel in: the mesh is cut exactly along field == 0 and stays one piece; where field >= 0 it gets `mat`.
+        only: the materials that may change (a list), others are cut but keep theirs."""
+        field = np.asarray(field, float)
+        ins = field >= 0
+        cut = {}
+        pairs, ts = [], []
+
+        def between(i, j):
+            key = (i, j) if i < j else (j, i)
+            if key not in cut:
+                a, b = key
+                cut[key] = len(pairs)
+                pairs.append(key); ts.append(field[a] / (field[a] - field[b]))
+            return -1 - cut[key]
+
+        faces, mats = [], []
+        for tri, m in zip(self.f.tolist(), self.mat.tolist()):
+            to = mat if only is None or m in only else m
+            n = ins[tri].sum()
+            if n == 3 or n == 0:
+                faces.append(tri); mats.append(to if n else m)
+                continue
+            for side, new in ((ins, to), (~ins, m)):
+                c_ = side[tri].sum()
+                k = next(k for k in range(3) if side[tri[k]] and not side[tri[k - 1]])
+                a, b, c = tri[k], tri[(k + 1) % 3], tri[(k + 2) % 3]
+                if c_ == 1:
+                    faces.append([a, between(a, b), between(a, c)]); mats.append(new)
+                else:
+                    p, q = between(b, c), between(a, c)
+                    faces += [[a, b, p], [a, p, q]]; mats += [new, new]
+        if pairs:
+            pr = np.array(pairs)
+            first = self._add(*self._mix(pr[:, 0], pr[:, 1], np.array(ts)))
+        f = np.array(faces, int).reshape(-1, 3)
+        if pairs:
+            f = np.where(f < 0, first + (-1 - f), f)
+        self.f, self.mat = f, np.array(mats, int)
+        self.uv = None
         return self
 
     def tidy(self):
@@ -522,7 +566,19 @@ def write(path, body, mesh, materials, name):
         accs.append(a)
         return len(accs) - 1
 
-    ibm = put(body.file.read(src["skins"][body.node["skin"]]["inverseBindMatrices"]), "MAT4", 5126)
+    # bones of the piece's own (mesh.extra: name, the body's bone it hangs on, where it is): the last columns of mesh.w
+    binds = body.file.read(src["skins"][body.node["skin"]]["inverseBindMatrices"]).astype(np.float32)
+    own = []
+    for bone, on, where in getattr(mesh, "extra", []):
+        parent = body.joints[body.bones.index(on)]
+        world = body.file.world(parent)
+        local = np.linalg.inv(world) @ np.append(where, 1.0)
+        nodes.append({"name": bone, "translation": [float(x) for x in local[:3]]})
+        nodes[to[parent]].setdefault("children", []).append(len(nodes) - 1)
+        own.append(len(nodes) - 1)
+        move = np.eye(4); move[:3, 3] = local[:3]
+        binds = np.concatenate([binds, np.linalg.inv(world @ move).T.reshape(1, 16).astype(np.float32)])
+    ibm = put(binds, "MAT4", 5126)
     prims = []
     for m in sorted(set(mesh.mat.tolist())):
         sel = mesh.mat == m
@@ -558,7 +614,7 @@ def write(path, body, mesh, materials, name):
     nodes[to[top]].setdefault("children", []).append(len(nodes) - 1)
     g = {"asset": {"version": "2.0", "generator": "Dead Six tools/soldier/build_clothes.py"}, "scene": 0, "scenes": [{"nodes": [to[top]]}],
          "nodes": nodes, "meshes": [{"name": name, "primitives": prims}], "materials": mats,
-         "skins": [{"inverseBindMatrices": ibm, "joints": [to[j] for j in body.joints], "name": "Armature"}],
+         "skins": [{"inverseBindMatrices": ibm, "joints": [to[j] for j in body.joints] + own, "name": "Armature"}],
          "accessors": accs, "bufferViews": views, "buffers": [{"byteLength": len(blob), "uri": os.path.basename(path)[:-5] + ".bin"}]}
     if images:
         g["images"] = [{"uri": i, "name": os.path.splitext(os.path.basename(i))[0], "mimeType": "image/jpeg" if i.endswith(".jpg") else "image/png"} for i in images]
